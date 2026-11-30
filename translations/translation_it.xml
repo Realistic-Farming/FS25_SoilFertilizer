@@ -1524,6 +1524,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: in attesa del server" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: obiettivo non disponibile" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO in pausa: nessuna coltura in crescita" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO in pausa: terreno non seminato" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO in pausa: obiettivo non disponibile" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO in pausa: confine di coltura" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO in pausa: confine di campo" eh="60f069bc" />
@@ -1537,6 +1538,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO in pausa: dose doppia attiva" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: preparazione dell'impronta" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Disattiva AUTO per l'applicazione manuale." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Premi %s per disattivare AUTO per l'applicazione manuale." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Assegna un tasto a %s in Comandi per disattivare AUTO." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Nessuna lettura del suolo sotto la barra." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="La barra supera il bordo della mappa." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Prima linea della barra, nessun addebito." eh="3624faad" />

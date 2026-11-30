@@ -54,7 +54,8 @@ F.ENGINE = {
         return terrainSize / size
     end,
     fruitAt = function(x, z)
-        if FSDensityMapUtil == nil or FSDensityMapUtil.getFruitTypeIndexAtWorldPos == nil then return nil end
+        -- false, not nil: no reader at all is unread ground, never bare ground (#1182)
+        if FSDensityMapUtil == nil or FSDensityMapUtil.getFruitTypeIndexAtWorldPos == nil then return false end
         return FSDensityMapUtil.getFruitTypeIndexAtWorldPos(x, z)
     end,
     fruitDesc = function(index)
@@ -327,8 +328,12 @@ function F.witness(polys, opts)
             if not ok then add("FARM_ACCESS") end
             if farmland ~= nil and c.farmland ~= farmland then add("MIXED_FIELD") end
             farmland = farmland or c.farmland
-            -- Bare ground is not a crop an ordinary sprayer can target.
-            if c.fruit == nil or c.fruit == 0 then add("UNKNOWN_GROUND") return end
+            -- Bare ground is not a crop an ordinary sprayer can target. The cell is on a
+            -- known field with a soil record, so it is named bare ground, not unread ground
+            -- (#1182). onField above answered through the same FSDensityMapUtil, so a nil
+            -- fruit here is the engine's "no fruit". A missing fruit reader answers false.
+            if c.fruit == false then add("UNKNOWN_GROUND") return end
+            if c.fruit == nil or c.fruit == 0 then add("BARE_GROUND") return end
             local desc = env.fruitDesc(c.fruit)
             local ck = cropKeys[c.fruit]
             if ck == nil then

@@ -2521,6 +2521,7 @@ SoilHUD.targetPrimaryReason    = TargetNutrientCore and TargetNutrientCore.prima
 SoilHUD.TARGET_REASON_COPY = {
     UNSUPPORTED_CROP            = { line = "sf_tgt_r_unsupported_crop", tone = "paused" },
     UNKNOWN_GROUND              = { line = "sf_tgt_r_unavailable", note = "sf_tgt_n_unknown_ground", tone = "paused" },
+    BARE_GROUND                 = { line = "sf_tgt_r_bare_ground", tone = "paused" },
     OUTSIDE_MAP                 = { line = "sf_tgt_r_unavailable", note = "sf_tgt_n_outside_map", tone = "paused" },
     MIXED_CROP                  = { line = "sf_tgt_r_mixed_crop", tone = "paused" },
     MIXED_FIELD                 = { line = "sf_tgt_r_mixed_field", tone = "paused" },
@@ -2535,9 +2536,45 @@ SoilHUD.TARGET_REASON_COPY = {
     -- the first boom line is observed, not a paid pass, and not a refusal (no notice)
     FOOTPRINT_PRIMING           = { line = "sf_tgt_r_priming", note = "sf_tgt_n_priming", tone = "neutral", notRefusal = true },
 }
--- Iris's manual hint: only when no growing crop is the cycle's one reason, and never
--- past denied access, an invalid product or a failed write.
+-- Iris's manual hint: only when no crop (none growing, or none planted, #1182) is all the
+-- cycle names, and never past denied access, an invalid product or a failed write.
 SoilHUD.TARGET_MANUAL_HINT = "sf_tgt_n_manual"
+-- The same hint with the way to turn AUTO off (#1182): the live key, or, when the action has
+-- no key, where to assign one. SF_TOGGLE_AUTO ships unbound (API-6), so the bare hint left many
+-- players without a way. Never a key that is not live.
+SoilHUD.TARGET_MANUAL_HINT_KEY  = "sf_tgt_n_manual_key"
+SoilHUD.TARGET_MANUAL_HINT_BIND = "sf_tgt_n_manual_bind"
+SoilHUD.TARGET_NO_CROP = { UNSUPPORTED_CROP = true, BARE_GROUND = true }
+
+--- True when every reason the result carries is a no-crop reason (and it carries one).
+function SoilHUD.isNoCropOnly(r)
+    local reasons = type(r) == "table" and r.reasons or nil
+    if type(reasons) ~= "table" or #reasons == 0 then return false end
+    for _, x in ipairs(reasons) do
+        if not SoilHUD.TARGET_NO_CROP[x] then return false end
+    end
+    return true
+end
+
+--- The manual hint's key and argument: the live key when there is one, the Controls entry
+--- when the action is unbound, the plain hint when the binding cannot be read.
+---@return string key, string|nil arg
+function SoilHUD.manualHint()
+    if SoilLiveHint == nil or type(SoilLiveHint.chordKind) ~= "function" then
+        return SoilHUD.TARGET_MANUAL_HINT, nil
+    end
+    local ok, chord, kind = pcall(SoilLiveHint.chordKind, "SF_TOGGLE_AUTO")
+    if ok and kind == "live" and type(chord) == "string" and chord ~= "" then
+        return SoilHUD.TARGET_MANUAL_HINT_KEY, chord
+    end
+    if ok and kind == "unassigned" and g_i18n ~= nil then
+        local okName, name = pcall(g_i18n.getText, g_i18n, "input_SF_TOGGLE_AUTO")
+        if okName and type(name) == "string" and name ~= "" then
+            return SoilHUD.TARGET_MANUAL_HINT_BIND, name
+        end
+    end
+    return SoilHUD.TARGET_MANUAL_HINT, nil
+end
 
 -- A closed footprint's outcome. The four shortfalls share a line and name their kind
 -- in the note (the Wizard brief :46: binding, hardware, supply, quantization).
@@ -2621,8 +2658,8 @@ function SoilHUD.targetViewForResult(r, confirmed)
     if reason ~= nil then
         local c = SoilHUD.TARGET_REASON_COPY[reason]
         view.line, view.note, view.tone, view.reason = c.line, c.note, c.tone, reason
-        if reason == "UNSUPPORTED_CROP" and #shown.reasons == 1 and not final then
-            view.note = SoilHUD.TARGET_MANUAL_HINT
+        if SoilHUD.isNoCropOnly(shown) and not final then
+            view.note, view.noteArg = SoilHUD.manualHint()
         end
         return view
     end
@@ -2720,6 +2757,15 @@ function SoilHUD.formatTargetRows(view)
     return rows
 end
 
+--- True when the target view is a live refusal: AUTO is on, the result is current (not the
+--- final one after AUTO went off) and names a refusal reason. Priming is not one: it is the
+--- first boom line, shown in its own neutral words.
+function SoilHUD.isTargetPauseView(view)
+    if type(view) ~= "table" or view.final or view.reason == nil then return false end
+    local c = SoilHUD.TARGET_REASON_COPY[view.reason]
+    return c ~= nil and not c.notRefusal
+end
+
 --- One notice on entering a refusal (Iris, 2026-10-02 section 1): once per reason in an
 --- AUTO activation (the result's epoch) for this vehicle, never per cycle, through the
 --- soil system's helper, which respects showNotifications. A client also hears of an
@@ -2737,7 +2783,9 @@ function SoilHUD:notifyTargetEntry(ss, mem, r, view)
         key = view.reason
         body = tgt.text(view.line)
         if view.note ~= nil then
-            body = string.format(tgt.text(SoilHUD.TARGET_KEYS.notify), body, tgt.text(view.note))
+            local note = tgt.text(view.note)
+            if view.noteArg ~= nil then note = string.format(note, tostring(view.noteArg)) end
+            body = string.format(tgt.text(SoilHUD.TARGET_KEYS.notify), body, note)
         end
     else
         return
@@ -2894,6 +2942,10 @@ function SoilHUD:drawSprayerRatePanel()
     -- isAuto = auto rate mode active on this vehicle AND the setting is enabled
     local isAuto = sprayer ~= nil and rm ~= nil
         and rm:getAutoMode(_rateVehId2) and self.settings.autoRateControl
+    -- AUTO is on but this cycle is refused: the sprayer draws nothing (TargetApplication
+    -- enforceStart, a refused plan sets usage 0), so the rate reads 0 in the paused colour
+    -- instead of the selected step in AUTO green (#1182).
+    local autoPaused = isAuto and SoilHUD.isTargetPauseView(tview)
     local autoKey = ""   -- stays empty until a real bound key is found below
     if g_inputDisplayManager ~= nil then
         local ok, helpElement = pcall(function()
@@ -2925,7 +2977,10 @@ function SoilHUD:drawSprayerRatePanel()
     setTextBold(true)
     setTextAlignment(RenderText.ALIGN_CENTER)
     setTextColor(1, 1, 1, 0.90)
-    if isAuto then
+    if autoPaused then
+        local pc = SoilHUD.TARGET_TONE.paused
+        setTextColor(pc[1], pc[2], pc[3], pc[4])
+    elseif isAuto then
         setTextColor(0.4, 1.0, 0.4, 1.0)
     end
     SoilHUD.drawFitted(cx, panelY + panelH - headerH * 0.5 - self:py(3)*s,
@@ -2955,7 +3010,9 @@ function SoilHUD:drawSprayerRatePanel()
 
     -- Current rate color (burn-aware or auto-aware)
     local curCol
-    if isAuto then
+    if autoPaused then
+        curCol = SoilHUD.TARGET_TONE.paused
+    elseif isAuto then
         curCol = {0.4, 1.0, 0.4, 1.0}
     elseif burnGuaranteed then
         curCol = {1.0, 0.20, 0.20, 1.0}
@@ -2966,7 +3023,7 @@ function SoilHUD:drawSprayerRatePanel()
     end
 
     -- Current rate (large, centered, bold)
-    local curRateStr = self:formatRate(curMult, rateConfig)
+    local curRateStr = self:formatRate(autoPaused and 0 or curMult, rateConfig)
     setTextBold(true)
     setTextAlignment(RenderText.ALIGN_CENTER)
     setTextColor(curCol[1], curCol[2], curCol[3], 1.0)

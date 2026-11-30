@@ -518,6 +518,8 @@ local function hudKeys()
   for _, k in pairs(SoilHUD.TARGET_REL_COPY) do add(k) end
   for _, k in pairs(SoilHUD.TARGET_KEYS) do add(k) end
   add(SoilHUD.TARGET_MANUAL_HINT)
+  add(SoilHUD.TARGET_MANUAL_HINT_KEY)
+  add(SoilHUD.TARGET_MANUAL_HINT_BIND)
   table.sort(keys)
   return keys
 end
@@ -668,7 +670,8 @@ group(function()
   local header = find(d, EN.sf_sprayer_auto_on)
   local inside, below, above = true, true, true
   local rateRow = nil
-  for _, t in ipairs(d.texts) do if t.text == W.hud:formatRate(SoilConstants.SPRAYER_RATE.STEPS[SoilConstants.SPRAYER_RATE.DEFAULT_INDEX] or 1, W.hud:getRateConfig(W.hud._cachedFillType)) then rateRow = t end end
+  -- a paused cycle draws nothing, so the rate row reads 0 (#1182)
+  for _, t in ipairs(d.texts) do if t.text == W.hud:formatRate(0, W.hud:getRateConfig(W.hud._cachedFillType)) then rateRow = t end end
   for _, row in ipairs(d.view and d.view.rows or {}) do
     local t = find(d, row.text)
     if t == nil or t.y < d.rect.y or t.y > d.rect.y + d.rect.h then inside = false end
@@ -951,6 +954,7 @@ local EXPECT = {
   MIXED_CROP                  = { "sf_tgt_r_mixed_crop" },
   MIXED_FIELD                 = { "sf_tgt_r_mixed_field" },
   UNKNOWN_GROUND              = { "sf_tgt_r_unavailable", "sf_tgt_n_unknown_ground" },
+  BARE_GROUND                 = { "sf_tgt_r_bare_ground", "sf_tgt_n_manual" },
   OUTSIDE_MAP                 = { "sf_tgt_r_unavailable", "sf_tgt_n_outside_map" },
   FARM_ACCESS                 = { "sf_tgt_r_farm_access" },
   SOWABILITY_UNKNOWN          = { "sf_tgt_r_sowability" },
@@ -976,8 +980,8 @@ group(function()
     seen[rendered] = true
     if EN[v.line] == fallbackLine or EN[v.line] == nil then fallback = true end
   end
-  T.eq("T15 [reached] the core names fourteen reasons", #TargetNutrientCore.REASON_ORDER, 14)
-  T.ok("T16 NAMED: the fourteen rendered texts are pairwise distinct", distinct)
+  T.eq("T15c [reached] the core names fifteen reasons (BARE_GROUND, #1182)", #TargetNutrientCore.REASON_ORDER, 15)
+  T.ok("T16 NAMED: the fifteen rendered texts are pairwise distinct", distinct)
   T.eq("T17 NAMED: none falls to the generic unavailable line or a missing key", fallback, false)
   local notes, sameLine = {}, true
   for _, s in ipairs({ "SHORT_BINDING", "SHORT_HARDWARE", "SHORT_SUPPLY", "SHORT_QUANTIZED" }) do
@@ -1013,12 +1017,12 @@ group(function()
   T.eq("M5 the final result of a refused pass: no hint once AUTO is off", view({ "UNSUPPORTED_CROP" }, nil, false).note, nil)
   local hintOnly = true
   for _, reason in ipairs(TargetNutrientCore.REASON_ORDER) do
-    if reason ~= "UNSUPPORTED_CROP" and view({ reason }).note == SoilHUD.TARGET_MANUAL_HINT then hintOnly = false end
+    if not SoilHUD.TARGET_NO_CROP[reason] and view({ reason }).note == SoilHUD.TARGET_MANUAL_HINT then hintOnly = false end
   end
   for s in pairs(SoilHUD.TARGET_STATE_COPY) do
     if SoilHUD.TARGET_STATE_COPY[s].note == SoilHUD.TARGET_MANUAL_HINT then hintOnly = false end
   end
-  T.ok("M6 NAMED: no other reason and no outcome carries the hint", hintOnly)
+  T.ok("M6 NAMED: no reason but the two no-crop ones, and no outcome, carries the hint", hintOnly)
   v = view({ "UNSUPPORTED_CROP", "CELL_OVERLAP" })
   T.eq("M7 no growing crop beside another reason: its line, no hint (the hint needs it alone)",
        tostring(v.line) .. "/" .. tostring(v.note), "sf_tgt_r_unsupported_crop/nil")
@@ -1066,6 +1070,119 @@ group(function()
 end)
 
 -- =====================================================================
+-- B. #1182: AUTO over a field with no crop. The reported case: the real hooks over bare
+--    ground (the fruit plane answers 0, or nil), the line names unplanted ground, not
+--    "No soil reading", the manual hint follows, the rate row reads 0 in place of the
+--    selected step, and no PDA pause is stored (a positional refusal, like a boundary).
+-- =====================================================================
+-- (A nil fruit answer is the witness bench's case, SF-1182-bare_ground_witness_test.lua: this
+-- fixture's plane reads a nil override as "no override" and falls through to wheat.)
+local BARE = function() return 0, 0 end
+for _, case in ipairs({ { name = "0", ground = BARE } }) do
+  group(function()
+    serverWorld({ product = DAP, ground = case.ground })
+    autoOn(W.v)
+    local level0 = tank(W.v)
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    local tag = " (fruit " .. case.name .. ")"
+    T.eq("B1 [reached] the real hooks refused the cycle over bare ground: BARE_GROUND" .. tag,
+         r and table.concat(r.reasons, ","), "BARE_GROUND")
+    T.eq("B2 and spent nothing" .. tag, tank(W.v), level0)
+    T.eq("B3 the result names the field it read" .. tag, r and r.fieldId, 7)
+    frame(W.hud)
+    local d = draw(W.hud)
+    T.ok("B4 the rate panel drew (" .. tostring(d.err) .. ")" .. tag, d.ok)
+    T.ok("B5 NAMED: the line is 'AUTO paused: unplanted ground'" .. tag, has(d, "AUTO paused: unplanted ground"))
+    T.eq("B6 NAMED: never 'No soil reading under the boom.'" .. tag, has(d, EN.sf_tgt_n_unknown_ground), false)
+    T.ok("B7 the manual hint follows (no binding reader on this bench: the plain hint)" .. tag,
+         has(d, "Turn AUTO off for manual application."))
+    T.eq("B8 NAMED: one notice, the bare-ground sentence" .. tag, table.concat(NATIVE.notices, " | "),
+         "Target fertilizer: AUTO paused: unplanted ground. Turn AUTO off for manual application.")
+    local zero = W.hud:formatRate(0, W.hud:getRateConfig(W.hud._cachedFillType))
+    local step = W.hud:formatRate(SoilConstants.SPRAYER_RATE.STEPS[SoilConstants.SPRAYER_RATE.DEFAULT_INDEX] or 1,
+                                  W.hud:getRateConfig(W.hud._cachedFillType))
+    T.ok("B9 NAMED: the rate row reads " .. zero .. ", what the paused sprayer applies" .. tag, has(d, zero))
+    T.eq("B10 and not the selected step " .. step .. tag, has(d, step), false)
+    T.eq("B11 no PDA pause is stored for unplanted ground" .. tag,
+         W.ss.targetApplication:getLastPauseForField(7), nil)
+    T.eq("B12 and it is not a crop pause" .. tag, TargetApplication.isCropPause(r), false)
+  end)
+end
+group(function()
+  -- AUTO off again over bare ground: the final result keeps its line, the rate is the step again
+  serverWorld({ product = DAP, ground = BARE })
+  autoOn(W.v)
+  run(W.v, 1)
+  frame(W.hud)
+  W.rm:setAutoMode(W.v.id, false)
+  run(W.v, 1)
+  frame(W.hud)
+  local d = draw(W.hud)
+  local zero = W.hud:formatRate(0, W.hud:getRateConfig(W.hud._cachedFillType))
+  T.eq("B13 with AUTO off the rate row is no longer forced to " .. zero, has(d, zero), false)
+end)
+
+-- =====================================================================
+-- K. #1182: the manual hint names the way to turn AUTO off. The live key when there is
+--    one; the Controls entry when the action has no key; the plain hint when the binding
+--    cannot be read. Never a key that is not live.
+-- =====================================================================
+group(function()
+  local saved = SoilLiveHint
+  local function view(reasons, active)
+    return SoilHUD.targetViewForResult({ epoch = "1", active = active ~= false, doseState = "INACTIVE", reasons = reasons }, nil)
+  end
+  local function rendered(v) return v.note and string.format(EN[v.note], tostring(v.noteArg)) or nil end
+  SoilLiveHint = { chordKind = function(a) if a == "SF_TOGGLE_AUTO" then return "Shift+L", "live" end return nil, "absent" end }
+  local v = view({ "BARE_GROUND" })
+  T.eq("K1 a live key: the hint names it", rendered(v), "Press Shift+L to turn AUTO off for manual application.")
+  T.eq("K2 the same for no growing crop", rendered(view({ "UNSUPPORTED_CROP" })), "Press Shift+L to turn AUTO off for manual application.")
+  T.eq("K3 and for bare ground beside stubble", rendered(view({ "BARE_GROUND", "UNSUPPORTED_CROP" })),
+       "Press Shift+L to turn AUTO off for manual application.")
+  T.eq("K4 never past another reason", view({ "BARE_GROUND", "CELL_OVERLAP" }).note, nil)
+  T.eq("K5 never on the final result", view({ "BARE_GROUND" }, false).note, nil)
+  SoilLiveHint = { chordKind = function() return "unassigned", "unassigned" end }
+  T.eq("K6 an unbound action: where to bind it, by its own name", rendered(view({ "BARE_GROUND" })),
+       "Assign a key to Toggle Auto Rate in Controls to turn AUTO off.")
+  SoilLiveHint = { chordKind = function() return nil, "absent" end }
+  T.eq("K7 an action not in the session: the plain hint", view({ "BARE_GROUND" }).note, SoilHUD.TARGET_MANUAL_HINT)
+  SoilLiveHint = { chordKind = function() error("binding read failed") end }
+  T.eq("K8 a binding reader that throws: the plain hint, no error", view({ "BARE_GROUND" }).note, SoilHUD.TARGET_MANUAL_HINT)
+  SoilLiveHint = { chordKind = function() return "", "live" end }
+  T.eq("K9 an empty live chord is not a key", view({ "BARE_GROUND" }).note, SoilHUD.TARGET_MANUAL_HINT)
+  T.eq("K11 isNoCropOnly: no reason is not no crop", SoilHUD.isNoCropOnly({ reasons = {} }), false)
+  T.eq("K12 isNoCropOnly: no result is not no crop", SoilHUD.isNoCropOnly(nil), false)
+  T.eq("K13 isNoCropOnly: both no-crop reasons are", SoilHUD.isNoCropOnly({ reasons = { "BARE_GROUND", "UNSUPPORTED_CROP" } }), true)
+  -- the notice carries the formatted hint, not the raw format
+  SoilLiveHint = { chordKind = function() return "Shift+L", "live" end }
+  serverWorld({ product = DAP, ground = BARE })
+  autoOn(W.v)
+  run(W.v, 1)
+  frame(W.hud)
+  T.eq("K10 NAMED: the notice says the key, formatted", table.concat(NATIVE.notices, " | "),
+       "Target fertilizer: AUTO paused: unplanted ground. Press Shift+L to turn AUTO off for manual application.")
+  SoilLiveHint = saved
+end)
+
+-- =====================================================================
+-- Z. #1182: which views count as a live pause for the rate row
+-- =====================================================================
+group(function()
+  local function v(reasons, active, state)
+    return SoilHUD.targetViewForResult({ epoch = "1", active = active ~= false, doseState = state or "INACTIVE",
+                                         reasons = reasons, fieldId = 7 }, nil)
+  end
+  T.eq("Z1 a refusal is a pause", SoilHUD.isTargetPauseView(v({ "BARE_GROUND" })), true)
+  T.eq("Z2 so is any other refusal", SoilHUD.isTargetPauseView(v({ "MIXED_FIELD" })), true)
+  T.eq("Z3 the final result is not", SoilHUD.isTargetPauseView(v({ "BARE_GROUND" }, false)), false)
+  T.eq("Z4 priming is not (its own neutral words)", SoilHUD.isTargetPauseView(v({ "FOOTPRINT_PRIMING" })), false)
+  T.eq("Z5 a hold is not", SoilHUD.isTargetPauseView(v({})), false)
+  T.eq("Z6 an outcome is not", SoilHUD.isTargetPauseView(v({}, true, "REACHED")), false)
+  T.eq("Z7 no view is not", SoilHUD.isTargetPauseView(nil), false)
+end)
+
+-- =====================================================================
 -- W. A row too wide for the panel is drawn smaller, never past its edge
 -- =====================================================================
 group(function()
@@ -1092,7 +1209,7 @@ end)
 -- =====================================================================
 group(function()
   local keys = hudKeys()
-  T.eq("X0 the block reads 46 keys (from the module's own tables)", #keys, 46)
+  T.eq("X0 the block reads 49 keys (from the module's own tables)", #keys, 49)
   for _, l in ipairs(LANGS) do
     local missing = {}
     for _, k in ipairs(keys) do if LANG[l][k] == nil then missing[#missing + 1] = k end end

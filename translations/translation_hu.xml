@@ -1497,6 +1497,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: várakozás a szerverre" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: cél nem elérhető" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO szünetel: nincs növekvő kultúra" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO szünetel: bevetetlen terület" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO szünetel: cél nem elérhető" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO szünetel: kultúrahatár" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO szünetel: táblahatár" eh="60f069bc" />
@@ -1510,6 +1511,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO szünetel: dupla adag bekapcsolva" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: munkasáv előkészítése" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Kézi kijuttatáshoz kapcsold ki az AUTO-t." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Nyomd meg: %s, és kapcsold ki az AUTO-t a kézi kijuttatáshoz." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Rendelj billentyűt ehhez: %s a Vezérlés menüben az AUTO kikapcsolásához." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Nincs talajmérés a keret alatt." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="A keret túlnyúlik a térkép szélén." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Első keretvonal, nincs terhelés." eh="3624faad" />

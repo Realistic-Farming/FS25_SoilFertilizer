@@ -1477,6 +1477,7 @@
     <e k="sf_tgt_state_waiting" v="АВТО: очікування сервера" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="АВТО: ціль недоступна" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="АВТО на паузі: немає культури, що росте" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="АВТО на паузі: незасіяна земля" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="АВТО на паузі: ціль недоступна" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="АВТО на паузі: межа культур" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="АВТО на паузі: межа поля" eh="60f069bc" />
@@ -1490,6 +1491,8 @@
     <e k="sf_tgt_r_doubled" v="АВТО на паузі: увімкнено подвійну дозу" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="АВТО: підготовка робочого сліду" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Вимкніть АВТО для ручного внесення." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Натисніть %s, щоб вимкнути АВТО для ручного внесення." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Призначте клавішу для «%s» в Керуванні, щоб вимкнути АВТО." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Немає даних ґрунту під штангою." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Штанга виходить за край мапи." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Перша лінія штанги, нічого не списано." eh="3624faad" />

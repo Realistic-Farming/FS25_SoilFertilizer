@@ -1916,7 +1916,7 @@ SoilApplicationTargetResultEvent_mt = Class(SoilApplicationTargetResultEvent, Ev
 InitEventClass(SoilApplicationTargetResultEvent, "SoilApplicationTargetResultEvent")
 
 SoilApplicationTargetResultEvent.SCHEMA = 1
-local SF73_MAX_REASONS = 32   -- the writer's own cap: 14 refusal reasons plus the shortfall states
+local SF73_MAX_REASONS = 32   -- the writer's own cap: 15 refusal reasons plus the shortfall states
 
 function SoilApplicationTargetResultEvent.emptyNew()
     return Event.new(SoilApplicationTargetResultEvent_mt)

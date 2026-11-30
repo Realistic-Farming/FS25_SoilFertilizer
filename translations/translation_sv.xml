@@ -1477,6 +1477,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: väntar på servern" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: mål ej tillgängligt" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO pausad: ingen växande gröda" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO pausad: osådd mark" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO pausad: mål ej tillgängligt" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO pausad: grödgräns" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO pausad: fältgräns" eh="60f069bc" />
@@ -1490,6 +1491,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO pausad: dubbel dos är på" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: förbereder arbetsytan" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Stäng av AUTO för manuell spridning." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Tryck på %s för att stänga av AUTO för manuell spridning." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Tilldela en tangent till %s under Kontroller för att stänga av AUTO." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Ingen markavläsning under bommen." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Bommen når förbi kartans kant." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Första bomlinjen, inget debiterat." eh="3624faad" />
