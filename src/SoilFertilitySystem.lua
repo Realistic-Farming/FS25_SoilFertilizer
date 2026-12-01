@@ -8939,7 +8939,9 @@ end
 
 -- Load from XML file
 function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
-    if not xmlFile then return end
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua. A bad
+    -- handle must not reach the reset below: it would erase every field in memory.
+    if xmlFile == nil or xmlFile == 0 then return end
 
     local defaults = SoilConstants.FIELD_DEFAULTS
     self.fieldData = {}

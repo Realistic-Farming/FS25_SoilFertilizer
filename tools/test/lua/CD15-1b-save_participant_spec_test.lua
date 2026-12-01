@@ -64,8 +64,11 @@ end
 
 -- ── The disk (the controller model's ENGINE_DISK too) and the XML handle calls (GC-6's) ──
 local DISK = {}
+-- A path in CORRUPT exists, but loadXMLFile cannot load it and returns 0, as the engine does.
+local CORRUPT = {}
 local function resetDisk()
     DISK = {}
+    CORRUPT = {}
     REAL.ENGINE_DISK = DISK
     REAL.ENGINE_PREPARE_LOG, REAL.ENGINE_DIRECT_LOG, REAL.ENGINE_PREPARED = {}, {}, {}
     ENGINE_SAVE.startError, ENGINE_SAVE.finishError, ENGINE_SAVE.finishSync, ENGINE_SAVE.errorAfterMove = nil, nil, false, false
@@ -76,7 +79,7 @@ local function newHandle(path) return { path = path, data = {} } end
 function createXMLFile(_name, path, _root) return newHandle(path) end
 function loadXMLFile(_name, path)
     local d = DISK[path]
-    if d == nil then return 0 end
+    if d == nil or CORRUPT[path] then return 0 end
     local h = newHandle(path)
     for k, v in pairs(d) do h.data[k] = v end
     return h
@@ -432,6 +435,22 @@ group("Q", function()
     T.eq("Q14 NAMED: a session quarantined with no earlier evidence saves a QUARANTINED header with its reason, and no payload",
         decided .. "|" .. headerText("q14f") .. "/" .. markerText("q14f"), "QUARANTINED:RESTORE_ERROR|1/QUARANTINED/nil/nil/RESTORE_ERROR/nil/none")
     T.eq("Q15 NAMED: and the next load stays quarantined, not a clean first activation", reloadQ("q14f", 21), "QUARANTINED:CARRIED:RESTORE_ERROR/0/0/nil")
+    unload()
+end)
+
+-- A soilData.xml that exists and cannot load (loadXMLFile returns 0): loadSoilData reports it
+-- UNREADABLE, CD-15 quarantines, and the quarantine carries into later saves and loads.
+group("QC", function()
+    goodSave("qc1", "qc1f", 22)
+    CORRUPT["qc1f/soilData.xml"] = true
+    T.eq("QC1 NAMED: a corrupt soilData.xml quarantines the local disease, nothing restored or minted",
+        reloadQ("qc1f", 22), "QUARANTINED:HEADER_INVALID:SCHEMA:-1/0/0/nil")
+    T.eq("QC2 the header came from the XML backend as UNREADABLE",
+        tostring(W.part.headerSource) .. "/" .. tostring(W.part.loadedHeader and W.part.loadedHeader.status), "XML/UNREADABLE")
+    nativeSave("qc1g")
+    T.eq("QC3 the next save writes a QUARANTINED header with that reason, and no payload",
+        headerText("qc1g") .. "/" .. markerText("qc1g"), "1/QUARANTINED/nil/nil/HEADER_INVALID:SCHEMA:-1/nil/none")
+    T.eq("QC4 and the next load stays quarantined", reloadQ("qc1g", 22), "QUARANTINED:CARRIED:HEADER_INVALID:SCHEMA:-1/0/0/nil")
     unload()
 end)
 

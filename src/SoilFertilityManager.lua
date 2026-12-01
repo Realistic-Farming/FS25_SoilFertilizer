@@ -1290,7 +1290,8 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     local xmlPath = savegamePath .. "/soilData.xml"
     local xmlFile = createXMLFile("soilData", xmlPath, "soilData")
 
-    if xmlFile then
+    -- createXMLFile returns 0 when it cannot create the file, and 0 is true in Lua.
+    if xmlFile ~= nil and xmlFile ~= 0 then
         self.soilSystem:saveToXMLFile(xmlFile, "soilData")
         -- FieldSentry (#651): persist the player's manual blacklist alongside soil data.
         if FieldSentry_API then FieldSentry_API.saveToXMLFile(xmlFile, "soilData.fieldSentry") end
@@ -1407,7 +1408,8 @@ function SoilFertilityManager:_readSoilXMLSchemaMarker()
     local xmlPath = savegamePath .. "/soilData.xml"
     if not fileExists(xmlPath) then return false end
     local xmlFile = loadXMLFile("soilDataSchemaMarker", xmlPath)
-    if not xmlFile then return false end
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+    if xmlFile == nil or xmlFile == 0 then return false end
     local marked = (getXMLInt(xmlFile, "soilData#sf79PHSchema") or 0) == 1
     delete(xmlFile)
     return marked
@@ -1453,7 +1455,9 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
     local xmlPath = savegamePath .. "/soilData.xml"
     if fileExists(xmlPath) then
         local xmlFile = loadXMLFile("soilData", xmlPath)
-        if xmlFile then
+        -- loadXMLFile returns 0 when it cannot load the file (a corrupt soilData.xml),
+        -- and 0 is true in Lua: such a file must take the UNREADABLE branch below.
+        if xmlFile ~= nil and xmlFile ~= 0 then
             self.soilSystem:loadFromXMLFile(xmlFile, "soilData")
             -- FieldSentry (#651): restore the manual blacklist (no-op if none saved).
             if FieldSentry_API then FieldSentry_API.loadFromXMLFile(xmlFile, "soilData.fieldSentry") end
@@ -1486,7 +1490,7 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
             end
             SoilLogger.info("Soil data loaded from %s (%d fields)", xmlPath, fieldCount)
         else
-            SoilLogger.error("loadSoilData: loadXMLFile returned nil for: %s", xmlPath)
+            SoilLogger.error("loadSoilData: loadXMLFile could not load: %s", xmlPath)
             -- [CD-15 1b] A file that exists and cannot be read is evidence, not a first activation.
             if CD15Save ~= nil then CD15Save.noteLoadedHeader({ schema = -1, status = "UNREADABLE" }, "XML") end
         end
