@@ -2085,7 +2085,7 @@ function SoilSettingsPanel:handleClick(id, data)
                         if info then
                             self.setDiseasePressure = math.floor((info.diseasePressure or 0) + 0.5)
                             if SoilDiseaseSystem then
-                                local cands = SoilDiseaseSystem.cropDiseases(info.lastCrop)
+                                local cands = SoilDiseaseSystem.cropDiseases(info.sownCrop or info.lastCrop)
                                 if cands then
                                     for _, cid in ipairs(cands) do
                                         self.setDiseaseList[#self.setDiseaseList + 1] = cid
