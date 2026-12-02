@@ -1172,6 +1172,23 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.zoneYieldCaptureReady = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
     field.harvestUnderwriteProvenance = nil
+    -- A new crop cycle: its first harvest shifts the crop history.
+    -- false, not nil: nil means "an old save" to updateFieldNutrients. The first
+    -- sowing pass of the cycle records its day, and each pass records the sown crop.
+    -- Both tell a cut of the new crop from the rest of an old crop that is still
+    -- standing (see updateFieldNutrients).
+    if field.historyShiftedThisCycle ~= false or field.historyCycleSowDay == nil then
+        field.historyCycleSowDay = (g_currentMission and g_currentMission.environment
+                                    and g_currentMission.environment.currentDay) or 0
+    end
+    field.historyShiftedThisCycle = false
+    field.historyCycleCrop = nil
+    if seedsFruitType and g_fruitTypeManager then
+        local cycleDesc = g_fruitTypeManager:getFruitTypeByIndex(seedsFruitType)
+        if cycleDesc and cycleDesc.name and cycleDesc.name ~= "" then
+            field.historyCycleCrop = cycleDesc.name
+        end
+    end
 
     -- SF-18: opening (or extending) the establishment window. Every sowing pass
     -- extends, making re-drilling and multi-day drilling the same case.
@@ -6113,20 +6130,88 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
         return
     end
 
+    -- A cut with no area, or with no pixel scale, depletes nothing and returns before
+    -- lastCrop and lastHarvest are written. Return before the history shift too: else
+    -- the shift (and the cycle flag) runs with no record, and the next cut shifts again.
+    if not area or not (area > 0) then return end   -- also stops a NaN area
+    if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then
+        SoilLogger.debug("updateFieldNutrients: getFruitPixelsToSqm unavailable - skipping depletion for field %d", fieldId)
+        return
+    end
+
     -- Shift crop history ONCE per harvest event (lastCrop → lastCrop2 → lastCrop3).
     -- updateFieldNutrients fires many times during a single harvest (addCutterArea is
     -- per-cut, see Step 1), so an unguarded shift pushes the SAME crop into lastCrop2 and
     -- lastCrop3 within one harvest - faking a 3-season monoculture and a false rotation
-    -- fatigue penalty (#638). A genuine new harvest event = the crop differs from the last
-    -- recorded crop, OR this harvest is on a later game day than the previous record. Both
-    -- conditions collapse the repeated per-cut calls (same crop, same day) into one shift,
-    -- while still recording back-to-back same-crop seasons so fatigue detection works.
+    -- fatigue penalty (#638). The first guard was a day rule: shift when the crop differs
+    -- from the last recorded crop, OR this harvest is on a later game day than the
+    -- previous record.
+    --
+    -- The day rule alone shifted AGAIN on the first cut after midnight of one harvest,
+    -- which put the standing crop in lastCrop2 (false Fatigue). historyShiftedThisCycle
+    -- is set at the first cut and cleared (false) at sowing, so one sowing-to-harvest
+    -- cycle shifts one time. The rules, in order:
+    --   - a different crop from lastCrop always shifts, so a missed sowing of a new
+    --     crop cannot freeze the history;
+    --   - a perennial forage (PERENNIAL_FORAGE_NAMES) is cut again and again with no
+    --     sowing between: a cut shifts when more than one period passed since the last
+    --     cut. A cut that continues past midnight, or after a short pause for rain, is
+    --     the same cut. Fatigue never applies to a perennial forage, so this rule only
+    --     keeps its history display. Other crops that regrow use the rules below;
+    --   - the flag is clear, but this cut is the rest of the old standing crop: no
+    --     shift, and the flag stays clear for the new crop. That is so when the next
+    --     crop sown is a different crop (historyCycleCrop) and half a year (6 periods)
+    --     or less passed since the last cut. It is also so when 2 periods or less
+    --     passed since the first sowing pass of the cycle (historyCycleSowDay): no
+    --     crop can be ready that soon. The fastest crops (soybean, spinach) need 3
+    --     period changes from sowing to harvest, so at least 2 periods and 1 day; in
+    --     the DAILY growth mode, at least 3 days. Examples: the same crop drilled
+    --     behind the combine, a seeder whose root is over this field, or a rain pause
+    --     after such a sowing;
+    --   - the flag is clear: shift (the first cut of the cycle);
+    --   - the flag is set, or nil (an old save, or no sowing or harvest since this
+    --     build): shift only when more than half a year (6 periods) passed since the
+    --     last cut. That is a new crop that no sowing reached, for example a crop that
+    --     the game planted on land that no farm owns (FieldManager NPC fields) and that
+    --     a harvest mission cut, or a crop set with gsFieldSetState. A shorter gap is
+    --     the same harvest, also when it continues past midnight or after a pause.
     local currentDay = (g_currentMission and g_currentMission.environment
                         and g_currentMission.environment.currentDay) or 0
-    if field.lastCrop ~= fruitDesc.name or field.lastHarvest ~= currentDay then
+    local shiftedThisCycle = field.historyShiftedThisCycle
+    local daysSinceCut = currentDay - (field.lastHarvest or 0)
+    local daysPerPeriod = (g_currentMission and g_currentMission.environment
+                           and g_currentMission.environment.daysPerPeriod) or 1
+    local halfYearDays = 6 * daysPerPeriod
+    local growthMode = g_currentMission and g_currentMission.missionInfo
+                       and g_currentMission.missionInfo.growthMode
+    local noCropReadyDays = (GrowthMode ~= nil and growthMode == GrowthMode.DAILY) and 2
+                            or 2 * daysPerPeriod
+    local forageCut = SoilConstants.PERENNIAL_FORAGE_NAMES ~= nil
+        and SoilConstants.PERENNIAL_FORAGE_NAMES[string.lower(fruitDesc.name or "")] == true
+    local newHarvestEvent
+    local markCycle = true
+    if field.lastCrop ~= fruitDesc.name then
+        newHarvestEvent = true
+    elseif forageCut then
+        newHarvestEvent = daysSinceCut > daysPerPeriod
+    elseif shiftedThisCycle == false and field.historyCycleCrop ~= nil
+           and field.historyCycleCrop ~= fruitDesc.name and daysSinceCut <= halfYearDays then
+        newHarvestEvent = false
+        markCycle = false
+    elseif shiftedThisCycle == false and field.historyCycleSowDay ~= nil
+           and (currentDay - field.historyCycleSowDay) <= noCropReadyDays then
+        newHarvestEvent = false
+        markCycle = false
+    elseif shiftedThisCycle == false then
+        newHarvestEvent = true
+    else
+        newHarvestEvent = daysSinceCut > halfYearDays
+    end
+    if newHarvestEvent then
         field.lastCrop3 = field.lastCrop2
         field.lastCrop2 = field.lastCrop
     end
+    if markCycle then field.historyShiftedThisCycle = true end
 
     -- Look up crop-specific extraction rates (how much N/P/K this crop removes from soil)
     -- Different crops have different nutrient demands:
@@ -6142,19 +6227,10 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
     -- (1 = crop present), NOT actual grain volume. Area is always the reliable value.
     -- factor = areaHa / fieldAreaHa  =>  proportional slice of field depleted this call.
     local fieldAreaHa = (field.fieldArea and field.fieldArea > 0) and field.fieldArea or 1.0
-    local factor
-    local areaHa = 0
-    if area and area > 0 then
-        if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then
-            SoilLogger.debug("updateFieldNutrients: getFruitPixelsToSqm unavailable - skipping depletion for field %d", fieldId)
-            return
-        end
-        areaHa = MathUtil.areaToHa(area, g_currentMission:getFruitPixelsToSqm())
-        factor = (areaHa / fieldAreaHa) * SoilConstants.HARVEST_HA_FACTOR
-        SoilLogger.debug("Harvest factor: area=%.0fpx areaHa=%.6f fieldHa=%.2f factor=%.6f", area, areaHa, fieldAreaHa, factor)
-    else
-        return
-    end
+    -- (A cut with no area, or with no pixel scale, returned above.)
+    local areaHa = MathUtil.areaToHa(area, g_currentMission:getFruitPixelsToSqm())
+    local factor = (areaHa / fieldAreaHa) * SoilConstants.HARVEST_HA_FACTOR
+    SoilLogger.debug("Harvest factor: area=%.0fpx areaHa=%.6f fieldHa=%.2f factor=%.6f", area, areaHa, fieldAreaHa, factor)
 
     -- Step 2: Apply difficulty multiplier
     -- Simple (0.7x): 30% less depletion, easier for new players
@@ -8810,6 +8886,16 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             setXMLString(xmlFile, fieldKey .. "#lastCrop", field.lastCrop or "")
             setXMLString(xmlFile, fieldKey .. "#lastCrop2", field.lastCrop2 or "")
             setXMLString(xmlFile, fieldKey .. "#lastCrop3", field.lastCrop3 or "")
+            -- Three states: absent (nil, old rule), 0 (false), 1 (true).
+            if field.historyShiftedThisCycle ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle", field.historyShiftedThisCycle and 1 or 0)
+            end
+            if field.historyCycleCrop ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#historyCycleCrop", field.historyCycleCrop)
+            end
+            if field.historyCycleSowDay ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay", field.historyCycleSowDay)
+            end
             setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
             setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
             setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
@@ -9051,6 +9137,19 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             sessionCoverageCells = {},
             sessionLastProduct = nil,
         }
+        -- An old soilData.xml has no attribute: the flag stays nil.
+        local historyShifted = getXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle")
+        if historyShifted ~= nil then
+            self.fieldData[fieldId].historyShiftedThisCycle = (historyShifted == 1)
+        end
+        local historyCycleCrop = getXMLString(xmlFile, fieldKey .. "#historyCycleCrop")
+        if historyCycleCrop ~= nil and historyCycleCrop ~= "" then
+            self.fieldData[fieldId].historyCycleCrop = historyCycleCrop
+        end
+        local historyCycleSowDay = getXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay")
+        if historyCycleSowDay ~= nil then
+            self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
+        end
 
         -- Organic certification state (leaves the field conventional if absent)
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -9340,6 +9439,16 @@ function SoilFertilitySystem:getSoilStateTable()
                 end
                 e.sf79PHPending = pt
             end
+            -- The crop-cycle flag (matches XML save); nil is left out.
+            if type(field.historyShiftedThisCycle) == "boolean" then
+                e.historyShiftedThisCycle = field.historyShiftedThisCycle
+            end
+            if type(field.historyCycleCrop) == "string" then
+                e.historyCycleCrop = field.historyCycleCrop
+            end
+            if type(field.historyCycleSowDay) == "number" then
+                e.historyCycleSowDay = field.historyCycleSowDay
+            end
             -- Organic certification sub-table (only when present).
             if field.organic then
                 e.organic = {
@@ -9482,6 +9591,16 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 sessionCoverageCells  = {},
                 sessionLastProduct    = nil,
             }
+            -- An old snapshot has no key: the flag stays nil.
+            if type(e.historyShiftedThisCycle) == "boolean" then
+                f.historyShiftedThisCycle = e.historyShiftedThisCycle
+            end
+            if type(e.historyCycleCrop) == "string" and e.historyCycleCrop ~= "" then
+                f.historyCycleCrop = e.historyCycleCrop
+            end
+            if type(e.historyCycleSowDay) == "number" then
+                f.historyCycleSowDay = e.historyCycleSowDay
+            end
             -- Organic certification (leaves the field conventional if absent).
             if e.organic and e.organic.state and e.organic.state ~= "" then
                 f.organic = {
