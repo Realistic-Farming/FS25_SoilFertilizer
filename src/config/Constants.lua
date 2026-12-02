@@ -417,8 +417,10 @@ SoilConstants.CROP_ROTATION = {
     LEGUME_GROWTH_N_PER_DAY = 0.15,  -- small live N trickle while a legume is standing (nodule fixation surplus, #674) - deliberately well below the post-crop bonus so we don't double-count
     FATIGUE_MULTIPLIER      = 1.15,  -- nutrient extraction ×1.15 for same-crop consecutive seasons
     -- alfalfa == luzerne (NA vs EU name); greenbean/green_beans match field beans.
+    -- pea is the FS25 fruit name (PEA, lower-cased by the readers); peas stays for maps
+    -- and mods that use that name.
     -- All fix nitrogen, so rotating away from them earns the spring N bonus (#694).
-    LEGUMES = { soybean = true, peas = true, beans = true, luzerne = true, clover = true,
+    LEGUMES = { soybean = true, pea = true, peas = true, beans = true, luzerne = true, clover = true,
                 alfalfa = true, greenbean = true, green_beans = true },
 }
 
