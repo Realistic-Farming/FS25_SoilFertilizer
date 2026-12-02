@@ -1394,27 +1394,34 @@ function HookManager:installEffectTypeHook()
                 return origOnEnd(self, ...)
             end
 
-            -- Swap FillType global: FillType.LIQUIDFERTILIZER → our custom index
+            -- Build both swapped tables before either global changes, so an error
+            -- here cannot leave one global swapped.
+            -- FillType copy: FillType.LIQUIDFERTILIZER → our custom index
             local origFT = globalEnv.FillType
             local newFT  = {}
             for k, v in pairs(origFT) do newFT[k] = v end
             newFT[vName] = sprayFT
-            globalEnv.FillType = newFT
 
-            -- Swap SprayType global: SprayType.LIQUIDFERTILIZER → our custom spray type index
+            -- SprayType copy: SprayType.LIQUIDFERTILIZER → our custom spray type index
             local origST    = globalEnv.SprayType
             local customSTD = g_sprayTypeManager and g_sprayTypeManager:getSprayTypeByFillTypeIndex(sprayFT)
+            local newST     = nil
             if customSTD then
-                local newST = {}
+                newST = {}
                 for k, v in pairs(origST) do newST[k] = v end
                 newST[vName] = customSTD.index
-                globalEnv.SprayType = newST
             end
 
-            origOnEnd(self, ...)
+            globalEnv.FillType = newFT
+            if newST then globalEnv.SprayType = newST end
+
+            -- An error in the original must not leave the globals swapped for the
+            -- session: restore both, then raise the same error for the caller.
+            local ok, err = pcall(origOnEnd, self, ...)
 
             globalEnv.FillType = origFT
-            if customSTD then globalEnv.SprayType = origST end
+            if newST then globalEnv.SprayType = origST end
+            if not ok then error(err, 0) end
         end
         self:registerCleanup("Sprayer.onEndWorkAreaProcessing (constant remap)", function()
             Sprayer.onEndWorkAreaProcessing = origOnEnd
