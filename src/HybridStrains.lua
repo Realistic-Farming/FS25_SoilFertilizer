@@ -154,7 +154,8 @@ end
 ---@param _m2 string
 ---@return string|nil
 function HybridStrains.strainForPair(field, _m1, _m2)
-    local crop = field and field.lastCrop
+    -- The crop in the ground, not last year's harvest. CD15 passes lastCrop only.
+    local crop = field and (field.sownCrop or field.lastCrop)
     if type(crop) == "string" and crop ~= "" then
         local family = SoilConstants.HYBRID_CROP_FAMILY[string.lower(crop)]
         if family ~= nil then return "resistant_complex_" .. family end

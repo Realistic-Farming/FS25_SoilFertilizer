@@ -1202,9 +1202,12 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     -- Record the crop being seeded so the HUD/map show it right away (#661). Live FieldState
     -- detection only returns the new crop once the sampled point (field centroid) has actually
     -- been seeded, so on a half-finished pass the readout fell back to lastCrop and showed the
-    -- PREVIOUS crop (e.g. "beans" while drilling wheat). sownCrop is a display-only bridge:
-    -- it does NOT touch the lastCrop rotation-history chain (kept intact for #204) and is
-    -- cleared on harvest. getFieldInfo prefers it over lastCrop when no live crop is detected.
+    -- PREVIOUS crop (e.g. "beans" while drilling wheat). sownCrop is a bridge to the crop in
+    -- the ground: it does NOT touch the lastCrop rotation-history chain (kept intact for #204)
+    -- and is cleared on harvest and by a full establishment kill (EstablishmentFailure
+    -- _recordFullKill). getFieldInfo prefers it over lastCrop when no live crop is detected.
+    -- Disease selection reads it too (the selectDisease callers, the hybrid strainForPair,
+    -- the scout report and the admin Set Disease list), so it is not display-only.
     if seedsFruitType and g_fruitTypeManager then
         local seedDesc = g_fruitTypeManager:getFruitTypeByIndex(seedsFruitType)
         if seedDesc and seedDesc.name and seedDesc.name ~= "" then
@@ -2476,7 +2479,9 @@ function SoilFertilitySystem:_updateActiveDisease(fieldId, field, season, isRain
 
         local _, isCool = self:_diseaseClimateNow(season)
         local seed = fieldId * 1000 + (currentDay or 0)
-        local picked = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isRaining, isCool, seed)
+        -- The crop in the ground, not last year's harvest. getFieldInfo uses the same fallback
+        -- when it detects no live crop.
+        local picked = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isRaining, isCool, seed)
         if picked then
             field.activeDisease = picked
             field.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(picked)
@@ -2509,7 +2514,7 @@ function SoilFertilitySystem:getScoutReport(fieldId)
             fieldId = fieldId,
             enabled = true,
             discovered = false,
-            crop = field.lastCrop,
+            crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
             fungicideActive = (field.fungicideDaysLeft or 0) > 0,
             fungicideDaysLeft = field.fungicideDaysLeft or 0,
         }
@@ -2533,7 +2538,7 @@ function SoilFertilitySystem:getScoutReport(fieldId)
         fungicideActive = (field.fungicideDaysLeft or 0) > 0,
         fungicideDaysLeft = field.fungicideDaysLeft or 0,
         diseaseId = field.activeDisease,
-        crop = field.lastCrop,
+        crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
     }
 
     if field.activeDisease then
@@ -2723,7 +2728,7 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
     if not effDiseaseId then
         local season = self:_currentSeason()
         local _, isCool = self:_diseaseClimateNow(season)
-        effDiseaseId = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isWet, isCool,
+        effDiseaseId = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isWet, isCool,
             fieldId * 1000 + (self:_currentDay() or 0))
     end
 
@@ -2819,7 +2824,7 @@ function SoilFertilitySystem:debugSetDisease(fieldId, pressure, diseaseId)
     else
         local season = self:_currentSeason()
         local isWet, isCool = self:_diseaseClimateNow(season)
-        local picked = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isWet, isCool,
+        local picked = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isWet, isCool,
             fieldId * 1000 + (self:_currentDay() or 0))
         field.activeDisease = picked
         field.activeDiseaseSeverity = picked and SoilDiseaseSystem.yieldSeverity(picked) or 1.0
@@ -2836,7 +2841,7 @@ function SoilFertilitySystem:debugSetDisease(fieldId, pressure, diseaseId)
 
     self:log("[DebugDisease] Field %d: pressure=%.0f disease=%s",
         fieldId, field.diseasePressure, tostring(field.activeDisease or "none"))
-    return true, { pressure = field.diseasePressure, disease = field.activeDisease, crop = field.lastCrop }
+    return true, { pressure = field.diseasePressure, disease = field.activeDisease, crop = field.sownCrop or field.lastCrop }
 end
 
 -- Hook delegate: called by HookManager on environment update
