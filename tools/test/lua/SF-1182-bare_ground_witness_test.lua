@@ -113,6 +113,7 @@ do
   T.eq("H6 with no work area type the sprayer is not asked", F.ENGINE.canAccess(1, 2, 3, sprayer(true), nil), false)
   owner = 1
   T.eq("H7 owned land with no sprayer test: the farmland manager answers", F.ENGINE.canAccess(1, 2, 3, nil, 18), true)
+  T.eq("H14 NAMED: a no from the sprayer stands on owned land (a mission vehicle off its contract)", F.ENGINE.canAccess(1, 2, 3, sprayer(false), 18), false)
   g_farmlandManager = savedFm
   fill(0)
   local o = opts()
