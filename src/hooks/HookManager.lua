@@ -4478,16 +4478,21 @@ function HookManager:installMowerYieldHook()
                     return
                 end
 
-                local modifier = g_SoilFertilityManager.soilSystem:computeMowerYieldModifier(fieldId)
-                for _, converterData in pairs(spec.fruitTypeConverters) do
+                -- The converters are keyed by their input fruit type index (Mower LUADOC:
+                -- processMowerArea passes the key to updateMowerArea), and the modifier
+                -- depends on that fruit (#1192: soybean and pea take the combine's share).
+                local soilSystem = g_SoilFertilityManager.soilSystem
+                for inputFruitType, converterData in pairs(spec.fruitTypeConverters) do
+                    local modifier = soilSystem:computeMowerYieldModifier(fieldId, inputFruitType)
                     -- Capture the pristine factor once; always scale from it so passes never compound.
                     if converterData._sfBaseCF == nil then
                         converterData._sfBaseCF = converterData.conversionFactor
                     end
                     converterData.conversionFactor = converterData._sfBaseCF * modifier
-                end
-                if modifier ~= 1.0 then
-                    SoilLogger.debug("[MowerYield] Field %d forage modifier=%.3f", fieldId, modifier)
+                    if modifier ~= 1.0 then
+                        SoilLogger.debug("[MowerYield] Field %d fruit %s forage modifier=%.3f",
+                            fieldId, tostring(inputFruitType), modifier)
+                    end
                 end
             end)
             if not ok then

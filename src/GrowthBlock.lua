@@ -604,6 +604,16 @@ function GrowthBlock:_captureCell(farmlandId, vm, cx, cz, radius, regionKey)
     local fruitDesc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(fruitIndex)
     if fruitDesc == nil then return false end
     if fruitDesc:getIsCut(state) or fruitDesc:getIsWithered(state) then return false end
+    -- [#1192] The plan's blocked flag was set when the plan was built, from the fruit
+    -- there then. Soybean or pea sown since then would be held for low N, which they
+    -- are exempt from: on those crops ask the mask again (it reads the fruit now) and
+    -- capture only when the square is still blocked. An unproved read (nil) does not
+    -- capture: holding a sown soybean for N is the worse error.
+    if NExempt ~= nil and NExempt.isExemptCropName(fruitDesc.name) then
+        local v = self:_viability()
+        local info = v and v:getCellGrowthInfo(farmlandId, cx, cz)
+        if info == nil or not info.blocked then return false end
+    end
     -- Write-once ACTIVE capture: state + fruit with the ACTIVE flag.
     return self:_writePair(vm, cx, cz, state, fruitIndex, true, false, radius)
 end

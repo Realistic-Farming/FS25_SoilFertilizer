@@ -511,3 +511,14 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Soybean and pea lose no yield to low soil N (#1192, part a) (2026-12-03)
+- [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
+- [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients` calls it, so `computeYieldModifier`, ZoneYield's baseline and capture and `getFieldInfo.yieldEfficiency` follow. `SoilSettingsGUI:consoleCommandFieldForecast` calls it instead of its own copy.
+- [x] `computeMowerYieldModifier(fieldId, fruitTypeIndex)`: an exempt input fruit takes the combine's share (own tier, N 0); others keep the tolerant tier. The mower hook computes it per converter, keyed by the converter's input fruit.
+- [x] `ViabilityMask.nitrogenExemptAt` / `nitrogenBandAt`: the plan squares and `getCellGrowthInfo` give the N band no vote on an exempt fruit. `GrowthBlock:_captureCell` asks the mask again on an exempt fruit, so a crop sown after the day's plan is not held for N (an unproved read does not hold it). The fruit is read only for a BLOCKED or EXCELLENT N vote.
+- [x] `ZoneYield`: save marker `#legumeNExempt` (XML and the StateLedger table). A block without it reopens READY soybean and pea receipts to PENDING; FROZEN receipts and other fruits are left alone.
+- [x] `tools/test/lua/prelude.lua`: `setXMLBool` / `getXMLBool` (nil for a missing path, as the engine).
+- [~] In game (owed): a soybean harvest at N 5 and N 50 gives the same scalar and litres per hectare; soybean and wheat strips on N 10 over one growth period.
+- [ ] Known gap: the plan's flag follows the fruit read by the daily pass. Wheat sown on low-N ground after a soybean harvest, before the next daily pass, is not held at that period's START (one period at most).
+- [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged, so N still runs down under them; pea has no row in `CROP_EXTRACTION`; swathing a cereal is cut on the tolerant tier.

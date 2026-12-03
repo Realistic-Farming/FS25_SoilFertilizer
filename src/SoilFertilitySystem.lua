@@ -524,17 +524,7 @@ function SoilFertilitySystem:_yieldModifierFromNutrients(field, cropName, nVal, 
 
     -- Nutrient-based modifier (only when nutrientCycles enabled, skipped for grass/non-crop)
     if self.settings.nutrientCycles and ys and not isGrass then
-        local tier     = ys.CROP_TIERS[cropName] or ys.DEFAULT_TIER
-        local tierData = ys.TIERS[tier]
-        local thresh   = ys.OPTIMAL_THRESHOLD
-
-        local nDef = math.max(0, thresh - nVal) / thresh
-        local pDef = math.max(0, thresh - pVal) / thresh
-        local kDef = math.max(0, thresh - kVal) / thresh
-
-        local avgDef = (nDef + pDef + kDef) / 3
-
-        local nutrientPenalty = math.min(ys.MAX_PENALTY, avgDef * tierData.scale)
+        local nutrientPenalty, tier = self:_nutrientPenalty(cropName, nVal, pVal, kVal)
         if nutrientPenalty > 0 then
             modifier = modifier * (1.0 - nutrientPenalty)
             plog("Nutrient penalty field %d (%s/%s): N=%.0f P=%.0f K=%.0f → -%.0f%%",
@@ -633,6 +623,41 @@ function SoilFertilitySystem:_yieldModifierFromNutrients(field, cropName, nVal, 
     return modifier
 end
 
+--- The N/P/K share of the yield cut, the one place it is computed: the harvest
+--- (through _yieldModifierFromNutrients, so also ZoneYield's capture and the
+--- monitor forecast), the swath mower path and the console forecast all call it.
+--- Each nutrient's deficit below OPTIMAL_THRESHOLD is a fraction of it; the
+--- average of the three, times the crop tier's scale, capped at MAX_PENALTY.
+--- [#1192] For soybean and pea (NExempt) the N deficit counts as 0 and the average
+--- stays over three nutrients, so low P and K cost these crops what they cost any
+--- other crop of the same tier.
+---@param cropName string|nil  Fruit name, any letter case
+---@param nVal number
+---@param pVal number
+---@param kVal number
+---@param tierOverride string|nil  A YIELD_SENSITIVITY.TIERS key used instead of the crop's own tier
+---@return number penalty  0 .. MAX_PENALTY
+---@return string|nil tier  The tier used
+function SoilFertilitySystem:_nutrientPenalty(cropName, nVal, pVal, kVal, tierOverride)
+    local ys = SoilConstants.YIELD_SENSITIVITY
+    if not ys then return 0, nil end
+    local crop     = type(cropName) == "string" and string.lower(cropName) or ""
+    local tier     = tierOverride or ys.CROP_TIERS[crop] or ys.DEFAULT_TIER
+    local tierData = ys.TIERS[tier]
+    if not tierData then return 0, tier end
+    local thresh   = ys.OPTIMAL_THRESHOLD
+
+    local nDef = 0
+    if not (NExempt and NExempt.isExemptCropName(crop)) then
+        nDef = math.max(0, thresh - (nVal or 0)) / thresh
+    end
+    local pDef = math.max(0, thresh - (pVal or 0)) / thresh
+    local kDef = math.max(0, thresh - (kVal or 0)) / thresh
+
+    local avgDef = (nDef + pDef + kDef) / 3
+    return math.min(ys.MAX_PENALTY, avgDef * tierData.scale), tier
+end
+
 --- Organic-matter yield factor (#695). Shared by the row-crop yield modifier and the
 --- mower forage modifier (#696) so hay and grain respond to soil health identically.
 --- Returns a multiplier that may sit slightly above 1.0 on well-built soil.
@@ -687,9 +712,15 @@ end
 --- the mower path needs its own nutrient read. Uses the "tolerant" tier (matching
 --- alfalfa/luzerne/clover) plus the shared OM factor. Weed/pest/disease are intentionally
 --- excluded - forage quality is not tracked per field.
+--- [#1192] A map's MOWER fruit type converter can take soybean as an input fruit, and
+--- Soil's pickup header hook only records underwrite data (no yield cut), so on that
+--- route this factor is the crop's only Soil cut. For an N-exempt input fruit (NExempt)
+--- the N/P/K share is the combine's: the crop's own tier, with N counted as 0. Every
+--- other input fruit keeps the tolerant tier.
 ---@param fieldId number
+---@param fruitTypeIndex number|nil  The converter's input fruit type; nil keeps the tolerant tier
 ---@return number modifier  Multiplier applied to windrow liters (≤ ~1.05)
-function SoilFertilitySystem:computeMowerYieldModifier(fieldId)
+function SoilFertilitySystem:computeMowerYieldModifier(fieldId, fruitTypeIndex)
     if not self.settings.enabled or not self.settings.nutrientCycles then return 1.0 end
     local field = self.fieldData[fieldId]
     if not field then return 1.0 end
@@ -697,13 +728,14 @@ function SoilFertilitySystem:computeMowerYieldModifier(fieldId)
     if not ys then return 1.0 end
 
     local modifier = 1.0
-    local tierData = ys.TIERS and ys.TIERS["tolerant"]
-    if tierData then
-        local thresh = ys.OPTIMAL_THRESHOLD
-        local nDef = math.max(0, thresh - (field.nitrogen   or 0)) / thresh
-        local pDef = math.max(0, thresh - (field.phosphorus or 0)) / thresh
-        local kDef = math.max(0, thresh - (field.potassium  or 0)) / thresh
-        local penalty = math.min(ys.MAX_PENALTY, ((nDef + pDef + kDef) / 3) * tierData.scale)
+    local cropName, tierOverride = nil, "tolerant"
+    if NExempt and NExempt.isExemptFruitIndex(fruitTypeIndex) then
+        local desc = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
+        cropName, tierOverride = desc.name, nil
+    end
+    if tierOverride == nil or (ys.TIERS and ys.TIERS[tierOverride]) then
+        local penalty = self:_nutrientPenalty(cropName, field.nitrogen, field.phosphorus,
+            field.potassium, tierOverride)
         modifier = modifier * (1.0 - penalty)
     end
 

@@ -1468,16 +1468,12 @@ function SoilSettingsGUI:consoleCommandFieldForecast(fieldId)
                 return string.format("Field %d: crop '%s' has no yield forecast (non-row-crop)", fid, cropLower)
             end
 
-            local tier     = ys.CROP_TIERS[cropLower] or ys.DEFAULT_TIER
-            local tierData = ys.TIERS[tier]
             local thresh   = ys.OPTIMAL_THRESHOLD
-
-            local nDef   = math.max(0, thresh - info.nitrogen.value)   / thresh
-            local pDef   = math.max(0, thresh - info.phosphorus.value) / thresh
-            local kDef   = math.max(0, thresh - info.potassium.value)  / thresh
-            local avgDef = (nDef + pDef + kDef) / 3
-
-            local penalty    = math.min(ys.MAX_PENALTY, avgDef * tierData.scale)
+            -- The harvest's own N/P/K share (#1192: one formula, so soybean and pea are
+            -- not cut for N here either).
+            local penalty, tier = g_SoilFertilityManager.soilSystem:_nutrientPenalty(cropLower,
+                info.nitrogen.value, info.phosphorus.value, info.potassium.value)
+            local tierData   = ys.TIERS[tier] or ys.TIERS[ys.DEFAULT_TIER]
             local penaltyPct = math.floor(penalty * 100 + 0.5)
             -- Use getFieldUrgency so this score matches the Soil Report sort order
             local urgency    = math.floor(g_SoilFertilityManager.soilSystem:getFieldUrgency(fid) + 0.5)
