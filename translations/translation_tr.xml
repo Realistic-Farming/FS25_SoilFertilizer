@@ -1478,6 +1478,7 @@
     <e k="sf_tgt_state_waiting" v="OTO: sunucu bekleniyor" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="OTO: hedef kullanılamıyor" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="OTO duraklatıldı: büyüyen ürün yok" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="OTO duraklatıldı: ekilmemiş arazi" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="OTO duraklatıldı: hedef kullanılamıyor" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="OTO duraklatıldı: ürün sınırı" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="OTO duraklatıldı: tarla sınırı" eh="60f069bc" />
@@ -1491,6 +1492,8 @@
     <e k="sf_tgt_r_doubled" v="OTO duraklatıldı: çift doz açık" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="OTO: çalışma izi hazırlanıyor" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Manuel uygulama için OTO'yu kapatın." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Manuel uygulama için OTO'yu kapatmak üzere %s tuşuna basın." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="OTO'yu kapatmak için Kontroller'de %s eylemine bir tuş atayın." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Bom altında toprak okuması yok." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Bom harita kenarını aşıyor." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="İlk bom çizgisi, ücret alınmadı." eh="3624faad" />

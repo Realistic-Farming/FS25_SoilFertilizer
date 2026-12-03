@@ -1477,6 +1477,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: esperando al servidor" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: objetivo no disponible" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO en pausa: sin cultivo en crecimiento" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO en pausa: terreno sin sembrar" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO en pausa: objetivo no disponible" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO en pausa: límite de cultivo" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO en pausa: límite de campo" eh="60f069bc" />
@@ -1490,6 +1491,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO en pausa: dosis doble activada" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: preparando la huella" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Desactiva AUTO para la aplicación manual." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Pulsa %s para desactivar AUTO para la aplicación manual." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Asigna una tecla a %s en Controles para desactivar AUTO." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Sin lectura del suelo bajo la barra." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="La barra sobrepasa el borde del mapa." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Primera línea de barra, sin cargo." eh="3624faad" />

@@ -262,7 +262,8 @@ end
 --- [MAINTENANCE row 211] What a witness refusal may name, so the result carries "one supported
 --- crop and field when known" (Wizard brief :38): the field when the witness read exactly one
 --- (a farmland, and no MIXED_FIELD), and the crop only when it is one supported crop (a crop
---- key, and neither MIXED_CROP nor UNSUPPORTED_CROP), so an unsupported or mixed crop is never
+--- key, and none of MIXED_CROP, UNSUPPORTED_CROP or BARE_GROUND), so an unsupported, mixed or
+--- part-sown crop is never
 --- named as the target crop. A refusal always carries a reason, so a refusal naming a field
 --- stays distinct from a hold (INACTIVE, no reason, a field).
 ---@return number|nil fieldId, number|nil fruitIndex, string|nil cropKey
@@ -274,7 +275,7 @@ function TA.refusalIdentity(verdict)
     if type(verdict.farmlandId) == "number" and verdict.farmlandId > 0 and not has.MIXED_FIELD then
         fieldId = verdict.farmlandId
     end
-    if fieldId == nil or verdict.cropKey == nil or has.MIXED_CROP or has.UNSUPPORTED_CROP then
+    if fieldId == nil or verdict.cropKey == nil or has.MIXED_CROP or has.UNSUPPORTED_CROP or has.BARE_GROUND then
         return fieldId, nil, nil
     end
     return fieldId, verdict.fruitIndex, verdict.cropKey
@@ -577,6 +578,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local soilSystem = self.soilSystem
     local verdict = F.witness(polys, {
         farmId = activeFarmOf(sprayer),
+        vehicle = sprayer, workAreaType = geometry.areaType, openArea = geometry.openArea,
         env = TA.ENGINE or F.ENGINE,
         cache = caches.cells, accessCache = caches.access, cropKeyCache = caches.cropKeys,
         soilRecordFor = function(farmlandId)

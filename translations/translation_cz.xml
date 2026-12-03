@@ -1536,6 +1536,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: čeká na server" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: cíl není dostupný" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO pozastaveno: žádná rostoucí plodina" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO pozastaveno: neoseté pole" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO pozastaveno: cíl není dostupný" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO pozastaveno: hranice plodin" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO pozastaveno: hranice pole" eh="60f069bc" />
@@ -1549,6 +1550,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO pozastaveno: zapnutá dvojitá dávka" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: příprava pracovní stopy" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Pro ruční aplikaci vypněte AUTO." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Stiskněte %s pro vypnutí AUTO a ruční aplikaci." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Pro vypnutí AUTO přiřaďte klávesu akci %s v Ovládání." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Pod ramenem není žádné měření půdy." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Rameno přesahuje okraj mapy." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="První linie ramene, nic neúčtováno." eh="3624faad" />

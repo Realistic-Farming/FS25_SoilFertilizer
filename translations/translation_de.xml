@@ -1495,6 +1495,7 @@
     <e k="sf_tgt_state_waiting" v="Zielautomatik: warte auf den Server" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="Zielautomatik: Ziel nicht verfügbar" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="Zielautomatik pausiert: keine wachsende Kultur" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="Zielautomatik pausiert: unbestellter Boden" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="Zielautomatik pausiert: Ziel nicht verfügbar" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="Zielautomatik pausiert: Kulturgrenze" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="Zielautomatik pausiert: Feldgrenze" eh="60f069bc" />
@@ -1508,6 +1509,8 @@
     <e k="sf_tgt_r_doubled" v="Zielautomatik pausiert: doppelte Menge ist aktiv" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="Zielautomatik: Arbeitsfläche wird vorbereitet" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Zum manuellen Ausbringen die bedarfsgerechte Düngung ausschalten." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="%s drücken, um die bedarfsgerechte Düngung für manuelles Ausbringen auszuschalten." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Unter Steuerung eine Taste für %s zuweisen, um die bedarfsgerechte Düngung auszuschalten." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Kein Bodenwert unter dem Gestänge." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Das Gestänge reicht über den Kartenrand." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Erste Gestängelinie, nichts berechnet." eh="3624faad" />

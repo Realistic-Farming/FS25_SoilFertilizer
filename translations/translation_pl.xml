@@ -1506,6 +1506,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: oczekiwanie na serwer" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: cel niedostępny" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO wstrzymane: brak rosnącej uprawy" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO wstrzymane: niezasiane pole" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO wstrzymane: cel niedostępny" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO wstrzymane: granica upraw" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO wstrzymane: granica pola" eh="60f069bc" />
@@ -1519,6 +1520,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO wstrzymane: włączona podwójna dawka" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: przygotowanie śladu roboczego" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Wyłącz AUTO, aby aplikować ręcznie." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Naciśnij %s, aby wyłączyć AUTO i aplikować ręcznie." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Przypisz klawisz do %s w Sterowaniu, aby wyłączyć AUTO." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Brak odczytu gleby pod belką." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Belka wychodzi poza krawędź mapy." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Pierwsza linia belki, nic nie naliczono." eh="3624faad" />
