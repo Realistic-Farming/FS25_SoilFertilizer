@@ -505,3 +505,9 @@
 - [x] Bars `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions) and group W8 of the MAINT-343 bar; `mutate_maint346.py` (5 of 5 killed) and `mutate_maint343.py` (13 of 13). The four other tests that name `SFNozzleEffects` stay green. Targeted runs only; the whole suite was not rerun.
 - [~] In game: none needed, the behaviour is unchanged.
 - [ ] Known gap, not part of this change: deriving the boundary from the map's own herbicide table, for a map whose weed table differs.
+
+## No credit and no drain on a tick the game processed nothing (2026-12-03)
+- [x] `HookManager.installSprayerAreaHook`: returns when `hasProcessed == false`, after the overlap check and before the credit, coverage and drain guards (#1193). One debug line per three seconds per vehicle.
+- [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.

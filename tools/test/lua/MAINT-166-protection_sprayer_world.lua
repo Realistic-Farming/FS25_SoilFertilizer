@@ -325,7 +325,11 @@ function PSW.new(opts)
   end
 
   --- One sprayer pass through the real hook: `liters` this tick over `cells`.
-  function world:tick(liters, cells)
+  --- `hasProcessed` is what WorkArea:onUpdateTick raises the event with (#1193): omitted or true, a work area
+  --- was active and its processing function ran (every bar before #1193); false, no work area was active
+  --- (raised implement, land the sprayer cannot access) and the processing function never ran; "absent",
+  --- a work area ran and the event is raised with no third argument, as an older caller does.
+  function world:tick(liters, cells, hasProcessed)
     self.boom = cells or {}
     local veh = self.vehicle
     veh.spec_sprayer.workAreaParameters.usage = liters
@@ -338,8 +342,14 @@ function PSW.new(opts)
     POS.waW  = { pt.x + BOOM_HALF, pt.z }
     POS.waH  = { pt.x + BOOM_HALF, pt.z }
     Sprayer.onStartWorkAreaProcessing(veh, 16)
-    veh.spec_workArea.workAreas[1].processingFunction(veh, veh.spec_workArea.workAreas[1], 16)
-    Sprayer.onEndWorkAreaProcessing(veh, 16, true)
+    if hasProcessed ~= false then
+      veh.spec_workArea.workAreas[1].processingFunction(veh, veh.spec_workArea.workAreas[1], 16)
+    end
+    if hasProcessed == "absent" then
+      Sprayer.onEndWorkAreaProcessing(veh, 16)
+    else
+      Sprayer.onEndWorkAreaProcessing(veh, 16, hasProcessed ~= false)
+    end
   end
 
   return world
