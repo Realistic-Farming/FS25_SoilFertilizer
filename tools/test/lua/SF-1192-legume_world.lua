@@ -140,3 +140,25 @@ function SF1192.group(name, fn)
   local ok, err = pcall(fn)
   if not ok then T.ok(name .. " [group raised: " .. tostring(err) .. "]", false) end
 end
+
+-- GUI base classes some screens declare at load (Class(X, Base)); nothing here runs them.
+ScreenElement = ScreenElement or { new = function(_t, mt) return setmetatable({}, mt) end }
+TabbedMenuFrameElement = TabbedMenuFrameElement or {}
+-- SoilPDAScreen appends to three mission functions at load. Utils.appendedFunction
+-- calls the old function, then the new one, with the same arguments.
+Utils = Utils or {}
+Utils.appendedFunction = Utils.appendedFunction or function(old, new)
+  return function(...) if old then old(...) end return new(...) end
+end
+Mission00 = Mission00 or {}
+FSBaseMission = FSBaseMission or {}
+
+-- A text widget that records what it was given.
+function SF1192.widget(name)
+  local w = { name = name }
+  function w:setText(t) self.text = t end
+  function w:setTextColor(r, g, b, a) self.color = { r, g, b, a } end
+  function w:setVisible(v) self.visible = v end
+  function w:getText() return self.text end
+  return w
+end

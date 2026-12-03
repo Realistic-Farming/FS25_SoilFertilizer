@@ -508,3 +508,15 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bars: `SF-1192-legume_yield_test.lua` (158 assertions) and `SF-1192-legume_growth_test.lua` (62 assertions); both red on development. `mutate_sf1192_yield.py` (17 mutants) and `mutate_sf1192_growth.py` (8 mutants), all killed. Whole suite green.
 - [~] Not proved: anything in the game. A soybean harvest at N 5 and at N 50 (same P and K) should fill the same litres per hectare, and a soybean sown on N 10 should come up while wheat beside it is held.
 - Design origin: #1192, the maintainer's decisions of 2026-12-03, with the three-nutrient average (decision 3 as amended; not yet confirmed).
+
+## 2026-12-03: while soybean or pea stands, no Soil screen asks for N (#1192, part b)
+
+- [x] `getFieldInfo` publishes `nitrogenExempt`: true while soybean or pea stands at the field centre, from emergence (growth state 2) to the last harvest-ready state. Sown but not yet up, dead, harvested and stubble are not standing; the normal N rules apply there. The read is a new `FieldState` at the field label, the read the crop name already uses.
+- [x] While it is true the N bar still shows the soil reading, but nothing calls it a problem: the N status word is "Good", the FERT chip and "IN NEED" go, urgency counts no N deficit (still averaged over seven terms), the urgency map layer and the field average follow, the critical-field alert follows urgency, and the crop relationship report gives N "IDEAL" with a new `exempt = true`.
+- [x] Screens: the HUD N row (neutral colour, "Fixed by crop", no target tick or target figure), the HUD auto-rate weight and its Target line, the sprayer info panel's N bar (neutral, no finish flag), the map tooltip (N gap and "Limiting"), both PDAs (needs list, plan band "N: not needed", merged blocks), the Soil Treatment advice and plan rows, the field detail dialog, the console and the guide.
+- [x] Visible edge: when the field centre is harvested, N returns to its normal status at once (a field at N 10 goes from Good to Poor, FERT and urgency return).
+- [x] Other mods: SeasonalCropStress and DairyCore read the status word and the relationship report, so they stop treating low N on these crops as a shortfall; FarmTablet shows the same status, FERT and urgency.
+- [x] Four new strings in all 27 language files, as `[EN]` placeholders for translation.
+- [x] Bars: `SF-1192-legume_field_flag_test.lua` (163 assertions) and `SF-1192-legume_screens_test.lua` (110 assertions); red with the change taken out. `mutate_sf1192_flag.py` (21 mutants) and `mutate_sf1192_screens.py` (12 mutants), all killed. Whole suite green.
+- [~] Not proved: anything in the game, and multiplayer (each machine computes the flag from its own density maps; not checked on a second machine). The N map layer keeps soil-test colours: the colour table is one per layer for the whole map.
+- Design origin: #1192, the maintainer's decisions 5, 6 and 7 of 2026-12-03, with the status word "Good" (not yet confirmed).

@@ -1988,6 +1988,16 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
             displayStatus = "Poor"
         end
     end
+    -- [#1192] While soybean or pea stands, the N bar still shows the soil reading, in a
+    -- neutral colour, with the word "Fixed by crop" in place of a status.
+    -- No target tick, no minimum tick and no "/target" suffix either: nothing points at a need.
+    local statusWord = nil
+    local nExempt = baseLabel == "N" and info ~= nil and info.nitrogenExempt == true
+    if nExempt then
+        displayCol = SoilHUD.C_LABEL
+        statusWord = SoilL10n.tr("sf_n_fixed_by_crop", "Fixed by crop")
+        cropTarget = nil
+    end
 
     cy = cy - rowH
 
@@ -2070,7 +2080,8 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     -- The fair/good yellow tick was removed (#554): with per-crop optimal ticks
     -- already shown in cyan, having fair above the orange minimum caused the cyan
     -- target to appear "outside" the high/low range on well-stocked crops.
-    local thresholdKey = baseLabel == "N" and "nitrogen"
+    local thresholdKey = nExempt and nil
+                      or baseLabel == "N" and "nitrogen"
                       or baseLabel == "P" and "phosphorus"
                       or baseLabel == "K" and "potassium"
                       or nil
@@ -2119,7 +2130,7 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     setTextAlignment(RenderText.ALIGN_RIGHT)
     setTextColor(displayCol[1], displayCol[2], displayCol[3], 0.80)
     local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s,
-        SoilHUD.statusText(displayStatus), rowRoom * 0.45)
+        statusWord or SoilHUD.statusText(displayStatus), rowRoom * 0.45)
     setTextAlignment(RenderText.ALIGN_LEFT)
     setTextColor(displayCol[1], displayCol[2], displayCol[3], 1.0)
     SoilHUD.drawFitted(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, valStr,
@@ -2478,7 +2489,8 @@ function SoilHUD:_calcCropTargetRateIdx(fillType)
     local weightedDef  = 0
     local anyDeficit   = false
 
-    if profile.N and profile.N > 0 and ct.N and ct.N.opt > 0 then
+    -- [#1192] No N weight while soybean or pea stands: N is not a need there.
+    if profile.N and profile.N > 0 and ct.N and ct.N.opt > 0 and not info.nitrogenExempt then
         local deficit = math.max(0, ct.N.opt - info.nitrogen.value) / ct.N.opt
         if deficit > 0 then anyDeficit = true end
         weightedDef  = weightedDef  + deficit * profile.N
@@ -2515,6 +2527,45 @@ function SoilHUD:_calcCropTargetRateIdx(fillType)
         end
     end
     return bestIdx
+end
+
+--- The legacy Auto-Mode "Target:" line under the rate (not under SF-73 target mode):
+--- the field's crop targets, else the AUTO defaults, for each nutrient the product
+--- carries. nil when the product has no profile or there are no defaults.
+---@param fillType table
+---@return string|nil
+function SoilHUD:_autoTargetText(fillType)
+    local profile = fillType and SoilConstants.FERTILIZER_PROFILES[fillType.name]
+    if not profile then return nil end
+    local defaults = SoilConstants.SPRAYER_RATE.AUTO_RATE_TARGETS
+    if not defaults then return nil end
+    local targetText = g_i18n:getText("sf_sprayer_target")
+    local ct = self.cachedFieldInfo and self.cachedFieldInfo.cropTargets
+    local targets = ct and {
+        N  = ct.N and ct.N.opt or defaults.N,
+        P  = ct.P and ct.P.opt or defaults.P,
+        K  = ct.K and ct.K.opt or defaults.K,
+        pH = defaults.pH,
+        OM = defaults.OM,
+    } or defaults
+    local omPrimarySet = SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
+    local isOMPrimary = omPrimarySet and omPrimarySet[fillType.name]
+    local ppm = SoilConstants.PPM_DISPLAY or { N=1, P=1, K=1 }
+    -- Organic products are sized by whichever need is bigger (OM or N/P/K), so show
+    -- the OM target as well as the nutrients - the readout then matches the rate.
+    if isOMPrimary then
+        targetText = targetText .. string.format("%.1f", targets.OM) .. "% OM "
+    end
+    -- [#1192] No N target while soybean or pea stands: N is not a need there.
+    -- An N-only product over soybean or pea then has no target at all: no line.
+    local nExempt = self.cachedFieldInfo and self.cachedFieldInfo.nitrogenExempt
+    local label = targetText
+    if profile.N and profile.N > 0 and not nExempt then targetText = targetText .. math.floor(targets.N * (ppm.N or 1) + 0.5) .. "N " end
+    if profile.P and profile.P > 0 then targetText = targetText .. math.floor(targets.P * (ppm.P or 1) + 0.5) .. "P " end
+    if profile.K and profile.K > 0 then targetText = targetText .. math.floor(targets.K * (ppm.K or 1) + 0.5) .. "K " end
+    if profile.pH and profile.pH > 0 then targetText = targetText .. targets.pH .. "pH " end
+    if nExempt and targetText == label then return nil end
+    return targetText
 end
 
 -- ── SF-73 section 7: the rate panel's target block ──────────────────────────
@@ -3063,34 +3114,10 @@ function SoilHUD:drawSprayerRatePanel()
     -- target block above stands in its place: this line is built from field info and
     -- defaults and cannot stand in for a confirmed footprint result (section 7, :89).
     if isAuto and fillType and tRows == nil then
-        local profile = SoilConstants.FERTILIZER_PROFILES[fillType.name]
-        if profile then
-            local targetText = g_i18n:getText("sf_sprayer_target")
-            local defaults = SoilConstants.SPRAYER_RATE.AUTO_RATE_TARGETS
-            if defaults then
-                local ct = self.cachedFieldInfo and self.cachedFieldInfo.cropTargets
-                local targets = ct and {
-                    N  = ct.N and ct.N.opt or defaults.N,
-                    P  = ct.P and ct.P.opt or defaults.P,
-                    K  = ct.K and ct.K.opt or defaults.K,
-                    pH = defaults.pH,
-                    OM = defaults.OM,
-                } or defaults
-                local omPrimarySet = SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
-                local isOMPrimary = omPrimarySet and omPrimarySet[fillType.name]
-                local ppm = SoilConstants.PPM_DISPLAY or { N=1, P=1, K=1 }
-                -- Organic products are sized by whichever need is bigger (OM or N/P/K), so show
-                -- the OM target as well as the nutrients - the readout then matches the rate.
-                if isOMPrimary then
-                    targetText = targetText .. string.format("%.1f", targets.OM) .. "% OM "
-                end
-                if profile.N and profile.N > 0 then targetText = targetText .. math.floor(targets.N * (ppm.N or 1) + 0.5) .. "N " end
-                if profile.P and profile.P > 0 then targetText = targetText .. math.floor(targets.P * (ppm.P or 1) + 0.5) .. "P " end
-                if profile.K and profile.K > 0 then targetText = targetText .. math.floor(targets.K * (ppm.K or 1) + 0.5) .. "K " end
-                if profile.pH and profile.pH > 0 then targetText = targetText .. targets.pH .. "pH " end
-                setTextColor(0.7, 0.9, 0.7, 0.8)
-                SoilHUD.drawFitted(cx, scrollY - self:py(6)*s, 0.008 * fontMult * s, targetText, pw * 0.94)
-            end
+        local targetText = self:_autoTargetText(fillType)
+        if targetText ~= nil then
+            setTextColor(0.7, 0.9, 0.7, 0.8)
+            SoilHUD.drawFitted(cx, scrollY - self:py(6)*s, 0.008 * fontMult * s, targetText, pw * 0.94)
         end
     end
 

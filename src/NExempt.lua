@@ -28,3 +28,19 @@ function NExempt.isExemptFruitIndex(fruitTypeIndex)
     local desc = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
     return desc ~= nil and NExempt.isExemptCropName(desc.name)
 end
+
+--- True while soybean or pea stands: from emergence (growth state 2; state 1 is the
+--- sown-not-up state of both base-game crops) to the last harvest-ready state
+--- (`desc.maxHarvestingGrowthState`). A dead, harvested or later map-only state is
+--- not standing, even one the map marks as not cut (a stubble state with wheel
+--- tracks, for example). Used for the screens and the field read, never for the yield.
+---@param desc table|nil  FruitTypeDesc
+---@param growthState number|nil  1-based foliage state index (FieldState.growthState)
+---@return boolean
+function NExempt.isStanding(desc, growthState)
+    if desc == nil or type(growthState) ~= 'number' then return false end
+    if not NExempt.isExemptCropName(desc.name) then return false end
+    local maxState = desc.maxHarvestingGrowthState
+    if type(maxState) ~= 'number' then return false end
+    return growthState >= 2 and growthState <= maxState
+end

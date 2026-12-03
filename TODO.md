@@ -522,3 +522,13 @@
 - [~] In game (owed): a soybean harvest at N 5 and N 50 gives the same scalar and litres per hectare; soybean and wheat strips on N 10 over one growth period.
 - [ ] Known gap: the plan's flag follows the fruit read by the daily pass. Wheat sown on low-N ground after a soybean harvest, before the next daily pass, is not held at that period's START (one period at most).
 - [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged, so N still runs down under them; pea has no row in `CROP_EXTRACTION`; swathing a cereal is cut on the tolerant tier.
+
+## While soybean or pea stands, no Soil screen asks for N (#1192, part b) (2026-12-03)
+- [x] `NExempt.isStanding(desc, growthState)`: an exempt crop at state 2 to `maxHarvestingGrowthState`.
+- [x] `SoilFertilitySystem`: `_readLiveCrop(fieldId)` (the field-centre read, now shared), `_nitrogenExemptFor(fruit, state)`, `isNitrogenExemptNow(fieldId)`. `getFieldInfo` returns `nitrogenExempt`; N status "Good", no N term in FERT, `getFieldUrgency` N deficit 0. `_vmComputeUrgency(field, fieldId)` and `_vmDisplayValues(field, fieldId)`; all four callers pass the id.
+- [x] `TargetApplication:getCropNutrientRelationship`: N "IDEAL" with `exempt = true` (field read for FIELD_REPORT, point read for LOCAL).
+- [x] UI: `SoilHUD` (N row, `_calcCropTargetRateIdx`, `_autoTargetText` lifted out of the rate panel), `SoilSprayerInfoPanel`, `SoilMapOverlay` tooltip, `SoilPDAScreen` needs, `RfPdaSoilPanel` plan band, `RfPdaSoilMerge.aggregateInfo`, `SoilTreatmentDialog`, `SoilTreatmentRates`, `SoilFieldDetailDialog`, `SoilGuideDialog`, `SoilSettingsGUI` console. None keeps a crop list.
+- [x] Keys `sf_n_fixed_by_crop`, `sf_treat_n_not_needed`, `sf_pda_target_n_not_needed`, `sf_guide_p3_23b` in all 27 files (`[EN]` placeholders outside English).
+- [~] In game (owed): soybean at state 4, N 10: neutral N bar with "Fixed by crop", no FERT, no N row in Soil Treatment; state 1 and state 9: the red bar and the N row return. Multiplayer client read.
+- [ ] Known limit: a merged PDA block judges N over its non-exempt members, but its PRODUCTS plan is built from the lead field alone (as for P and K today), so a block led by a standing soybean can show N Poor with no N product row.
+- [ ] Known limits: one point per field (the screens switch back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours are unchanged; Smart Sensor, variable rate, See and Spray and AUTO are not part of this change.

@@ -1402,6 +1402,7 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
                 "Organic Matter: %.1f%%\npH: %s\n" ..
                 "Last Crop: %s\nDays Since Harvest: %d\nFertilizer Applied: %.0fL\n" ..
                 "Needs Fertilization: %s\n" ..
+                "Nitrogen Exempt (soybean or pea standing): %s\n" ..
                 "%s" ..
                 "================================",
                 fid,
@@ -1414,6 +1415,7 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
                 info.daysSinceHarvest,
                 info.fertilizerApplied,
                 info.needsFertilization and "Yes" or "No",
+                info.nitrogenExempt and "Yes" or "No",
                 soilClassLine
             )
             print(fInfo)
@@ -1480,7 +1482,7 @@ function SoilSettingsGUI:consoleCommandFieldForecast(fieldId)
 
             -- Recommendations
             local recs = {}
-            if info.nitrogen.value   < thresh then table.insert(recs, "Apply Nitrogen")   end
+            if info.nitrogen.value   < thresh and not info.nitrogenExempt then table.insert(recs, "Apply Nitrogen") end
             if info.phosphorus.value < thresh then table.insert(recs, "Apply Phosphorus") end
             if info.potassium.value  < thresh then table.insert(recs, "Apply Potassium")  end
             if info.pH ~= nil and info.pH < 6.0 then table.insert(recs, "Apply Lime") end
