@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="多雨潮湿" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="自动施肥量" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="根据田地需求自动调节施肥用量" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="播种前补施磷钾" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO 在裸地和残茬上使用矿物磷或钾肥料补充磷和钾" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="绿色" eh="d382816a" />
     <e k="sf_hud_theme_2" v="蓝色" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="琥珀色" eh="88068e33" />
@@ -685,6 +687,7 @@
     <e k="sf_desc_replenishmentRate" v="肥料补充养分的恢复速度" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="使用英制单位（美吨/英亩）" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="喷雾机智能自动调节喷施用量" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO 在没有生长作物的田地上补充磷和钾" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="开启轮作增益与连作衰减机制" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="平板地图当前显示养分图层" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="地图采样点数量（低=8千、中=2万、高=4万）" eh="42503763" />
@@ -1537,6 +1540,7 @@
     <e k="sf_tgt_rel_above" v="偏高" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="未知" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s 施于 %s，%s号田地" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s，播种前补施，田地 %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="喷杆作业轨迹，%s 米土壤单元" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s，范围 %s 至 %s，%s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="限制养分：%s" eh="1c1dc809" />

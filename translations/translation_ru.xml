@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Автоматическое управление нормой" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Автоматически регулирует норму внесения удобрений в зависимости от потребностей поля" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Запас P и K до посева" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO создаёт запас P и K на голой земле и стерне минеральным удобрением с P или K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Зеленый" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Синий" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Янтарный" eh="88068e33" />
@@ -638,6 +640,7 @@
     <e k="sf_desc_replenishmentRate" v="Скорость восполнения элементов" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Имперские единицы (тонны/акр)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Умная норма опрыскивателя" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO создаёт запас P и K на полях без растущей культуры" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Бонусы/штрафы севооборота" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Слой на карте PDA" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Бюджет точек (Низкий=8k, Средний=20k, Высокий=40k)" eh="42503763" />
@@ -1499,6 +1502,7 @@
     <e k="sf_tgt_rel_above" v="выше" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="неизвестно" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s на %s, поле %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, запас до посева, поле %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="След штанги, ячейки почвы %s м" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, окно от %s до %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Лимитирующий элемент: %s" eh="1c1dc809" />

@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="Automatische snelheidscontrole" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Past automatisch de bemestingssnelheid aan op basis van veldbehoeften" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- en K-opbouw vóór het zaaien" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO bouwt P en K op op kale grond en stoppels met een minerale P- of K-meststof" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Groen" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blauw" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Amber" eh="88068e33" />
@@ -670,6 +672,7 @@
     <e k="sf_desc_replenishmentRate" v="Snelheid van nutriëntenherstel door meststof" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Imperiale eenheden gebruiken (US ton/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Slimme sproeierdosering" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO bouwt P en K op op velden zonder groeiend gewas" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Rotatievoordelen en -straffen" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Voedingsstoffenlaag getoond in PDA-kaart" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Steekproefpuntenbudget (Laag=8k, Gem=20k, Hoog=40k)" eh="42503763" />
@@ -1541,6 +1544,7 @@
     <e k="sf_tgt_rel_above" v="boven" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="onbekend" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s op %s, perceel %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, opbouw vóór het zaaien, perceel %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Werkstrook van de boom, bodemcellen van %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, venster %s tot %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Beperkende voedingsstof: %s" eh="1c1dc809" />

@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Velmi vlhké" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="Automatická dávka" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Automaticky upravuje dávkování hnojiva podle potřeb pole" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Zásobní hnojení P a K před setím" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO doplní P a K na holé půdě a strništi minerálním hnojivem s P nebo K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Zelený" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Modrý" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Jantarový" eh="88068e33" />
@@ -685,6 +687,7 @@
     <e k="sf_desc_replenishmentRate" v="Rychlost obnovy živin hnojivem" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Používat imperiální jednotky (US tuny/akr)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Chytré dávkování postřikovače" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO doplní P a K na polích bez rostoucí plodiny" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Výhody a postihy střídání plodin" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Vrstva živin zobrazená na PDA mapě" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Rozpočet vzorkovacích bodů (Nízký=8k, Střední=20k, Vysoký=40k)" eh="42503763" />
@@ -1569,6 +1572,7 @@
     <e k="sf_tgt_rel_above" v="nad" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="neznámé" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s na %s, pole %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, zásobní hnojení před setím, pole %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Stopa ramene, buňky půdy %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, okno %s až %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Limitující živina: %s" eh="1c1dc809" />

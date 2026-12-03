@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Kontrol Laju Otomatis" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Secara otomatis menyesuaikan laju aplikasi pupuk berdasarkan kebutuhan lahan" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Penambahan P dan K sebelum tanam" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO menambah P dan K di tanah kosong dan tunggul dengan pupuk mineral P atau K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Hijau" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Biru" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Amber" eh="88068e33" />
@@ -682,6 +684,7 @@
     <e k="sf_desc_replenishmentRate" v="Kecepatan pemulihan nutrisi pupuk" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Gunakan unit imperial (ton AS/hektar)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Laju aplikasi sprayer cerdas" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO menambah P dan K di ladang tanpa tanaman yang tumbuh" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Manfaat dan penalti rotasi" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Lapisan nutrisi ditunjukkan di peta PDA" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Anggaran titik sampel (Rendah=8k, Sed=20k, Tinggi=40k)" eh="42503763" />
@@ -1557,6 +1560,7 @@
     <e k="sf_tgt_rel_above" v="di atas" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="tidak diketahui" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s pada %s, ladang %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, penambahan sebelum tanam, ladang %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Jejak boom, sel tanah %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, jendela %s sampai %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Nutrisi pembatas: %s" eh="1c1dc809" />

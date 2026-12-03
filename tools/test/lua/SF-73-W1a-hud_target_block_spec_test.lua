@@ -7,8 +7,9 @@
 -- for the sprayer the player sits in and replaces the legacy "Target:" line, which is
 -- built from field info and defaults and cannot stand in for a confirmed footprint.
 --
--- THE ENTRY-POINT BAR is groups E (host) and C (client). E drives the reported case, liquid
--- DAP with AUTO on over a cut crop, through the mod's own installers in installAll's
+-- THE ENTRY-POINT BAR is groups E (host) and C (client). E drives the pause over a cut
+-- crop with AUTO on (urea, an N-only product: since #1182 a mineral P/K product BUILDS
+-- there, group PB), through the mod's own installers in installAll's
 -- order and WorkArea's tick into TargetApplication's refusal, setResult and publish;
 -- the HUD's own update() and drawSprayerRatePanel then draw what production draws. C
 -- takes the stream the server's real publish wrote, reads it into the real
@@ -383,6 +384,9 @@ local function travelPerTick(v) return math.abs(v.lastSpeed) * DT end   -- m/ms 
 
 -- ── the world ───────────────────────────────────────────────────────────────
 local W
+-- #1182: the player's preplantBuild setting in the bench worlds. true is the shipped
+-- default; false is the player's off; "absent" is a settings table from before the setting.
+local BUILD_SETTING = true
 local function newWorld(opts)
   opts = opts or {}
   resetEngine()
@@ -391,6 +395,7 @@ local function newWorld(opts)
   local settings = { enabled = true, autoRateControl = true, showNotifications = true, nutrientCycles = true,
                      replenishmentRate = 3, tuningFertilizerEfficiency = 3, overlapPrevention = opts.overlap == true,
                      multiTankApplication = true }
+  if BUILD_SETTING ~= "absent" then settings.preplantBuild = BUILD_SETTING end
   g_currentMission = {
     time = 1000, terrainSize = ENGINE.TERRAIN,
     missionInfo = { helperBuyFertilizer = opts.buy == true, helperSlurrySource = 1, helperManureSource = 1 },
@@ -515,6 +520,9 @@ DESCS[2].fillType = { title = "Barley" }
 -- The reported product: liquid DAP, one of Soil's custom N/P/K products.
 DECL.LIQUID_DAP = 0.0013
 local DAP = indexOf("LIQUID_DAP")
+-- #1182: a K-only mineral product, for the pre-plant build (group PB).
+DECL.LIQUID_POTASH = 0.0013
+local POTASH_L = indexOf("LIQUID_POTASH")
 local CUT_BARLEY = function() return 2, 9 end     -- the fixture's cut state (getIsCut: s == 9)
 
 -- Every key the block reads, collected from the real module's own tables.
@@ -648,14 +656,15 @@ local function deliver(sentStream)
 end
 
 -- =====================================================================
--- E. THE ENTRY-POINT BAR, host: the reported case (the field-2 DAP check). Liquid
---    DAP with AUTO on over a cut crop. The mod's own installers in installAll's order,
+-- E. THE ENTRY-POINT BAR, host: the pause over a cut crop (the field-2 check). Urea, an
+--    N-only product, with AUTO on over a cut crop: N needs a planned crop, so AUTO pauses
+--    (a mineral P/K product builds there since #1182, group PB). The mod's own installers in installAll's order,
 --    WorkArea's tick through the real usage hook into TA's refusal, setResult and
 --    publish; then the HUD's own update() and drawSprayerRatePanel. Nothing in the
 --    block is handed a result: it reads the soil system as production does.
 -- =====================================================================
 group(function()
-  serverWorld({ product = DAP, ground = CUT_BARLEY })
+  serverWorld({ product = UREA, ground = CUT_BARLEY })
   autoOn(W.v)
   local level0 = tank(W.v)
   run(W.v, 1)
@@ -713,13 +722,13 @@ end)
 --    TA:receive, then the client's HUD (a dedicated server's player)
 -- =====================================================================
 group(function()
-  serverWorld({ product = DAP, ground = CUT_BARLEY, mp = true })
+  serverWorld({ product = UREA, ground = CUT_BARLEY, mp = true })
   autoOn(W.v)
   run(W.v, 1)
   local sent = W.sent[#W.sent]
   T.ok("C1 [reached] the server's real publish sent the refused result", sent ~= nil and sent.result == "INACTIVE")
   local serverTime = g_currentMission.time
-  clientWorld({ product = DAP, time = serverTime })
+  clientWorld({ product = UREA, time = serverTime })
   local dst, faults, whole = deliver(sent.stream)
   T.eq("C2 the event read back through its real stream with no fault, every field consumed",
        tostring(faults) .. "/" .. tostring(whole) .. "/" .. tostring(dst.refused), "0/true/nil")
@@ -1041,7 +1050,7 @@ end)
 -- N. The notice: once per reason in an activation, never per cycle; the setting holds
 -- =====================================================================
 group(function()
-  serverWorld({ product = DAP, ground = CUT_BARLEY, notices = false })
+  serverWorld({ product = UREA, ground = CUT_BARLEY, notices = false })
   autoOn(W.v)
   run(W.v, 3)
   frame(W.hud)
@@ -1113,6 +1122,7 @@ for _, case in ipairs(UNOWNED) do
 end
 group(function()
   FARMLAND_OWNER[7] = nil
+  BUILD_SETTING = false      -- the access answer is read from the pause, not the pre-plant build
   local ok, err = pcall(function()
     serverWorld({ product = DAP, ground = UNOWNED[1].ground })
     W.v.spec_workArea.workAreas[1].requiresOwnedFarmland = false
@@ -1122,10 +1132,12 @@ group(function()
     T.eq("U7 NAMED: a work area with requiresOwnedFarmland false is not refused (native does not ask)", r and table.concat(r.reasons, ","), "BARE_GROUND")
   end)
   FARMLAND_OWNER[7] = 1
+  BUILD_SETTING = true
   assert(ok, err)
 end)
 group(function()
   FARMLAND_OWNER[7] = nil
+  BUILD_SETTING = false      -- the access answer is read from the pause, not the pre-plant build
   local ok, err = pcall(function()
     serverWorld({ product = DAP, ground = UNOWNED[1].ground })
     W.v._missionAllowed = true
@@ -1135,6 +1147,7 @@ group(function()
     T.eq("U6 NAMED: a mission that allows the work is not refused for access", r and table.concat(r.reasons, ","), "BARE_GROUND")
   end)
   FARMLAND_OWNER[7] = 1
+  BUILD_SETTING = true
   assert(ok, err)
 end)
 
@@ -1147,6 +1160,9 @@ end)
 -- (A nil fruit answer is the witness bench's case, SF-1182-bare_ground_witness_test.lua: this
 -- fixture's plane reads a nil override as "no override" and falls through to wheat.)
 local BARE = function() return 0, 0 end
+-- B, K and Z pin the bare-ground PAUSE with liquid DAP: the player's preplantBuild setting
+-- is OFF for them. They are the "setting off restores the pause" rows.
+BUILD_SETTING = false
 for _, case in ipairs({ { name = "0", ground = BARE } }) do
   group(function()
     serverWorld({ product = DAP, ground = case.ground })
@@ -1251,11 +1267,306 @@ group(function()
   T.eq("Z7 no view is not", SoilHUD.isTargetPauseView(nil), false)
 end)
 
+BUILD_SETTING = true
+
+-- =====================================================================
+-- PB. #1182, the pre-plant build (the player setting preplantBuild, ON by default): AUTO
+--     over bare ground or stubble doses a MINERAL P/K product to the build window and never
+--     doses for N. An N-only, organic or mixed NPK product keeps the pause, and so does
+--     every product with the setting off.
+-- =====================================================================
+local PB_BARE_WIN = nil
+local function C_isOutcome(r) return TargetNutrientCore.isOutcome(r) end
+T.eq("PB48 NAMED: the build window is the default row, P 40 and K 40 (the owner's decision 2)",
+     tostring(SoilConstants.SF73_BARE_BUILD.targets.P.opt) .. "/" .. tostring(SoilConstants.SF73_BARE_BUILD.targets.K.opt), "40/40")
+T.eq("PB0 the bench runs these rows with the setting at its shipped default, on (S3 of the setting bench pins the default)",
+     BUILD_SETTING, true)
+group(function()
+  serverWorld({ product = DAP, ground = BARE })
+  paintCarrier(40, 15, 15)   -- P and K well under the build window; N under its window too, which a build ignores
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  local r = runToDose(W.v, 40)
+  T.ok("PB1 [reached] liquid DAP over bare ground doses (" .. tostring(r and r.doseState) .. ", "
+       .. tostring(r and table.concat(r.reasons or {}, ",")) .. ")", r ~= nil and (r.physicalLitres or 0) > 0)
+  T.ok("PB2 product left the tank", tank(W.v) < level0)
+  T.ok("PB3 the binding nutrient is P or K, never N", r ~= nil and (r.binding == nil or r.binding == "P" or r.binding == "K"))
+  T.eq("PB4 the pass names its field and no crop", tostring(r and r.fieldId) .. "/" .. tostring(r and r.cropKey), "7/nil")
+  T.ok("PB6 the N the product carries still lands (N after > N before)",
+       r ~= nil and r.nutrients and r.nutrients.N and r.nutrients.N.after > r.nutrients.N.reading)
+  T.eq("PB7 no PDA pause", W.ss.targetApplication:getLastPauseForField(7), nil)
+  -- the HUD's last-pass rows for the build (the server's own result, as production draws it)
+  T.eq("PB38 [reached] the result is a build outcome", TargetApplication.isBuildOutcome(r), true)
+  PB_BARE_WIN = r and r.nutrients and r.nutrients.P and (tostring(r.nutrients.P.lower) .. "/" .. tostring(r.nutrients.P.upper)
+    .. "|" .. tostring(r.nutrients.K.lower) .. "/" .. tostring(r.nutrients.K.upper))
+  local rows = SoilHUD.formatTargetRows({ details = true, result = r, line = "sf_tgt_title_last" })
+  local text, nRow = {}, false
+  for _, row in ipairs(rows) do
+    text[#text + 1] = row.text
+    if row.text:sub(1, 2) == "N " then nRow = true end
+  end
+  local all = table.concat(text, " | ")
+  T.ok("PB39 NAMED: the pass row says 'pre-plant build, field 7', never 'on ?' (" .. all .. ")",
+       all:find(", pre-plant build, field 7", 1, true) ~= nil and all:find(" on ?", 1, true) == nil)
+  T.eq("PB40 NAMED: and draws no N row (a build has no N target)", nRow, false)
+  local pRow = false
+  for _, t in ipairs(text) do if t:sub(1, 2) == "P " then pRow = true end end
+  T.ok("PB41 the P row is still drawn", pRow)
+end)
+group(function()
+  serverWorld({ product = DAP, ground = BARE })   -- the bench soil: P and K already at the build window
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  local seen = {}
+  for _ = 1, 8 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r then seen[r.doseState] = true end
+  end
+  T.eq("PB7b P and K already built: a pass closes REACHED and nothing is spent",
+       tostring(seen.REACHED == true) .. "/" .. tostring(tank(W.v) == level0), "true/true")
+end)
+group(function()
+  -- N far below any window, P low, K already built: a crop pass would stay short on N; the
+  -- build has no N target, so the pass reaches once P is in its window.
+  serverWorld({ product = DAP, ground = BARE })
+  paintCarrier(5, 15, 45)
+  autoOn(W.v)
+  local seen, last = {}, nil
+  for _ = 1, 40 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r and (r.physicalLitres or 0) > 0 then seen[r.doseState] = true; last = r end
+  end
+  T.ok("PB5 [reached] a dose closed (" .. tostring(last and last.doseState) .. ")", last ~= nil)
+  T.eq("PB5b N is never counted short on a build: no SHORT_BINDING with N alone under its window",
+       seen.SHORT_BINDING == true and last and last.nutrients.P.after >= last.nutrients.P.lower, false)
+  T.ok("PB5c and N is still under its window (the case is real)",
+       last ~= nil and last.nutrients.N.after < last.nutrients.N.lower)
+end)
+group(function()
+  serverWorld({ product = UREA, ground = BARE })
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  for _ = 1, 5 do run(W.v, 1) end
+  local r = W.ss:getApplicationTargetResult(W.v)
+  T.eq("PB8 [reached] urea (N only) over bare ground keeps the pause", r and table.concat(r.reasons or {}, ","), "BARE_GROUND")
+  T.eq("PB9 and spends nothing", tank(W.v), level0)
+end)
+group(function()
+  -- the eligibility rule itself
+  local E = TargetApplication.bareBuildEligible
+  local P = { N = 1, P = 1, K = 0 }
+  T.eq("PB10 bare ground alone, a P product: eligible", E({ farmlandId = 7, reasons = { "BARE_GROUND" } }, P), true)
+  T.eq("PB11 a K-only product: eligible", E({ farmlandId = 7, reasons = { "BARE_GROUND" } }, { N = 0, P = 0, K = 2 }), true)
+  T.eq("PB12 an N-only product: not", E({ farmlandId = 7, reasons = { "BARE_GROUND" } }, { N = 3, P = 0, K = 0 }), false)
+  T.eq("PB13 bare beside stubble: eligible", E({ farmlandId = 7, reasons = { "UNSUPPORTED_CROP", "BARE_GROUND" } }, P), true)
+  T.eq("PB13b stubble alone: eligible", E({ farmlandId = 7, reasons = { "UNSUPPORTED_CROP" } }, P), true)
+  T.eq("PB13c a growing, perennial or unknown crop under the width: not",
+       E({ farmlandId = 7, reasons = { "UNSUPPORTED_CROP" }, notBuildable = true }, P), false)
+  T.eq("PB13d two stubbles (a crop boundary): not", E({ farmlandId = 7, reasons = { "UNSUPPORTED_CROP", "MIXED_CROP" } }, P), false)
+  T.eq("PB13e no reason at all: not", E({ farmlandId = 7, reasons = {} }, P), false)
+  T.eq("PB14 bare on another farm's land: not", E({ farmlandId = 7, reasons = { "BARE_GROUND", "FARM_ACCESS" } }, P), false)
+  T.eq("PB15 bare across a field boundary: not", E({ farmlandId = 7, reasons = { "MIXED_FIELD", "BARE_GROUND" } }, P), false)
+  T.eq("PB16 no field named: not", E({ reasons = { "BARE_GROUND" } }, P), false)
+  T.eq("PB17 any other single reason: not", E({ farmlandId = 7, reasons = { "UNKNOWN_GROUND" } }, P), false)
+  local sfm = g_SoilFertilityManager
+  g_SoilFertilityManager = { settings = { preplantBuild = false } }
+  T.eq("PB18 the setting off: not", E({ farmlandId = 7, reasons = { "BARE_GROUND" } }, P), false)
+  g_SoilFertilityManager = sfm
+  T.eq("PB19 a NaN coefficient is not a product", E({ farmlandId = 7, reasons = { "BARE_GROUND" } }, { N = 0, P = 0/0, K = 0 }), false)
+end)
+group(function()
+  -- the fall case: P/K on the stubble of a harvested crop (the E floor's ground, build on)
+  serverWorld({ product = DAP, ground = CUT_BARLEY })
+  paintCarrier(40, 15, 15)
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  local r = runToDose(W.v, 40)
+  T.ok("PB20 [reached] liquid DAP on cut barley stubble doses (" .. tostring(r and r.doseState) .. ")",
+       r ~= nil and (r.physicalLitres or 0) > 0)
+  T.ok("PB21 product left the tank", tank(W.v) < level0)
+  local win = r and r.nutrients and r.nutrients.P and (tostring(r.nutrients.P.lower) .. "/" .. tostring(r.nutrients.P.upper)
+    .. "|" .. tostring(r.nutrients.K.lower) .. "/" .. tostring(r.nutrients.K.upper))
+  T.eq("PB49 NAMED: stubble builds to the default row's window, not the stubble crop's row (barley P 35, K 35)",
+       tostring(win), tostring(PB_BARE_WIN))
+  T.ok("PB49b [reached] the bare-ground window was recorded", PB_BARE_WIN ~= nil)
+  T.eq("PB22 the pass names its field and no crop (stubble is not the target)",
+       tostring(r and r.fieldId) .. "/" .. tostring(r and r.cropKey) .. "/" .. tostring(r and r.cropFruitIndex), "7/nil/nil")
+  T.eq("PB23 no PDA pause on a dosed pass", W.ss.targetApplication:getLastPauseForField(7), nil)
+end)
+group(function()
+  -- urea on stubble: N needs a planned crop, so the stubble pause stays (fall anhydrous's case)
+  serverWorld({ product = UREA, ground = CUT_BARLEY })
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  for _ = 1, 5 do run(W.v, 1) end
+  local r = W.ss:getApplicationTargetResult(W.v)
+  T.eq("PB24 [reached] urea (N only) on stubble keeps the no-growing-crop pause", r and table.concat(r.reasons or {}, ","), "UNSUPPORTED_CROP")
+  T.eq("PB25 and spends nothing", tank(W.v), level0)
+end)
+group(function()
+  -- the setting off: liquid DAP on cut barley stubble pauses as before #1182 (the old E floor)
+  BUILD_SETTING = false
+  serverWorld({ product = DAP, ground = CUT_BARLEY })
+  BUILD_SETTING = true
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  for _ = 1, 5 do run(W.v, 1) end
+  local r = W.ss:getApplicationTargetResult(W.v)
+  T.eq("PB26 [reached] NAMED: setting off: liquid DAP on stubble keeps the no-growing-crop pause",
+       r and table.concat(r.reasons or {}, ","), "UNSUPPORTED_CROP")
+  T.eq("PB27 and spends nothing", tank(W.v), level0)
+  frame(W.hud)
+  local d = draw(W.hud)
+  T.ok("PB28 with the line and the manual hint", has(d, "AUTO paused: no growing crop")
+       and has(d, "Turn AUTO off for manual application."))
+end)
+group(function()
+  -- a settings table from before the setting (no key): the build runs, the default
+  BUILD_SETTING = "absent"
+  serverWorld({ product = DAP, ground = BARE })
+  BUILD_SETTING = true
+  paintCarrier(40, 15, 15)
+  autoOn(W.v)
+  local r = runToDose(W.v, 40)
+  T.eq("PB29 the bench's settings carry no preplantBuild key", W.settings.preplantBuild, nil)
+  T.ok("PB30 NAMED: an older settings table builds (the default is on)", r ~= nil and (r.physicalLitres or 0) > 0)
+end)
+group(function()
+  -- liquid potash (K only) on bare ground builds, through the real hooks
+  serverWorld({ product = POTASH_L, ground = BARE })
+  paintCarrier(40, 39.8, 15)   -- K under the build window, P in it
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  local r = runToDose(W.v, 40)
+  T.ok("PB31 [reached] liquid potash over bare ground doses (" .. tostring(r and r.doseState) .. ", "
+       .. tostring(r and table.concat(r.reasons or {}, ",")) .. ")", r ~= nil and (r.physicalLitres or 0) > 0)
+  T.ok("PB32 product left the tank", tank(W.v) < level0)
+  T.eq("PB33 the binding nutrient is K", r and r.binding, "K")
+end)
+group(function()
+  -- the base game's NPK fertilizer on bare ground: a mixed NPK, it pauses (decision 3)
+  serverWorld({ product = FERT, ground = BARE })
+  paintCarrier(40, 15, 15)
+  autoOn(W.v)
+  local level0 = tank(W.v)
+  for _ = 1, 5 do run(W.v, 1) end
+  local r = W.ss:getApplicationTargetResult(W.v)
+  T.eq("PB34 [reached] NAMED: the base-game NPK fertilizer on bare ground keeps the pause",
+       r and table.concat(r.reasons or {}, ","), "BARE_GROUND")
+  T.eq("PB35 and spends nothing", tank(W.v), level0)
+end)
+group(function()
+  -- the priming result of a build names no crop either (stubble is not the target)
+  serverWorld({ product = DAP, ground = CUT_BARLEY })
+  paintCarrier(40, 15, 15)
+  autoOn(W.v)
+  local primed = nil
+  for _ = 1, 10 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r and table.concat(r.reasons or {}, ",") == "FOOTPRINT_PRIMING" then primed = r break end
+  end
+  T.ok("PB50 [reached] the build's first cycle primes", primed ~= nil)
+  T.eq("PB51 NAMED: the priming result names its field and no crop",
+       tostring(primed and primed.fieldId) .. "/" .. tostring(primed and primed.cropKey) .. "/" .. tostring(primed and primed.cropFruitIndex), "7/nil/nil")
+end)
+group(function()
+  -- potash cannot raise P: with P low the build closes SHORT_BINDING, never REACHED (P counts)
+  serverWorld({ product = POTASH_L, ground = BARE })
+  paintCarrier(40, 15, 38)   -- K just under its window (a full dose fits one pass), P far under
+  autoOn(W.v)
+  local seen, last = {}, nil
+  for _ = 1, 40 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r and TargetApplication.isBuildOutcome(r) then seen[r.doseState] = true; last = r end
+  end
+  T.ok("PB52 [reached] a build outcome closed (" .. tostring(last and last.doseState) .. ")", last ~= nil)
+  local states = {}
+  for k in pairs(seen) do states[#states + 1] = k end
+  table.sort(states)
+  T.eq("PB53 NAMED: P low under a K-only product: SHORT_BINDING, not REACHED (" .. table.concat(states, ",") .. ", P "
+       .. tostring(last and last.nutrients.P.after) .. " < " .. tostring(last and last.nutrients.P.lower) .. ")",
+       tostring(seen.SHORT_BINDING == true) .. "/" .. tostring(seen.REACHED == true), "true/false")
+end)
+group(function()
+  -- a supply-limited build (a nearly empty tank): SHORT_*, and still a build on every surface
+  serverWorld({ product = DAP, ground = BARE, level = 0.05 })
+  paintCarrier(40, 15, 15)
+  autoOn(W.v)
+  local last = nil
+  for _ = 1, 40 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r and C_isOutcome(r) then last = r end
+  end
+  local state = last and last.doseState or "none"
+  T.ok("PB54 [reached] NAMED: a supply- or hardware-limited build reports SHORT_* (" .. state .. ", "
+       .. table.concat(last and last.reasons or {}, ",") .. ")", state == "SHORT_SUPPLY" or state == "SHORT_HARDWARE")
+  T.eq("PB55 and it is a build outcome", TargetApplication.isBuildOutcome(last), true)
+end)
+group(function()
+  -- a build outcome carrying SHORT_* reasons (classify can add SHORT_QUANTIZED beside the state)
+  local r = { doseState = "SHORT_SUPPLY", reasons = { "SHORT_QUANTIZED" }, fieldId = 7, productName = "LIQUID_DAP",
+              plannedLitres = 2, physicalLitres = 1,
+              nutrients = { N = { reading = 0.1, after = 0.1, lower = 0.2, upper = 0.3, relationship = "BELOW" },
+                            P = { reading = 0.1, after = 0.15, lower = 0.2, upper = 0.3, relationship = "BELOW" } } }
+  T.eq("PB56 NAMED: a build outcome with SHORT_QUANTIZED among its reasons is still a build", TargetApplication.isBuildOutcome(r), true)
+  local rows = SoilHUD.formatTargetRows({ details = true, result = r, line = "sf_tgt_title_last" })
+  local all, nRow = {}, false
+  for _, row in ipairs(rows) do all[#all + 1] = row.text; if row.text:sub(1, 2) == "N " then nRow = true end end
+  local text = table.concat(all, " | ")
+  T.ok("PB57 its pass row reads 'pre-plant build, field 7', not 'on ?' (" .. text .. ")",
+       text:find(", pre-plant build, field 7", 1, true) ~= nil and text:find(" on ?", 1, true) == nil)
+  T.eq("PB58 and no N row", nRow, false)
+  local ta = W.ss.targetApplication
+  ta.lastPauseByField = { [7] = { result = { fieldId = 7, reasons = { "UNSUPPORTED_CROP" } }, at = 1, fieldCrop = "barley" } }
+  ta:noteFieldOutcome(r)
+  T.eq("PB59 and it clears the field's PDA pause", ta:getLastPauseForField(7), nil)
+  T.eq("PB60 a crop outcome with the same reasons is not a build",
+       TargetApplication.isBuildOutcome({ doseState = "SHORT_SUPPLY", reasons = { "SHORT_QUANTIZED" }, fieldId = 7, cropKey = "wheat", cropFruitIndex = 1 }), false)
+end)
+group(function()
+  -- the PDA: a build outcome on a field ends that field's no-crop pause; a crop outcome does not
+  local ta = W.ss.targetApplication
+  local function pause() ta.lastPauseByField = { [7] = { result = { fieldId = 7, reasons = { "UNSUPPORTED_CROP" } }, at = 1, fieldCrop = "barley" } } end
+  pause()
+  ta:noteFieldOutcome({ doseState = "REACHED", fieldId = 7, reasons = {} })
+  T.eq("PB42 NAMED: a build outcome clears the field's stale no-crop pause", ta:getLastPauseForField(7), nil)
+  pause()
+  ta:noteFieldOutcome({ doseState = "REACHED", fieldId = 7, reasons = {}, cropKey = "wheat", cropFruitIndex = 1 })
+  T.ok("PB43 a crop outcome leaves it (the card's newer-of rule decides)", ta:getLastPauseForField(7) ~= nil)
+  pause()
+  ta:noteFieldOutcome({ doseState = "REACHED", fieldId = 9, reasons = {} })
+  T.ok("PB44 a build on another field leaves it", ta:getLastPauseForField(7) ~= nil)
+  local B = TargetApplication.isBuildOutcome
+  T.eq("PB45 a refusal is not a build outcome", B({ doseState = "INACTIVE", fieldId = 7, reasons = { "BARE_GROUND" } }), false)
+  T.eq("PB46 a hold is not", B({ doseState = "INACTIVE", fieldId = 7, reasons = {} }), false)
+  T.eq("PB47 an outcome with no field is not", B({ doseState = "REACHED", reasons = {} }), false)
+end)
+group(function()
+  -- the gate over the shipped profiles: organic and NPK never build; potash and DAP do
+  local E = TargetApplication.bareBuildEligible
+  local v = { farmlandId = 7, reasons = { "BARE_GROUND" } }
+  local FP = SoilConstants.FERTILIZER_PROFILES
+  local sfm = g_SoilFertilityManager
+  g_SoilFertilityManager = { settings = { preplantBuild = true } }
+  for _, n in ipairs({ "LIQUIDMANURE", "MANURE", "DIGESTATE", "COMPOST", "POLIFOSKA", "FERTILIZER", "LIQUIDFERTILIZER" }) do
+    T.eq("PB36 NAMED: " .. n .. " on bare ground, setting on: not a build", E(v, FP[n]), false)
+  end
+  for _, n in ipairs({ "POTASH", "LIQUID_POTASH", "DAP", "LIQUID_DAP", "MAP" }) do
+    T.eq("PB37 NAMED: " .. n .. " on bare ground, setting on: a build", E(v, FP[n]), true)
+  end
+  g_SoilFertilityManager = sfm
+end)
+
 -- =====================================================================
 -- W. A row too wide for the panel is drawn smaller, never past its edge
 -- =====================================================================
 group(function()
-  serverWorld({ product = DAP, ground = CUT_BARLEY })
+  serverWorld({ product = UREA, ground = CUT_BARLEY })
   autoOn(W.v)
   run(W.v, 1)
   frame(W.hud)
@@ -1278,7 +1589,7 @@ end)
 -- =====================================================================
 group(function()
   local keys = hudKeys()
-  T.eq("X0 the block reads 49 keys (from the module's own tables)", #keys, 49)
+  T.eq("X0 the block reads 50 keys (from the module's own tables)", #keys, 50)
   for _, l in ipairs(LANGS) do
     local missing = {}
     for _, k in ipairs(keys) do if LANG[l][k] == nil then missing[#missing + 1] = k end end

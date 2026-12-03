@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="自動レート制御" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="圃場の状態に基づいて肥料散布量を自動調整します" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="播種前のP・K元肥" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTOは裸地と刈り株に無機質のPまたはK肥料でPとKを補います" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="グリーン" eh="d382816a" />
     <e k="sf_hud_theme_2" v="ブルー" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="アンバー" eh="88068e33" />
@@ -668,6 +670,7 @@
     <e k="sf_desc_replenishmentRate" v="肥料による養分回復の速さ" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="ヤード・ポンド法を使用します" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="スプレイヤーのインテリジェント散布レート" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTOは作物が育っていない畑にPとKを補います" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="輪作によるメリットとデメリット" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="PDA マップに表示する養分レイヤー" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="サンプルポイント予算 (低=8k, 中=20k, 高=40k)" eh="42503763" />
@@ -1537,6 +1540,7 @@
     <e k="sf_tgt_rel_above" v="超過" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="不明" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s / %s、フィールド %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s、播種前の元肥、圃場 %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="ブームの作業跡、%s m の土壌セル" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s、範囲 %s から %s、%s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="制限栄養素: %s" eh="1c1dc809" />

@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Très humide" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="Contrôle automatique du taux" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Ajuste automatiquement le taux d'application des engrais selon les besoins du champ" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Redressement P et K avant semis" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO redresse P et K sur sol nu et chaumes avec un engrais minéral P ou K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Vert" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Bleu" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Ambre" eh="88068e33" />
@@ -672,6 +674,7 @@
     <e k="sf_desc_replenishmentRate" v="Vitesse de restauration des nutriments par les engrais" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Utiliser les unités impériales (tonnes US/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Taux d’application intelligent des pulvérisateurs" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO redresse P et K sur les champs sans culture en place" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Bénéfices et pénalités de rotation des cultures" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Couche de nutriments affichée sur la carte PDA" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Budget de points d’échantillonnage (Faible=8k, Moyen=20k, Élevé=40k)" eh="42503763" />
@@ -1523,6 +1526,7 @@
     <e k="sf_tgt_rel_above" v="au-dessus" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="inconnu" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s sur %s, champ %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, redressement avant semis, champ %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Empreinte de la rampe, cellules de sol de %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, fenêtre %s à %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Nutriment limitant : %s" eh="1c1dc809" />

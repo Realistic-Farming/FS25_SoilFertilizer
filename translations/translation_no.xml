@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Automatisk ratekontroll" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Justerer automatisk gjødslingsraten basert på jordbehov" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- og K-oppbygging før såing" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO bygger opp P og K på bar jord og stubb med mineralgjødsel med P eller K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Grønn" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blå" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Rav" eh="88068e33" />
@@ -670,6 +672,7 @@
     <e k="sf_desc_replenishmentRate" v="Gjenopprettingshastighet for næringsstoffer fra gjødsel" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Bruk britiske enheter (US tons/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Smarte påføringsrater for spredere" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO bygger opp P og K på jorder uten voksende avling" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Fordeler og straffer ved vekstskifte" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Næringslag som vises i PDA-kartet" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Prøvepunktbudsjett (Lav=8k, Med=20k, Høy=40k)" eh="42503763" />
@@ -1539,6 +1542,7 @@
     <e k="sf_tgt_rel_above" v="over" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="ukjent" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s på %s, jorde %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, oppbygging før såing, jorde %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Bommens arbeidsflate, jordceller på %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, vindu %s til %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Begrensende næringsstoff: %s" eh="1c1dc809" />

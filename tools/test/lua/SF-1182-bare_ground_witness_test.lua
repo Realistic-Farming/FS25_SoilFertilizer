@@ -10,6 +10,7 @@
 --   G  the witness: bare (0 and nil), part bare, off field, stubble, denied access
 --   H  the access question is the sprayer's own
 --   I  what a refusal names: a part-sown width names no crop
+--   N  what the pre-plant build may take (notBuildable)
 --   O  the display order: what a surface names when bare ground meets another reason
 --   P  the PDA: bare ground is never a crop pause
 --
@@ -158,6 +159,49 @@ CELLS[key(34, 34)] = { fruit = 0, farmland = 7, owner = 1 }
 local vp = run()
 local fid, fruitIdx, ck = TargetApplication.refusalIdentity(vp)
 T.eq("I1 a part-sown width names its field but no crop", tostring(fid) .. "/" .. tostring(fruitIdx) .. "/" .. tostring(ck), "7/nil/nil")
+
+-- N. what the pre-plant build may take (verdict.notBuildable, #1182 draft): bare ground and the
+-- cut or withered remains of a supported arable crop; never a growing, perennial or unknown crop
+local function nb(v) return tostring(v.notBuildable == true) end
+fill(0)
+T.eq("N1 bare ground is buildable", nb(run()), "false")
+fill(1)
+for i = 32, 39 do for j = 32, 39 do CELLS[key(i, j)].growth = 9 end end
+local vs = run()
+T.eq("N2 wheat stubble is buildable (and still UNSUPPORTED_CROP for the pause)", nb(vs) .. "/" .. reasons(vs), "false/UNSUPPORTED_CROP")
+CELLS[key(34, 34)] = { fruit = 1, farmland = 7, owner = 1, growth = 3 }
+T.eq("N3 one growing wheat cell among the stubble: not buildable", nb(run()), "true")
+fill(0)
+CELLS[key(34, 34)] = { fruit = 3, farmland = 7, owner = 1, growth = 9 }
+local o3 = opts()
+o3.env.fruitDesc = function(i) return ({ [1] = { name = "WHEAT" }, [3] = { name = "GRASS", getIsCut = function(_, s) return s == 9 end } })[i] end
+T.eq("N4 cut grass (a perennial) under the width: not buildable", tostring(F.witness({ B }, o3).notBuildable == true), "true")
+CELLS[key(34, 34)] = { fruit = 2, farmland = 7, owner = 1, growth = 3 }
+local o4 = opts()
+o4.cropKeyFor = function() return false end
+T.eq("N5 an unknown crop (no crop key) under the width: not buildable", tostring(F.witness({ B }, o4).notBuildable == true), "true")
+fill(1)
+T.eq("N6 a growing supported crop is accepted, and marked not buildable (no build over a crop)", tostring(run().accepted) .. "/" .. nb(run()), "true/true")
+-- bare ground with one growing wheat cell: the bare cell names the refusal, the wheat cell
+-- marks it not buildable, and the gate refuses the build whatever reason comes first
+fill(0)
+CELLS[key(34, 34)] = { fruit = 1, farmland = 7, owner = 1, growth = 3 }
+local vb = run()
+T.eq("N7 bare ground plus one growing wheat cell: BARE_GROUND, not buildable", reasons(vb) .. "/" .. nb(vb), "BARE_GROUND/true")
+local sfmWas = g_SoilFertilityManager
+g_SoilFertilityManager = { settings = { preplantBuild = true } }
+T.eq("N8 NAMED: and the gate refuses the build (a crop is growing under the width)",
+     TargetApplication.bareBuildEligible(vb, SoilConstants.FERTILIZER_PROFILES.LIQUID_DAP), false)
+g_SoilFertilityManager = sfmWas
+-- withered remains of a supported crop: no growing crop, so the build may take them
+fill(1)
+for i = 32, 39 do for j = 32, 39 do CELLS[key(i, j)].growth = 10 end end
+local o5 = opts()
+o5.env.fruitDesc = function(i)
+  return ({ [1] = { name = "WHEAT", getIsCut = function(_, s) return s == 9 end, getIsWithered = function(_, s) return s == 10 end } })[i]
+end
+local vw = F.witness({ B }, o5)
+T.eq("N9 NAMED: withered wheat is buildable (and UNSUPPORTED_CROP for the pause)", nb(vw) .. "/" .. reasons(vw), "false/UNSUPPORTED_CROP")
 
 -- O. the display order
 local function primary(rs) return C.primaryReason({ doseState = "INACTIVE", reasons = rs }) end

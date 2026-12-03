@@ -136,7 +136,7 @@ local CATEGORIES = {
             {
                 headerKey = "sf_panel_hdr_core",
                 items     = { "fertilitySystem", "nutrientCycles", "fertilizerCosts",
-                              "cropRotation", "autoRateControl" }
+                              "cropRotation", "autoRateControl", "preplantBuild" }
             },
             {
                 headerKey = "sf_panel_hdr_difficulty",
@@ -216,6 +216,7 @@ local SETTING_DESCS = {
     fertilizerCosts   = "sf_desc_fertilizerCosts",
     cropRotation      = "sf_desc_cropRotation",
     autoRateControl   = "sf_desc_autoRateControl",
+    preplantBuild     = "sf_desc_preplantBuild",
     difficulty        = "sf_desc_difficulty",
     replenishmentRate = "sf_desc_replenishmentRate",
     seasonalEffects   = "sf_desc_seasonalEffects",

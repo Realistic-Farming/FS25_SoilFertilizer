@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Otomatik Oran Kontrolü" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Tarla ihtiyaçlarına göre gübre uygulama oranını otomatik olarak ayarlar" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Ekim öncesi P ve K takviyesi" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO, çıplak toprakta ve anızda mineral P veya K gübresiyle P ve K takviyesi yapar" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Yeşil" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Mavi" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Kehribar" eh="88068e33" />
@@ -645,6 +647,7 @@
     <e k="sf_desc_replenishmentRate" v="Gübre besin maddesi geri kazanım hızı" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="İngiliz birimlerini kullan (ABD ton/akre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Akıllı püskürtücü uygulama oranları" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO, büyüyen ürünü olmayan tarlalarda P ve K takviyesi yapar" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Münavebe faydaları ve cezaları" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="PDA haritasında gösterilen besin katmanı" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Örnek nokta bütçesi (Düşük=8k, Orta=20k, Yüksek=40k)" eh="42503763" />
@@ -1511,6 +1514,7 @@
     <e k="sf_tgt_rel_above" v="üstünde" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="bilinmiyor" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s, %s üzerinde, tarla %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, ekim öncesi takviye, tarla %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Bom izi, %s m toprak hücreleri" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, aralık %s - %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Sınırlayan besin: %s" eh="1c1dc809" />

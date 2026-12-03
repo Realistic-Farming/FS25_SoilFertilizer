@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Vådt" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="Automatisk hastighedskontrol" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Justerer automatisk gødningsraten baseret på markens behov" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- og K-opbygning før såning" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO opbygger P og K på bar jord og stub med mineralsk gødning med P eller K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Grøn" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blå" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Rav" eh="88068e33" />
@@ -644,6 +646,7 @@
     <e k="sf_desc_replenishmentRate" v="Hastighed for gødningsgenopbygning" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Brug imperiale enheder" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Smart styring af påføringsrate" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO opbygger P og K på marker uden voksende afgrøde" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Sædskiftefordele og -ulemper" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Næringslag vist på PDA-kortet" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Antal datapunkter (Lav=8k, Mid=20k, Høj=40k)" eh="42503763" />
@@ -1507,6 +1510,7 @@
     <e k="sf_tgt_rel_above" v="over" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="ukendt" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s på %s, mark %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, opbygning før såning, mark %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Bommens arbejdsflade, jordceller på %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, vindue %s til %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Begrænsende næringsstof: %s" eh="1c1dc809" />
