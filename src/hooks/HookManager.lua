@@ -6250,6 +6250,31 @@ function HookManager:installSprayerAreaHook()
                 return
             end
 
+            -- #1193: a tick on which the game processed no work area put nothing on the ground.
+            -- WorkArea:onUpdateTick sets a work area inactive when its implement is raised or off,
+            -- when its spray type is not the active one, and when the land under it needs an owned
+            -- farmland that the sprayer's farm does not have (land no farm owns, released land,
+            -- another farm's land). Its processing function then never runs, and the engine still
+            -- raises this event, with hasProcessed false. Before this return the credit below ran
+            -- anyway, and drainCreditedLitres (#1154) took the credited litres out of a tank the game
+            -- had not touched: the player paid for fertilizer the ground never got.
+            --
+            -- This is NOT a gate on wap.isActive (read the note below first, #764). On an already
+            -- fertilised field the processing function still runs and returns no changed area, so
+            -- hasProcessed is true while isActive is false, and that tick is still credited.
+            -- Tested with == false and not ~= true: a caller that raises the event without the
+            -- argument (older callers, other mods) is not a refusal.
+            if hasProcessed == false then
+                local _now = (g_currentMission and g_currentMission.time) or 0
+                if not self._sfNotProcessedLogAt or (_now - self._sfNotProcessedLogAt) > 3000 then
+                    self._sfNotProcessedLogAt = _now
+                    SoilLogger.debug(
+                        "SprayerHook SKIP [not processed]: veh=%s - the game processed no work area this tick, no nutrients, no coverage, no drain",
+                        tostring(self.id))
+                end
+                return
+            end
+
             -- Guard: sprayer must have a valid fill type and consumed product this frame.
             -- NOTE: We deliberately do NOT gate on spec.workAreaParameters.isActive here.
             -- isActive is only set true inside processSprayerArea when FSDensityMapUtil.updateSprayArea
