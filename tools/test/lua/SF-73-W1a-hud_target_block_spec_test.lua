@@ -152,10 +152,11 @@ g_farmlandManager = {
     if x >= 20 then return 9 end
     return 7
   end,
-  getCanAccessLandAtWorldPosition = function(self, farmId, x, z)   -- FarmlandManager.lua:267-273
+  getCanAccessLandAtWorldPosition = function(self, farmId, x, z)   -- FarmlandManager.lua:374-386
     if farmId == 0 or farmId == nil then return false end
     local owner = FARMLAND_OWNER[self:getFarmlandIdAtWorldPosition(x, z)]
-    return owner == farmId
+    -- land that no farm owns answers true here (seen in game, #1184)
+    return owner == nil or owner == farmId
   end,
   getFarmlandAtWorldPosition = function(self, x, z)             -- FarmlandManager.lua:289-292
     local id = self:getFarmlandIdAtWorldPosition(x, z)
@@ -344,6 +345,14 @@ local function newSprayer(opts)
   v.getFillUnitAllowsFillType = function() return true end
   v.getOwnerFarmId = function(self) return self.ownerFarmId end
   v.getActiveFarm = function(self) return self.activeFarm end
+  -- WorkArea:getIsAccessibleAtWorldPosition (Community LUADOC, Specializations/WorkArea.md),
+  -- the sprayer's own test: the land has an owner this farm can use, or a mission allows it
+  v.getIsAccessibleAtWorldPosition = function(self, farmId, x, z, workAreaType)
+    local id = g_farmlandManager:getFarmlandIdAtWorldPosition(x, z)
+    local owner = g_farmlandManager:getFarmlandOwner(id)
+    local mission = self._missionAllowed == true and workAreaType == WorkAreaType.SPRAYER
+    return (owner ~= 0 and owner == farmId) or mission, owner, true
+  end
   v.getIsTurnedOn = function(self) return self.turnedOn end
   v.getIsAIActive = function(self) return self.ai end
   v.getIsFieldWorkActive = function() return true end
@@ -1067,6 +1076,66 @@ group(function()
   CUR = nil
   hud:buildTargetView(nil, ss, nil, 0, nil)
   T.eq("N7 a deleted vehicle's memory is dropped", hud._targetMemory[v], nil)
+end)
+
+-- =====================================================================
+-- U. #1182: land that no farm owns. The sprayer's own test refuses it, so AUTO says no
+--    access and never tells the player to turn AUTO off: manual application does not work
+--    there. A contract (mission) that allows the work is not refused.
+-- =====================================================================
+local UNOWNED = {
+  { name = "unsown", ground = function() return 0, 0 end },
+  { name = "stubble", ground = function() return 2, 9 end },
+  { name = "a growing crop" },
+}
+for _, case in ipairs(UNOWNED) do
+  group(function()
+    FARMLAND_OWNER[7] = nil
+    local ok, err = pcall(function()
+      serverWorld({ product = DAP, ground = case.ground })
+      autoOn(W.v)
+      local level0 = tank(W.v)
+      run(W.v, 3)
+      local r = W.ss:getApplicationTargetResult(W.v)
+      local reasons = r and table.concat(r.reasons, ",") or "nil"
+      local tag = " (unowned, " .. case.name .. ")"
+      T.ok("U1 NAMED: refused for farm access (" .. reasons .. ")" .. tag, reasons:find("FARM_ACCESS", 1, true) ~= nil)
+      T.eq("U2 nothing spent" .. tag, tank(W.v), level0)
+      frame(W.hud)
+      local d = draw(W.hud)
+      T.ok("U3 NAMED: the line is 'AUTO paused: no access to this land'" .. tag, has(d, EN.sf_tgt_r_farm_access))
+      T.eq("U4 NAMED: no turn-AUTO-off hint" .. tag, has(d, "Turn AUTO off for manual application."), false)
+      T.eq("U5 nor in the notice" .. tag, table.concat(NATIVE.notices, " | "):lower():find("auto off", 1, true), nil)
+    end)
+    FARMLAND_OWNER[7] = 1
+    assert(ok, err)
+  end)
+end
+group(function()
+  FARMLAND_OWNER[7] = nil
+  local ok, err = pcall(function()
+    serverWorld({ product = DAP, ground = UNOWNED[1].ground })
+    W.v.spec_workArea.workAreas[1].requiresOwnedFarmland = false
+    autoOn(W.v)
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    T.eq("U7 NAMED: a work area with requiresOwnedFarmland false is not refused (native does not ask)", r and table.concat(r.reasons, ","), "BARE_GROUND")
+  end)
+  FARMLAND_OWNER[7] = 1
+  assert(ok, err)
+end)
+group(function()
+  FARMLAND_OWNER[7] = nil
+  local ok, err = pcall(function()
+    serverWorld({ product = DAP, ground = UNOWNED[1].ground })
+    W.v._missionAllowed = true
+    autoOn(W.v)
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    T.eq("U6 NAMED: a mission that allows the work is not refused for access", r and table.concat(r.reasons, ","), "BARE_GROUND")
+  end)
+  FARMLAND_OWNER[7] = 1
+  assert(ok, err)
 end)
 
 -- =====================================================================

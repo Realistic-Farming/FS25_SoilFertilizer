@@ -8,6 +8,7 @@
 --
 -- Groups:
 --   G  the witness: bare (0 and nil), part bare, off field, stubble, denied access
+--   H  the access question is the sprayer's own
 --   I  what a refusal names: a part-sown width names no crop
 --   O  the display order: what a surface names when bare ground meets another reason
 --   P  the PDA: bare ground is never a crop pause
@@ -90,6 +91,64 @@ T.eq("G12 the shipped wrapper answers false when the fruit reader is missing", F
 FSDensityMapUtil = nil
 T.eq("G13 and when the util is missing", F.ENGINE.fruitAt(0, 0), false)
 FSDensityMapUtil = savedUtil
+
+-- H. the access question is the sprayer's own (#1182: land that no farm owns)
+do
+  local savedFm = g_farmlandManager
+  local owner = 0
+  g_farmlandManager = {
+    getCanAccessLandAtWorldPosition = function() return true end,
+    getFarmlandIdAtWorldPosition = function() return 7 end,
+    getFarmlandOwner = function() return owner end,
+  }
+  local seen
+  local function sprayer(answer)
+    return { getIsAccessibleAtWorldPosition = function(_, farmId, x, z, t) seen = table.concat({ farmId, x, z, t }, ",") return answer end }
+  end
+  T.eq("H1 NAMED: the sprayer says no: no access, whatever the farmland manager says", F.ENGINE.canAccess(1, 2, 3, sprayer(false), 18), false)
+  T.eq("H2 the sprayer is asked about this farm, point and work area type", seen, "1,2,3,18")
+  T.eq("H3 the sprayer says yes (a mission): access, although no farm owns the land", F.ENGINE.canAccess(1, 2, 3, sprayer(true), 18), true)
+  T.eq("H4 NAMED: with no sprayer test, land that no farm owns is not accessible", F.ENGINE.canAccess(1, 2, 3, nil, 18), false)
+  T.eq("H5 a sprayer test that raises falls back to the same rule", F.ENGINE.canAccess(1, 2, 3, { getIsAccessibleAtWorldPosition = function() error("x") end }, 18), false)
+  T.eq("H6 with no work area type the sprayer is not asked", F.ENGINE.canAccess(1, 2, 3, sprayer(true), nil), false)
+  owner = 1
+  T.eq("H7 owned land with no sprayer test: the farmland manager answers", F.ENGINE.canAccess(1, 2, 3, nil, 18), true)
+  g_farmlandManager = savedFm
+  fill(0)
+  local o = opts()
+  local got
+  o.env.canAccess = function(_, _, _, v, t) got = tostring(v) .. "," .. tostring(t) return true end
+  o.vehicle, o.workAreaType = "SPRAYER_VEHICLE", 18
+  F.witness({ B }, o)
+  T.eq("H8 the witness passes the vehicle and the work area type to the access test", got, "SPRAYER_VEHICLE,18")
+end
+
+-- A contract answers by position (its mission map), and native accepts a work area when
+-- any of its corners passes. One yes in a farmland is access to that farmland.
+do
+  fill(0)
+  local calls = 0
+  local o = opts()
+  o.env.canAccess = function(_, x) calls = calls + 1 return x > 3 end
+  T.eq("H9 NAMED: a contract edge: the first cell says no, a later one yes: not refused for access", reasons(F.witness({ B }, o)), "BARE_GROUND")
+  local first = calls
+  o.cache = {}
+  F.witness({ B }, o)
+  T.eq("H10 once a farmland is granted it is not asked again", calls, first)
+  o = opts()
+  o.env.canAccess = function() return false end
+  T.eq("H11 no yes anywhere: refused", reasons(F.witness({ B }, o)), "FARM_ACCESS,BARE_GROUND")
+  CELLS[key(34, 34)] = { fruit = 0, farmland = 9, owner = 2 }
+  o = opts()
+  local farmlandAt = o.env.farmlandAt
+  o.env.canAccess = function(_, x, z) return farmlandAt(x, z) == 7 end
+  T.ok("H12 NAMED: a yes in one farmland is no yes for the next", reasons(F.witness({ B }, o)):find("FARM_ACCESS", 1, true) ~= nil)
+  fill(0)
+  o = opts()
+  o.env.canAccess = function() return false end
+  o.openArea = true
+  T.eq("H13 NAMED: a work area that native processes without an access check is not refused", reasons(F.witness({ B }, o)), "BARE_GROUND")
+end
 
 -- I. what a refusal names: a part-sown width never names the sown crop as its target
 fill(1)

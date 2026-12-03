@@ -1,6 +1,6 @@
 # #1182 battery: AUTO on a field with no crop (BARE_GROUND, the manual hint with its key,
-# the paused rate row). The bars are SF-1182-bare_ground_witness_test.lua and the B, K, Z, T,
-# M and X groups of SF-73-W1a-hud_target_block_spec_test.lua.
+# the paused rate row, and land access on unowned land). The bars are SF-1182-bare_ground_witness_test.lua and the B, K, Z, T,
+# M, U and X groups of SF-73-W1a-hud_target_block_spec_test.lua.
 #
 # For each mutation: assert the edit LANDED (exact occurrence count), run the tests that can
 # reach the mutated file (run-tests.mjs --loads), record KILLED/SURVIVED with the rows that
@@ -26,6 +26,37 @@ CORE = "src/target/TargetNutrientCore.lua"
 HUD = "src/ui/SoilHUD.lua"
 
 MUTATIONS = [
+ ("A8-first-cell-decides", FP,
+  [("seenFarmlands[c.farmland] = true", "if seenFarmlands[c.farmland] then return end seenFarmlands[c.farmland] = true", 1)],
+  "only the first cell of a farmland is read: a contract edge is refused"),
+ ("A9-no-final-refusal", FP,
+  [('if not access[id] then add("FARM_ACCESS") end', "", 1)],
+  "a farmland with no yes is not refused"),
+ ("A10-open-area-ignored", "src/target/TargetApplication.lua",
+  [(" openArea = geometry.openArea,", "", 1)],
+  "a work area that needs no owned farmland is refused"),
+ ("A1-farmland-manager-only", FP,
+  [("if workAreaType ~= nil and vehicle ~= nil and type(vehicle.getIsAccessibleAtWorldPosition)", "if false and type(vehicle.getIsAccessibleAtWorldPosition)", 1)],
+  "the sprayer's own access test is never asked"),
+ ("A2-sprayer-no-ignored", FP,
+  [("if ok then return accessible == true end", "if ok and accessible == true then return true end", 1)],
+  "a no from the sprayer falls through to the farmland rule"),
+ ("A3-unowned-fallback-open", FP,
+  [("fm:getFarmlandOwner(fm:getFarmlandIdAtWorldPosition(x, z)) == 0 then", "fm:getFarmlandOwner(fm:getFarmlandIdAtWorldPosition(x, z)) == -1 then", 1)],
+  "without the sprayer's test, unowned land is accessible"),
+ ("A4-no-pcall", FP,
+  [("local ok, accessible = pcall(vehicle.getIsAccessibleAtWorldPosition, vehicle, farmId, x, z, workAreaType)",
+    "local ok, accessible = true, vehicle:getIsAccessibleAtWorldPosition(farmId, x, z, workAreaType)", 1)],
+  "a raising sprayer test breaks the witness"),
+ ("A5-witness-drops-vehicle", FP,
+  [("env.canAccess(opts.farmId, c.x, c.z, opts.vehicle, opts.workAreaType)", "env.canAccess(opts.farmId, c.x, c.z)", 1)],
+  "the witness does not pass the vehicle to the access test"),
+ ("A6-caller-drops-vehicle", "src/target/TargetApplication.lua",
+  [("vehicle = sprayer, workAreaType = geometry.areaType, ", "", 1)],
+  "target application does not pass the vehicle: a mission on unowned land is refused"),
+ ("A7-no-area-type", FP,
+  [("areaType = chosen[1].type,", "", 1)],
+  "the geometry carries no work area type: a mission on unowned land is refused"),
  ("B1-bare-reads-unknown", FP,
   [('add("BARE_GROUND") return end', 'add("UNKNOWN_GROUND") return end', 1)],
   "bare ground on a known field is unread ground again (the reported text)"),

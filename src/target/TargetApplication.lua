@@ -578,6 +578,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local soilSystem = self.soilSystem
     local verdict = F.witness(polys, {
         farmId = activeFarmOf(sprayer),
+        vehicle = sprayer, workAreaType = geometry.areaType, openArea = geometry.openArea,
         env = TA.ENGINE or F.ENGINE,
         cache = caches.cells, accessCache = caches.access, cropKeyCache = caches.cropKeys,
         soilRecordFor = function(farmlandId)
