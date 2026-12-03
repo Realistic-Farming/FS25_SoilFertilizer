@@ -149,6 +149,7 @@ do
   o.env.canAccess = function() return false end
   o.openArea = true
   T.eq("H13 NAMED: a work area that native processes without an access check is not refused", reasons(F.witness({ B }, o)), "BARE_GROUND")
+  T.eq("H15 NAMED: and it leaves no grant in the cache, because no access test ran", next(o.accessCache), nil)
 end
 
 -- I. what a refusal names: a part-sown width never names the sown crop as its target

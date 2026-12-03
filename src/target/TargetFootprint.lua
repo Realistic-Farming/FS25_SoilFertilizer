@@ -342,10 +342,12 @@ function F.witness(polys, opts)
             -- One yes grants the farmland. A contract answers by position, and native
             -- accepts a work area when any of its corners passes, so a no at one cell
             -- does not decide. A farmland with no yes is refused after the walk.
-            seenFarmlands[c.farmland] = true
-            if not access[c.farmland]
-               and (opts.openArea == true or env.canAccess(opts.farmId, c.x, c.z, opts.vehicle, opts.workAreaType) == true) then
-                access[c.farmland] = true
+            if opts.openArea ~= true then
+                seenFarmlands[c.farmland] = true
+                if not access[c.farmland]
+                   and env.canAccess(opts.farmId, c.x, c.z, opts.vehicle, opts.workAreaType) == true then
+                    access[c.farmland] = true
+                end
             end
             if farmland ~= nil and c.farmland ~= farmland then add("MIXED_FIELD") end
             farmland = farmland or c.farmland

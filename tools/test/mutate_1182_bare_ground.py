@@ -26,6 +26,9 @@ CORE = "src/target/TargetNutrientCore.lua"
 HUD = "src/ui/SoilHUD.lua"
 
 MUTATIONS = [
+ ("A11-open-area-still-asks", FP,
+  [("if opts.openArea ~= true then", "if true then", 1)],
+  "a work area that needs no owned farmland is asked anyway"),
  ("A8-first-cell-decides", FP,
   [("seenFarmlands[c.farmland] = true", "if seenFarmlands[c.farmland] then return end seenFarmlands[c.farmland] = true", 1)],
   "only the first cell of a farmland is read: a contract edge is refused"),
