@@ -8,6 +8,7 @@
 --
 -- Groups:
 --   G  the witness: bare (0 and nil), part bare, off field, stubble, denied access
+--   I  what a refusal names: a part-sown width names no crop
 --   O  the display order: what a surface names when bare ground meets another reason
 --   P  the PDA: bare ground is never a crop pause
 --

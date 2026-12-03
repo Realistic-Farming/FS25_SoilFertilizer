@@ -8,7 +8,7 @@
 #
 # Anchors are written with "\n"; in a CRLF file they are matched as "\r\n".
 #
-# RUN IT ALONE, through the test lock. A battery edits production files in place.
+# RUN IT ALONE: no other test run may share this tree. A battery edits production files in place.
 #
 # Usage: py tools/test/mutate_1182_bare_ground.py [id-prefix ...]
 import hashlib, os, re, subprocess, sys
@@ -37,7 +37,7 @@ MUTATIONS = [
   "a bare cell goes on to the crop checks and also adds a crop reason"),
  ("B4-no-reader-is-bare", FP,
   [('            if c.fruit == false then add("UNKNOWN_GROUND") return end\n', '', 1)],
-  "a missing fruit reader reads as bare ground"),
+  "a missing fruit reader reads as no growing crop (UNSUPPORTED_CROP), not unread ground"),
  ("B5-wrapper-answers-nil", FP,
   [("getFruitTypeIndexAtWorldPos == nil then return false end", "getFruitTypeIndexAtWorldPos == nil then return nil end", 1)],
   "the engine wrapper answers nil (bare) when the fruit reader is missing"),

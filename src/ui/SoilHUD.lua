@@ -2539,9 +2539,9 @@ SoilHUD.TARGET_REASON_COPY = {
 -- Iris's manual hint: only when no crop (none growing, or none planted, #1182) is all the
 -- cycle names, and never past denied access, an invalid product or a failed write.
 SoilHUD.TARGET_MANUAL_HINT = "sf_tgt_n_manual"
--- The same hint with the way to turn AUTO off (#1182): the live key, or, when the action has
--- no key, where to assign one. SF_TOGGLE_AUTO ships unbound (API-6), so the bare hint left many
--- players without a way. Never a key that is not live.
+-- The same hint with the way to turn AUTO off (#1182): the live key, or, when no key can be
+-- read for the action (normally because the player cleared it), where to assign one.
+-- SF_TOGGLE_AUTO ships on Right Shift+Insert (modDesc.xml). Never a key that is not live.
 SoilHUD.TARGET_MANUAL_HINT_KEY  = "sf_tgt_n_manual_key"
 SoilHUD.TARGET_MANUAL_HINT_BIND = "sf_tgt_n_manual_bind"
 SoilHUD.TARGET_NO_CROP = { UNSUPPORTED_CROP = true, BARE_GROUND = true }
@@ -2937,8 +2937,8 @@ function SoilHUD:drawSprayerRatePanel()
     end
 
     -- Header: "APP. RATE  AUTO: OFF [<key>]" or "APP. RATE  ( AUTO: ON )".
-    -- The toggle key is read live from the input binding. SF_TOGGLE_AUTO ships
-    -- unbound, so if the player has not bound it we show no key hint at all.
+    -- The toggle key is read live from the input binding. SF_TOGGLE_AUTO ships on
+    -- Right Shift+Insert; if the action has no binding we show no key hint at all.
     -- isAuto = auto rate mode active on this vehicle AND the setting is enabled
     local isAuto = sprayer ~= nil and rm ~= nil
         and rm:getAutoMode(_rateVehId2) and self.settings.autoRateControl
