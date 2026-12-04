@@ -536,6 +536,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
         local lastCrop2 = streamReadString(streamId)
         local lastCrop3 = streamReadString(streamId)
         local rotationBonusDaysLeft = streamReadInt32(streamId)
+        local legumeCreditHa = streamReadFloat32(streamId)
         local lastHarvest = streamReadInt32(streamId)
         local fertilizerApplied = streamReadFloat32(streamId)
         local weedPressure = streamReadFloat32(streamId)
@@ -617,6 +618,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
                 lastCrop2 = lastCrop2,
                 lastCrop3 = lastCrop3,
                 rotationBonusDaysLeft = rotationBonusDaysLeft,
+                legumeCreditHa = math.max(0, legumeCreditHa or 0),
                 lastHarvest = lastHarvest,
                 fertilizerApplied = fertilizerApplied,
                 weedPressure = weedPressure,
@@ -695,6 +697,7 @@ function SoilFullSyncEvent:writeStream(streamId, connection)
         streamWriteString(streamId, field.lastCrop2 or "")
         streamWriteString(streamId, field.lastCrop3 or "")
         streamWriteInt32(streamId, field.rotationBonusDaysLeft or 0)
+        streamWriteFloat32(streamId, field.legumeCreditHa or 0)
         streamWriteInt32(streamId, field.lastHarvest or 0)
         streamWriteFloat32(streamId, field.fertilizerApplied or 0)
         streamWriteFloat32(streamId, field.weedPressure or 0)
@@ -835,6 +838,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         streamWriteString(streamId,  field.lastCrop2          or "")
         streamWriteString(streamId,  field.lastCrop3          or "")
         streamWriteInt32(streamId,   field.rotationBonusDaysLeft or 0)
+        streamWriteFloat32(streamId, field.legumeCreditHa     or 0)
         streamWriteInt32(streamId,   field.lastHarvest        or 0)
         streamWriteFloat32(streamId, field.fertilizerApplied  or 0)
         streamWriteFloat32(streamId, field.weedPressure       or 0)
@@ -929,6 +933,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         local lastCrop2      = streamReadString(streamId)
         local lastCrop3      = streamReadString(streamId)
         local rotBonus       = streamReadInt32(streamId)
+        local legumeHa       = streamReadFloat32(streamId)
         local lastHarvest    = streamReadInt32(streamId)
         local fertApplied    = streamReadFloat32(streamId)
         local weedP          = streamReadFloat32(streamId)
@@ -1005,6 +1010,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
                 lastCrop2             = lastCrop2 ~= "" and lastCrop2 or nil,
                 lastCrop3             = lastCrop3 ~= "" and lastCrop3 or nil,
                 rotationBonusDaysLeft = math.max(0, rotBonus),
+                legumeCreditHa        = math.max(0, legumeHa or 0),
                 lastHarvest           = math.max(0, lastHarvest),
                 fertilizerApplied     = math.max(0, fertApplied),
                 weedPressure          = math.max(0, math.min(100, weedP)),
@@ -1166,6 +1172,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local lastCrop2 = streamReadString(streamId)
     local lastCrop3 = streamReadString(streamId)
     local rotationBonusDaysLeft = streamReadInt32(streamId)
+    local legumeCreditHa = streamReadFloat32(streamId)
     local lastHarvest = streamReadInt32(streamId)
     local fertilizerApplied = streamReadFloat32(streamId)
     local weedPressure = streamReadFloat32(streamId)
@@ -1247,6 +1254,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
         lastCrop2 = lastCrop2,
         lastCrop3 = lastCrop3,
         rotationBonusDaysLeft = math.max(0, rotationBonusDaysLeft),
+        legumeCreditHa = math.max(0, legumeCreditHa or 0),
         lastHarvest = math.max(0, lastHarvest),
         fertilizerApplied = math.max(0, fertilizerApplied),
         weedPressure = math.max(0, math.min(100, weedPressure)),
@@ -1304,6 +1312,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     streamWriteString(streamId, self.field.lastCrop2 or "")
     streamWriteString(streamId, self.field.lastCrop3 or "")
     streamWriteInt32(streamId, self.field.rotationBonusDaysLeft or 0)
+    streamWriteFloat32(streamId, self.field.legumeCreditHa or 0)
     streamWriteInt32(streamId, self.field.lastHarvest or 0)
     streamWriteFloat32(streamId, self.field.fertilizerApplied or 0)
     streamWriteFloat32(streamId, self.field.weedPressure or 0)

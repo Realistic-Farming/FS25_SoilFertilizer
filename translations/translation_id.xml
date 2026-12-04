@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Memupuk Lahan" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Terapkan pupuk dengan sprayer atau spreader standar apa pun. Mod ini mengenali semua jenis game dasar ditambah 9 jenis kustom (UAN-32, MAP, Kalium, dll.). Setiap jenis memulihkan nutrisi yang berbeda - lihat kategori Pupuk untuk profil lengkap." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Penipisan Panen" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Setiap panen mengambil nutrisi dari lahan. Tanaman yang menuntut (kentang, bit gula, kedelai) menghabiskan lebih banyak secara signifikan daripada pemakan ringan (barley, gandum). Periksa kembali HUD atau laporan tanah setelah setiap siklus panen." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Setiap panen mengambil nutrisi dari lahan. Tanaman yang menuntut (kentang, bit gula, kanola) menghabiskan lebih banyak secara signifikan daripada pemakan ringan (barley, gandum). Kedelai dan kacang polong mengikat sebagian besar nitrogennya sendiri, jadi hanya mengambil sedikit N dari tanah. Periksa kembali HUD atau laporan tanah setelah setiap siklus panen." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Kesulitan" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tiga Tingkat Kesulitan" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Kapur Cair (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Rotasi Tanaman" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bonus Rotasi" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Menanam tanaman polong-polongan (kedelai, kacang polong, buncis) setelah non-polong-polongan menambahkan dorongan nitrogen gratis setiap musim semi selama 3 hari." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Setelah panen kedelai, kacang polong, atau kacang, musim semi berikutnya menambah nitrogen: hingga 4,5 poin (13,5 ppm di HUD), setengahnya setelah buncis. Jumlahnya mengikuti bagian lahan yang ditanami polong-polongan. Setiap panen dibayar sekali. Memerlukan Rotasi Tanaman." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Kelelahan Tanaman" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Menanam tanaman yang sama dua musim berturut-turut meningkatkan ekstraksi nutrisi sebesar 15%. Rotasikan tanaman untuk menghindari kelelahan tanah." eh="1613f3c6" />
 
@@ -957,7 +957,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

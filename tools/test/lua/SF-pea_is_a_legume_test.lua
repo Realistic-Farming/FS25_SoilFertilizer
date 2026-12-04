@@ -34,6 +34,7 @@ local function newField(over)
   local f = {
     organicMatter = 5.0, nitrogen = 50, phosphorus = 50, potassium = 50,
     pH = 6.8, lastHarvest = 100, compaction = 0, weedPressure = 0,
+    fieldArea = 1.0,
   }
   for k, v in pairs(over or {}) do f[k] = v end
   return f
@@ -41,6 +42,9 @@ end
 
 local dpp        = g_currentMission.environment.daysPerPeriod
 local timeFactor = 1.0 / dpp
+-- The per-day credit after a soybean or pea harvest (LEGUME_N_BALANCE). This file tests
+-- which crops count as legumes, not the amount.
+local bonusPerDay = SoilConstants.LEGUME_N_BALANCE.BONUS_N_PER_DAY
 
 -- ── The table ─────────────────────────────────────────────
 do
@@ -53,9 +57,11 @@ end
 -- whose crop before it is not gets the bonus window, and the first bonus day runs.
 do
   local s = newDailySys(seasonal.SPRING_SEASON, seasonal.WINTER_SEASON)
-  local pea   = newField({ lastCrop = "PEA",   lastCrop2 = "WHEAT" })
+  -- legumeCreditHa 1.0: the harvest covered the whole 1 ha record, as the harvest path
+  -- records it.
+  local pea   = newField({ lastCrop = "PEA",   lastCrop2 = "WHEAT", legumeCreditHa = 1.0 })
   local wheat = newField({ lastCrop = "WHEAT", lastCrop2 = "BARLEY" })
-  local soy   = newField({ lastCrop = "SOYBEAN", lastCrop2 = "WHEAT" })
+  local soy   = newField({ lastCrop = "SOYBEAN", lastCrop2 = "WHEAT", legumeCreditHa = 1.0 })
   s:_processOneDailyField(1, pea)
   s:_processOneDailyField(2, wheat)
   s:_processOneDailyField(3, soy)
@@ -63,23 +69,24 @@ do
   T.eq("B1: pea after wheat opens the spring bonus window",
        pea.rotationBonusDaysLeft, cr.LEGUME_BONUS_DAYS * dpp - 1)
   T.near("B2: pea after wheat gets the first bonus day of N",
-         pea.nitrogen - wheat.nitrogen, cr.LEGUME_BONUS_N_PER_DAY * timeFactor, 1e-9)
+         pea.nitrogen - wheat.nitrogen, bonusPerDay * timeFactor, 1e-9)
   T.eq("B3: wheat after barley gets no bonus window (control)",
        wheat.rotationBonusDaysLeft or 0, 0)
   T.near("B4: soybean after wheat gets the bonus day of N (control)",
-         soy.nitrogen - wheat.nitrogen, cr.LEGUME_BONUS_N_PER_DAY * timeFactor, 1e-9)
+         soy.nitrogen - wheat.nitrogen, bonusPerDay * timeFactor, 1e-9)
 end
 
--- Pea after pea is legume after legume: no bonus, as for soybean after soybean.
+-- A pea after another legume: the credit is the N its own roots and residue leave, so it
+-- is paid too.
 do
   local s = newDailySys(seasonal.SPRING_SEASON, seasonal.WINTER_SEASON)
-  local f = newField({ lastCrop = "PEA", lastCrop2 = "PEAS" })
+  local f = newField({ lastCrop = "PEA", lastCrop2 = "PEAS", legumeCreditHa = 1.0 })
   s:_processOneDailyField(1, f)
-  T.eq("B5: pea after a legume opens no bonus window", f.rotationBonusDaysLeft or 0, 0)
+  T.eq("B5: pea after a legume opens the window for its own residue",
+       f.rotationBonusDaysLeft, cr.LEGUME_BONUS_DAYS * dpp - 1)
 end
 
--- Wheat after pea: the bonus belongs to the crop after the legume, and lastCrop is
--- the crop just harvested, so wheat (lastCrop) after pea (lastCrop2) gets none.
+-- Wheat harvested, an earlier pea already paid or never recorded: nothing is owed.
 do
   local s = newDailySys(seasonal.SPRING_SEASON, seasonal.WINTER_SEASON)
   local f = newField({ lastCrop = "WHEAT", lastCrop2 = "PEA" })
