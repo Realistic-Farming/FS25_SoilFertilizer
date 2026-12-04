@@ -16,8 +16,9 @@
 --   W   pea and wheat at 50/30/35 lose the same (the three-nutrient average)
 --   L   green bean, field beans, clover and wheat: unchanged
 --   X   the entry points agree: harvest, monitor, console, ZoneYield baseline and capture
---   M   the swath mower hook: a soybean converter takes the combine's share, a wheat
---       converter on the same field keeps the tolerant forage share
+--   M   the mower hook, per converter: soybean or pea N counts 0 on every output; the
+--       crop's own tier only for its grain windrow (SOYBEAN_CUT), the tolerant forage
+--       tier for STRAW and anything else; wheat keeps today's tolerant share
 --   Z   ZoneYield save marker: READY soybean and pea receipts reopen once (XML and
 --       StateLedger); wheat and FROZEN_* receipts keep their status
 --   F   a frozen soybean modifier (harvest in progress) is kept
@@ -216,7 +217,7 @@ end)
 -- M. The swath mower hook, per converter
 -- =====================================================================
 group("M", function()
-  local savedMower, savedUtils = Mower, Utils
+  local savedMower, savedUtils, savedFTM = Mower, Utils, g_fillTypeManager
   Utils = Utils or {}
   -- Utils.appendedFunction: call the old function, then the new one, same arguments.
   Utils.appendedFunction = function(old, new)
@@ -226,6 +227,16 @@ group("M", function()
     onStartWorkAreaProcessing = function() end,
     onEndWorkAreaProcessing = function() end,
   }
+  -- Fill types by index, as FillTypeManager:getFillTypeNameByIndex returns them
+  -- (indexToName, upper case: FillTypeManager.md :581). The converter data carries
+  -- its output as fillTypeIndex (Mower.md :1252, :1268).
+  local FT = { STRAW = 11, SOYBEAN_CUT = 12, WHEAT_CUT = 13, CHAFF = 14, PEA_CUT = 15, GRASS_WINDROW = 16 }
+  local ftName = {}
+  for n, i in pairs(FT) do ftName[i] = n end
+  g_fillTypeManager = {
+    getFillTypeNameByIndex = function(_self, index) return ftName[index] end,
+  }
+
   local sys = entryWorld(10, 30, 35)
   sys.fieldData[FID_SOY].organicMatter = 4.0
   g_SoilFertilityManager.settings = { enabled = true, nutrientCycles = true }
@@ -234,26 +245,67 @@ group("M", function()
   hm.getFieldIdAtWorldPosition = function() return FID_SOY end
   T.eq("M0 [reached] the mower yield hook installed", hm:installMowerYieldHook(), true)
 
-  local soyConv, wheatConv = { conversionFactor = 1.0 }, { conversionFactor = 2.0 }
-  local mower = { isServer = true, rootNode = { x = 50, z = 50 },
-                  spec_mower = { fruitTypeConverters = { [SF1192.SOYBEAN] = soyConv, [SF1192.WHEAT] = wheatConv } } }
   local savedWT = getWorldTranslation
   getWorldTranslation = function(node) return node.x, 0, node.z end
-  Mower.onStartWorkAreaProcessing(mower, 16)
+  -- One mower per converter table, as a mower vehicle names one converter (Mower.md :600-607).
+  local function runMower(convs)
+    local mower = { isServer = true, rootNode = { x = 50, z = 50 }, spec_mower = { fruitTypeConverters = convs } }
+    Mower.onStartWorkAreaProcessing(mower, 16)
+    return mower
+  end
+  -- The base game's MOWER converter: soybean and wheat to STRAW (maps_fruitTypes.xml :62, :66).
+  local mSoyStraw, mWheatStraw = { conversionFactor = 1.0, fillTypeIndex = FT.STRAW }, { conversionFactor = 2.0, fillTypeIndex = FT.STRAW }
+  local mowerBase = runMower({ [SF1192.SOYBEAN] = mSoyStraw, [SF1192.WHEAT] = mWheatStraw })
+  -- The COMBINE_MOWER converter: soybean to SOYBEAN_CUT, wheat to WHEAT_CUT (:69, :73).
+  local cSoyCut, cWheatCut = { conversionFactor = 1.0, fillTypeIndex = FT.SOYBEAN_CUT }, { conversionFactor = 2.0, fillTypeIndex = FT.WHEAT_CUT }
+  local mowerCut = runMower({ [SF1192.SOYBEAN] = cSoyCut, [SF1192.WHEAT] = cWheatCut })
   getWorldTranslation = savedWT
 
-  local soyShare = 1 - a1("SOYBEAN", 10, 30, 35)         -- demanding, N 0: (0 + .4 + .3)/3 x 2
-  T.near("M1 soybean converter takes the combine's share (demanding tier, N counted 0)", soyConv.conversionFactor, soyShare, 1e-9)
-  T.near("M1b that share is 0.5333", soyConv.conversionFactor, 1 - 0.4667, 1e-4)
-  local tol = 1 - math.min(0.5, ((0.8 + 0.4 + 0.3) / 3) * ys.TIERS.tolerant.scale)
-  T.near("M2 wheat converter keeps today's tolerant forage share (N counted)", wheatConv.conversionFactor, 2.0 * tol, 1e-9)
-  T.near("M3 the soybean share equals the combine's harvest scalar on the same soil",
-         soyConv.conversionFactor, sys:computeYieldModifier(FID_SOY, SF1192.SOYBEAN), 1e-9)
-  T.near("M4 computeMowerYieldModifier with no fruit keeps the tolerant tier", sys:computeMowerYieldModifier(FID_SOY), tol, 1e-9)
-  Mower.onEndWorkAreaProcessing(mower, 16, true)
-  T.eq("M5 the end hook restores the pristine soybean factor", soyConv.conversionFactor, 1.0)
-  T.eq("M6 the end hook restores the pristine wheat factor", wheatConv.conversionFactor, 2.0)
-  Mower, Utils = savedMower, savedUtils
+  local d = function(v) return math.max(0, 50 - v) / 50 end
+  local tolScale = ys.TIERS.tolerant.scale
+  local tolN0    = 1 - math.min(0.5, ((0 + d(30) + d(35)) / 3) * tolScale)       -- N counted 0, tolerant
+  local tolN     = 1 - math.min(0.5, ((d(10) + d(30) + d(35)) / 3) * tolScale)   -- today's forage path
+  local soyShare = 1 - a1("SOYBEAN", 10, 30, 35)                                  -- demanding, N 0
+
+  -- Soybean straw: N counts 0, the tolerant forage tier (user decision 2026-12-03).
+  T.near("M1 soybean to STRAW: tolerant tier with N counted 0", mSoyStraw.conversionFactor, tolN0, 1e-9)
+  T.near("M1b that factor is 0.8833", mSoyStraw.conversionFactor, 0.8833, 1e-4)
+  T.ok("M1c soybean straw is not cut on the demanding tier", math.abs(mSoyStraw.conversionFactor - soyShare) > 0.1)
+  -- Soybean grain windrow: the combine's share (demanding tier, N 0).
+  T.near("M2 soybean to SOYBEAN_CUT takes the combine's share (demanding tier, N counted 0)", cSoyCut.conversionFactor, soyShare, 1e-9)
+  T.near("M2b that share is 0.5333", cSoyCut.conversionFactor, 1 - 0.4667, 1e-4)
+  T.near("M2c the SOYBEAN_CUT share equals the combine's harvest scalar on the same soil",
+         cSoyCut.conversionFactor, sys:computeYieldModifier(FID_SOY, SF1192.SOYBEAN), 1e-9)
+  -- Wheat keeps today's tolerant path with N counted, on both outputs.
+  T.near("M3 wheat to STRAW keeps today's tolerant share (N counted)", mWheatStraw.conversionFactor, 2.0 * tolN, 1e-9)
+  T.near("M3b wheat to WHEAT_CUT keeps today's tolerant share (N counted)", cWheatCut.conversionFactor, 2.0 * tolN, 1e-9)
+
+  -- The modifier itself, by output.
+  T.near("M4 no fruit keeps the tolerant tier with N counted", sys:computeMowerYieldModifier(FID_SOY), tolN, 1e-9)
+  T.near("M4b soybean with no output is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN), tolN0, 1e-9)
+  T.near("M4c soybean to CHAFF (another output) is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN, FT.CHAFF), tolN0, 1e-9)
+  T.near("M4d soybean to GRASS_WINDROW is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN, FT.GRASS_WINDROW), tolN0, 1e-9)
+  T.near("M4e soybean to an unknown fill type index is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN, 999), tolN0, 1e-9)
+  T.near("M4f soybean to another crop's windrow (WHEAT_CUT) is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN, FT.WHEAT_CUT), tolN0, 1e-9)
+  -- Pea follows the same rule; its own tier is the default (moderate).
+  local peaShare = 1 - a1("PEA", 10, 30, 35)
+  T.near("M5 pea to STRAW is tolerant, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.PEA, FT.STRAW), tolN0, 1e-9)
+  T.near("M5b pea to PEA_CUT takes the pea's own tier, N 0", sys:computeMowerYieldModifier(FID_SOY, SF1192.PEA, FT.PEA_CUT), peaShare, 1e-9)
+  -- N plays no part in soybean straw: N 5 and N 50 give one factor.
+  local function soyStrawAt(n)
+    local w = entryWorld(n, 50, 55); w.fieldData[FID_SOY].organicMatter = 4.0
+    return w:computeMowerYieldModifier(FID_SOY, SF1192.SOYBEAN, FT.STRAW)
+  end
+  T.near("M6 soybean straw at N 5 equals N 50 (P 50, K 55)", soyStrawAt(5), soyStrawAt(50), 1e-12)
+  T.near("M6b and both are 1.0 (P and K at or above the threshold)", soyStrawAt(5), 1.0, 1e-12)
+
+  Mower.onEndWorkAreaProcessing(mowerBase, 16, true)
+  Mower.onEndWorkAreaProcessing(mowerCut, 16, true)
+  T.eq("M7 the end hook restores the pristine soybean straw factor", mSoyStraw.conversionFactor, 1.0)
+  T.eq("M7b the end hook restores the pristine wheat straw factor", mWheatStraw.conversionFactor, 2.0)
+  T.eq("M7c the end hook restores the pristine SOYBEAN_CUT factor", cSoyCut.conversionFactor, 1.0)
+  T.eq("M7d the end hook restores the pristine WHEAT_CUT factor", cWheatCut.conversionFactor, 2.0)
+  Mower, Utils, g_fillTypeManager = savedMower, savedUtils, savedFTM
 end)
 
 -- =====================================================================

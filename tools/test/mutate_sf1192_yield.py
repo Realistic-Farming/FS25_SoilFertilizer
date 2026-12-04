@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """#1192 part a: soybean and pea lose no yield to low soil N: does the bar catch the wrong fixes?
 
-17 mutants, each a plausible wrong version, and each must send SF-1192-legume_yield_test.lua RED:
+22 mutants, each a plausible wrong version, and each must send SF-1192-legume_yield_test.lua RED:
 
   M1  no exemption: N always counts                            every soybean/pea row and every entry point
   M2  decision 3 as written: P and K average for exempt crops  P (as-built column), W
@@ -13,7 +13,7 @@
   M7  unknown fruit index counts as exempt                     L unknown index rows
   M8  console forecast keeps its own formula                   X console rows
   M9  mower: one modifier for every converter (no fruit)       M1, M3
-  M10  mower: soybean left on the tolerant tier                M1, M3
+  M10  mower: SOYBEAN_CUT left on the tolerant tier            M2
   M11  XML load migrates even with the marker                  Z3
   M12  XML load never migrates                                 Z1
   M13  migration reopens FROZEN receipts too                   Z1/Z5 frozen rows
@@ -21,6 +21,11 @@
   M15  save writes no marker                                   Z0, Z2, Z3
   M16  StateLedger table carries no marker                     Z4, Z6
   M17  StateLedger apply never migrates                        Z5
+  M18  mower: tier by input fruit only (straw on demanding)    M1, M5
+  M19  mower: N counted on soybean straw                       M1, M6
+  M20  mower: any output but STRAW taken as grain              M4c, M4d, M4f
+  M21  mower hook passes no output fill type                   M2
+  M22  mower: output compared to the input fruit name          M2 (SOYBEAN_CUT missed)
 
 Each mutant is a plausible wrong build from the spec's list (section 9) or a slip in the
 migration. The selection is every test that names src/NExempt.lua; the bar is the yield
@@ -81,9 +86,9 @@ MUTATIONS = [
     ('M8', 'console forecast keeps its own formula', 'GUI',
      [('            local penalty, tier = g_SoilFertilityManager.soilSystem:_nutrientPenalty(cropLower,\n                info.nitrogen.value, info.phosphorus.value, info.potassium.value)\n', '            local tier = ys.CROP_TIERS[cropLower] or ys.DEFAULT_TIER\n            local d = function(v) return math.max(0, thresh - v) / thresh end\n            local penalty = math.min(ys.MAX_PENALTY, (d(info.nitrogen.value) + d(info.phosphorus.value)\n                + d(info.potassium.value)) / 3 * ys.TIERS[tier].scale)\n', 1)]),
     ('M9', 'mower: one modifier for every converter (no fruit)', 'HM',
-     [('local modifier = soilSystem:computeMowerYieldModifier(fieldId, inputFruitType)\n', 'local modifier = soilSystem:computeMowerYieldModifier(fieldId)\n', 1)]),
-    ('M10', 'mower: soybean left on the tolerant tier', 'SFS',
-     [('        cropName, tierOverride = desc.name, nil\n', '        cropName, tierOverride = desc.name, "tolerant"\n', 1)]),
+     [('local modifier = soilSystem:computeMowerYieldModifier(fieldId, inputFruitType,\n                        converterData.fillTypeIndex)\n', 'local modifier = soilSystem:computeMowerYieldModifier(fieldId)\n', 1)]),
+    ('M10', 'mower: SOYBEAN_CUT left on the tolerant tier', 'SFS',
+     [('            tierOverride = nil\n', '            tierOverride = "tolerant"\n', 1)]),
     ('M11', 'XML load migrates even with the marker', 'ZY',
      [('    if getXMLBool(xmlFile, key .. "#" .. ZoneYield.N_EXEMPT_MARKER) ~= true then\n', '    if true then\n', 1)]),
     ('M12', 'XML load never migrates', 'ZY',
@@ -98,6 +103,17 @@ MUTATIONS = [
      [('        [ZoneYield.N_EXEMPT_MARKER] = true,\n', '', 1)]),
     ('M17', 'StateLedger apply never migrates', 'ZY',
      [('    if data[ZoneYield.N_EXEMPT_MARKER] ~= true then\n        self:_reopenNExemptReceipts()\n    end\n', '', 1)]),
+    ('M18', 'mower: tier by input fruit only (straw on demanding)', 'SFS',
+     [('        if type(outName) == "string" and string.upper(outName) == string.upper(desc.name) .. "_CUT" then\n', '        if true then\n', 1)]),
+    ('M19', 'mower: N counted on soybean straw', 'SFS',
+     [('        cropName = desc.name\n        local outName', '        local outName', 1),
+      ('            tierOverride = nil\n', '            cropName, tierOverride = desc.name, nil\n', 1)]),
+    ('M20', 'mower: any output but STRAW taken as grain', 'SFS',
+     [('string.upper(outName) == string.upper(desc.name) .. "_CUT" then\n', 'string.upper(outName) ~= "STRAW" then\n', 1)]),
+    ('M21', 'mower hook passes no output fill type', 'HM',
+     [('computeMowerYieldModifier(fieldId, inputFruitType,\n                        converterData.fillTypeIndex)\n', 'computeMowerYieldModifier(fieldId, inputFruitType,\n                        nil)\n', 1)]),
+    ('M22', 'mower: output compared to the input fruit name', 'SFS',
+     [('string.upper(outName) == string.upper(desc.name) .. "_CUT" then\n', 'string.upper(outName) == string.upper(desc.name) then\n', 1)]),
 ]
 
 

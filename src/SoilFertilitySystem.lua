@@ -712,15 +712,19 @@ end
 --- the mower path needs its own nutrient read. Uses the "tolerant" tier (matching
 --- alfalfa/luzerne/clover) plus the shared OM factor. Weed/pest/disease are intentionally
 --- excluded - forage quality is not tracked per field.
---- [#1192] A map's MOWER fruit type converter can take soybean as an input fruit, and
+--- [#1192] A mower converter can take soybean as an input fruit. For an N-exempt input
+--- fruit (NExempt) N counts as 0 on every output. The tier follows the output: the base
+--- game's MOWER converter makes STRAW from soybean (maps_fruitTypes.xml :66), a straw crop,
+--- so it keeps the tolerant forage tier. Only a grain windrow, the crop's own <FRUIT>_CUT
+--- (COMBINE_MOWER: SOYBEAN_CUT, :73), takes the crop's own tier, the combine's share:
 --- Soil's pickup header hook only records underwrite data (no yield cut), so on that
---- route this factor is the crop's only Soil cut. For an N-exempt input fruit (NExempt)
---- the N/P/K share is the combine's: the crop's own tier, with N counted as 0. Every
---- other input fruit keeps the tolerant tier.
+--- route this factor is the crop's only Soil cut. Every other input fruit keeps the
+--- tolerant tier with N counted.
 ---@param fieldId number
 ---@param fruitTypeIndex number|nil  The converter's input fruit type; nil keeps the tolerant tier
+---@param outputFillTypeIndex number|nil  The converter's output fill type (converterData.fillTypeIndex)
 ---@return number modifier  Multiplier applied to windrow liters (≤ ~1.05)
-function SoilFertilitySystem:computeMowerYieldModifier(fieldId, fruitTypeIndex)
+function SoilFertilitySystem:computeMowerYieldModifier(fieldId, fruitTypeIndex, outputFillTypeIndex)
     if not self.settings.enabled or not self.settings.nutrientCycles then return 1.0 end
     local field = self.fieldData[fieldId]
     if not field then return 1.0 end
@@ -731,7 +735,12 @@ function SoilFertilitySystem:computeMowerYieldModifier(fieldId, fruitTypeIndex)
     local cropName, tierOverride = nil, "tolerant"
     if NExempt and NExempt.isExemptFruitIndex(fruitTypeIndex) then
         local desc = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
-        cropName, tierOverride = desc.name, nil
+        cropName = desc.name
+        local outName = outputFillTypeIndex ~= nil and g_fillTypeManager ~= nil
+            and g_fillTypeManager:getFillTypeNameByIndex(outputFillTypeIndex) or nil
+        if type(outName) == "string" and string.upper(outName) == string.upper(desc.name) .. "_CUT" then
+            tierOverride = nil
+        end
     end
     if tierOverride == nil or (ys.TIERS and ys.TIERS[tierOverride]) then
         local penalty = self:_nutrientPenalty(cropName, field.nitrogen, field.phosphorus,
