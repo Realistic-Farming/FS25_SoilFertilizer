@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Automatikus adagolás vezérlés" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Automatikusan állítja be a műtrágya kijuttatási arányát a terület igényei alapján" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P és K feltöltés vetés előtt" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="Az AUTO feltölti a P-t és a K-t csupasz talajon és tarlón ásványi P- vagy K-műtrágyával" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Zöld" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Kék" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Borostyán" eh="88068e33" />
@@ -663,6 +665,7 @@
     <e k="sf_desc_replenishmentRate" v="Műtrágya tápanyag-visszapótlási sebessége" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Angolszász mértékegységek használata" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Okos permetező kijuttatási arányok" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="Az AUTO feltölti a P-t és a K-t növény nélküli táblákon" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Vetésforgó előnyök és büntetések" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Tápanyagréteg a PDA térképen" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Mintapont keret (Alacsony=8k, Közepes=20k, Magas=40k)" eh="42503763" />
@@ -1530,6 +1533,7 @@
     <e k="sf_tgt_rel_above" v="felette" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="ismeretlen" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s, kultúra: %s, tábla: %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, feltöltés vetés előtt, %s. tábla" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="A keret munkasávja, %s m-es talajcellák" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, ablak %s - %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Korlátozó tápanyag: %s" eh="1c1dc809" />

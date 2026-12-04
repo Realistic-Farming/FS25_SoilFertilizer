@@ -368,6 +368,10 @@ function F.witness(polys, opts)
             if living and type(desc.getIsCut) == "function" and desc:getIsCut(c.growth) then living = false end
             if living and type(desc.getIsWithered) == "function" and desc:getIsWithered(c.growth) then living = false end
             if not ck or not living then add("UNSUPPORTED_CROP") end
+            -- [#1182 pre-plant build] only bare ground and the cut or withered remains of a
+            -- supported arable crop can take a build; a growing crop, a perennial or an
+            -- unknown crop under the width cannot
+            if living or not ck then verdict.notBuildable = true end
             if fruit ~= nil and c.fruit ~= fruit then add("MIXED_CROP") end
             fruit = fruit or c.fruit
         end)

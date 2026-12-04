@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Nass" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="DoseControl" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Passt die ausgebrachte Düngermenge automatisch an den aktuellen Nährstoffbedarf des Feldes an." eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- und K-Aufbau vor der Saat" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO baut P und K auf unbestelltem Boden und Stoppeln mit einem mineralischen P- oder K-Dünger auf" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Grün" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blau" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Bernstein" eh="88068e33" />
@@ -661,6 +663,7 @@
     <e k="sf_desc_replenishmentRate" v="Geschwindigkeit der Nährstoffwiederherstellung" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Einheiten werden in gal/ac und lb/ac dargestellt." eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="DoseControl" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO baut P und K auf Feldern ohne wachsende Kultur auf" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Unterschiedliche Kulturen haben unterschiedliche Einflüsse auf die Folgekultur" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Welche Information als Overlay auf der Minimap angezeigt wird" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Darstellungsqualität des Overlay. Niedrig: 8k, Mittel: 20k oder Hoch: 40k" eh="42503763" />
@@ -1528,6 +1531,7 @@
     <e k="sf_tgt_rel_above" v="darüber" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="unbekannt" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s auf %s, Feld %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, P- und K-Aufbau vor der Saat, Feld %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Arbeitsfläche des Gestänges, Bodenzellen von %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, Fenster %s bis %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Begrenzender Nährstoff: %s" eh="1c1dc809" />

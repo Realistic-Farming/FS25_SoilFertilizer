@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="자동 살포량 제어" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="필드 필요량에 따라 비료 살포량을 자동으로 조절합니다" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="파종 전 P·K 기비" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO는 맨땅과 그루터기에 무기질 P 또는 K 비료로 P와 K를 보충합니다" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="초록" eh="d382816a" />
     <e k="sf_hud_theme_2" v="파랑" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="호박색" eh="88068e33" />
@@ -669,6 +671,7 @@
     <e k="sf_desc_replenishmentRate" v="비료 영양분 복구 속도" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="야드파운드법 단위 사용" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="스마트 스프레이어 살포량 조절" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO는 작물이 자라지 않는 밭에 P와 K를 보충합니다" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="작물 순환 혜택 및 불이익" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="PDA 지도에 표시될 영양분 레이어" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="샘플 지점 수 (낮음=8k, 중간=20k, 높음=40k)" eh="42503763" />
@@ -1538,6 +1541,7 @@
     <e k="sf_tgt_rel_above" v="초과" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="알 수 없음" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s / %s, 필드 %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, 파종 전 기비, 밭 %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="붐 작업 흔적, %s m 토양 셀" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, 범위 %s에서 %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="제한 영양소: %s" eh="1c1dc809" />

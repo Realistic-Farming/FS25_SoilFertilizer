@@ -953,8 +953,10 @@ group(function()
   local names = {}
   for k in pairs(where) do names[#names + 1] = k end
   table.sort(names)
-  T.eq("M3 NAMED: only new, reset and the pause's own writer and reader name it (nothing in the sim reads it)",
-       table.concat(names, ","), "getLastPauseForField,new,noteFieldPause,reset")
+  -- #1182: noteFieldOutcome also clears a field's pause when a pre-plant build dosed it (display
+  -- memory too, not the sim: a build names no crop, so the card would never retire the pause)
+  T.eq("M3 NAMED: only new, reset, the pause's own writer and reader, and the build outcome's clear name it (nothing in the sim reads it)",
+       table.concat(names, ","), "getLastPauseForField,new,noteFieldOutcome,noteFieldPause,reset")
   T.eq("M4 NAMED: the soil system never saves it", sys:find("lastPauseByField", 1, true), nil)
   T.ok("M5 [reached] the event source was read", net:find("SoilApplicationTargetResultEvent", 1, true) ~= nil)
   T.eq("M6 the result event names no stamp", net:find("fieldCrop", 1, true), nil)

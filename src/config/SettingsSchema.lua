@@ -222,6 +222,14 @@ SettingsSchema.definitions = {
         uiId = "sf_auto_rate",
     },
     {
+        -- #1182: AUTO builds P and K with a mineral P/K product on a field with no growing
+        -- crop (bare ground or stubble). Off: AUTO pauses there, as before. Server-synced.
+        id = "preplantBuild",
+        type = "boolean",
+        default = true,
+        uiId = "sf_preplant_build",
+    },
+    {
         id = "cropRotation",
         type = "boolean",
         default = true,

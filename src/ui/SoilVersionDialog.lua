@@ -23,6 +23,8 @@ SoilVersionDialog.INSTANCE = nil
 -- Max 11 lines are visible in the box; if more exist we stop on a bullet boundary and add a "full changelog on GitHub" note.
 -- These are intentionally NOT translated, as they are always in English and often contain technical terms that don't translate well.
 SoilVersionDialog.CHANGELOG = {
+    "- AUTO can build P and K before planting, on bare ground or stubble,",
+    "    with a mineral P or K product. Turn it off under Settings > Simulation.",
     "- Wet ground now bruises a standing crop. A loaded wheel crossing a wet",
     "    field leaves the crop standing but quietly worse at harvest, up to a",
     "    gentle 30% penalty, once per field per day (traffic on wet ground).",

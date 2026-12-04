@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Wet" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="Auto Rate Control" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Automatically adjusts fertilizer application rate based on field needs" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Pre-Plant P and K Build" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO builds P and K on bare ground and stubble with a mineral P or K product" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Green" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blue" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Amber" eh="88068e33" />
@@ -685,6 +687,7 @@
     <e k="sf_desc_replenishmentRate" v="Fertilizer nutrient restoration speed" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Use imperial units (US tons/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Smart sprayer application rates" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO builds P and K on fields with no growing crop" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Rotation benefits and penalties" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Nutrient layer shown in PDA map" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Sample point budget (Low=8k, Med=20k, High=40k)" eh="42503763" />
@@ -1575,6 +1578,7 @@
     <e k="sf_tgt_rel_above" v="above" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="unknown" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s on %s, field %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, pre-plant build, field %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Boom footprint, %s m soil cells" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, window %s to %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Limiting nutrient: %s" eh="1c1dc809" />

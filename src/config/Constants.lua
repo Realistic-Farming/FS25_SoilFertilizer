@@ -866,6 +866,20 @@ SoilConstants.CROP_NUTRIENT_TARGETS = {
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
 }
 
+-- Pre-plant build (#1182). With the player setting preplantBuild on (the default), AUTO
+-- over a known field with no growing crop (bare ground, or the stubble or withered remains
+-- of a supported arable crop) doses a mineral P and/or K product to a soil-test build
+-- window and never doses for N: N needs a planned crop, P and K do not (build-and-maintain
+-- practice). The window is the default row's P and K (owner, #1185). N here only completes
+-- the window table: a build plan has no N need and N never binds.
+SoilConstants.SF73_BARE_BUILD = {
+    targets = {
+        N = SoilConstants.CROP_NUTRIENT_TARGETS.default.N,
+        P = SoilConstants.CROP_NUTRIENT_TARGETS.default.P,
+        K = SoilConstants.CROP_NUTRIENT_TARGETS.default.K,
+    },
+}
+
 -- ========================================
 -- PPM DISPLAY SCALE
 -- ========================================

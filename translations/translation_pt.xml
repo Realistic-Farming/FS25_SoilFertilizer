@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Controlo automático de taxa" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Ajusta automaticamente a taxa de aplicação com base nas necessidades do campo" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="Correção de P e K antes do plantio" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO corrige P e K em solo nu e restolho com um adubo mineral de P ou K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Verde" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Azul" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Âmbar" eh="88068e33" />
@@ -683,6 +685,7 @@
     <e k="sf_desc_replenishmentRate" v="Velocidade de restauração de nutrientes do fertilizante" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Usar unidades imperiais (toneladas/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Taxas de aplicação de pulverizador inteligentes" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO corrige P e K em campos sem cultura em crescimento" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Benefícios e penalidades de rotação" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Camada de nutrientes mostrada no mapa PDA" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Orçamento de pontos (Baixo=8k, Méd=20k, Alto=40k)" eh="42503763" />
@@ -1558,6 +1561,7 @@
     <e k="sf_tgt_rel_above" v="acima" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="desconhecido" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s em %s, campo %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, correção antes do plantio, campo %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Pegada da barra, células de solo de %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, janela %s a %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Nutriente limitante: %s" eh="1c1dc809" />
