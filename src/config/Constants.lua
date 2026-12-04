@@ -447,6 +447,13 @@ SoilConstants.RAIN = {
     -- 3 kg N/ha on the fertilizer scale (urea 168 kg/ha = 26 points) and about 7 on the
     -- removal scale (wheat 8,000 L = 16 points), so 6 to 8 points is about 18-56 kg.
     LEACH_REFERENCE_SPEED      = 30,
+    -- Long months. The loss above is per game hour, so a 28-day month, with 28/15 of the
+    -- rain hours of a 15-day month, would leach that much more for the same crop cycle
+    -- (about 15 N points a year instead of 8). Below 15 days the short-month fill (#740,
+    -- SHORT_MONTH_FILL) tops up the sky; from 15 days up it is off. So above 15 days the
+    -- leach time is multiplied by 15 / daysPerPeriod. A later season rule must replace
+    -- this knowing that short months are already filled.
+    LEACH_FULL_DAYS_PER_MONTH  = 15,
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
     -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
     -- P/K build holds for years like real soil; N is unchanged (still the mobile one).

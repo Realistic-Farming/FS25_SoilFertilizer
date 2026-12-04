@@ -32,7 +32,7 @@ except Exception:
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-BARS = ['sf_leach_game_time_test.lua']
+BARS = ['sf_leach_game_time_test.lua', 'sf_leach_month_length_test.lua']
 SELECT = ['--loads', 'src/SoilFertilitySystem.lua']
 FILES = {
     "SFS": os.path.join(ROOT, *['src', 'SoilFertilitySystem.lua']),
@@ -73,6 +73,20 @@ MUTATIONS = [
      [('local ok, v = pcall(mission.getEffectiveTimeScale, mission)', 'local ok, v = true, mission:getEffectiveTimeScale()', 1)]),
     ('M22', 'no pause guard', 'SFS',
      [('    if mission.paused == true then return 0 end\n', '', 1)]),
+    ('M4', 'month factor dropped', 'SFS',
+     [('return speed * self:_leachMonthFactor(), ts', 'return speed, ts', 1)]),
+    ('M5', 'month factor on short months too', 'SFS',
+     [('and dpm > full and dpm < math.huge', 'and dpm > 0 and dpm < math.huge', 1)]),
+    ('M6', 'month factor inverted', 'SFS',
+     [('return full / dpm', 'return dpm / full', 1)]),
+    ('M7', 'infinite month length accepted', 'SFS',
+     [('and dpm > full and dpm < math.huge', 'and dpm > full', 1)]),
+    ('M8', 'month length not type checked', 'SFS',
+     [('type(dpm) == "number" and dpm > full', 'dpm ~= nil and dpm > full', 1)]),
+    ('M18', 'month limit 28', 'CONST',
+     [('LEACH_FULL_DAYS_PER_MONTH  = 15,', 'LEACH_FULL_DAYS_PER_MONTH  = 28,', 1)]),
+    ('M23', 'game-hour trigger counts game time with the month factor', 'SFS',
+     [('+ dt * (ts or 0)', '+ leachMs * 30', 1)]),
 ]
 
 

@@ -2952,8 +2952,23 @@ function SoilFertilitySystem:_effectiveTimeScale()
     return nil
 end
 
---- Leach time per real ms: timeScale / SoilConstants.RAIN.LEACH_REFERENCE_SPEED. If no
---- time scale is known, the speed part is 1: the amount of the reference speed.
+--- The month-length part of the leach time: 1 up to LEACH_FULL_DAYS_PER_MONTH days per
+--- month, then LEACH_FULL_DAYS_PER_MONTH / daysPerPeriod. A value that is not a finite
+--- number above the limit gives 1 (NaN fails the comparison).
+---@return number
+function SoilFertilitySystem:_leachMonthFactor()
+    local full = SoilConstants.RAIN.LEACH_FULL_DAYS_PER_MONTH
+    local env = g_currentMission and g_currentMission.environment
+    local dpm = env and env.daysPerPeriod
+    if type(dpm) == "number" and dpm > full and dpm < math.huge then
+        return full / dpm
+    end
+    return 1.0
+end
+
+--- Leach time per real ms: timeScale / SoilConstants.RAIN.LEACH_REFERENCE_SPEED, times
+--- the month-length part. If no time scale is known, the speed part is 1: the amount of
+--- the reference speed.
 ---@return number factor
 ---@return number|nil ts  the time scale read (nil if not known)
 function SoilFertilitySystem:_leachTimeFactor()
@@ -2962,7 +2977,7 @@ function SoilFertilitySystem:_leachTimeFactor()
     if ts ~= nil then
         speed = ts / SoilConstants.RAIN.LEACH_REFERENCE_SPEED
     end
-    return speed, ts
+    return speed * self:_leachMonthFactor(), ts
 end
 
 -- Logging helpers

@@ -25,6 +25,7 @@ SoilVersionDialog.INSTANCE = nil
 SoilVersionDialog.CHANGELOG = {
     "- Rain and irrigation now wash nutrients out by game time. The same rain",
     "    costs the same N, P, K and pH at any game speed and while you sleep.",
+    "    Above 15 days per month each hour leaches less, so a year stays even.",
     "- AUTO can build P and K before planting, on bare ground or stubble,",
     "    with a mineral P or K product. Turn it off under Settings > Simulation.",
     "- Wet ground now bruises a standing crop. A loaded wheel crossing a wet",
