@@ -1369,7 +1369,7 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                 local crop   = cropTitle(info.lastCrop) or tr("sf_hud_fallow", "Crop")
                 if layerIdx == 1 and info.nitrogenExempt then
                     -- [#1192] soybean or pea standing: no N target and no gap, one neutral row
-                    addRow(gapLabel, tr("sf_n_fixed_by_crop", "Fixed by crop"), NEU[1], NEU[2], NEU[3])
+                    addRow(gapLabel, tr("sf_n_fixed_by_crop", "Fixed"), NEU[1], NEU[2], NEU[3])
                 else
                 addRow(targetLabel .. " (" .. crop .. ")", string.format("%d %s", math.floor(target + 0.5), ppmUnit), NEU[1], NEU[2], NEU[3])
                 if gap >= 0 then

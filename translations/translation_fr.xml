@@ -1553,7 +1553,7 @@
     <e k="sf_tgt_pda_scope" v="Une empreinte, pas tout le champ" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Plus dépasserait %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Cibles du plan manuel" eh="e44e77d3" />
-    <e k="sf_n_fixed_by_crop" v="[EN] Fixed by crop" eh="003d10a6" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />

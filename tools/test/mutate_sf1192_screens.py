@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """#1192 part b: the drawn Soil screens follow the N-exempt flag: does the bar catch the wrong fixes?
 
-12 mutants, each a plausible wrong version, and each must send SF-1192-legume_screens_test.lua RED:
+16 mutants, each a plausible wrong version, and each must send SF-1192-legume_screens_test.lua RED:
 
   S1  HUD N row ignores the flag                              H, X1
   S2  HUD target rate keeps the N weight                      H UREA, X1
@@ -16,6 +16,10 @@
   S10  guide line dropped                                     G1
   S11  HUD N row keeps the target tick and suffix             H suffix
   S12  HUD Target line for an N-only product is a bare label  H UREA line
+  S13  English word left long ("Fixed by crop")                W2 en, W3 en
+  S14  one placeholder left long (German)                      W2 de, W3 de
+  S15  HUD fallback left long                                  W5, W6 HUD
+  S16  field detail fallback left long                         W5, W6 detail
 
 One mutant per screen: the screen stops reading the flag. The bar is the screens bench.
 
@@ -54,6 +58,8 @@ FILES = {
     "PDA": os.path.join(ROOT, *['src', 'ui', 'SoilPDAScreen.lua']),
     "DET": os.path.join(ROOT, *['src', 'ui', 'SoilFieldDetailDialog.lua']),
     "GUIDE": os.path.join(ROOT, *['src', 'ui', 'SoilGuideDialog.lua']),
+    "EN": os.path.join(ROOT, *['translations', 'translation_en.xml']),
+    "DE": os.path.join(ROOT, *['translations', 'translation_de.xml']),
 }
 
 # (id, what it does, file key, [(needle, replacement, exact count), ...])
@@ -82,6 +88,14 @@ MUTATIONS = [
      [('        cropTarget = nil\n', '', 1)]),
     ('S12', 'HUD Target line for an N-only product is a bare label', 'HUD',
      [('    if nExempt and targetText == label then return nil end\n', '', 1)]),
+    ('S13', 'English word left long', 'EN',
+     [('<e k="sf_n_fixed_by_crop" v="Fixed" eh="4457d440" />', '<e k="sf_n_fixed_by_crop" v="Fixed by crop" eh="003d10a6" />', 1)]),
+    ('S14', 'one placeholder left long (German)', 'DE',
+     [('<e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />', '<e k="sf_n_fixed_by_crop" v="[EN] Fixed by crop" eh="003d10a6" />', 1)]),
+    ('S15', 'HUD fallback left long', 'HUD',
+     [('"sf_n_fixed_by_crop", "Fixed")', '"sf_n_fixed_by_crop", "Fixed by crop")', 1)]),
+    ('S16', 'field detail fallback left long', 'DET',
+     [('"sf_n_fixed_by_crop", "Fixed")', '"sf_n_fixed_by_crop", "Fixed by crop")', 1)]),
 ]
 
 

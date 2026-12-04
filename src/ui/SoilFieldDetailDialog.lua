@@ -310,7 +310,7 @@ function SoilFieldDetailDialog:_populateData()
         info.nitrogen.value, info.nitrogen.status, "%", ct and ct.N)
     if info.nitrogenExempt and self.detailNStatus then
         -- #1192: soybean or pea standing; the reading stays, N is not a need
-        self.detailNStatus:setText(tr("sf_n_fixed_by_crop", "Fixed by crop"))
+        self.detailNStatus:setText(tr("sf_n_fixed_by_crop", "Fixed"))
         self.detailNStatus:setTextColor(unpack(COLOR_DIM))
     end
     self:_setNutrient(self.detailP, self.detailPStatus,

@@ -17,8 +17,12 @@
 --   D  the Esc PDA plan band and row; the old PDA treatment list; the field detail dialog
 --   G  the guide line; no crop list in the changed screens (AC 8)
 --   X  the same screens with the flag forced true on wheat and false on soybean (AC 12)
+--   W  the N word is short enough for the HUD: English "Fixed", the 26 placeholders
+--      "[EN] Fixed", eh the hash of the English text, and no screen falls back to the
+--      old long text (the HUD cut "Fixed by crop" to "Fixed by c..." at 1920x1200,
+--      in game 2026-12-03). The width itself is measured in game, with the game's font.
 --!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilGuideDialog.lua
---!text: src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua
+--!text: src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua, translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 SoilLogger.info = function() end
 SoilLogger.warning = function() end
@@ -278,6 +282,7 @@ group("G", function()
   T.ok("G1 the guide carries the soybean and pea line", found)
   T.ok("G1b right under the apply-nitrogen line", afterN)
   for path, src in pairs(text) do
+   if path:sub(1, 4) == "src/" then   -- the screens; the translation files are for group W
     local code = {}
     for line in src:gmatch("[^\n]*") do
       local c = line:gsub("%-%-.*$", "")
@@ -291,6 +296,7 @@ group("G", function()
          not body:lower():find('"soybean"', 1, true) and not body:lower():find('"pea"', 1, true)
          and not body:lower():find('"peas"', 1, true))
     T.ok("G3 " .. path .. " reads the published flag", body:find("nitrogenExempt", 1, true) ~= nil)
+   end
   end
 end)
 
@@ -319,4 +325,31 @@ group("X", function()
   T.ok("X2 forced false on soybean: detail word is a status", d2.detailNStatus.text ~= "sf_n_fixed_by_crop")
   tooltip(i2, 1)
   T.eq("X2 forced false on soybean: tooltip asks for N", any("sf_map_gap_needed"), true)
+end)
+
+-- =====================================================================
+-- W. The N word fits the HUD
+-- =====================================================================
+group("W", function()
+  local LANGS = { "br", "cs", "ct", "cz", "da", "de", "ea", "en", "es", "fc", "fi", "fr", "hu", "id", "it", "jp", "kr", "nl", "no", "pl", "pt", "ro", "ru", "sv", "tr", "uk", "vi" }
+  local WANT_EH = "4457d440"   -- md5("Fixed"), first 8 hex digits, as every eh in the files
+  local n = 0
+  for _, l in ipairs(LANGS) do
+    local text = SOURCE_TEXT["translations/translation_" .. l .. ".xml"] or ""
+    local hits = {}
+    for v, h in text:gmatch('<e k="sf_n_fixed_by_crop" v="([^"]*)" eh="([^"]*)"') do hits[#hits + 1] = { v = v, eh = h } end
+    T.eq("W1 " .. l .. ": the key is in the file once", #hits, 1)
+    local e = hits[1] or {}
+    local want = (l == "en") and "Fixed" or "[EN] Fixed"
+    T.eq("W2 " .. l .. ": the N word is '" .. want .. "'", e.v, want)
+    T.eq("W3 " .. l .. ": eh is the hash of the English text", e.eh, WANT_EH)
+    n = n + 1
+  end
+  T.eq("W0 [reached] 27 language files read", n, 27)
+  for _, f in ipairs({ "src/ui/SoilHUD.lua", "src/ui/SoilMapOverlay.lua", "src/ui/SoilFieldDetailDialog.lua" }) do
+    local src = SOURCE_TEXT[f] or ""
+    T.ok("W4 " .. f .. " [reached] reads the key", src:find('"sf_n_fixed_by_crop"', 1, true) ~= nil)
+    T.ok("W5 " .. f .. " has no 'Fixed by crop' fallback left", src:find("Fixed by crop", 1, true) == nil)
+    T.ok("W6 " .. f .. " falls back to the short word", src:find('"sf_n_fixed_by_crop", "Fixed")', 1, true) ~= nil)
+  end
 end)

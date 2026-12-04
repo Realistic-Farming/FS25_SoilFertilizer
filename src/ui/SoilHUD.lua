@@ -1989,13 +1989,15 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
         end
     end
     -- [#1192] While soybean or pea stands, the N bar still shows the soil reading, in a
-    -- neutral colour, with the word "Fixed by crop" in place of a status.
+    -- neutral colour, with the word "Fixed" (the crop fixes its own N) in place of a status.
+    -- Keep the word short: the status gets at most 45% of the row, and a three-word
+    -- label was cut with an ellipsis at 1920x1200.
     -- No target tick, no minimum tick and no "/target" suffix either: nothing points at a need.
     local statusWord = nil
     local nExempt = baseLabel == "N" and info ~= nil and info.nitrogenExempt == true
     if nExempt then
         displayCol = SoilHUD.C_LABEL
-        statusWord = SoilL10n.tr("sf_n_fixed_by_crop", "Fixed by crop")
+        statusWord = SoilL10n.tr("sf_n_fixed_by_crop", "Fixed")
         cropTarget = nil
     end
 
