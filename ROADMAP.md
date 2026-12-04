@@ -498,3 +498,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-04: rain and irrigation leaching on game time (#1201)
+
+- [x] Rain and irrigation leaching used the real `dt` of the weather hook, so one game hour of the same rain removed 120 times more N, P, K and pH at 1x than at 120x, and almost none during sleep. The leach now uses `dt * getEffectiveTimeScale() / 30`, so a game hour of the same weather removes the same at every speed and during sleep. Paused: no leach. The irrigation pass also runs after one game hour. No new setting.
+- [x] Above 15 days per month each game hour leaches `15 / daysPerPeriod` of that, so a year's rain does not leach more on long months (a separate commit).
+- [x] On the base maps' rain weights and the Normal short-month fill, a year is computed at about 2.9 N points at 1 day per month and 6.4 to 8.0 at 3 to 28 days (no SeasonalCropStress).
+- [x] Bars `sf_leach_game_time_test.lua` (49 assertions) and `sf_leach_month_length_test.lua` (36), through the real `onEnvironmentUpdate`. `mutate_sf_leach_game_time.py`: 23 of 23 mutants killed.
+- [x] In game, automated A/B in single player: N per game hour 1x against 120x was 119.9 (rain) and 121.5 (irrigation) on development, 1.000 and 1.012 with the change; sleep against 120x 0.025, now 1.005; the irrigation pass ran 0 times in 24 slept game hours, now 23; 28 days per month against 1 day, per game hour, 1.000, now 0.536; nothing leached while paused. One slept year at 1 day per month: 0.01 N points on development, 3.2 with the change.
+- [~] Not proved: multiplayer (a client's time scale while the server sleeps), a dedicated server, a played year at more than 1 day per month. Draft: waits for the time contract (Realistic-Farming/FS25_TimeGuard#11) and the maintainers' choice of the values. Design origin: none.
