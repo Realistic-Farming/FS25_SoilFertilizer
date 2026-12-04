@@ -41,7 +41,7 @@ local function sampleField()
     fieldArea = 3.5, nitrogen = 55, phosphorus = 40, potassium = 30,
     organicMatter = 4.2, pH = 6.4,
     lastCrop = "wheat", lastCrop2 = "barley", lastCrop3 = "canola",
-    rotationBonusDaysLeft = 3, lastHarvest = 12, fertilizerApplied = 220,
+    rotationBonusDaysLeft = 3, legumeCreditHa = 1.25, lastHarvest = 12, fertilizerApplied = 220,
     weedPressure = 5, herbicideDaysLeft = 2, pestPressure = 3, insecticideDaysLeft = 1,
     diseasePressure = 17, fungicideDaysLeft = 4, dryDayCount = 6, burnDaysLeft = 2,
     coverageFraction = 0.5, compaction = 11,
@@ -76,6 +76,7 @@ local function assertSampleField(name, b)
   T.eq(name .. ": lastCrop2", b.lastCrop2, "barley")
   T.eq(name .. ": lastCrop3", b.lastCrop3, "canola")
   T.eq(name .. ": rotationBonusDaysLeft", b.rotationBonusDaysLeft, 3)
+  T.near(name .. ": legumeCreditHa", b.legumeCreditHa or -1, 1.25)
   T.eq(name .. ": lastHarvest", b.lastHarvest, 12)
   T.near(name .. ": fertilizerApplied", b.fertilizerApplied, 220)
   T.eq(name .. ": herbicideDaysLeft", b.herbicideDaysLeft, 2)

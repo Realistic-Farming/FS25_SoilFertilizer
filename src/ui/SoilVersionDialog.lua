@@ -23,6 +23,8 @@ SoilVersionDialog.INSTANCE = nil
 -- Max 11 lines are visible in the box; if more exist we stop on a bullet boundary and add a "full changelog on GitHub" note.
 -- These are intentionally NOT translated, as they are always in English and often contain technical terms that don't translate well.
 SoilVersionDialog.CHANGELOG = {
+    "- Soybean, pea and beans take less N from the soil, because they fix",
+    "    their own. The next spring adds up to 4.5 points, once per harvest.",
     "2.6.1.0:",
     "- Every system that used to sit behind Experimental Systems now runs for",
     "    everyone. The Experimental Systems setting and the Release Gate screen",

@@ -183,7 +183,7 @@ SoilGuideDialog.PAGE3 = {
     { t="S", v=" " },
     { t="H", k="sf_guide_p3_28", v="POST-HARVEST ACTIONS" },
     { t="B", k="sf_guide_p3_29", v="1. Nitrogen is depleted - apply fertilizer soon." },
-    { t="B", k="sf_guide_p3_30", v="2. Legume crops (soy, clover) add free N" },
+    { t="B", k="sf_guide_p3_30", v="2. Legume crops (soy, peas) add free N" },
     { t="B", k="sf_guide_p3_31", v="   bonus for the NEXT season automatically." },
     { t="B", k="sf_guide_p3_32", v="3. Add manure or compost to build OM long-term." },
     { t="S", v=" " },

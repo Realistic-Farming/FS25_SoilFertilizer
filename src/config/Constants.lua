@@ -412,14 +412,16 @@ SoilConstants.SEASONAL_EFFECTS = {
 -- CROP ROTATION
 -- ========================================
 SoilConstants.CROP_ROTATION = {
-    LEGUME_BONUS_N_PER_DAY  = 0.5,   -- N added per day during the post-crop spring bonus window
-    LEGUME_BONUS_DAYS       = 3,     -- spring bonus lasts this many days
+    LEGUME_BONUS_N_PER_DAY  = 0.5,   -- N per spring period (a day pays 1/daysPerPeriod of it) of the bonus after a forage
+                                     -- legume, and of a window an older version opened (soybean, pea and beans: LEGUME_N_BALANCE)
+    LEGUME_BONUS_DAYS       = 3,     -- spring bonus window: this x daysPerPeriod days (the three spring periods)
     LEGUME_GROWTH_N_PER_DAY = 0.15,  -- small live N trickle while a legume is standing (nodule fixation surplus, #674) - deliberately well below the post-crop bonus so we don't double-count
     FATIGUE_MULTIPLIER      = 1.15,  -- nutrient extraction ×1.15 for same-crop consecutive seasons
     -- alfalfa == luzerne (NA vs EU name); greenbean/green_beans match field beans.
     -- pea is the FS25 fruit name (PEA, lower-cased by the readers); peas stays for maps
     -- and mods that use that name.
-    -- All fix nitrogen, so rotating away from them earns the spring N bonus (#694).
+    -- All fix nitrogen. After a soybean, pea or bean harvest the next spring pays the
+    -- LEGUME_N_BALANCE credit; a forage legume after a non-legume pays the older bonus (#694).
     LEGUMES = { soybean = true, pea = true, peas = true, beans = true, luzerne = true, clover = true,
                 alfalfa = true, greenbean = true, green_beans = true },
 }
@@ -529,7 +531,7 @@ SoilConstants.CROP_EXTRACTION = {
     barley     = { N=1.80, P=0.80, K=1.40 },  -- Similar to wheat, slightly less
     maize      = { N=2.30, P=1.00, K=2.00 },  -- High N/P demand, large biomass
     canola     = { N=2.70, P=1.20, K=2.20 },  -- High N demand, oilseed
-    soybean    = { N=3.20, P=1.30, K=1.70 },  -- Highest N (compensates for fixation)
+    soybean    = { N=3.20, P=1.30, K=1.70 },  -- Gross N in the grain; a harvest removes N x LEGUME_N_BALANCE.NET_N_FACTOR
     sunflower  = { N=2.50, P=1.10, K=2.30 },  -- Moderate-high demand
     potato     = { N=3.80, P=1.70, K=5.40 },  -- Very high K demand (tuber crop)
     sugarbeet  = { N=3.30, P=1.50, K=5.80 },  -- Extreme K demand (root crop)
@@ -590,6 +592,64 @@ SoilConstants.SF73_CROP_ALIASES = {
 
 -- Default extraction for unknown crops (average cereal)
 SoilConstants.CROP_EXTRACTION_DEFAULT = { N=2.10, P=0.90, K=1.70 }
+
+-- Legume N balance: soybean, pea and beans (the forage legumes are not part of it).
+--   * CROP_EXTRACTION stays the GROSS removal (a player's soilCropTuning.xml values
+--     keep their meaning). At harvest a legume removes only its NET soil N:
+--     gross N x NET_N_FACTOR. P and K do not change. A crop with no N row of its own
+--     reads the N of its SF73_CROP_ALIASES row (FS25 PEA reads peas); its P and K stay
+--     on the default row.
+--   * The spring credit after a legume harvest is BONUS_N_PER_DAY (1.5, an older name) per
+--     spring period. The window is LEGUME_BONUS_DAYS x daysPerPeriod days (the three spring
+--     periods), and each day pays 1/daysPerPeriod of the 1.5: 4.5 N points in all at any
+--     month length, times the share of the farmland record that the legume harvest covered
+--     (each harvested area times its CREDIT_WEIGHT, capped at 1). It stands for the N the roots
+--     and residue leave, paid whatever is grown before or after, once per harvest. Unpaid days lapse when spring ends.
+-- Units. Both the net removal and the credit are sized on the HARVEST scale: a full
+-- wheat harvest removes 16 points, and wheat grain holds about 1.0-1.3 lb N/bu
+-- (Washington State University EB1987E), about 80-110 kg N/ha for 4.7-6.3 t/ha, so
+-- 1 point is about 5-7 kg N/ha. The FERTILIZER scale differs: urea 168 kg/ha (77 kg N)
+-- gives 26.0 points, about 3 kg N per point. So the credit saves less bought N (about
+-- 13.5 kg/ha) than a real farmer would hold back. This block does not change the two
+-- scales.
+-- NET_N_FACTOR is a tuned net-removal factor (the share of the crop's gross harvest N
+-- that comes out of the soil), not the share of N the crop fixed:
+--   soybean 0.25: fixation gives 50-60% of crop N, and fixed N minus seed N is about
+--     -40 kg N/ha (Salvagiotti et al. 2008, Field Crops Res. 108:1-13). 3.20 x 0.25 x 8
+--     = 6.4 points = about 32-45 kg N/ha.
+--   pea, peas 0.15; beans 0.20 (field/faba bean): strong fixers. Estimates.
+--   greenbean, green_beans 0.25: only the pods leave the field. Oregon State EM 9154:
+--     snap beans hold about 121 lb N/ac above ground and 65% returns in the residue, so
+--     the pods take about 42 lb/ac (47 kg/ha) at its 8 ton/ac average pod yield.
+--     3.00 x 0.25 x 8 = 6.0 points = about 30-42 kg N/ha: close to the pod N, because
+--     common bean is a poor fixer (mean 39% N from the air, Peoples et al. 2009, cited
+--     by Reinprecht et al. 2020, Front. Plant Sci. 11:1172) and so little of the pod N
+--     can be counted as fixed. An estimate.
+-- Credit: 4.5 points = about 22-32 kg N/ha = 20-28 lb N/ac. Published credits after pea
+-- and soybean run from about 10 to 40 lb N/ac: University of Wisconsin A2809 table 9.6
+-- gives 20 (medium and fine soils; 0 on sands; no soybean credit before corn or wheat),
+-- University of Minnesota (dry bean guide) soybean 20 and field pea 10, Manitoba pea 25
+-- (measured 0-26), North Dakota State SF720 40. For soybean it also closes the whole
+-- cycle: -6.4 removed + about 0.9 fixed while it stands (6 periods) + 4.5 = about
+-- -1 point, near Salvagiotti's mean of -4 kg N/ha with the roots counted.
+-- CREDIT_WEIGHT: green bean earns half (2.25 points). Published values differ: Wisconsin
+-- gives snap bean the pea figure (20 lb N/ac, 0 on sands), Minnesota gives edible beans
+-- 10, half of its soybean figure, and common bean is a poor fixer.
+SoilConstants.LEGUME_N_BALANCE = {
+    BONUS_N_PER_DAY = 1.5,
+    CREDIT_WEIGHT = {
+        greenbean   = 0.5,
+        green_beans = 0.5,
+    },
+    NET_N_FACTOR = {
+        soybean     = 0.25,
+        pea         = 0.15,
+        peas        = 0.15,
+        beans       = 0.20,
+        greenbean   = 0.25,
+        green_beans = 0.25,
+    },
+}
 
 -- Forage extraction rates for mowed crops (grass, alfalfa, clover, etc.)
 -- These crops are not in CROP_EXTRACTION because they are not direct-threshed;

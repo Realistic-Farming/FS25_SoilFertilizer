@@ -249,7 +249,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Gødskning af marker" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Påfør gødning med en hvilken som helst standard-sprøjte eller spreder. Moddet genkender alle basisspilstyper plus 9 brugerdefinerede typer (UAN-32, MAP, Kaliumklorid osv.). Hver type genopretter forskellige næringsstoffer." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Næringsstofudtømning ved høst" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Hver høst fjerner næringsstoffer fra marken. Krævende afgrøder (kartofler, sukkerroer, sojabønner) udtømmer væsentligt mere end lette afgrøder (byg, havre). Tjek HUD eller jordrapporten efter hver høstcyklus." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Hver høst fjerner næringsstoffer fra marken. Krævende afgrøder (kartofler, sukkerroer, raps) udtømmer væsentligt mere end lette afgrøder (byg, havre). Sojabønner og ærter binder meget af deres eget kvælstof, så de tager kun lidt N fra jorden. Tjek HUD eller jordrapporten efter hver høstcyklus." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Sværhedsgrad" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tre sværhedsgrader" eh="52611188" />
@@ -344,7 +344,7 @@
     <e k="sf_liquidlime_title" v="Flydende kalk (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Sædskifte" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Sædskiftebonus" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Dyrkning af en bælgplante (sojabønner, ærter, bønner) efter en ikke-bælgplante giver et gratis kvælstofboost hver forår i 3 dage." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Efter en høst af sojabønner, ærter eller bønner tilfører det næste forår kvælstof: op til 4,5 point (13,5 ppm på HUD), halvt så meget efter grønne bønner. Mængden følger den del af jordlodden, hvor bælgplanten voksede. Hver høst tæller én gang. Kræver sædskifte." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Afgrødetræthed" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Plantning af samme afgrøde to sæsoner i træk øger næringsstofudtrækning med 15%. Roter afgrøder for at undgå jordtræthed." eh="1613f3c6" />
 
@@ -905,7 +905,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus til den NÆSTE sæson automatisk." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="為田地施肥" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="使用任何標準噴霧器或撒布機施肥。本模組可識別所有原版肥料以及 9 種自定義類型（UAN-32、MAP、鉀肥等）。每種類型恢復不同的養分--詳見肥料類別查看完整簡介。" eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="收穫耗損" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收穫都會從田中移除養分。高需求作物（馬鈴薯、甜菜、大豆）的耗損明顯高於低需求作物（大麥、燕麥）。每次收穫週期後請重新檢查 HUD 或土壤報告。" eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收穫都會從田中移除養分。高需求作物（馬鈴薯、甜菜、油菜）的耗損明顯高於低需求作物（大麥、燕麥）。大豆和豌豆能固定自身所需的大部分氮，因此從土壤中帶走的氮很少。每次收穫週期後請重新檢查 HUD 或土壤報告。" eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="難度" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="三種難度等級" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="液態石灰 (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="作物輪作" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="輪作獎勵" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="在非豆科作物後種植豆科作物（大豆、豌豆、蠶豆），會在每年春季增加為期 3 天的免費氮素提升。" eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="收穫大豆、豌豆或豆類後，下一個春季會增加氮：最多 4.5 點（HUD 上為 13.5 ppm），四季豆之後減半。數量依種植豆科作物的面積占該農地的比例而定。每次收穫只給一次。需要開啟作物輪作。" eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="作物疲勞" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="連續兩季種植同一種作物會使養分提取量增加 15%%。請輪作作物以避免土壤疲勞。" eh="1613f3c6" />
 
@@ -970,7 +970,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEASONAL NOTES" eh="bb392619" />

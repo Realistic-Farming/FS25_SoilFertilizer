@@ -249,7 +249,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Bón phân cho cánh đồng" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Bón phân bằng bất kỳ máy phun hoặc máy rải tiêu chuẩn nào. Mod nhận diện tất cả loại phân bón gốc cộng với 9 loại tùy chỉnh (UAN-32, MAP, Kali...). Mỗi loại phục hồi dinh dưỡng khác nhau." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Cạn kiệt khi thu hoạch" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Mỗi vụ thu hoạch lấy đi dinh dưỡng. Các cây trồng thâm canh (khoai tây, củ cải đường, đậu nành) làm cạn kiệt nhiều hơn đáng kể so với cây nhẹ (lúa mạch, yến mạch)." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Mỗi vụ thu hoạch lấy đi dinh dưỡng. Đậu nành và đậu hà lan tự cố định phần lớn đạm của mình nên lấy rất ít N từ đất. Các cây trồng thâm canh (khoai tây, củ cải đường, cải dầu) làm cạn kiệt nhiều hơn đáng kể so với cây nhẹ (lúa mạch, yến mạch)." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Độ khó" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Ba mức độ khó" eh="52611188" />
@@ -344,7 +344,7 @@
     <e k="sf_liquidlime_title" v="Vôi lỏng (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Luân canh" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Thưởng luân canh" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Trồng cây họ đậu (đậu nành, đậu hà lan) sau cây khác giúp tăng đạm miễn phí mỗi mùa xuân trong 3 ngày." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Sau khi thu hoạch đậu nành, đậu hà lan hoặc đậu, mùa xuân kế tiếp bổ sung đạm: tối đa 4,5 điểm (13,5 ppm trên HUD), một nửa sau đậu cô ve. Lượng đạm theo phần đất đã trồng cây họ đậu. Mỗi vụ thu hoạch chỉ được tính một lần. Cần bật Luân canh cây trồng." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Đất mệt mỏi" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Trồng cùng một loại cây hai mùa liên tiếp làm tăng mức rút dinh dưỡng thêm 15%. Hãy luân canh để tránh đất mệt mỏi." eh="1613f3c6" />
 
@@ -910,7 +910,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />
