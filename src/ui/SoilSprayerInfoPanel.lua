@@ -712,6 +712,9 @@ function SoilSprayerInfoPanel:draw()
                 fillRatio = math.max(0, math.min(rawVal / maxVal, 1))
                 barColor  = statusColor(pKey, rawVal)
             end
+            -- [#1192] N while soybean or pea stands: the reading, neutral, no finish flag.
+            local nExempt = pKey == "N" and self._fieldInfo ~= nil and self._fieldInfo.nitrogenExempt == true
+            if nExempt then barColor = SoilSprayerInfoPanel.C_DIM end
             local usedNativeBar = renderer ~= nil and renderer.renderProgressBar ~= nil
                 and renderer:renderProgressBar(barX, barMidY, barW, barH, fillRatio, barColor)
             if not usedNativeBar then
@@ -723,10 +726,12 @@ function SoilSprayerInfoPanel:draw()
                 end
             end
             -- Finish flag at target threshold
-            local tFrac = targetFraction(pKey, maxVal)
-            local fX    = barX + barW * tFrac - flagW * 0.5
-            self:drawRect(fX, barMidY - 0.0012*sc, flagW, barH + 0.0024*sc, SoilSprayerInfoPanel.C_FLAG)
-            self:drawRect(fX + flagW, barMidY + barH * 0.35, flagCap, barH * 0.55, SoilSprayerInfoPanel.C_FLAG, 0.80)
+            if not nExempt then
+                local tFrac = targetFraction(pKey, maxVal)
+                local fX    = barX + barW * tFrac - flagW * 0.5
+                self:drawRect(fX, barMidY - 0.0012*sc, flagW, barH + 0.0024*sc, SoilSprayerInfoPanel.C_FLAG)
+                self:drawRect(fX + flagW, barMidY + barH * 0.35, flagCap, barH * 0.55, SoilSprayerInfoPanel.C_FLAG, 0.80)
+            end
 
             -- Value
             local valStr

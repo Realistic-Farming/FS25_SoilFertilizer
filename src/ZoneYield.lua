@@ -61,6 +61,11 @@ ZoneYield.STATUS_READY           = 'READY'
 ZoneYield.STATUS_FROZEN_SPATIAL  = 'FROZEN_SPATIAL'
 ZoneYield.STATUS_FROZEN_FALLBACK = 'FROZEN_FALLBACK'
 
+-- [#1192] Save marker: written on every save. A block without it was saved before
+-- soybean and pea stopped losing yield to low N, so their READY receipts hold a
+-- capture with the old N cut; load sends those back to PENDING.
+ZoneYield.N_EXEMPT_MARKER = 'legumeNExempt'
+
 -- Capability routes (brief 3.4). Admission is descriptor and route
 -- based, never crop-name based.
 ZoneYield.ROUTE_STANDARD  = 'CUTTER_STANDARD'
@@ -1173,6 +1178,24 @@ end
 -- SAVE / RELOAD / TEARDOWN (brief 3.5/3.10)
 -- ============================================================
 
+--- [#1192] Migration for a block saved without N_EXEMPT_MARKER: every READY
+--- receipt whose fruit is soybean or pea (NExempt) becomes PENDING, so the next
+--- growth-period capture writes it again without the N cut, and until then the
+--- cutter takes the field scalar (the fallback path), which already has none.
+--- FROZEN_* receipts are a harvest in progress and keep their value until it ends.
+--- Every other receipt is left alone. Returns the number reopened.
+function ZoneYield:_reopenNExemptReceipts()
+    if NExempt == nil then return 0 end
+    local reopened = 0
+    for _, r in pairs(self._receipts or {}) do
+        if r.status == ZoneYield.STATUS_READY and NExempt.isExemptFruitIndex(r.fruitTypeIndex) then
+            r.status = ZoneYield.STATUS_PENDING
+            reopened = reopened + 1
+        end
+    end
+    return reopened
+end
+
 --- Persist bounded receipt and fallback metadata under soilData.zoneYield. The
 --- dense cell truth is the `yieldEfficiency` GRLE file written by SoilValueMaps.
 --- Session jobs, cursors and provider revisions never enter XML.
@@ -1181,6 +1204,7 @@ function ZoneYield:saveToXMLFile(xmlFile, key)
     setXMLInt(xmlFile, key .. "#schema", 1)
     setXMLInt(xmlFile, key .. "#captureGeneration", self._captureGeneration or 0)
     setXMLString(xmlFile, key .. "#layerState", self._layerState or ZoneYield.LAYER_READY)
+    setXMLBool(xmlFile, key .. "#" .. ZoneYield.N_EXEMPT_MARKER, true)
 
     -- Contract fallback map, ordered for determinism.
     local fkeys = {}
@@ -1278,6 +1302,9 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
             self._pendingValidation[farmlandId] = true
         end
     end
+    if getXMLBool(xmlFile, key .. "#" .. ZoneYield.N_EXEMPT_MARKER) ~= true then
+        self:_reopenNExemptReceipts()
+    end
     self:_classifyLayer()
 end
 
@@ -1289,6 +1316,7 @@ function ZoneYield:getStateTable()
         layerState = self._layerState,
         farmlands = self._receipts,
         fallbacks = self._fallbacks,
+        [ZoneYield.N_EXEMPT_MARKER] = true,
     }
 end
 
@@ -1314,6 +1342,9 @@ function ZoneYield:applyStateTable(data)
     end
     self._captureGeneration = (type(data.captureGeneration) == 'number' and data.captureGeneration) or 0
     self._layerState = data.layerState or ZoneYield.LAYER_READY
+    if data[ZoneYield.N_EXEMPT_MARKER] ~= true then
+        self:_reopenNExemptReceipts()
+    end
     self:_classifyLayer()
 end
 

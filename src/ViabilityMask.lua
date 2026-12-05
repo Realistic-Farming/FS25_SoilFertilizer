@@ -119,6 +119,33 @@ function ViabilityMask.bandNitrogen(ppm)
     return ViabilityMask.BAND_NORMAL
 end
 
+--- [#1192] True when the fruit at (x, z) is soybean or pea (NExempt). There the
+--- nitrogen band casts no vote, at every growth state, state 1 (sown, not yet up)
+--- included: a crop held at state 1 for low N would never come up. Compaction
+--- still votes. Bare ground, an unreadable cell and every other fruit are false.
+--- One engine read: FSDensityMapUtil.getFruitTypeIndexAtWorldPos, as GrowthBlock,
+--- GrowthCredit and ZoneYield read a square's fruit.
+function ViabilityMask.nitrogenExemptAt(x, z)
+    if NExempt == nil or FSDensityMapUtil == nil
+        or type(FSDensityMapUtil.getFruitTypeIndexAtWorldPos) ~= 'function' then
+        return false
+    end
+    local ok, fruitIndex = pcall(FSDensityMapUtil.getFruitTypeIndexAtWorldPos, x, z)
+    if not ok or fruitIndex == nil then return false end
+    return NExempt.isExemptFruitIndex(fruitIndex)
+end
+
+--- The nitrogen vote at (x, z): bandNitrogen, or nil where nitrogenExemptAt is true.
+--- The fruit is read only for a BLOCKED or EXCELLENT vote: a NORMAL vote and no vote
+--- give the same hold and the same credit (combine and GrowthCredit.isExcellent), so
+--- the bulk pass pays the extra engine read only where the answer can differ.
+function ViabilityMask.nitrogenBandAt(ppm, x, z)
+    local band = ViabilityMask.bandNitrogen(ppm)
+    if band ~= ViabilityMask.BAND_BLOCKED and band ~= ViabilityMask.BAND_EXCELLENT then return band end
+    if ViabilityMask.nitrogenExemptAt(x, z) then return nil end
+    return band
+end
+
 --- Compaction band, on the existing 0..100 scale. Higher is worse, so the
 --- comparisons invert relative to nitrogen.
 function ViabilityMask.bandCompaction(value)
@@ -583,7 +610,7 @@ function ViabilityMask:getCellGrowthInfo(fieldId, x, z)
        or before.unscopedRevision ~= after.unscopedRevision then return nil end
 
     local bands = {
-        n          = ViabilityMask.bandNitrogen(nitrogen),
+        n          = ViabilityMask.nitrogenBandAt(nitrogen, x, z),
         compaction = ViabilityMask.bandCompaction(compaction),
         moisture   = nil,
     }
@@ -932,7 +959,7 @@ function ViabilityMask:_enumerateSome(st, vm, budget, owners)
             local n = vm:readValueAtWorld('nitrogen', cx, cz)
             local compaction = vm:readValueAtWorld('compaction', cx, cz)
             local band = ViabilityMask.combine({
-                n = ViabilityMask.bandNitrogen(n),
+                n = ViabilityMask.nitrogenBandAt(n, cx, cz),
                 compaction = ViabilityMask.bandCompaction(compaction),
                 moisture = nil,
             })

@@ -424,6 +424,16 @@ SoilConstants.CROP_ROTATION = {
                 alfalfa = true, greenbean = true, green_beans = true },
 }
 
+-- [#1192] Crops whose yield and growth soil N does not limit: soybean and pea fix
+-- their own nitrogen. Lower-case fruit names. soybean and pea are the base-game
+-- fruit names (data/foliage/soybean/soybean.xml, data/foliage/pea/pea.xml; the
+-- engine upper-cases them); peas is the name this file's crop tables use, kept
+-- for a map or mod fruit type of that name.
+-- Deliberately not CROP_ROTATION.LEGUMES: that list also holds green beans, field
+-- beans and the forage legumes, which keep the normal N rules. Read only through
+-- NExempt (src/NExempt.lua).
+SoilConstants.N_EXEMPT_CROPS = { soybean = true, pea = true, peas = true }
+
 -- ========================================
 -- pH NORMALIZATION (per day)
 -- ========================================

@@ -1589,13 +1589,18 @@ function TA:getCropNutrientRelationship(fieldId, x, z)
         cropKey = nil, nutrients = {},
     }
     local cropKey
+    -- [#1192] N is not a need where soybean or pea stands: LOCAL reads the fruit and
+    -- growth state at (x, z), FIELD_REPORT takes the field read getFieldInfo makes.
+    local nExempt = false
     if isLocal then
         local env = TA.ENGINE or F.ENGINE
-        local fruit = env.fruitAt(x, z)
+        local fruit, growth = env.fruitAt(x, z)
         local desc = fruit and fruit ~= 0 and env.fruitDesc(fruit) or nil
         cropKey = desc and self:cropKeyForDesc(desc) or nil
+        nExempt = NExempt ~= nil and NExempt.isStanding(desc, growth) == true
     else
         cropKey = self:fieldCropKey(fieldId, field)
+        nExempt = type(ss.isNitrogenExemptNow) == "function" and ss:isNitrogenExemptNow(fieldId) == true
     end
     out.cropKey = cropKey
     local entry = cropKey and SoilConstants.CROP_NUTRIENT_TARGETS[cropKey] or nil
@@ -1621,10 +1626,15 @@ function TA:getCropNutrientRelationship(fieldId, x, z)
         local win = wins and wins[n] or nil
         local rel, dist, width = C.REL.UNDETERMINED, nil, nil
         if value ~= nil and win ~= nil then rel, dist, width = C.relationship(value, win) end
+        local exempt = (n == "N") and nExempt or nil
+        if exempt then
+            -- No new relationship value, so every reader keeps parsing; the window stays.
+            rel, dist, width = C.REL.IDEAL, nil, nil
+        end
         out.nutrients[n] = {
             value = value, lower = win and win.lower or nil, upper = win and win.upper or nil,
             relationship = rel, approachingDistance = dist, approachingWidth = width,
-            knowledgeState = knowledge, grainMetres = g,
+            knowledgeState = knowledge, grainMetres = g, exempt = exempt,
         }
     end
     return out
