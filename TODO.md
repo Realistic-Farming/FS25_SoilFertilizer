@@ -571,3 +571,8 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Soybean, pea and beans leave nitrogen (2026-12-04, #1203)
+- [x] `LEGUME_N_BALANCE`: net N factors, a credit of 1.5 a day (4.5 points), green bean weight 0.5. `legumeCreditHa` and `legumeCreditRate` saved in `soilData.xml` and the StateLedger table; `legumeCreditHa` synced.
+- [~] In game (owed): multiplayer; pea, bean and green bean harvests.
+- [ ] Known gaps, not part of this change: the forage legume credit and mower removal (alfalfa, clover, luzerne), the two N scales (fertilizer and harvest), coarse soils (some extension services give no legume credit on sands).

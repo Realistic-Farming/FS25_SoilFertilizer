@@ -5545,26 +5545,61 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
     end
 
     -- ── Crop rotation spring bonus ───────────────────────────────────────────
+    -- Legume N balance bookkeeping: with crop rotation off, a spring start settles an owed
+    -- legume credit, so turning rotation on years later does not pay an old harvest.
+    if not self.settings.cropRotation and season == seasonal.SPRING_SEASON
+       and self._batchLastSeason ~= seasonal.SPRING_SEASON and self:_legumeCreditOwed(field) then
+        field.legumeCreditHa = 0
+    end
     if self.settings.cropRotation and season then
+        -- The credit after a soybean, pea or bean harvest stands for the N its roots and
+        -- residue leave. It is owed once per harvest (legumeCreditHa), whatever is grown
+        -- before or after, so a fallow field, a reload in spring (lastSeason is not saved,
+        -- so the first batch after a load looks like a spring transition) and a time skip
+        -- longer than the window cannot arm it again. The per-day amount is fixed when the
+        -- window opens (legumeCreditRate), scaled by the legume share of the farmland record.
+        -- Forage legumes keep the older rule: no stored rate, LEGUME_BONUS_N_PER_DAY.
+        local cr = SoilConstants.CROP_ROTATION
         -- First day of spring transition: initialise bonus counter if eligible
         if season == seasonal.SPRING_SEASON and self._batchLastSeason ~= seasonal.SPRING_SEASON then
-            if field.lastCrop and field.lastCrop2 then
-                local cr = SoilConstants.CROP_ROTATION
+            local windowFree = (field.rotationBonusDaysLeft or 0) == 0
+            if self:_legumeCreditOwed(field) then
+                -- A running window with a stored rate (a load in spring) is not replaced:
+                -- the harvest stays owed for the next spring start. A window with no stored
+                -- rate (a forage window, or one an older version left open) gives way.
+                if windowFree or field.legumeCreditRate == nil then
+                    local lnb = SoilConstants.LEGUME_N_BALANCE
+                    local area = (field.fieldArea and field.fieldArea > 0) and field.fieldArea or 1.0
+                    local share = math.min(1.0, field.legumeCreditHa / area)
+                    field.rotationBonusDaysLeft = cr.LEGUME_BONUS_DAYS * daysPerMonth
+                    field.legumeCreditRate = lnb.BONUS_N_PER_DAY * share
+                    field.legumeCreditHa = 0
+                end
+            elseif windowFree and field.lastCrop and field.lastCrop2 then
                 local c1 = string.lower(field.lastCrop)
                 local c2 = string.lower(field.lastCrop2)
-                if cr.LEGUMES[c1] and not cr.LEGUMES[c2]
-                   and (field.rotationBonusDaysLeft or 0) == 0 then
+                if self:_isForageLegume(c1) and not cr.LEGUMES[c2] then
                     -- Bonus duration also scales to match month length
                     field.rotationBonusDaysLeft = cr.LEGUME_BONUS_DAYS * daysPerMonth
+                    field.legumeCreditRate = nil
                 end
             end
         end
         -- Apply daily bonus while counter > 0 during spring
         if season == seasonal.SPRING_SEASON and (field.rotationBonusDaysLeft or 0) > 0 then
-            local cr = SoilConstants.CROP_ROTATION
-            field.nitrogen = math.min(limits.MAX, field.nitrogen + cr.LEGUME_BONUS_N_PER_DAY * timeFactor)
+            -- A window with no stored rate is a forage window, or one that an older version
+            -- opened: both pay LEGUME_BONUS_N_PER_DAY.
+            local perDay = tonumber(field.legumeCreditRate) or cr.LEGUME_BONUS_N_PER_DAY
+            field.nitrogen = math.min(limits.MAX, field.nitrogen + perDay * timeFactor)
             field.rotationBonusDaysLeft = field.rotationBonusDaysLeft - 1
+            if field.rotationBonusDaysLeft <= 0 then field.legumeCreditRate = nil end
         end
+    end
+    -- Unpaid days of a window with a stored rate lapse when spring ends, also when crop
+    -- rotation was turned off during the window.
+    if season and season ~= seasonal.SPRING_SEASON and field.legumeCreditRate ~= nil then
+        field.rotationBonusDaysLeft = 0
+        field.legumeCreditRate = nil
     end
 
     -- ── Legume live nitrogen fixation while standing (#674) ──────────────────
@@ -6122,6 +6157,63 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
         count, rainScale, baseFactor, csMgr and " (SCS moisture-aware)" or "")
 end
 
+--- Harvest removal rates for a lower-case crop name: CROP_EXTRACTION[name] or the default,
+--- except that a legume in LEGUME_N_BALANCE.NET_N_FACTOR removes gross N x its factor.
+--- Its gross N is the crop's own row, else (N only) the row of its SF73_CROP_ALIASES name
+--- (FS25 PEA reads peas), else the default. P and K never change.
+--- Returns a new table when it changes N, so CROP_EXTRACTION is never written.
+---@param name string lower-case crop name
+---@return table { N, P, K }
+function SoilFertilitySystem:_harvestRates(name)
+    local ce = SoilConstants.CROP_EXTRACTION
+    local rates = ce[name] or SoilConstants.CROP_EXTRACTION_DEFAULT
+    local lnb = SoilConstants.LEGUME_N_BALANCE
+    local factor = lnb and lnb.NET_N_FACTOR and lnb.NET_N_FACTOR[name]
+    if type(factor) ~= "number" then return rates end
+    factor = math.max(0, math.min(1, factor))
+    local grossN = rates.N or 0
+    if ce[name] == nil then
+        local alias = SoilConstants.SF73_CROP_ALIASES and SoilConstants.SF73_CROP_ALIASES[name]
+        local ar = alias and ce[alias]
+        if ar and type(ar.N) == "number" then grossN = ar.N end
+    end
+    return { N = grossN * factor, P = rates.P, K = rates.K }
+end
+
+--- Is this lower-case crop name a forage legume (alfalfa, clover, luzerne)? Those keep
+--- the older rotation rule (CROP_ROTATION.LEGUME_BONUS_N_PER_DAY).
+---@param name string|nil
+---@return boolean
+function SoilFertilitySystem:_isForageLegume(name)
+    if not name then return false end
+    local cr = SoilConstants.CROP_ROTATION
+    local pf = SoilConstants.PERENNIAL_FORAGE_NAMES or {}
+    return cr ~= nil and cr.LEGUMES ~= nil and cr.LEGUMES[name] == true and pf[name] == true
+end
+
+--- Is this lower-case crop name a legume whose harvest earns the spring credit of
+--- LEGUME_N_BALANCE: a rotation legume that is not a forage legume?
+---@param name string|nil
+---@return boolean
+function SoilFertilitySystem:_isCreditLegume(name)
+    if not name then return false end
+    local cr = SoilConstants.CROP_ROTATION
+    return cr ~= nil and cr.LEGUMES ~= nil and cr.LEGUMES[name] == true
+           and not self:_isForageLegume(name)
+end
+
+--- Is a legume credit still owed to this field? legumeCreditHa is the legume area
+--- harvested since the last credit, each area times its CREDIT_WEIGHT. nil (a record from
+--- an older version, before its next legume harvest) owes nothing: the older version may
+--- already have paid its last harvest, and the first batch after a load can look like a
+--- spring start, so paying it could pay twice.
+---@param field table
+---@return boolean
+function SoilFertilitySystem:_legumeCreditOwed(field)
+    local ha = field and field.legumeCreditHa
+    return type(ha) == "number" and ha > 0
+end
+
 -- Update field nutrients after harvest
 ---@param fieldId number The field being harvested
 ---@param fruitTypeIndex number FS25 fruit type index
@@ -6233,7 +6325,9 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
     -- - Soybeans: Low nitrogen (fixes own N), moderate P/K
     -- - Potatoes/Sugar beets: High potassium demand (root/tuber crops)
     local name = string.lower(fruitDesc.name or "unknown")
-    local rates = SoilConstants.CROP_EXTRACTION[name] or SoilConstants.CROP_EXTRACTION_DEFAULT
+    -- A legume's N is the net soil N (see LEGUME_N_BALANCE).
+    -- Every use below (field average, value maps, log) reads this one table.
+    local rates = self:_harvestRates(name)
 
     -- Step 1: Calculate depletion factor from harvested area.
     -- addCutterArea fires many times per harvest; its liters parameter is a 0/1 flag
@@ -6327,6 +6421,17 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
     end
 
     self:_vmFlushFieldDeltas(fieldId, field)
+
+    -- Legume N balance: count the legume area harvested since the last credit, each area
+    -- times its CREDIT_WEIGHT. The soil record is per farmland, so the credit is scaled by
+    -- this sum over the record's area. Another crop's harvest or a mow does not take it
+    -- away: the roots and residue stay in the ground. Kept also with crop rotation off
+    -- (bookkeeping only); the next spring start settles it.
+    if self:_isCreditLegume(name) then
+        local lnb = SoilConstants.LEGUME_N_BALANCE
+        local weight = lnb.CREDIT_WEIGHT[name] or 1.0
+        field.legumeCreditHa = (tonumber(field.legumeCreditHa) or 0) + areaHa * weight
+    end
 
     field.lastCrop = fruitDesc.name
     field.lastHarvest = currentDay
@@ -8340,9 +8445,9 @@ end
 
 -- Crop rotation projection (shared by getFieldInfo + projectRotation)
 
---- Pure crop-rotation status for a (mostRecent, previous) crop pair. Shared by
---- getFieldInfo (current status) and projectRotation (hypothetical next crop) so the
---- pre-plant preview can never disagree with the status the player actually gets.
+--- Pure crop-rotation status for a (mostRecent, previous) crop pair: the history rule,
+--- shared by getFieldInfo (current status) and projectRotation (hypothetical next crop).
+--- Both then apply the soybean, pea and bean credit on top of it.
 --- Returns "Bonus" / "OK" / "Fatigue", or nil when the pair is incomplete.
 ---@param crop1Name string|nil most-recent crop (raw FS25 fruit-type name)
 ---@param crop2Name string|nil the crop before it
@@ -8373,7 +8478,9 @@ end
 --- field, what rotation status and effects result?" A pure projection that writes no
 --- soil state. It runs SoilFertilizer's OWN rotation + disease-rotation logic with the
 --- candidate as the hypothetical most-recent crop and the field's current crop as the
---- previous, so the preview always matches the outcome the player actually gets.
+--- previous. A soybean, pea or bean candidate earns the spring credit whatever it
+--- follows, so it projects "Bonus" unless it is Fatigue. A field with no crop yet has
+--- no projection.
 ---@param fieldId number
 ---@param candidateCropName string raw/lowercase FS25 fruit-type name of the crop to preview
 ---@return table|nil { candidate, follows, status, fatigue, fatigueMultiplier, nitrogen, disease } or nil
@@ -8396,7 +8503,9 @@ function SoilFertilitySystem:projectRotation(fieldId, candidateCropName)
 
     local status = self:_rotationStatusFor(candidateCropName, currentCrop)
     local cr = SoilConstants.CROP_ROTATION
-
+    if status == "OK" and cr and self:_isCreditLegume(string.lower(candidateCropName)) then
+        status = "Bonus"
+    end
     -- Disease-pressure direction, from SoilFertilizer's own disease-rotation multiplier on
     -- the hypothetical post-plant history (candidate, currentCrop, previous). >1 raises
     -- disease, <1 lowers it, 1.0 neutral. Guarded so it degrades gracefully if the disease
@@ -8608,10 +8717,22 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     end
 
     -- Compute crop rotation status for external consumers (e.g. FarmTablet).
-    -- Delegates to the shared _rotationStatusFor helper so projectRotation() (the
-    -- pre-plant foresight read) computes the identical status and can never disagree
-    -- with what the player actually gets.
+    -- Starts from the shared _rotationStatusFor helper (the history rule), which
+    -- projectRotation() (the pre-plant foresight read) also uses.
     local rotationStatus = self:_rotationStatusFor(field.lastCrop, field.lastCrop2)
+    -- Soybean, pea and beans: "Bonus" means the spring credit is owed or paying now, the
+    -- same rule as the daily credit, whatever is grown before or after. Fatigue stays.
+    -- Without a credit, a forage legume keeps the history status and a soybean, pea or bean
+    -- history "Bonus" becomes "OK". legumeCreditHa is synced, so a client reads the same.
+    if self.settings.cropRotation and rotationStatus ~= "Fatigue" then
+        local lc = field.lastCrop and string.lower(field.lastCrop) or nil
+        local forage = self:_isForageLegume(lc)
+        if self:_legumeCreditOwed(field) or (not forage and (field.rotationBonusDaysLeft or 0) > 0) then
+            rotationStatus = "Bonus"
+        elseif not forage and rotationStatus == "Bonus" then
+            rotationStatus = "OK"
+        end
+    end
 
     -- Resolve per-crop nutrient targets (nil when no crop planted)
     local cropTargets = nil
@@ -8910,6 +9031,14 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             if field.historyCycleSowDay ~= nil then
                 setXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay", field.historyCycleSowDay)
             end
+            -- Legume N balance: weighted legume area harvested since the last credit (absent
+            -- = an old save), and the per-day rate of an open credit window.
+            if type(field.legumeCreditHa) == "number" then
+                setXMLFloat(xmlFile, fieldKey .. "#legumeCreditHa", field.legumeCreditHa)
+            end
+            if type(field.legumeCreditRate) == "number" then
+                setXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate", field.legumeCreditRate)
+            end
             setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
             setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
             setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
@@ -9164,6 +9293,14 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
         local historyCycleSowDay = getXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay")
         if historyCycleSowDay ~= nil then
             self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
+        end
+        local legumeCreditHa = getXMLFloat(xmlFile, fieldKey .. "#legumeCreditHa")
+        if legumeCreditHa ~= nil then
+            self.fieldData[fieldId].legumeCreditHa = math.max(0, legumeCreditHa)
+        end
+        local legumeCreditRate = getXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate")
+        if legumeCreditRate ~= nil then
+            self.fieldData[fieldId].legumeCreditRate = math.max(0, legumeCreditRate)
         end
 
         -- Organic certification state (leaves the field conventional if absent)
@@ -9462,6 +9599,12 @@ function SoilFertilitySystem:getSoilStateTable()
             if type(field.historyCycleCrop) == "string" then
                 e.historyCycleCrop = field.historyCycleCrop
             end
+            if type(field.legumeCreditHa) == "number" then
+                e.legumeCreditHa = field.legumeCreditHa
+            end
+            if type(field.legumeCreditRate) == "number" then
+                e.legumeCreditRate = field.legumeCreditRate
+            end
             if type(field.historyCycleSowDay) == "number" then
                 e.historyCycleSowDay = field.historyCycleSowDay
             end
@@ -9615,6 +9758,12 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
             end
             if type(e.historyCycleCrop) == "string" and e.historyCycleCrop ~= "" then
                 f.historyCycleCrop = e.historyCycleCrop
+            end
+            if type(e.legumeCreditHa) == "number" then
+                f.legumeCreditHa = math.max(0, e.legumeCreditHa)
+            end
+            if type(e.legumeCreditRate) == "number" then
+                f.legumeCreditRate = math.max(0, e.legumeCreditRate)
             end
             if type(e.historyCycleSowDay) == "number" then
                 f.historyCycleSowDay = e.historyCycleSowDay

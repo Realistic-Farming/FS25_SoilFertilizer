@@ -263,7 +263,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Felder düngen" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Bringe Dünger mit jeder Standard-Spritze oder jedem Streuer aus. Die Mod erkennt alle Düngertypen des Basisspiels sowie 9 zusätzliche Spezialdünger wie AHL 32, Monoammonphosphat oder Kaliumchlorid. Jeder Dünger liefert unterschiedliche Nährstoffe und beeinflusst dadurch gezielt die Bodenbilanz. Eine vollständige Übersicht aller Dünger und ihrer Eigenschaften findest du in der Kategorie Düngemittel." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Nährstoffentzug" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Mit jeder Ernte werden dem Boden Nährstoffe entzogen. Stark zehrende Kulturen wie Kartoffeln, Zuckerrüben oder Sojabohnen benötigen deutlich mehr Nährstoffe als schwach zehrende Kulturen wie Gerste oder Hafer. Überprüfe nach jeder Ernte den Bodenstatus im HUD oder im Bodenbericht, um den Nährstoffbedarf deines Feldes im Blick zu behalten." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Mit jeder Ernte werden dem Boden Nährstoffe entzogen. Stark zehrende Kulturen wie Kartoffeln, Zuckerrüben oder Raps benötigen deutlich mehr Nährstoffe als schwach zehrende Kulturen wie Gerste oder Hafer. Sojabohnen und Erbsen binden einen großen Teil ihres Stickstoffs selbst und entziehen dem Boden daher wenig N. Überprüfe nach jeder Ernte den Bodenstatus im HUD oder im Bodenbericht, um den Nährstoffbedarf deines Feldes im Blick zu behalten." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Schwierigkeit" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Drei Schwierigkeitsstufen" eh="52611188" />
@@ -360,7 +360,7 @@
 
     <e k="helpLine_sf_nu_p4_title" v="Fruchtfolge" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Fruchtfolgevorteil" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Der Anbau einer Leguminose wie Sojabohnen, Erbsen oder Bohnen nach einer Nicht-Leguminose verbessert die Stickstoffversorgung des Bodens. Im Frühjahr wird für 3 Tage ein zusätzlicher Stickstoffschub gewährt." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Nach einer Ernte von Sojabohnen, Erbsen oder Bohnen bringt das nächste Frühjahr Stickstoff: bis zu 4,5 Punkte (13,5 ppm im HUD), nach grünen Bohnen die Hälfte. Die Menge richtet sich nach dem Anteil des Grundstücks, auf dem die Leguminose stand. Jede Ernte zählt einmal. Benötigt die Fruchtfolge." eh="1842b647" />
 
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Fruchtfolgeprobleme" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Wird dieselbe Kultur in zwei aufeinanderfolgenden Jahren angebaut, steigt der Nährstoffentzug um 15 %. Eine abwechslungsreiche Fruchtfolge hilft dabei, Fruchtfolgeprobleme zu vermeiden und die Bodenfruchtbarkeit langfristig zu erhalten." eh="1613f3c6" />
@@ -928,7 +928,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="MASSNAHMEN NACH DER ERNTE" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Leguminosen (Soja, Klee) liefern kostenlosen N-" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Leguminosen (Soja, Erbsen) liefern kostenlosen N-" eh="b819da79" />
     <e k="sf_guide_p3_31" v="Bonus für die NÄCHSTE Saison automatisch." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Mist oder Kompost nutzen, um OS langfristig aufzubauen." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SAISONALE HINWEISE" eh="bb392619" />

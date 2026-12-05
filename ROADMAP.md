@@ -559,3 +559,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-04: soybean, pea and beans leave nitrogen (#1203)
+
+- [x] A soybean, pea or bean harvest removes its net soil N: gross N x a net factor (soybean 0.25, pea 0.15, field beans 0.20, green beans 0.25). P and K do not change. FS25 `PEA` reads the N of the `peas` row.
+- [x] The spring credit after such a harvest is 4.5 N points (2.25 after green beans), times the legume share of the farmland record, paid once for each harvest. A fallow field, a load in spring and a long time skip no longer pay it again. It is paid whatever is grown before or after. A legume harvested before the update gets no credit for that harvest. Alfalfa, clover and luzerne keep the older rule; where a soybean, pea or bean credit is owed on the same farmland record, that credit is paid instead.
+- [x] No setting. The help lines that described the old credit are corrected. The guide line stays an `[EN]` placeholder in the files that had one.
+- [x] The owed legume area is synced to clients (three field events and the NetworkSync bridge).
+- [x] Tests: `SF-legume_n_balance_test.lua` and `mutate_sf_legume_n_balance.py`.
+- [~] Not proved: multiplayer with a second machine, and pea, bean and green bean harvests in game.
