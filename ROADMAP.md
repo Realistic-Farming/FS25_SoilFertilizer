@@ -491,6 +491,67 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: a map whose weed table differs from the base-game one would still be read by both with the same boundary. Deriving it from the map's own herbicide table is not part of this change.
 - The in-game check is the TESTING row for this PR (none needed). Design origin: none.
 
+## 2026-11-30: potassium leaches by soil class (#1172, proposal #1173)
+
+- [x] Rain and irrigation take potassium off sandy fields faster (factor 2.0) and off clay fields slower (0.6). Loam fields (1.0), nitrogen and phosphorus are unchanged. The soil class comes from Seasonal Crop Stress; without it the factor is 1.0. `SoilFieldInfo` prints the class and the factor.
+- [x] Bar: `sf_k_soil_retention_test.lua` (34 assertions).
+- [~] Not proved: any in-game run. SCS derives the class from the field ID, not from the terrain. SCS that is installed but switched off still reports a class, so the factor still applies.
+
+## 2026-11-30: `SoilRerollUnownedFields` keeps every farm's soil (#1179)
+
+- [x] The command re-rolls only land that no farm owns. Before, it kept only the fields of the farm that ran it, so a multiplayer host re-rolled and saved the other farms' fields. Joined players get the new field values straight away.
+- [x] Bar: `SF-reroll_other_farms_spec_test.lua` (31 assertions). `mutate_sf_reroll_other_farms.py` kills 9 of 9 mutants.
+- [~] Not proved: any in-game run, single-player or multiplayer.
+
+## 2026-11-30: Precision Farming turns Soil off for the session, not the save (#1180)
+
+- [x] With Precision Farming active, Soil still turns off, but the player's own on/off choice stays in the settings file, so the next load without Precision Farming starts Soil again.
+- [x] Bar: `SF-pf_reenable_spec_test.lua` (44 assertions). `mutate_sf_pf_reenable.py` kills 11 of 11 mutants.
+- [~] Not proved: any in-game run. A save that an earlier version already wrote as off needs `SoilEnable` one time. During a Precision Farming session `SoilResetSettings` does not change the on/off setting.
+
+## 2026-11-30: a HUD or panel that fails to start no longer turns the mod off (#1181)
+
+- [x] If the Soil HUD or a panel raises during start, the simulation keeps running and nothing is written to the settings file. A failed monitor stays hidden but keeps field detection; the settings and tuning panels try again on the next open; other panels are retired for the session.
+- [x] Bar: `SF-hud_init_keeps_sim_spec_test.lua` (55 assertions). `mutate_sf_hud_init_keeps_sim.py` kills 18 of 18 mutants.
+- [~] Not proved: any in-game run. The player gets a log line, no message on screen.
+
+## 2026-12-02: a soilData.xml that cannot load or be created is a failure (#1187)
+
+- [x] `loadXMLFile` and `createXMLFile` return 0 on failure, and 0 is true in Lua. The load, marker-read and save sites now reject 0 as well as nil, so a failed save no longer logs success.
+- [x] Bars: `SF-corrupt_soildata_handle_test.lua` (72 assertions) and the QC group in `CD15-1b-save_participant_spec_test.lua` (52 assertions in all). `mutate_sf_corrupt_soildata.py` kills 18 of 18 mutants.
+- [~] Not proved: any in-game run, and what the real engine returns for reads on handle 0.
+
+## 2026-12-02: the named disease comes from the crop in the field (#1186)
+
+- [x] The disease pick, the scout report, the hybrid pre-pass and the admin Set Disease list use the sown crop, and fall back to the last crop when nothing is sown. Before, wheat after soybean got a soybean disease.
+- [x] Bars: `SF-disease_sown_crop_test.lua` (43 assertions) and `SF-disease_sown_crop_panel_test.lua` (5). `mutate_sf_disease_sown_crop.py` kills 21 of 21 mutants.
+- [~] Not proved: any in-game run. Multiplayer clients do not receive the sown crop, so a client's label can differ from the server's pick.
+
+## 2026-12-02: a harvest past midnight shifts the crop history one time (#1188)
+
+- [x] A harvest that continues past midnight, or after a short pause, no longer shifts the crop history again, so one crop no longer shows "Fatigue". Regrowth and a newly sown crop still shift.
+- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (108 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
+- [~] Not proved: any in-game run. A long enough pause inside one harvest still shifts again (more than 1 period in a forage cut, 2 after a same-crop sowing during the harvest, 6 otherwise), and the 2-period window after sowing rests on crop growth times that were not checked against the base maps' foliage.
+
+## 2026-12-02: the sprayer remap restores FillType and SprayType when the call fails (#1189)
+
+- [x] If the wrapped sprayer call fails, both globals go back before the same error is raised. Before, the custom copies stayed for the session.
+- [x] Bar: `SF-sprayer_remap_restore_test.lua` (40 assertions). `mutate_sf_sprayer_remap_restore.py` killed 12 of 12 mutants in the PR; it was not rerun for this entry.
+- [~] Not proved: any in-game run, and what `getfenv(0)` gives a mod in the game.
+
+## 2026-12-02: a pea crop counts as a legume (#1190)
+
+- [x] The fruit `PEA` now gets the legume spring N bonus, the standing N trickle and the "Bonus" rotation status. The legume list had only `peas`.
+- [x] Bar: `SF-pea_is_a_legume_test.lua` (21 assertions). `mutate_sf_pea_is_a_legume.py` killed 6 of 6 mutants in the PR; it was not rerun for this entry.
+- [~] Not proved: any in-game run.
+
+## 2026-12-03: leaching pauses while the ground is frozen (#1178, proposal #1177)
+
+- [x] After 2 days in a row with an average at or below 0 C, rain and moisture stop leaching N, P and K and rain stops acidifying; 2 days in a row above 0 C resume it. A day needs 12 hourly readings to count. Without a WeatherGuard temperature nothing is paused. `soilStatus` shows the state, and it is saved.
+- [x] Bar: `sf1177_frozen_ground_test.lua` (107 assertions).
+- [x] In game, single-player, automated, build 6b607e4f (2026-12-02): freeze, no leach while frozen, thaw, save and reload, no WeatherGuard, frozen save without WeatherGuard, and Rain Effects off all passed.
+- [~] Not proved: multiplayer, and the StateLedger save path in game.
+
 ## 2026-12-03: no credit and no drain on a tick the game processed nothing (#1193)
 
 - [x] With AUTO off on land the game refuses to spray (land no farm owns, released land, another farm's land), the game sets the sprayer's work area inactive and still raises `onEndWorkAreaProcessing(dt, hasProcessed)` with `hasProcessed` false. Soil's area hook did not read the argument: it credited the soil, and since #1154 `drainCreditedLitres` took the credited litres out of the tank, so the player paid for fertilizer the ground never got. The reporter measured 6 to 10 L out of the tank and 20 of 25 value cells raised in 7 seconds while the engine changed 0 of 25 ground cells. The hook now returns when `hasProcessed` is false, before any credit, coverage or drain, and writes one debug line per three seconds.

@@ -506,6 +506,66 @@
 - [~] In game: none needed, the behaviour is unchanged.
 - [ ] Known gap, not part of this change: deriving the boundary from the map's own herbicide table, for a map whose weed table differs.
 
+## Potassium leaches by soil class (#1172, proposal #1173) (2026-11-30)
+
+- [x] `Constants.lua`: `RAIN.K_LEACH_BY_SOIL`. `SoilFertilitySystem:potassiumLeachSoilFactor` feeds the field value, the banded value-map path and the uniform path. `sf_k_soil_retention_test.lua` passes 34/34.
+- [~] In game (owed): `SoilFieldInfo` on a sandy and a clay field, and K on each after some rainy days.
+- [ ] Open: a HUD line for the soil class (needs a new string in every translation file). Organic matter in the K factor and clay fixation are not modelled.
+
+## `SoilRerollUnownedFields` keeps every farm's soil (#1179) (2026-11-30)
+
+- [x] `SoilFertilitySystem:rerollUnownedFields` tests the owner against the no-owner farm id, keeps a field whose owner cannot be read, and sends only the re-rolled fields. Bar 31/31, battery 9/9.
+- [~] In game (owed): a listen server with two farms.
+- [ ] Open: contract fields are still re-rolled (they are unowned). A client's per-pixel map layer updates only at rejoin. `SoilRerollFields` does not broadcast to clients.
+
+## Precision Farming turns Soil off for the session, not the save (#1180) (2026-11-30)
+
+- [x] `Settings:forceOffForSession` and `getPersistedValue`; `saveSettings` writes the persisted value; every explicit change door calls `noteExplicitChange`. Bar 44/44, battery 11/11.
+- [~] In game (owed): save with Precision Farming on, load without it, and check `soilStatus`.
+- [ ] Known risk, older than this change: a save while the sim is off writes a `soilData.xml` with no fields.
+
+## A HUD or panel that fails to start no longer turns the mod off (#1181) (2026-11-30)
+
+- [x] `onMissionLoaded` starts the parts one at a time; guards on the monitor's edit, layout and visibility paths. Bar 55/55, battery 18/18.
+- [~] In game (owed): make one panel's `initialize` raise, then check the log, the other panels and `soilStatus`.
+- [ ] Open: an on-screen message. `SoilEnable` does not start the HUD and panels mid-session.
+
+## A soilData.xml that cannot load or be created is a failure (#1187) (2026-12-02)
+
+- [x] Guards in `loadSoilData`, `_readSoilXMLSchemaMarker`, `saveSoilData` and `SoilFertilitySystem:loadFromXMLFile`. Bars 72/72 and 52/52, battery 18/18.
+- [~] In game (owed): load a damaged `soilData.xml`, and save into a read-only folder.
+- [ ] Open: a damaged file keeps CD-15 local disease in quarantine, and the next save writes over the damaged file. The two `SoilScoutingBridge.lua` fallback guards still check only for nil.
+
+## The named disease comes from the crop in the field (#1186) (2026-12-02)
+
+- [x] `sownCrop or lastCrop` at the three `selectDisease` callers, `HybridStrains.strainForPair` and the admin list. Bars 43/43 and 5/5, battery 21/21.
+- [~] In game (owed): sow wheat after soybean, then `SoilSetDisease` and `SoilScout`, also after a reload.
+- [ ] Open: pressure still builds from the last crop; an old disease can stay on a new crop; a crop destroyed with no harvest leaves the sown crop set.
+
+## A harvest past midnight shifts the crop history one time (#1188) (2026-12-02)
+
+- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 108/108.
+- [~] In game (owed): harvest across midnight with a save and reload in between, and check `lastCrop2`.
+- [ ] Open: `onMow` still sets the last crop with no shift, and two fields on one farmland share one history.
+
+## The sprayer remap restores FillType and SprayType when the call fails (#1189) (2026-12-02)
+
+- [x] `HookManager:installEffectTypeHook` swaps after the lookup and restores on every path. Bar 40/40.
+- [~] In game (owed): a regression pass with a custom liquid (UAN32): the tank goes down, N goes up, no `HookManager.lua` error.
+- [ ] Open: the `getSharedMotionPathEffect` swap has no `pcall`, and `inverseRemap` is not refreshed on reapply.
+
+## A pea crop counts as a legume (#1190) (2026-12-02)
+
+- [x] `CROP_ROTATION.LEGUMES` has `pea`. Bar 21/21.
+- [~] In game (owed): harvest pea after wheat and check the rotation line and the first spring day.
+- [ ] Open, each a balance choice: pea has no row of its own in the harvest extraction, nutrient target and yield tier tables, and the rotation planner offers `peas`.
+
+## Leaching pauses while the ground is frozen (#1178, proposal #1177) (2026-12-03)
+
+- [x] New `FrozenGround.lua`, `SoilConstants.FROZEN_GROUND`, a gate at the top of `applyRainEffects`, and the state in `soilData.xml` and the ledger table. Bar 107/107.
+- [~] In game (owed): the multiplayer case, and a reload with StateLedger.
+- [ ] Open: skipped days count as one day; a client that joins in winter starts thawed; there is no thaw pulse; the `FrozenGround.lua` header wrongly lists sleeping as a skipped stretch.
+
 ## No credit and no drain on a tick the game processed nothing (2026-12-03)
 - [x] `HookManager.installSprayerAreaHook`: returns when `hasProcessed == false`, after the overlap check and before the credit, coverage and drain guards (#1193). One debug line per three seconds per vehicle.
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
