@@ -23,6 +23,9 @@ SoilVersionDialog.INSTANCE = nil
 -- Max 11 lines are visible in the box; if more exist we stop on a bullet boundary and add a "full changelog on GitHub" note.
 -- These are intentionally NOT translated, as they are always in English and often contain technical terms that don't translate well.
 SoilVersionDialog.CHANGELOG = {
+    "- Rain and irrigation now wash nutrients out by game time. The same rain",
+    "    costs the same N, P, K and pH at any game speed and while you sleep.",
+    "    Above 15 days per month each hour leaches less, so a year stays even.",
     "- AUTO can build P and K before planting, on bare ground or stubble,",
     "    with a mineral P or K product. Turn it off under Settings > Simulation.",
     "- Wet ground now bruises a standing crop. A loaded wheel crossing a wet",
