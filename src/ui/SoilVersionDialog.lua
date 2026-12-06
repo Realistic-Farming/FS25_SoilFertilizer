@@ -23,6 +23,17 @@ SoilVersionDialog.INSTANCE = nil
 -- Max 11 lines are visible in the box; if more exist we stop on a bullet boundary and add a "full changelog on GitHub" note.
 -- These are intentionally NOT translated, as they are always in English and often contain technical terms that don't translate well.
 SoilVersionDialog.CHANGELOG = {
+    "2.6.1.0:",
+    "- Nutrient leaching now pauses while the ground is frozen. After two",
+    "    cold days in a row the soil holds its nutrients until it thaws.",
+    "- AUTO now says why it stopped. On bare ground it reads \"unplanted",
+    "    ground\" and shows how to turn AUTO off. On land the sprayer cannot",
+    "    reach it reads \"no access to this land\" and the rate row reads 0.",
+    "- New Pre-Plant P and K Build setting, on by default. With AUTO on and",
+    "    no growing crop, a mineral P or K product builds P and K to the",
+    "    soil-test window instead of pausing. Nitrogen is never a target there.",
+    "- Spraying with AUTO off on land the game refuses to spray no longer",
+    "    drains the tank or credits the soil.",
     "- AUTO can build P and K before planting, on bare ground or stubble,",
     "    with a mineral P or K product. Turn it off under Settings > Simulation.",
     "- Wet ground now bruises a standing crop. A loaded wheel crossing a wet",
