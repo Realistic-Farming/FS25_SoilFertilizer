@@ -571,3 +571,11 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Rain and irrigation leaching on game time (2026-12-04, #1201)
+- [x] `SoilFertilitySystem:onEnvironmentUpdate`: leach time = `dt * timeScale / LEACH_REFERENCE_SPEED` (30), 0 while paused (`_leachTimeFactor`, `_effectiveTimeScale`). The irrigation window adds leach time each frame and also fires after one game hour. `applyRainEffects` is unchanged.
+- [x] `_leachMonthFactor`: above `LEACH_FULL_DAYS_PER_MONTH` (15) days per month, times `15 / daysPerPeriod`.
+- [x] Two bars (49 and 36 assertions), 23 of 23 mutants killed, one version dialog entry (three lines).
+- [x] In game (single player): rain, irrigation, sleep, a slept year at 1 day per month, the change to 28 days per month, pause; A/B against development.
+- [~] Owed: multiplayer (client time scale during the server's sleep), dedicated server. Not run on a second machine.
+- [ ] Known gaps, not part of this change: N loss does not depend on the N in the soil; the pH drop from rain is high from 3 days per month, and below that the daily pH drift is larger than it; the irrigation coefficient is not calibrated; short months add no irrigation leaching; a later season rule must know that the short-month fill (#740) already adds the rain.
