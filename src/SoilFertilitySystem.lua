@@ -524,17 +524,7 @@ function SoilFertilitySystem:_yieldModifierFromNutrients(field, cropName, nVal, 
 
     -- Nutrient-based modifier (only when nutrientCycles enabled, skipped for grass/non-crop)
     if self.settings.nutrientCycles and ys and not isGrass then
-        local tier     = ys.CROP_TIERS[cropName] or ys.DEFAULT_TIER
-        local tierData = ys.TIERS[tier]
-        local thresh   = ys.OPTIMAL_THRESHOLD
-
-        local nDef = math.max(0, thresh - nVal) / thresh
-        local pDef = math.max(0, thresh - pVal) / thresh
-        local kDef = math.max(0, thresh - kVal) / thresh
-
-        local avgDef = (nDef + pDef + kDef) / 3
-
-        local nutrientPenalty = math.min(ys.MAX_PENALTY, avgDef * tierData.scale)
+        local nutrientPenalty, tier = self:_nutrientPenalty(cropName, nVal, pVal, kVal)
         if nutrientPenalty > 0 then
             modifier = modifier * (1.0 - nutrientPenalty)
             plog("Nutrient penalty field %d (%s/%s): N=%.0f P=%.0f K=%.0f → -%.0f%%",
@@ -633,6 +623,89 @@ function SoilFertilitySystem:_yieldModifierFromNutrients(field, cropName, nVal, 
     return modifier
 end
 
+--- [#1196] The crop's row of CROP_NUTRIENT_TARGETS for the yield rule: its own row,
+--- else its SF73_CROP_ALIASES row (PEA reads peas, GREENBEAN beans), else `default`.
+---@param cropName string|nil  Fruit name, any letter case
+---@return table entry, string key
+function SoilFertilitySystem.cropTargetRow(cropName)
+    local targets = SoilConstants.CROP_NUTRIENT_TARGETS
+    local crop = type(cropName) == "string" and string.lower(cropName) or ""
+    -- a row counts only with a numeric opt for N, P and K (as TargetNutrientCore.resolveCropKey)
+    local function full(e)
+        return type(e) == "table" and type(e.N) == "table" and type(e.N.opt) == "number"
+            and type(e.P) == "table" and type(e.P.opt) == "number"
+            and type(e.K) == "table" and type(e.K.opt) == "number"
+    end
+    if crop ~= "" and full(targets[crop]) then return targets[crop], crop end
+    local alias = SoilConstants.SF73_CROP_ALIASES and SoilConstants.SF73_CROP_ALIASES[crop]
+    if alias ~= nil and full(targets[alias]) then return targets[alias], alias end
+    return targets.default, "default"
+end
+
+--- [#1196] Where the nutrient yield loss starts for a crop: the lower edge of the window
+--- AUTO fills into for a crop with its own row (TargetNutrientCore.window: the row's opt
+--- less two map steps, a step being (max - min) / 254 of the carrier layer, about 0.8
+--- points on 0-100). A crop with no row reads the default row the same way. Ground at
+--- or above it loses no yield to that nutrient. The step comes from the static layer
+--- definitions, so it does not need the value maps to be loaded. With no crop name
+--- (an unknown read) every nutrient keeps OPTIMAL_THRESHOLD.
+---@param cropName string|nil
+---@return table thresholds { N, P, K }, string|nil key  The row used; nil with no crop name
+function SoilFertilitySystem.yieldThresholds(cropName)
+    local ys = SoilConstants.YIELD_SENSITIVITY
+    if type(cropName) ~= "string" or cropName == "" then
+        local t = ys.OPTIMAL_THRESHOLD
+        return { N = t, P = t, K = t }, nil
+    end
+    local entry, key = SoilFertilitySystem.cropTargetRow(cropName)
+    -- The carrier steps come from static layer definitions: read once. (A table field, not a
+    -- file-level local: this file is close to Lua's 200-local limit per chunk.)
+    local steps = SoilFertilitySystem._carrierSteps
+    if steps == nil then
+        local C = TargetNutrientCore
+        local bounds = TargetApplication and TargetApplication.carrierBounds and TargetApplication.carrierBounds() or {}
+        steps = {}
+        for _, n in ipairs({ "N", "P", "K" }) do
+            local b = bounds[n]
+            steps[n] = (C and b) and C.carrierStep(b.min, b.max) or (100 / 254)
+        end
+        SoilFertilitySystem._carrierSteps = steps
+    end
+    return { N = entry.N.opt - 2 * steps.N, P = entry.P.opt - 2 * steps.P, K = entry.K.opt - 2 * steps.K }, key
+end
+
+--- The N/P/K share of the yield cut, the one place it is computed: the harvest
+--- (through _yieldModifierFromNutrients, so also ZoneYield's capture and the
+--- monitor forecast) and the console forecast call it.
+--- [#1196] Each nutrient's deficit below the crop's own threshold (yieldThresholds:
+--- the lower edge of the AUTO window) is a fraction of that threshold; the average of
+--- the three, times the crop tier's scale, capped at MAX_PENALTY. The tier is the
+--- crop's own CROP_TIERS entry, else the entry of the row it reads, else DEFAULT_TIER.
+--- A tierOverride is the forage path's (the swath mower): it keeps OPTIMAL_THRESHOLD.
+---@param cropName string|nil  Fruit name, any letter case
+---@param nVal number
+---@param pVal number
+---@param kVal number
+---@param tierOverride string|nil  A YIELD_SENSITIVITY.TIERS key used instead of the crop's own tier
+---@return number penalty  0 .. MAX_PENALTY
+---@return string|nil tier  The tier used
+function SoilFertilitySystem:_nutrientPenalty(cropName, nVal, pVal, kVal, tierOverride)
+    local ys = SoilConstants.YIELD_SENSITIVITY
+    if not ys then return 0, nil end
+    local crop     = type(cropName) == "string" and string.lower(cropName) or ""
+    local th, key  = SoilFertilitySystem.yieldThresholds(tierOverride == nil and crop or nil)
+    local tier     = tierOverride or ys.CROP_TIERS[crop] or (key and ys.CROP_TIERS[key]) or ys.DEFAULT_TIER
+    local tierData = ys.TIERS[tier]
+    if not tierData then return 0, tier end
+
+    local nDef = math.max(0, th.N - (nVal or 0)) / th.N
+    local pDef = math.max(0, th.P - (pVal or 0)) / th.P
+    local kDef = math.max(0, th.K - (kVal or 0)) / th.K
+
+    local avgDef = (nDef + pDef + kDef) / 3
+    return math.min(ys.MAX_PENALTY, avgDef * tierData.scale), tier
+end
+
 --- Organic-matter yield factor (#695). Shared by the row-crop yield modifier and the
 --- mower forage modifier (#696) so hay and grain respond to soil health identically.
 --- Returns a multiplier that may sit slightly above 1.0 on well-built soil.
@@ -697,13 +770,10 @@ function SoilFertilitySystem:computeMowerYieldModifier(fieldId)
     if not ys then return 1.0 end
 
     local modifier = 1.0
-    local tierData = ys.TIERS and ys.TIERS["tolerant"]
-    if tierData then
-        local thresh = ys.OPTIMAL_THRESHOLD
-        local nDef = math.max(0, thresh - (field.nitrogen   or 0)) / thresh
-        local pDef = math.max(0, thresh - (field.phosphorus or 0)) / thresh
-        local kDef = math.max(0, thresh - (field.potassium  or 0)) / thresh
-        local penalty = math.min(ys.MAX_PENALTY, ((nDef + pDef + kDef) / 3) * tierData.scale)
+    if ys.TIERS and ys.TIERS["tolerant"] then
+        -- [#1196] the shared helper; a tier override keeps OPTIMAL_THRESHOLD (50) here
+        local penalty = self:_nutrientPenalty(nil, field.nitrogen, field.phosphorus,
+            field.potassium, "tolerant")
         modifier = modifier * (1.0 - penalty)
     end
 
@@ -4032,7 +4102,7 @@ function SoilFertilitySystem:refreshFieldOverlay(fieldId)
             end
             self.valueMaps:paintPolygon("organicMatter", verts, field.organicMatter)
             -- Display layers repaint to the new field state too
-            local disp = self:_vmDisplayValues(field)
+            local disp = self:_vmDisplayValues(field, fieldId)
             for key, v in pairs(disp) do
                 self.valueMaps:paintPolygon(key, verts, v)
             end
@@ -4167,13 +4237,19 @@ function SoilFertilitySystem:_vmShownDiseasePressure(field)
     return field.diseasePressure or 0
 end
 
---- Cheap field-average urgency (mirrors getFieldUrgency without the full
---- getFieldInfo status computation - used for per-frame display mirroring).
-function SoilFertilitySystem:_vmComputeUrgency(field)
+--- Field-average urgency (mirrors getFieldUrgency without the full getFieldInfo
+--- status computation - used for the display mirroring, a few fields per tick).
+--- [#1196] With `fieldId`, each N/P/K deficit is against the field's need level
+--- (nutrientNeedLevels: the standing crop's yield threshold), as getFieldUrgency; a
+--- call without an id, or a nil level, keeps 50. With an id it reads the field centre
+--- (_readLiveCrop), so it is no longer a pure function of the record.
+function SoilFertilitySystem:_vmComputeUrgency(field, fieldId)
     local thresh = (SoilConstants.YIELD_SENSITIVITY and SoilConstants.YIELD_SENSITIVITY.OPTIMAL_THRESHOLD) or 70
-    local nDef = math.max(0, thresh - (field.nitrogen   or 0)) / thresh
-    local pDef = math.max(0, thresh - (field.phosphorus or 0)) / thresh
-    local kDef = math.max(0, thresh - (field.potassium  or 0)) / thresh
+    local lv = fieldId ~= nil and self:nutrientNeedLevels(fieldId, field) or {}
+    local function def(v, level) level = level or thresh; return math.max(0, level - (v or 0)) / level end
+    local nDef = def(field.nitrogen, lv.N)
+    local pDef = def(field.phosphorus, lv.P)
+    local kDef = def(field.potassium, lv.K)
     local phOpt = 6.5
     local phMin = (SoilConstants.NUTRIENT_LIMITS and SoilConstants.NUTRIENT_LIMITS.PH_MIN) or 5.0
     local phDef = math.max(0, phOpt - (field.pH or phOpt)) / (phOpt - phMin)
@@ -4184,12 +4260,13 @@ function SoilFertilitySystem:_vmComputeUrgency(field)
 end
 
 --- Current semantic values of the five display layers for a field.
-function SoilFertilitySystem:_vmDisplayValues(field)
+---@param fieldId number|nil  #1196: the urgency needs it to read the standing crop
+function SoilFertilitySystem:_vmDisplayValues(field, fieldId)
     return {
         weedPressure    = field.weedPressure    or 0,
         pestPressure    = field.pestPressure    or 0,
         diseasePressure = self:_vmShownDiseasePressure(field),
-        urgency         = self:_vmComputeUrgency(field),
+        urgency         = self:_vmComputeUrgency(field, fieldId),
         yieldEfficiency = field.yieldEfficiency or 100,
     }
 end
@@ -4302,7 +4379,7 @@ function SoilFertilitySystem:vmSeedField(fieldId, force)
     -- [SF-14] The captured per-cell yieldEfficiency layer is NOT seeded from the
     -- field-average stamp: it carries captured truth only, written by the
     -- zone-yield capture pass (and restored from the savegame file).
-    local disp = self:_vmDisplayValues(field)
+    local disp = self:_vmDisplayValues(field, fieldId)
     local yieldOwned = self:_zoneYieldOwnsYieldLayer()
     for _, key in ipairs(VM_DISPLAY_KEYS) do
         if key ~= "yieldEfficiency" or not yieldOwned then
@@ -4395,11 +4472,11 @@ local VM_MIRROR_EPSILON         = 0.5
 function SoilFertilitySystem:_vmMirrorDisplayField(fieldId, field)
     local prev = field._vmDisp
     if not prev then
-        prev = self:_vmDisplayValues(field)
+        prev = self:_vmDisplayValues(field, fieldId)
         field._vmDisp = prev
         return
     end
-    local cur = self:_vmDisplayValues(field)
+    local cur = self:_vmDisplayValues(field, fieldId)
     local verts
     local changed = false
     local yieldOwned = self:_zoneYieldOwnsYieldLayer()
@@ -8447,6 +8524,109 @@ function SoilFertilitySystem:getRotationCandidatePool()
     return SoilConstants.ROTATION_CANDIDATE_POOL
 end
 
+--- The live crop at a field's centre: (fruitTypeIndex, growthState, fruitName), or
+--- nil when no engine field matches or no fruit stands there.
+--- #99 fix: field.id / field.fieldId are nil in FS25; our fieldId is farmland.id.
+--- g_fieldManager:getFieldById() searches by field.id which is always nil, so it
+--- returns the wrong field or nil depending on list position.
+--- Correct approach: iterate g_fieldManager.fields and match farmland.id.
+---@param fieldId number
+---@return number|nil fruitTypeIndex, number|nil growthState, string|nil fruitName
+function SoilFertilitySystem:_readLiveCrop(fieldId)
+    if not (g_fieldManager and g_fieldManager.fields) then return nil end
+    local fsField = nil
+    for _, f in ipairs(g_fieldManager.fields) do
+        if f and f.farmland and f.farmland.id == fieldId then
+            fsField = f
+            break
+        end
+    end
+    if not fsField then return nil end
+    -- Fix #123: Field:getFieldState() does NOT exist in FS25.
+    -- FieldState is a standalone class; it must be instantiated and then
+    -- populated by calling :update(worldX, worldZ) with a point inside the field.
+    -- fsField.posX / posZ are the polygon centroid, set by Field:load() via
+    -- MathUtil.getPolygonLabel(). They are always valid after field initialization.
+    local centerX = fsField.posX
+    local centerZ = fsField.posZ
+    if not (centerX and centerZ) then return nil end
+    local ok, fieldState = pcall(function()
+        local fs = FieldState.new()
+        fs:update(centerX, centerZ)
+        return fs
+    end)
+    if not (ok and fieldState and fieldState.fruitTypeIndex ~= FruitType.UNKNOWN) then return nil end
+    local fruitDesc = g_fruitTypeManager and
+        g_fruitTypeManager:getFruitTypeByIndex(fieldState.fruitTypeIndex)
+    local name = (fruitDesc and fruitDesc.name) or nil
+    return fieldState.fruitTypeIndex, fieldState.growthState, name
+end
+
+--- [#1196] The crop that stands on a field, for the words that predict the yield cut:
+--- the live fruit at the field centre while its growth state is above 0 and it is not
+--- cut and not withered (the AUTO rule, TargetFootprint's `living`). With no live fruit
+--- there, the just-sown crop (sownCrop, cleared at harvest). A cut or withered fruit
+--- (stubble) is no crop, unless a new crop was drilled into it (see below): lastCrop is
+--- never used, so potato stubble does not ask for potato K.
+---@param fieldId number
+---@param field table|nil  The field record (for sownCrop)
+---@param live table|nil  { idx, state, name }: a _readLiveCrop the caller already made
+---@return string|nil cropName
+function SoilFertilitySystem:_standingCropName(fieldId, field, live)
+    local idx, state, name
+    if live ~= nil then idx, state, name = live.idx, live.state, live.name
+    else idx, state, name = self:_readLiveCrop(fieldId) end
+    if idx ~= nil then
+        local desc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(idx)
+        if desc == nil or type(state) ~= "number" or state <= 0 then
+            -- no living fruit there: as with no fruit at all, a just-sown crop stands
+            local sown0 = field and field.sownCrop
+            if type(sown0) == "string" and sown0 ~= "" then return sown0 end
+            return nil
+        end
+        local cut = type(desc.getIsCut) == "function" and desc:getIsCut(state)
+        local withered = type(desc.getIsWithered) == "function" and desc:getIsWithered(state)
+        if not cut and not withered then return name end
+        -- Stubble or a withered crop at the centre. A harvest clears sownCrop (#661), so
+        -- a sownCrop over stubble is a new sowing that has not reached the centre yet, of
+        -- any crop. Over a withered crop it is a new sowing only if it names another crop
+        -- (the dead crop keeps its own sownCrop).
+        local sown = field and field.sownCrop
+        if type(sown) == "string" and sown ~= ""
+            and (cut or string.lower(sown) ~= string.lower(name or "")) then
+            return sown
+        end
+        return nil
+    end
+    local sown = field and field.sownCrop
+    if type(sown) == "string" and sown ~= "" then return sown end
+    return nil
+end
+
+--- [#1196] The levels below which a nutrient is advised, for every word and screen
+--- that predicts the yield cut (status, needsFertilization, urgency, treatment rows).
+--- A standing arable crop: its yieldThresholds, the point where its yield loss starts.
+--- No crop: P and K against the default row's lower edge (what the #1185 pre-plant
+--- build aims at) and N nil. Grass and other NON_CROP_NAMES: all nil. A nil level
+--- means the reader keeps its own fixed rule for that nutrient.
+---@param fieldId number
+---@param field table|nil
+---@param live table|nil  { idx, state, name }, as for _standingCropName
+---@return table levels { N, P, K: number|nil; crop: string|nil; targets: the row the levels
+---        come from (the crop's, or default with no crop), for sizing advice; nil for grass }
+function SoilFertilitySystem:nutrientNeedLevels(fieldId, field, live)
+    local crop = self:_standingCropName(fieldId, field, live)
+    if crop ~= nil then
+        if SoilConstants.YIELD_SENSITIVITY.NON_CROP_NAMES[string.lower(crop)] then
+            return { crop = crop }
+        end
+        local th = SoilFertilitySystem.yieldThresholds(crop)
+        return { N = th.N, P = th.P, K = th.K, crop = crop, targets = SoilFertilitySystem.cropTargetRow(crop) }
+    end
+    local th = SoilFertilitySystem.yieldThresholds("default")
+    return { P = th.P, K = th.K, targets = SoilConstants.CROP_NUTRIENT_TARGETS.default }
+end
+
 --- Get field info for display (HUD, console, etc)
 ---@param fieldId number The field ID to query
 ---@param x number|nil Optional world X coordinate for local cell lookup
@@ -8536,9 +8716,17 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     local thresholds = SoilConstants.STATUS_THRESHOLDS
     local fertThresholds = SoilConstants.FERTILIZATION_THRESHOLDS
 
-    local function nutrientStatus(value, nutrient, ct)
+    local function nutrientStatus(value, nutrient, ct, level)
         local t = thresholds[nutrient]
         if not t then return "Unknown" end
+        -- [#1196] With a need level (nutrientNeedLevels): Good only at or above it, so a
+        -- nutrient that costs the standing crop yield is never shown Good. The Poor limit
+        -- is never above the level.
+        if level ~= nil then
+            if value < math.min(t.poor, level) then return "Poor" end
+            if value < level then return "Fair" end
+            return "Good"
+        end
         if value < t.poor then return "Poor" end
         -- When a crop is growing, treat its opt target as the Good threshold if lower
         -- than the global threshold - so reaching the crop's blue tick always shows Good.
@@ -8558,48 +8746,10 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
 
     -- Resolve current crop name: prefer the live growing fruit (what's actually in
     -- the ground right now) over lastCrop, which is only set on harvest and will be
-    -- stale as soon as the next crop is sown.
-    -- #99 fix: field.id / field.fieldId are nil in FS25; our fieldId is farmland.id.
-    -- g_fieldManager:getFieldById() searches by field.id which is always nil, so it
-    -- returns the wrong field or nil depending on list position.
-    -- Correct approach: iterate g_fieldManager.fields and match farmland.id.
-    local cropName = nil
-    local liveFruitTypeIndex = nil  -- set when a live crop is detected; used to match the harvest freeze
-    local liveGrowthState = nil     -- growth state of the live crop, for the amendment-burn-risk check (#684)
-    if g_fieldManager and g_fieldManager.fields then
-        local fsField = nil
-        for _, f in ipairs(g_fieldManager.fields) do
-            if f and f.farmland and f.farmland.id == fieldId then
-                fsField = f
-                break
-            end
-        end
-        if fsField then
-            -- Fix #123: Field:getFieldState() does NOT exist in FS25.
-            -- FieldState is a standalone class; it must be instantiated and then
-            -- populated by calling :update(worldX, worldZ) with a point inside the field.
-            -- fsField.posX / posZ are the polygon centroid, set by Field:load() via
-            -- MathUtil.getPolygonLabel(). They are always valid after field initialization.
-            local centerX = fsField.posX
-            local centerZ = fsField.posZ
-            if centerX and centerZ then
-                local ok, fieldState = pcall(function()
-                    local fs = FieldState.new()
-                    fs:update(centerX, centerZ)
-                    return fs
-                end)
-                if ok and fieldState and fieldState.fruitTypeIndex ~= FruitType.UNKNOWN then
-                    liveFruitTypeIndex = fieldState.fruitTypeIndex
-                    liveGrowthState    = fieldState.growthState
-                    local fruitDesc = g_fruitTypeManager and
-                        g_fruitTypeManager:getFruitTypeByIndex(fieldState.fruitTypeIndex)
-                    if fruitDesc and fruitDesc.name then
-                        cropName = fruitDesc.name
-                    end
-                end
-            end
-        end
-    end
+    -- stale as soon as the next crop is sown (the read is _readLiveCrop).
+    -- liveFruitTypeIndex: set when a live crop is detected; used to match the harvest freeze.
+    -- liveGrowthState: growth state of the live crop, for the amendment-burn-risk check (#684).
+    local liveFruitTypeIndex, liveGrowthState, cropName = self:_readLiveCrop(fieldId)
     -- Fall back to the just-seeded crop, then lastCrop, when no live fruit is detected.
     -- sownCrop bridges the window between drilling and the centroid actually carrying the
     -- crop, so a half-finished seeding pass shows the NEW crop instead of the previous one (#661).
@@ -8613,14 +8763,26 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     -- with what the player actually gets.
     local rotationStatus = self:_rotationStatusFor(field.lastCrop, field.lastCrop2)
 
-    -- Resolve per-crop nutrient targets (nil when no crop planted)
+    -- Resolve per-crop nutrient targets (nil when no crop planted). [#1196] Through the
+    -- yield rule's own row lookup, so PEA and GREENBEAN show the peas and beans rows.
     local cropTargets = nil
-    if cropName and cropName ~= "" then
-        local targets = SoilConstants.CROP_NUTRIENT_TARGETS
-        if targets then
-            cropTargets = targets[string.lower(cropName)] or targets.default
-        end
+    if cropName and cropName ~= "" and SoilConstants.CROP_NUTRIENT_TARGETS then
+        cropTargets = SoilFertilitySystem.cropTargetRow(cropName)
     end
+
+    -- [#1196] The levels the words below judge against: the standing crop's yield
+    -- thresholds, or the bare-ground levels (nutrientNeedLevels). Same live read as above.
+    local needLevels = self:nutrientNeedLevels(fieldId, field,
+        { idx = liveFruitTypeIndex, state = liveGrowthState, name = liveFruitTypeIndex and cropName or nil })
+    -- A crop drilled into stubble stands before it reaches the centre: name it everywhere
+    -- (targets, forecast, lastCrop), not the stubble under it.
+    if needLevels.crop ~= nil and string.lower(needLevels.crop) ~= string.lower(cropName or "") then
+        cropName = needLevels.crop
+        cropTargets = needLevels.targets or SoilFertilitySystem.cropTargetRow(cropName)
+    end
+    -- The status words use crop targets only while a crop stands: on stubble cropTargets is
+    -- the last crop's row, which the words must not use (the HUD still shows it).
+    local wordTargets = needLevels.crop and cropTargets or nil
 
     -- Grass/forage crops return weedFactor=0 from FS25's density map regardless
     -- of actual weed state, producing a false 100% reading. Zero out weedPressure
@@ -8715,9 +8877,11 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
 
     -- [SF-79] needsFertilization uses the same pH sample as its request. A known
     -- other deficiency stays true; otherwise unknown pH yields an unknown result.
-    local knownOtherNeed = field.nitrogen < fertThresholds.nitrogen
-        or field.phosphorus < fertThresholds.phosphorus
-        or field.potassium < fertThresholds.potassium
+    -- [#1196] Below a need level (nutrientNeedLevels) the nutrient is needed; a nil
+    -- level keeps the fixed FERTILIZATION_THRESHOLDS value.
+    local knownOtherNeed = field.nitrogen < (needLevels.N or fertThresholds.nitrogen)
+        or field.phosphorus < (needLevels.P or fertThresholds.phosphorus)
+        or field.potassium < (needLevels.K or fertThresholds.potassium)
     local needsFert, needsFertKnown
     if ph ~= nil then
         needsFert = knownOtherNeed or (ph < fertThresholds.pH)
@@ -8734,10 +8898,15 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         simDisabledReason    = fsReason,
         simDisabledReasonKey = fsReasonKey,
         isMeadow             = fsMeadow,
-        nitrogen = { value = math.floor(n), status = nutrientStatus(n, "nitrogen", cropTargets) },
-        phosphorus = { value = math.floor(p), status = nutrientStatus(p, "phosphorus", cropTargets) },
-        potassium = { value = math.floor(k), status = nutrientStatus(k, "potassium", cropTargets) },
+        -- [#1196] `exact`: the unrounded value, for comparisons with a need level (a
+        -- level is not a whole number: wheat P 39.21, and AUTO fills to 39.61).
+        nitrogen = { value = math.floor(n), exact = n, status = nutrientStatus(n, "nitrogen", wordTargets, needLevels.N) },
+        phosphorus = { value = math.floor(p), exact = p, status = nutrientStatus(p, "phosphorus", wordTargets, needLevels.P) },
+        potassium = { value = math.floor(k), exact = k, status = nutrientStatus(k, "potassium", wordTargets, needLevels.K) },
         cropTargets = cropTargets,
+        -- [#1196] { N, P, K, crop }: the levels below which each nutrient is advised
+        -- (nutrientNeedLevels). A nil level: the reader keeps its own fixed rule.
+        needLevels = needLevels,
         organicMatter = om,
         pH = ph,
         pHStatus = phStatus,
@@ -8814,10 +8983,13 @@ function SoilFertilitySystem:getFieldUrgency(fieldId)
 
     local urgency = 0
     local thresh = SoilConstants.YIELD_SENSITIVITY and SoilConstants.YIELD_SENSITIVITY.OPTIMAL_THRESHOLD or 70
-    
-    local nDef = math.max(0, thresh - info.nitrogen.value) / thresh
-    local pDef = math.max(0, thresh - info.phosphorus.value) / thresh
-    local kDef = math.max(0, thresh - info.potassium.value) / thresh
+    -- [#1196] Each deficit against the field's need level (nutrientNeedLevels), else 50.
+    local lv = info.needLevels or {}
+    local function def(v, level) level = level or thresh; return math.max(0, level - v) / level end
+
+    local nDef = def(info.nitrogen.exact or info.nitrogen.value, lv.N)
+    local pDef = def(info.phosphorus.exact or info.phosphorus.value, lv.P)
+    local kDef = def(info.potassium.exact or info.potassium.value, lv.K)
 
     local phOpt = 6.5  -- optimal pH target (mid-point of neutral band 6.5-7.0)
     local phMin = SoilConstants.NUTRIENT_LIMITS and SoilConstants.NUTRIENT_LIMITS.PH_MIN or 5.0

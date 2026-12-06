@@ -32,7 +32,9 @@ local function newSystem(opt)
   opt = opt or {}
   local sys = setmetatable({
     fieldData = {
-      [1] = { nitrogen = 40, phosphorus = 30, potassium = 50, pH = 6.2,
+      -- [#1196] P 45: on bare ground P under the default row's edge (39.21) is a need, and
+      -- the A cases need a field with no other need
+      [1] = { nitrogen = 40, phosphorus = 45, potassium = 50, pH = 6.2,
               organicMatter = 3.0, fieldArea = 2.0, lastHarvest = 0, zoneData = opt.zoneData },
     },
     settings = { enabled = false },

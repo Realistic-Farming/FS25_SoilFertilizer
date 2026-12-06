@@ -26,16 +26,18 @@ local UNKNOWN = "zzz_not_a_real_crop"  -- → DEFAULT_TIER via CROP_TIERS fallba
 do
   local sys = newSys()
   local m = sys:_yieldModifierFromNutrients({}, UNKNOWN, thresh, thresh, thresh, nil)
-  T.near("yield: nutrients at threshold → 1.0 (no penalty)", m, 1.0)
+  T.near("yield: nutrients at 50 (at or above every default-row threshold) → 1.0 (no penalty)", m, 1.0)
 end
 
 -- Partial deficiency → penalty follows min(MAX_PENALTY, avgDef * tierScale).
+-- [#1196] Each nutrient's threshold is the crop's own (an unknown crop reads the default
+-- row): SoilFertilitySystem.yieldThresholds.
 do
   local sys = newSys()
-  local v = thresh * 0.75                       -- 25% short of optimal on each nutrient
-  local avgDef = (thresh - v) / thresh          -- 0.25
+  local th = SoilFertilitySystem.yieldThresholds(UNKNOWN)
+  local avgDef = 0.25                           -- 25% short of each threshold
   local expected = 1.0 - math.min(ys.MAX_PENALTY, avgDef * scale)
-  local m = sys:_yieldModifierFromNutrients({}, UNKNOWN, v, v, v, nil)
+  local m = sys:_yieldModifierFromNutrients({}, UNKNOWN, th.N * 0.75, th.P * 0.75, th.K * 0.75, nil)
   T.near("yield: 25%-deficient nutrients match the formula", m, expected)
 end
 

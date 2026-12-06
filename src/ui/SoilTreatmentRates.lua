@@ -250,7 +250,9 @@ local function collectPlanRows(fieldId)
     local rrMult = (SoilConstants.DIFFICULTY and SoilConstants.DIFFICULTY.REPLENISHMENT_MULTIPLIERS
         and SoilConstants.DIFFICULTY.REPLENISHMENT_MULTIPLIERS[rrIdx]) or 1.0
 
-    local ct = info.cropTargets
+    -- [#1196] size to the row the need levels come from: the standing crop's, or the
+    -- default row on bare ground and stubble (never the last crop's)
+    local ct = (info.needLevels and info.needLevels.targets) or info.cropTargets
     local targetN = (ct and ct.N and ct.N.opt) or (thresh.nitrogen and thresh.nitrogen.fair) or 50
     local targetP = (ct and ct.P and ct.P.opt) or (thresh.phosphorus and thresh.phosphorus.fair) or 45
     local targetK = (ct and ct.K and ct.K.opt) or (thresh.potassium and thresh.potassium.fair) or 40
@@ -261,35 +263,47 @@ local function collectPlanRows(fieldId)
     local pFair = (thresh.phosphorus and thresh.phosphorus.fair) or 45
     local kPoor = (thresh.potassium and thresh.potassium.poor) or 20
     local kFair = (thresh.potassium and thresh.potassium.fair) or 40
+    -- [#1196] A row appears below the field's need level (getFieldInfo.needLevels: the
+    -- standing crop's yield threshold) in place of the fixed fair level; Poor stays
+    -- Poor, but never above the need level.
+    local lv = info.needLevels or {}
+    if lv.N then nFair = lv.N; nPoor = math.min(nPoor, lv.N) end
+    if lv.P then pFair = lv.P; pPoor = math.min(pPoor, lv.P) end
+    if lv.K then kFair = lv.K; kPoor = math.min(kPoor, lv.K) end
 
+    -- [#1196] compare the unrounded value (`exact`) with the levels; size from the shown one
+    local function cmpVal(x) return x and (x.exact or x.value) or 0 end
     local nVal = info.nitrogen and info.nitrogen.value or 0
-    if nVal < nPoor then
+    local nCmp = cmpVal(info.nitrogen)
+    if nCmp < nPoor then
         appendNutrientRows(rows, "N", nVal, targetN, rrMult, fieldArea,
             { {"UREA","N"}, {"UAN32","N"} },
             tr("sf_treat_action_n_poor", "Apply UAN32, UREA, or ANHYDROUS."), "poor", 3, 0)
-    elseif nVal < nFair then
+    elseif nCmp < nFair then
         appendNutrientRows(rows, "N", nVal, targetN, rrMult, fieldArea,
             { {"AMS","N"}, {"AN","N"} },
             tr("sf_treat_action_n_fair", "Apply AMS or STARTER fertilizer."), "fair", 3, 1)
     end
 
     local pVal = info.phosphorus and info.phosphorus.value or 0
-    if pVal < pPoor then
+    local pCmp = cmpVal(info.phosphorus)
+    if pCmp < pPoor then
         appendNutrientRows(rows, "P", pVal, targetP, rrMult, fieldArea,
             { {"MAP","P"}, {"DAP","P"} },
             tr("sf_treat_action_p_poor", "Apply MAP or DAP (Phosphorus)."), "poor", 3, 0)
-    elseif pVal < pFair then
+    elseif pCmp < pFair then
         appendNutrientRows(rows, "P", pVal, targetP, rrMult, fieldArea,
             { {"LIQUID_MAP","P"}, {"LIQUID_DAP","P"} },
             tr("sf_treat_action_p_fair", "Top-up with Liquid MAP, Liquid DAP, or DAP (P)."), "fair", 3, 1)
     end
 
     local kVal = info.potassium and info.potassium.value or 0
-    if kVal < kPoor then
+    local kCmp = cmpVal(info.potassium)
+    if kCmp < kPoor then
         appendNutrientRows(rows, "K", kVal, targetK, rrMult, fieldArea,
             { {"POTASH","K"}, {"LIQUID_POTASH","K"} },
             tr("sf_treat_action_k_poor", "Apply POTASH (Potassium)."), "poor", 3, 0)
-    elseif kVal < kFair then
+    elseif kCmp < kFair then
         appendNutrientRows(rows, "K", kVal, targetK, rrMult, fieldArea,
             { {"POTASH","K"}, {"LIQUID_POTASH","K"} },
             tr("sf_treat_action_k_fair", "Top-up with Liquid Potash or Potash (K)."), "fair", 3, 1)

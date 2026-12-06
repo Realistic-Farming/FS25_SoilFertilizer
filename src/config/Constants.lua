@@ -841,7 +841,8 @@ SoilConstants.STATUS_THRESHOLDS = {
 -- CROP NUTRIENT TARGETS (per-crop min / optimal, internal 0-100 scale)
 -- ========================================
 -- min = minimum for acceptable growth (below = crop-specific deficiency)
--- opt = optimal level for full yield (at/above = no yield penalty)
+-- opt = optimal level for full yield. [#1196] The yield penalty starts at the lower edge of the
+--       window AUTO fills into, opt less two map steps (about 0.8): SoilFertilitySystem.yieldThresholds
 -- Legumes (soybean, peas, beans) have low N targets - they fix atmospheric N.
 -- Root crops (potato, sugarbeet) have very high K targets - they partition K into tubers.
 -- Fallback "default" is used for unrecognised crops.
@@ -912,8 +913,12 @@ SoilConstants.CRITICAL_ALERT_THRESHOLD = 50
 -- ========================================
 -- YIELD SENSITIVITY (Issue #81 interim HUD warning)
 -- ========================================
--- Nutrient levels >= OPTIMAL_THRESHOLD (0-100 scale) → no yield penalty.
--- Below that, penalty scales with how far each nutrient has dropped and
+-- [#1196] A crop's threshold per nutrient is its own CROP_NUTRIENT_TARGETS row (alias, else
+-- default) less two map steps (SoilFertilitySystem.yieldThresholds). OPTIMAL_THRESHOLD stays the
+-- yield threshold where no crop is named and on the mower forage path; it is also the N level of
+-- the urgency score and of the console advice while no crop stands, and their N, P and K level
+-- on grass.
+-- Below the threshold, the penalty scales with how far each nutrient has dropped and
 -- how demanding the crop is.  Max penalty is capped at MAX_PENALTY.
 --
 -- Formula (per nutrient): deficit_fraction = max(0, threshold - value) / threshold
@@ -921,10 +926,9 @@ SoilConstants.CRITICAL_ALERT_THRESHOLD = 50
 -- Raw penalty      = combined_deficit * tier.scale
 -- Final penalty %  = min(MAX_PENALTY, raw_penalty) * 100
 SoilConstants.YIELD_SENSITIVITY = {
-    -- Nutrients must be at or above this value (0–100) for full yield.
-    -- Set to 50 so that reaching GOOD crop-target status translates to near-full yield.
-    -- At 70 a field green on all nutrients still showed a 12-15% yield penalty,
-    -- which confused players who were above their crop targets.
+    -- [#1196] The yield threshold where no crop is named and on the mower path; a named crop
+    -- uses its own row (see above). Was the threshold of every crop: it came down from 70,
+    -- where a field green on all nutrients still showed a 12-15% yield penalty.
     OPTIMAL_THRESHOLD = 50,
 
     -- Hard cap on how much yield can be lost to nutrient stress

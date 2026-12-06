@@ -393,7 +393,9 @@ function SoilSprayerInfoPanel:update(dt)
                 -- real sample snaps in from the actual pH.
                 sv[nd.fieldKey] = nil
             else
-                local tgt = (type(raw) == "table") and (raw.value or 0) or (raw or 0)
+                -- [#1196] ease toward the unrounded value: the colour and flag compare it
+                -- with the field's need level, which is not a whole number
+                local tgt = (type(raw) == "table") and (raw.exact or raw.value or 0) or (raw or 0)
                 local cur = sv[nd.fieldKey]
                 sv[nd.fieldKey] = (cur == nil) and tgt or (cur + (tgt - cur) * alpha)
             end
@@ -455,7 +457,10 @@ function SoilSprayerInfoPanel:drawRect(x, y, w, h, c, a)
     renderOverlay(self.fillOverlay, x, y, w, h)
 end
 
-local function statusColor(profileKey, value)
+-- [#1196] `levels`: getFieldInfo.needLevels of the field under the boom. N, P and K are
+-- Good at or above the need level (the standing crop's yield threshold) when it is
+-- known, and the flag stands at it; else the fixed fair level.
+local function statusColor(profileKey, value, levels)
     local P = SoilSprayerInfoPanel
     if profileKey == "pH" then
         local d = math.abs(value - 6.75)
@@ -469,14 +474,19 @@ local function statusColor(profileKey, value)
     local nameMap = { N = "nitrogen", P = "phosphorus", K = "potassium" }
     local th = SoilConstants.STATUS_THRESHOLDS and SoilConstants.STATUS_THRESHOLDS[nameMap[profileKey]]
     if th then
-        if value >= th.fair then return P.C_GOOD
-        elseif value >= th.poor then return P.C_FAIR end
+        local level = levels and levels[profileKey]
+        local fair = level or th.fair
+        local poor = level and math.min(th.poor, level) or th.poor
+        if value >= fair then return P.C_GOOD
+        elseif value >= poor then return P.C_FAIR end
         return P.C_POOR
     end
     return P.C_FAIR
 end
 
-local function targetFraction(profileKey, maxVal)
+local function targetFraction(profileKey, maxVal, levels)
+    local level = levels and levels[profileKey]
+    if level then return level / maxVal end
     if profileKey == "N" then
         local th = SoilConstants.STATUS_THRESHOLDS and SoilConstants.STATUS_THRESHOLDS.nitrogen
         return th and (th.fair / maxVal) or (50 / maxVal)
@@ -710,7 +720,7 @@ function SoilSprayerInfoPanel:draw()
                 barColor  = SoilSprayerInfoPanel.C_DIM
             else
                 fillRatio = math.max(0, math.min(rawVal / maxVal, 1))
-                barColor  = statusColor(pKey, rawVal)
+                barColor  = statusColor(pKey, rawVal, info and info.needLevels)
             end
             local usedNativeBar = renderer ~= nil and renderer.renderProgressBar ~= nil
                 and renderer:renderProgressBar(barX, barMidY, barW, barH, fillRatio, barColor)
@@ -723,7 +733,7 @@ function SoilSprayerInfoPanel:draw()
                 end
             end
             -- Finish flag at target threshold
-            local tFrac = targetFraction(pKey, maxVal)
+            local tFrac = targetFraction(pKey, maxVal, info and info.needLevels)
             local fX    = barX + barW * tFrac - flagW * 0.5
             self:drawRect(fX, barMidY - 0.0012*sc, flagW, barH + 0.0024*sc, SoilSprayerInfoPanel.C_FLAG)
             self:drawRect(fX + flagW, barMidY + barH * 0.35, flagCap, barH * 0.55, SoilSprayerInfoPanel.C_FLAG, 0.80)

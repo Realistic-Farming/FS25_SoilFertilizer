@@ -255,35 +255,50 @@ function SoilTreatmentDialog.buildPrescription(fieldId)
     local rrIdx = (sfm.settings and sfm.settings.replenishmentRate) or 3
     local rrMult = SoilConstants.DIFFICULTY.REPLENISHMENT_MULTIPLIERS[rrIdx] or 1.0
 
-    local ct = info.cropTargets
+    -- [#1196] size to the row the need levels come from (the standing crop's, or default)
+    local ct = (info.needLevels and info.needLevels.targets) or info.cropTargets
     local targetN = (ct and ct.N and ct.N.opt) or (thresh.nitrogen.fair or 50)
     local targetP = (ct and ct.P and ct.P.opt) or (thresh.phosphorus.fair or 45)
     local targetK = (ct and ct.K and ct.K.opt) or (thresh.potassium.fair or 40)
 
-    if info.nitrogen.value < (thresh.nitrogen.poor or 30) then
+    -- [#1196] Advise below the field's need level (getFieldInfo.needLevels: the standing
+    -- crop's yield threshold) in place of the fixed fair level; Poor never above it.
+    local lv = info.needLevels or {}
+    local nFair = lv.N or (thresh.nitrogen.fair or 50)
+    local pFair = lv.P or (thresh.phosphorus.fair or 45)
+    local kFair = lv.K or (thresh.potassium.fair or 40)
+    local nPoor = math.min(thresh.nitrogen.poor or 30, nFair)
+    local pPoor = math.min(thresh.phosphorus.poor or 25, pFair)
+    local kPoor = math.min(thresh.potassium.poor or 20, kFair)
+
+    -- [#1196] compare the unrounded value (`exact`) with the levels
+    local nCmp = info.nitrogen.exact or info.nitrogen.value
+    local pCmp = info.phosphorus.exact or info.phosphorus.value
+    local kCmp = info.potassium.exact or info.potassium.value
+    if nCmp < nPoor then
         rx.n = _action(_nutrientActionText(info.nitrogen.value, targetN, rrMult, fieldArea,
             { {"UREA","N"}, {"UAN32","N"} }, "Apply UREA or UAN32"), COLOR_POOR)
-    elseif info.nitrogen.value < (thresh.nitrogen.fair or 50) then
+    elseif nCmp < nFair then
         rx.n = _action(_nutrientActionText(info.nitrogen.value, targetN, rrMult, fieldArea,
             { {"AMS","N"}, {"AN","N"} }, "Apply AMS or AN"), COLOR_FAIR)
     else
         rx.n = _action(tr("sf_treat_action_ok", "OK"), COLOR_GOOD)
     end
 
-    if info.phosphorus.value < (thresh.phosphorus.poor or 25) then
+    if pCmp < pPoor then
         rx.p = _action(_nutrientActionText(info.phosphorus.value, targetP, rrMult, fieldArea,
             { {"MAP","P"}, {"DAP","P"} }, "Apply MAP or DAP"), COLOR_POOR)
-    elseif info.phosphorus.value < (thresh.phosphorus.fair or 45) then
+    elseif pCmp < pFair then
         rx.p = _action(_nutrientActionText(info.phosphorus.value, targetP, rrMult, fieldArea,
             { {"LIQUID_MAP","P"}, {"LIQUID_DAP","P"} }, "Top-up with Liquid MAP or Liquid DAP"), COLOR_FAIR)
     else
         rx.p = _action(tr("sf_treat_action_ok", "OK"), COLOR_GOOD)
     end
 
-    if info.potassium.value < (thresh.potassium.poor or 20) then
+    if kCmp < kPoor then
         rx.k = _action(_nutrientActionText(info.potassium.value, targetK, rrMult, fieldArea,
             { {"POTASH","K"}, {"LIQUID_POTASH","K"} }, "Apply POTASH"), COLOR_POOR)
-    elseif info.potassium.value < (thresh.potassium.fair or 40) then
+    elseif kCmp < kFair then
         rx.k = _action(_nutrientActionText(info.potassium.value, targetK, rrMult, fieldArea,
             { {"POTASH","K"}, {"LIQUID_POTASH","K"} }, "Top-up with POTASH or Liquid POTASH"), COLOR_FAIR)
     else
