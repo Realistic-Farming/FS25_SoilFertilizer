@@ -843,24 +843,36 @@ SoilConstants.STATUS_THRESHOLDS = {
 -- min = minimum for acceptable growth (below = crop-specific deficiency)
 -- opt = optimal level for full yield (at/above = no yield penalty)
 -- Legumes (soybean, peas, beans) have low N targets - they fix atmospheric N.
--- Root crops (potato, sugarbeet) have very high K targets - they partition K into tubers.
 -- Fallback "default" is used for unrecognised crops.
+-- On screen (PPM_DISPLAY) a target is N x3, P x0.6, K x4 ppm. [#1196] Seven targets were lowered
+-- (read 2026-12-05). Each new P and K value is at or above the soil test from which the guide
+-- advises little or no more of that nutrient, except sugarbeet K (160 ppm, one under 161):
+--   potato K 50 (200 ppm): University of Minnesota, irrigated potato (from 161 ppm only small rates,
+--     for high yield goals)
+--   sugarbeet K 40 (160 ppm), P 40 (24 ppm): University of Minnesota, sugarbeet (no K from 161 ppm,
+--     no P from Bray 21 ppm)
+--   sugarbeet N 55 (165 ppm, the wheat target): the guides give N as a season rate, not a soil
+--     level; the Minnesota sugarbeet and wheat rates put sugar beet's need at or below wheat's
+--   soybean, peas and beans K 40 (160 ppm, the wheat target): Ohio State (Tri-State) soybean critical
+--     level 100-120 ppm; NDSU field pea 100 ppm adequate, dry bean no K from 81 ppm
+-- The changed `min` values: potato K 35 (15 under its opt); the others the
+-- wheat row's (N 35, P 25, K 25).
 SoilConstants.CROP_NUTRIENT_TARGETS = {
     wheat      = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     barley     = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     maize      = { N = { min = 40, opt = 60 }, P = { min = 25, opt = 40 }, K = { min = 30, opt = 45 } },
     canola     = { N = { min = 45, opt = 65 }, P = { min = 30, opt = 45 }, K = { min = 30, opt = 45 } },
-    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 35, opt = 55 } },
+    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 25, opt = 40 } },
     sunflower  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 35, opt = 55 } },
-    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 60, opt = 80 } },
-    sugarbeet  = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 65, opt = 85 } },
+    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 35, opt = 50 } },
+    sugarbeet  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     oat        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     oats       = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     rye        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     triticale  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     sorghum    = { N = { min = 30, opt = 50 }, P = { min = 20, opt = 35 }, K = { min = 25, opt = 40 } },
-    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
-    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
+    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
+    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
     luzerne    = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     clover     = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
