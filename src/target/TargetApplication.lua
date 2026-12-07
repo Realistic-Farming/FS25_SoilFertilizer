@@ -19,9 +19,7 @@
 --   commit        the area hook enters the existing consequence path once with the
 --                 actual litres, then this file's frozen polygon writer adds N/P/K.
 --
--- LOCKED behind ReleaseGate "sf73_target" (fail-closed here: a money and tank
--- feature does not run when the opt-in cannot be read). With the gate closed, or
--- AUTO off, or a product without N/P/K, every hook delegates and nothing changes.
+-- With AUTO off, or a product without N/P/K, every hook delegates and nothing changes.
 --
 -- MECHANISM NOTE (declared in the PR): one carrier cell is about 2 m and one
 -- cycle moves the boom a few centimetres, so a single cycle's swept quad rarely
@@ -37,7 +35,6 @@ local TA_mt = { __index = TargetApplication }
 local C = TargetNutrientCore
 local F = TargetFootprint
 
-TA.SYSTEM_ID          = "sf73_target"
 TA.RESULT_INTERVAL_MS = 500     -- presentation cadence, not an economic clock
 TA.RESULT_EXPIRY_MS   = 1000    -- two missed intervals while active
 TA.MIN_TRAVEL         = 0.05    -- metres of forward movement that count as a sweep
@@ -78,21 +75,13 @@ function TA.new(soilSystem)
     return self
 end
 
--- ── gate and mode ───────────────────────────────────────────────────────────
-
---- LOCKED unless the player opted into experimental systems. Fail-closed: nil
---- (settings unreadable) is locked for a feature that moves money and tanks.
-function TA:isGateOpen()
-    if ReleaseGate == nil then return false end
-    return ReleaseGate.isReleased(TA.SYSTEM_ID, ReleaseGate.liveOptIn())
-end
+-- ── mode ───────────────────────────────────────────────────────────
 
 function TA:isTargetMode(sprayer)
     if g_server == nil or sprayer == nil or not sprayer.isServer then return false end
     local sfm = g_SoilFertilityManager
     local settings = sfm and sfm.settings
     if settings == nil or settings.enabled == false or settings.autoRateControl == false then return false end
-    if not self:isGateOpen() then return false end
     local rm = sfm.sprayerRateManager
     return rm ~= nil and rm:getAutoMode(rateVehicleId(sprayer)) == true
 end
@@ -152,6 +141,19 @@ function TA:noteFieldOutcome(r)
     if type(r) ~= "table" or not C.isOutcome(r) or type(r.fieldId) ~= "number" then return end
     if self.lastOutcomeByField == nil then self.lastOutcomeByField = {} end
     self.lastOutcomeByField[r.fieldId] = { result = C.copy(r), at = now() }
+    -- #1182: a pre-plant build dosed this field, so its no-crop pause is over. The build names
+    -- no crop, so the PDA's current-crop rule would never let it count as the newer pass.
+    if TA.isBuildOutcome(r) and self.lastPauseByField ~= nil then self.lastPauseByField[r.fieldId] = nil end
+end
+
+--- [#1182] A confirmed outcome of a pre-plant build: an outcome on a named field that names no
+--- crop. Its reasons are not read: a build outcome can carry SHORT_* reasons (classify), and
+--- C.isOutcome already excludes refusals and holds. Every other outcome names its crop (an
+--- accepted crop plan always has one), so the server and a client can tell a build from the
+--- result alone (no wire flag).
+function TA.isBuildOutcome(r)
+    return type(r) == "table" and C.isOutcome(r) and type(r.fieldId) == "number"
+        and r.cropKey == nil and r.cropFruitIndex == nil
 end
 
 --- A copy of the field's last confirmed footprint outcome, or nil.
@@ -273,7 +275,8 @@ end
 --- [MAINTENANCE row 211] What a witness refusal may name, so the result carries "one supported
 --- crop and field when known" (Wizard brief :38): the field when the witness read exactly one
 --- (a farmland, and no MIXED_FIELD), and the crop only when it is one supported crop (a crop
---- key, and neither MIXED_CROP nor UNSUPPORTED_CROP), so an unsupported or mixed crop is never
+--- key, and none of MIXED_CROP, UNSUPPORTED_CROP or BARE_GROUND), so an unsupported, mixed or
+--- part-sown crop is never
 --- named as the target crop. A refusal always carries a reason, so a refusal naming a field
 --- stays distinct from a hold (INACTIVE, no reason, a field).
 ---@return number|nil fieldId, number|nil fruitIndex, string|nil cropKey
@@ -285,7 +288,7 @@ function TA.refusalIdentity(verdict)
     if type(verdict.farmlandId) == "number" and verdict.farmlandId > 0 and not has.MIXED_FIELD then
         fieldId = verdict.farmlandId
     end
-    if fieldId == nil or verdict.cropKey == nil or has.MIXED_CROP or has.UNSUPPORTED_CROP then
+    if fieldId == nil or verdict.cropKey == nil or has.MIXED_CROP or has.UNSUPPORTED_CROP or has.BARE_GROUND then
         return fieldId, nil, nil
     end
     return fieldId, verdict.fruitIndex, verdict.cropKey
@@ -588,6 +591,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local soilSystem = self.soilSystem
     local verdict = F.witness(polys, {
         farmId = activeFarmOf(sprayer),
+        vehicle = sprayer, workAreaType = geometry.areaType, openArea = geometry.openArea,
         env = TA.ENGINE or F.ENGINE,
         cache = caches.cells, accessCache = caches.access, cropKeyCache = caches.cropKeys,
         soilRecordFor = function(farmlandId)
@@ -596,7 +600,8 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         cropKeyFor = function(desc) return self:cropKeyForDesc(desc) end,
     })
     caches.cellCount = (caches.cellCount or 0) + (verdict.newCells or 0)
-    if not verdict.accepted then
+    local build = not verdict.accepted and TA.bareBuildEligible(verdict, profile)
+    if not verdict.accepted and not build then
         local fieldId, fruitIndex, cropKey = TA.refusalIdentity(verdict)
         return refusedPlan(fillTypeIndex, verdict.state, verdict.reasons, { clearAnchor = true, geometry = geometry,
             fieldId = fieldId, fruitIndex = fruitIndex, cropKey = cropKey })
@@ -604,7 +609,9 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     if reprime then
         return refusedPlan(fillTypeIndex, C.STATE.INACTIVE, { C.REASON.FOOTPRINT_PRIMING },
             { primeLine = geometry.line, geometry = geometry, primeCaches = caches,
-              fieldId = verdict.farmlandId, fruitIndex = verdict.fruitIndex, cropKey = verdict.cropKey })
+              fieldId = verdict.farmlandId,
+              fruitIndex = (not build) and verdict.fruitIndex or nil,
+              cropKey = (not build) and verdict.cropKey or nil })
     end
     local fieldId = verdict.farmlandId
     local field = soilSystem.fieldData[fieldId]
@@ -623,8 +630,11 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local supply, sourceMode = self:sourceSupply(sprayer, fillTypeIndex, ftName)
     local basePlan = {
         fillType = fillTypeIndex, fillTypeName = ftName, geometry = geometry, verts = verts,
-        quadArea = quadArea, travel = travel, fieldId = fieldId, fruitIndex = verdict.fruitIndex,
-        cropKey = verdict.cropKey, sourceMode = sourceMode, supply = supply, profile = profile,
+        -- a build names no crop: stubble is not the target, and there is no planned crop yet
+        quadArea = quadArea, travel = travel, fieldId = fieldId,
+        fruitIndex = (not build) and verdict.fruitIndex or nil,
+        cropKey = (not build) and verdict.cropKey or nil, sourceMode = sourceMode, supply = supply, profile = profile,
+        build = build or nil,
     }
 
     local predThis = 0
@@ -647,7 +657,8 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     -- Readings, windows and needs over the accepted footprint.
     local vm = soilSystem.valueMaps
     local grain = vm:getGrainMetres()
-    local entry = SoilConstants.CROP_NUTRIENT_TARGETS[verdict.cropKey]
+    local entry = build and SoilConstants.SF73_BARE_BUILD.targets
+        or SoilConstants.CROP_NUTRIENT_TARGETS[verdict.cropKey]
     local wins, steps = C.cropWindows(entry, carrierBounds())
     if wins == nil or grain == nil or grain <= 0 then
         return refusedPlan(fillTypeIndex, C.STATE.UNDETERMINED, { C.REASON.UNKNOWN_GROUND }, { clearAnchor = true })
@@ -659,9 +670,16 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         needs[n] = math.max(0, wins[n].aim - readings[n])
         coefs[n] = profile[n] or 0
     end
+    -- Pre-plant build: no N need, and the product's N never binds the dose. The product's N
+    -- still lands in the soil (writeFootprint writes with coefs), only the dose ignores it.
+    local bindCoefs = coefs
+    if build then
+        needs.N = 0
+        bindCoefs = { N = 0, P = coefs.P, K = coefs.K }
+    end
     local acceptedHa = total * grain * grain / 10000
     local unitFactor, rr, tuning = soilSystem:sf73CreditFactors(ft)
-    local target, binding, perNutrient, failure = C.bindingLitres(needs, coefs, acceptedHa, unitFactor, rr, tuning)
+    local target, binding, perNutrient, failure = C.bindingLitres(needs, bindCoefs, acceptedHa, unitFactor, rr, tuning)
     if target == nil then
         return refusedPlan(fillTypeIndex, C.STATE.UNDETERMINED, { C.REASON.UNKNOWN_PRODUCT },
             { clearAnchor = true, failure = failure })
@@ -705,6 +723,53 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     basePlan.unitFactor, basePlan.rr, basePlan.tuning = unitFactor, rr, tuning
     basePlan.dose = quote > 0
     return basePlan
+end
+
+TA.BUILD_REASONS = { BARE_GROUND = true, UNSUPPORTED_CROP = true }
+
+--- [#1182 pre-plant build] The player setting (preplantBuild, on by default). A settings
+--- table with no key (a save from before the setting) reads as on, the default; no settings
+--- at all reads as off.
+function TA.preplantBuildOn()
+    local sfm = g_SoilFertilityManager
+    local settings = sfm and sfm.settings
+    return type(settings) == "table" and settings.preplantBuild ~= false
+end
+
+--- [#1182 pre-plant build] A product that may build: a MINERAL P and/or K product (the owner's
+--- rule, #1185). Read from the product's profile (SoilConstants.FERTILIZER_PROFILES):
+---   * it carries P or K (finite, greater than 0);
+---   * it is not organic: no OM term (manure, slurry, digestate, compost, biosolids and
+---     the manure pellets all carry OM; of the mineral products only gypsum does, and it
+---     carries no P or K);
+---   * it is not a mixed NPK: N, P and K are not all three greater than 0.
+--- So potash, MAP, DAP and starter build; polifoska and the base-game NPK fertilizers pause.
+function TA.isBuildProduct(profile)
+    if type(profile) ~= "table" then return false end
+    local function pos(x) return C.finite(x) and x > 0 end
+    if not (pos(profile.P) or pos(profile.K)) then return false end
+    if profile.OM ~= nil and not (C.finite(profile.OM) and profile.OM == 0) then return false end
+    if pos(profile.N) and pos(profile.P) and pos(profile.K) then return false end
+    return true
+end
+
+--- [#1182 pre-plant build] A refusal the plan may dose as a P/K build instead: no growing crop
+--- anywhere under the width (bare ground, or the stubble or withered remains of a supported
+--- arable crop; the witness marks anything else notBuildable), no other reason (one field, the
+--- farm's own, read and known, no crop boundary), the setting is on, and the product is a
+--- mineral P/K product. An N-only, organic or NPK product keeps the pause.
+function TA.bareBuildEligible(verdict, profile)
+    if not TA.preplantBuildOn() then return false end
+    local cfg = SoilConstants and SoilConstants.SF73_BARE_BUILD
+    if type(cfg) ~= "table" or type(cfg.targets) ~= "table" then return false end
+    if type(verdict) ~= "table" or type(verdict.farmlandId) ~= "number" or verdict.farmlandId <= 0 then return false end
+    if verdict.notBuildable == true then return false end
+    local reasons = verdict.reasons or {}
+    if #reasons == 0 then return false end
+    for _, r in ipairs(reasons) do
+        if not TA.BUILD_REASONS[r] then return false end
+    end
+    return TA.isBuildProduct(profile)
 end
 
 --- The cycle's plan for a product, built once.
@@ -1069,7 +1134,7 @@ function TA:finishWithoutCredit(sprayer, cycle)
     if st == nil then return end
     local plan = cycle.committed
     -- Not a native-inactive cycle (turned off, lifted, overlap-blocked, no geometry): that is
-    -- the machine not working, not a target refusal, as updateGuard counts it (Bob, R-15).
+    -- the machine not working, not a target refusal, as updateGuard counts it (R-15 build note).
     if plan.refused and not plan.nativeInactive then self:noteRefusal(st, sprayer, plan) end
     if plan.primeLine ~= nil and plan.geometry ~= nil then
         local pc = plan.primeCaches or {}
@@ -1136,7 +1201,9 @@ function TA:classify(plan, litres, perNutrient, zeroDose)
             knowledgeState = C.KNOWLEDGE.KNOWN,
             requestedDelta = rec.requested, usefulDelta = rec.useful,
         }
-        if post < win.lower then
+        -- a pre-plant build has no N target: N is reported, never counted short
+        local counted = not (plan.build and n == "N")
+        if counted and post < win.lower then
             allReached = false
             if postRequested >= win.lower then
                 -- the requested delta reached the window and its quantized write did

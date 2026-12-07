@@ -1,16 +1,16 @@
 -- SF-73-pda_last_pause_spec_test.lua
 --
 -- SF-73 section 7, the PDA last-pause follow-on: the TREATMENT card's target card names a
--- field's last no-crop pause beside W1b's last pass, built on Bob's pre-build ruling
--- (BOB-RULING-PDA-LAST-PAUSE-2026-10-03). Only a crop-condition pause enters (the reason a
+-- field's last no-crop pause beside W1b's last pass, built on the pre-build ruling
+-- of 2026-10-03. Only a crop-condition pause enters (the reason a
 -- surface names is UNSUPPORTED_CROP, a field is named, FARM_ACCESS is absent, tested on its
 -- own); it is stamped on entry with the field report's crop (TA:fieldCropKey) on the peer
 -- that writes it, never in the result; the card shows it only while that stamp is the field
 -- report's crop, and only when it is newer than the last pass (a tie goes to the pass); it
 -- reads "Last pause: no growing crop" with the manual hint (its own PDA key: W1a's meaning,
--- sized for the 180px card, Bob's amended point 4) and no litres.
+-- sized for the 180px card, the amended point 4) and no litres.
 --
--- THE ENTRY-POINT BAR is group E: Tyson's field-2 case. A sprayer with a target product and
+-- THE ENTRY-POINT BAR is group E: the reported field-2 case. A sprayer with a target product and
 -- AUTO on over a cut supported crop on an owned field, with no earlier pass, through the real
 -- install, the real sprayer hooks, buildPlan, the real F.witness and refusalIdentity, and the
 -- real TargetApplication:setResult; then the PDA opened the way the page opens it (the real
@@ -27,14 +27,13 @@
 -- narrower boom wholly on farm 2's farmland 9.
 --
 -- Groups:
---   E  the entry bar: Tyson's case, the pause on the host's PDA
+--   E  the entry bar: the reported case, the pause on the host's PDA
 --   N  newer wins: a pass, the crop cut, the pause; a later pass on a living strip; a tie
 --   G  the edge after a pass, and a crop boundary: nothing written, the pass stands
 --   L  a pause, then the boom leaves over the edge: the stored pause stays the no-crop one
 --   A  FARM_ACCESS on farm B's cut field: nothing written; B's PDA on the host and a client
 --   S  a resown field hides the pause; a field reporting no crop stores nothing
 --   I  priming and holds write nothing
---   K  locked, and relocked: nothing new
 --   C  a client: the real event stream, its own stamp; the epoch rule
 --   O  one stamp per entry over a long pause; a re-entry stamps again
 --   M  the memory: reset clears it, only its own functions name it, never saved, no wire field
@@ -45,7 +44,7 @@
 -- dedicated-server delivery, or a door race between installed mods. The TESTING row names
 -- those observations.
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua, src/ui/SoilHUD.lua, src/ui/RfPdaSoilPanel.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua, src/ui/SoilHUD.lua, src/ui/RfPdaSoilPanel.lua
 --!text: src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/network/NetworkEvents.lua, translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 local GROUP_N = 0
@@ -397,7 +396,6 @@ local function newWorld(opts)
   local settings = { enabled = true, autoRateControl = true, showNotifications = true, nutrientCycles = true,
                      replenishmentRate = 3, tuningFertilizerEfficiency = 3, overlapPrevention = opts.overlap == true,
                      multiTankApplication = true }
-  settings.allowsExperimentalSystems = function() return opts.gate ~= false end
   g_currentMission = {
     time = 1000, terrainSize = ENGINE.TERRAIN,
     missionInfo = { helperBuyFertilizer = opts.buy == true, helperSlurrySource = 1, helperManureSource = 1 },
@@ -604,7 +602,6 @@ local function clientWorld(opts)
   local serverFields = W.ss.fieldData
   g_server = nil
   local settings = { enabled = true, autoRateControl = true, showNotifications = true }
-  settings.allowsExperimentalSystems = function() return opts.gate ~= false end
   g_currentMission = { time = opts.time or 50000, missionDynamicInfo = { isMultiplayer = true }, terrainSize = ENGINE.TERRAIN }
   local ss = setmetatable({ fieldData = {}, settings = settings, isInitialized = true,
                             herbicideAppliedDay = {}, insecticideAppliedDay = {}, fungicideAppliedDay = {} },
@@ -675,7 +672,7 @@ end
 H.PAUSE_LINES = tostring(EN.sf_tgt_pda_state_paused) .. " | " .. tostring(EN.sf_tgt_pda_pause_hint) .. " | "
 
 -- =====================================================================
--- E. THE ENTRY-POINT BAR: Tyson's field-2 case. AUTO on over a cut supported crop on an
+-- E. THE ENTRY-POINT BAR: the reported field-2 case. AUTO on over a cut supported crop on an
 --    owned field, no earlier pass, through the real hooks and setResult; then the real PDA.
 -- =====================================================================
 group(function()
@@ -860,30 +857,6 @@ group(function()
 end)
 
 -- =====================================================================
--- K. Locked, and relocked: nothing new
--- =====================================================================
-group(function()
-  serverWorld({ ground = H.CUT_BARLEY, gate = false })
-  autoOn(W.v)
-  run(W.v, 2)
-  local page = openPda(newPage(true), 7)
-  T.eq("K1 locked: no pause is written", H.count(W.ss), 0)
-  T.eq("K2 NAMED: the card stays hidden and the heading is today's",
-       tostring(cardVisible(page)) .. "/" .. tostring(page.treatTargetsHeading.text),
-       "false/" .. tostring(EN.rf_pda_treatment_targets_heading or "Target levels"))
-end)
-group(function()
-  serverWorld({ ground = H.CUT_BARLEY })
-  autoOn(W.v)
-  run(W.v, 1)
-  W.settings.allowsExperimentalSystems = function() return false end
-  T.eq("K3 NAMED: relocked with a stored pause: the read answers nil", H.pause(W.ss, 7), nil)
-  T.eq("K4 and the card hides", cardVisible(openPda(newPage(true), 7)), false)
-  W.settings.allowsExperimentalSystems = function() return true end
-  T.ok("K5 [reached] unlocked again, the pause is still there", H.pause(W.ss, 7) ~= nil)
-end)
-
--- =====================================================================
 -- C. A client: the server's real publish, the event's real stream, TA:receive, the
 --    client's own stamp, the client's PDA. The event carries no new field.
 -- =====================================================================
@@ -980,8 +953,10 @@ group(function()
   local names = {}
   for k in pairs(where) do names[#names + 1] = k end
   table.sort(names)
-  T.eq("M3 NAMED: only new, reset and the pause's own writer and reader name it (nothing in the sim reads it)",
-       table.concat(names, ","), "getLastPauseForField,new,noteFieldPause,reset")
+  -- #1182: noteFieldOutcome also clears a field's pause when a pre-plant build dosed it (display
+  -- memory too, not the sim: a build names no crop, so the card would never retire the pause)
+  T.eq("M3 NAMED: only new, reset, the pause's own writer and reader, and the build outcome's clear name it (nothing in the sim reads it)",
+       table.concat(names, ","), "getLastPauseForField,new,noteFieldOutcome,noteFieldPause,reset")
   T.eq("M4 NAMED: the soil system never saves it", sys:find("lastPauseByField", 1, true), nil)
   T.ok("M5 [reached] the event source was read", net:find("SoilApplicationTargetResultEvent", 1, true) ~= nil)
   T.eq("M6 the result event names no stamp", net:find("fieldCrop", 1, true), nil)
@@ -1038,7 +1013,7 @@ group(function()
   local PASS_KEYS = { "sf_tgt_pda_state_reached", "sf_tgt_pda_state_binding", "sf_tgt_pda_state_hardware",
                       "sf_tgt_pda_state_supply", "sf_tgt_pda_state_quantized", "sf_tgt_pda_state_failed",
                       "sf_tgt_pda_state_none" }
-  -- the W1b card lines a language's width is measured over (%s counted as one letter), as Bob's R-15 measured
+  -- the W1b card lines a language's width is measured over (%s counted as one letter), as the R-15 note measured
   local CARD_KEYS = { "sf_tgt_pda_state_reached", "sf_tgt_pda_state_binding", "sf_tgt_pda_state_hardware",
                       "sf_tgt_pda_state_supply", "sf_tgt_pda_state_quantized", "sf_tgt_pda_state_failed",
                       "sf_tgt_pda_state_none", "sf_tgt_pda_scope", "sf_tgt_n_failed", "sf_tgt_pda_binding" }

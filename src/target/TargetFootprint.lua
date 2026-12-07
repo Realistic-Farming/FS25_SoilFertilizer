@@ -32,8 +32,10 @@ F.GUARD_CELLS     = 1       -- the outer guard ring, in fine cells
 -- FSDensityMapUtil.getFieldDataAtWorldPosition        utils/FSDensityMapUtil.lua:13
 -- FruitTypeManager:getDefaultDataPlaneId              fruits/FruitTypeManager.lua:472
 -- getDensityMapSize (the fruit plane's size)          FSBaseMission.lua:1333
--- FarmlandManager:getFarmlandIdAtWorldPosition        economy/FarmlandManager.lua:282
--- FarmlandManager:getCanAccessLandAtWorldPosition     economy/FarmlandManager.lua:267
+-- FarmlandManager:getFarmlandIdAtWorldPosition        economy/FarmlandManager.lua:406
+-- FarmlandManager:getCanAccessLandAtWorldPosition     economy/FarmlandManager.lua:374
+-- FarmlandManager:getFarmlandOwner (0 = no owner)     economy/FarmlandManager.lua:392
+-- WorkArea:getIsAccessibleAtWorldPosition             Community LUADOC, Specializations/WorkArea.md
 -- FieldManager.farmlandIdFieldMapping                 field/FieldManager.lua:43, :119
 F.ENGINE = {
     terrainSize = function()
@@ -54,7 +56,8 @@ F.ENGINE = {
         return terrainSize / size
     end,
     fruitAt = function(x, z)
-        if FSDensityMapUtil == nil or FSDensityMapUtil.getFruitTypeIndexAtWorldPos == nil then return nil end
+        -- false, not nil: no reader at all is unread ground, never bare ground (#1182)
+        if FSDensityMapUtil == nil or FSDensityMapUtil.getFruitTypeIndexAtWorldPos == nil then return false end
         return FSDensityMapUtil.getFruitTypeIndexAtWorldPos(x, z)
     end,
     fruitDesc = function(index)
@@ -69,9 +72,22 @@ F.ENGINE = {
         if g_farmlandManager == nil then return nil end
         return g_farmlandManager:getFarmlandIdAtWorldPosition(x, z)
     end,
-    canAccess = function(farmId, x, z)
-        if g_farmlandManager == nil then return false end
-        return g_farmlandManager:getCanAccessLandAtWorldPosition(farmId, x, z) == true
+    -- The sprayer's own test, the one native asks before it processes a work area: the
+    -- land has an owner this farm can use, or a mission allows the work (#1182). The
+    -- farmland manager alone answers true on land that no farm owns, where native paints
+    -- nothing. Without the sprayer's test, unowned land is refused.
+    canAccess = function(farmId, x, z, vehicle, workAreaType)
+        if workAreaType ~= nil and vehicle ~= nil and type(vehicle.getIsAccessibleAtWorldPosition) == "function" then
+            local ok, accessible = pcall(vehicle.getIsAccessibleAtWorldPosition, vehicle, farmId, x, z, workAreaType)
+            if ok then return accessible == true end
+        end
+        local fm = g_farmlandManager
+        if fm == nil then return false end
+        if type(fm.getFarmlandOwner) == "function"
+           and fm:getFarmlandOwner(fm:getFarmlandIdAtWorldPosition(x, z)) == 0 then
+            return false
+        end
+        return fm:getCanAccessLandAtWorldPosition(farmId, x, z) == true
     end,
     engineFieldFor = function(farmlandId)
         local fm = g_fieldManager
@@ -172,7 +188,9 @@ function F.treatmentGeometry(sprayer)
     end
 
     local polys, lines = {}, {}
+    local openArea = false      -- native asks no access for requiresOwnedFarmland false
     for _, wa in ipairs(chosen) do
+        if wa.requiresOwnedFarmland == false then openArea = true end
         local poly, line = paintPolygon(wa)
         if poly == nil then return nil, "UNKNOWN_GROUND" end
         polys[#polys + 1] = poly
@@ -188,7 +206,8 @@ function F.treatmentGeometry(sprayer)
     local dx, dz = line.bx - line.ax, line.bz - line.az
     local width = math.sqrt(dx * dx + dz * dz)
     if width < 0.01 then return nil, "UNKNOWN_GROUND" end
-    return { line = line, paintPolys = polys, areaKey = areaKey, width = width }, nil
+    return { line = line, paintPolys = polys, areaKey = areaKey, width = width, areaType = chosen[1].type,
+             openArea = openArea }, nil
 end
 
 --- The swept quad between the anchor line and this line, tip-paired.
@@ -309,6 +328,7 @@ function F.witness(polys, opts)
         local access = opts.accessCache or {}
         local cropKeys = opts.cropKeyCache or {}
         local fruit, farmland = nil, nil
+        local seenFarmlands = {}
         local count, why = F.forEachCell(polys, grain, F.GUARD_CELLS, terrainSize, function(_i, _j, cx, cz, key)
             local c = cache[key]
             if c == nil then
@@ -319,16 +339,24 @@ function F.witness(polys, opts)
             if c.farmland == nil or c.farmland == 0 or c.onField ~= true then add("UNKNOWN_GROUND") return end
             if opts.soilRecordFor ~= nil and not opts.soilRecordFor(c.farmland) then add("UNKNOWN_GROUND") return end
             if env.engineFieldFor(c.farmland) == nil then add("UNKNOWN_GROUND") return end
-            local ok = access[c.farmland]
-            if ok == nil then
-                ok = env.canAccess(opts.farmId, c.x, c.z) == true
-                access[c.farmland] = ok
+            -- One yes grants the farmland. A contract answers by position, and native
+            -- accepts a work area when any of its corners passes, so a no at one cell
+            -- does not decide. A farmland with no yes is refused after the walk.
+            if opts.openArea ~= true then
+                seenFarmlands[c.farmland] = true
+                if not access[c.farmland]
+                   and env.canAccess(opts.farmId, c.x, c.z, opts.vehicle, opts.workAreaType) == true then
+                    access[c.farmland] = true
+                end
             end
-            if not ok then add("FARM_ACCESS") end
             if farmland ~= nil and c.farmland ~= farmland then add("MIXED_FIELD") end
             farmland = farmland or c.farmland
-            -- Bare ground is not a crop an ordinary sprayer can target.
-            if c.fruit == nil or c.fruit == 0 then add("UNKNOWN_GROUND") return end
+            -- Bare ground is not a crop an ordinary sprayer can target. The cell is on a
+            -- known field with a soil record, so it is named bare ground, not unread ground
+            -- (#1182). onField above answered through the same FSDensityMapUtil, so a nil
+            -- fruit here is the engine's "no fruit". A missing fruit reader answers false.
+            if c.fruit == false then add("UNKNOWN_GROUND") return end
+            if c.fruit == nil or c.fruit == 0 then add("BARE_GROUND") return end
             local desc = env.fruitDesc(c.fruit)
             local ck = cropKeys[c.fruit]
             if ck == nil then
@@ -340,10 +368,17 @@ function F.witness(polys, opts)
             if living and type(desc.getIsCut) == "function" and desc:getIsCut(c.growth) then living = false end
             if living and type(desc.getIsWithered) == "function" and desc:getIsWithered(c.growth) then living = false end
             if not ck or not living then add("UNSUPPORTED_CROP") end
+            -- [#1182 pre-plant build] only bare ground and the cut or withered remains of a
+            -- supported arable crop can take a build; a growing crop, a perennial or an
+            -- unknown crop under the width cannot
+            if living or not ck then verdict.notBuildable = true end
             if fruit ~= nil and c.fruit ~= fruit then add("MIXED_CROP") end
             fruit = fruit or c.fruit
         end)
         if count == nil then add(why) else verdict.cells = count end
+        for id in pairs(seenFarmlands) do
+            if not access[id] then add("FARM_ACCESS") end
+        end
         if count == 0 then add("UNKNOWN_GROUND") end
         verdict.fruitIndex = fruit
         verdict.farmlandId = farmland

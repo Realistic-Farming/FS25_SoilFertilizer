@@ -111,9 +111,8 @@ function GroundConditionCoordinator:arm(cells, materialDown, materialWetness, so
         SoilLogger.warning("[GroundCoord] condition owners did not resolve - ground condition stands down")
         return false
     end
-    -- BOTH owners must be ARMED, not merely present. The ground-material family
-    -- sits behind the `ground_material` release gate, so on an ordinary save the
-    -- two owners exist as objects and are completely inert. Arming on top of inert
+    -- BOTH owners must be ARMED, not merely present. An owner that did not
+    -- arm exists as an object and is completely inert. Arming on top of inert
     -- owners would publish an admission interface that accepts a lease, runs a
     -- barrier against cursors nobody advances, and writes condition no owner
     -- maintains - exactly the "present Soil that cannot receive anything" the
@@ -684,7 +683,7 @@ end
 --- [MAINTENANCE row 137] The mission started: every savegame item has loaded, so the store
 --- decides now if nothing did it first (MaterialDown:finishLoad is idempotent), and its
 --- observer ends the hold. The coordinator triggers this itself, never through the yard
---- ladder, which it does not depend on (Bob's MAJOR on #1022): an armed coordinator with
+--- ladder, which it does not depend on (the review's MAJOR on #1022): an armed coordinator with
 --- no armed ladder would otherwise hold every cell unavailable for the whole session. A
 --- decision that somehow did not reach the observer still ends the hold, restoring nothing.
 function GroundConditionCoordinator:onMissionStarted()

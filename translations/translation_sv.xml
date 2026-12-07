@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="[EN] Wet" />
     <e k="sf_auto_rate_short" v="Auto-dosering" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Justerar automatiskt gödselspridning baserat på fältets behov" eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- och K-uppbyggnad före sådd" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO bygger upp P och K på bar jord och stubb med mineralgödsel med P eller K" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Grön" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blå" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Bärnsten" eh="88068e33" />
@@ -548,6 +550,7 @@
     <e k="sf_hud_coverage" v="Täckning: %d%% / %d%%" eh="d407bb6d" />
     <e k="sf_hud_pass_coverage" v="[EN] Pass: %d%% (%s)" eh="531a10ef" />
     <e k="sf_hud_pass_noproduct" v="[EN] Pass: %d%%" />
+    <e k="sf_hud_pass_estimated" v="(uppskattat)" eh="f8db73c1" />
     <e k="sf_hud_compaction" v="Packning: %d%%" eh="bef3a4f5" />
     <e k="sf_hud_yield_eff" v="[EN] Yield: %d%%" eh="7b49cf24" />
     <e k="sf_hud_amend_burn" v="[EN] Burn penalty: -%d%%" eh="34059aac" />
@@ -569,7 +572,10 @@
     <e k="sf_notify_critical_title" v="Varning för kritiskt tillstånd" eh="3f981d0c" />
     <e k="sf_notify_critical_body" v="Fält %d kräver omedelbar åtgärd! Brådska: %d%%" eh="171246aa" />
     <e k="sf_notify_treated_title" v="Markuppdatering" eh="4633156e" />
-    <e k="sf_notify_treated_body" v="Fält %d färdigbehandlat med %s" eh="585aa9b7" />
+    <e k="sf_notify_pass_body" v="Täckningsmålet för överfarten nått: fält %d, %s, %d%% täckt vid x%.2f" eh="4560b693" />
+    <e k="sf_notify_pass_body_est" v="Täckningsmålet för överfarten nått: fält %d, %s, cirka %d%% täckt (uppskattat) vid x%.2f" eh="14708dfd" />
+    <e k="sf_notify_pass_body_target" v="Täckningsmålet för överfarten nått: fält %d, %s, %d%% täckt med AUTO-måldoseringen" eh="1bfcfb5a" />
+    <e k="sf_notify_pass_body_target_est" v="Täckningsmålet för överfarten nått: fält %d, %s, cirka %d%% täckt (uppskattat) med AUTO-måldoseringen" eh="a0d629f1" />
     <e k="sf_notify_burn_title" v="Gödselbränna" eh="ad8ed599" />
     <e k="sf_notify_burn_body" v="Fält %d: skada vid överdosering (pH %.1f)" eh="cb731ee3" />
     <e k="sf_notify_sync_error" v="Mark-mod: Datasynkroniseringsproblem upptäckt. Rapportera om detta kvarstår." eh="1a307946" />
@@ -577,6 +583,8 @@
 		<e k="sf_notify_lime_crop_body" v="[EN] Field %d: Lime on growing crop - yield -80%% at harvest!" eh="75217c5a" />
 		<e k="sf_notify_om_crop_title" v="[EN] Amendment Warning" eh="33228c86" />
 		<e k="sf_notify_om_crop_body" v="[EN] Field %d: Organic matter on growing crop - yield -20%% at harvest." eh="5f47bb88" />
+		<e k="sf_notify_organic_at_risk_title" v="[EN] Organic Risk Warning" eh="7bbbeca0" />
+		<e k="sf_notify_organic_at_risk_body" v="[EN] Field %d: %s is not organic-approved - applying it will breach certification" eh="1f9f927e" />
 
     <e k="sf_panel_cat_sim" v="Simulering" eh="4f502b57" />
     <e k="sf_panel_cat_sim_desc" v="Gårdsmekanik, svårighetsgrad och näringscykler" eh="3c584cdb" />
@@ -638,6 +646,7 @@
     <e k="sf_desc_replenishmentRate" v="Återställningshastighet för gödselnäring" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Använd brittiska enheter (US tons/acre)" eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="Smart doseringskontroll för sprutor" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO bygger upp P och K på fält utan växande gröda" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Fördelar och straff vid växtföljd" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Näringslager som visas på PDA-kartan" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Punktbudget (Låg=8k, Med=20k, Hög=40k)" eh="42503763" />
@@ -760,6 +769,8 @@
     <!-- SMART SENSOR PANEL -->
     <!-- SEE AND SPRAY PANEL -->
     <e k="sf_see_spray_panel_title" v="[EN] SEE &amp; SPRAY" eh="a7e00bf0" />
+    <e k="sf_ss_closed_full" v="See &amp; Spray stängde alla munstycken: marken framför har redan tillräckligt av den här produkten." eh="ad4a487a" />
+    <e k="sf_ss_closed_notarget" v="See &amp; Spray stängde alla munstycken: inget mål hittades på marken framför." eh="b40c5615" />
     <e k="sf_see_spray_pest"        v="Pest" />
     <e k="sf_see_spray_disease"     v="Disease" />
     <e k="sf_see_spray_weed"        v="Weed" />
@@ -1235,11 +1246,6 @@
     <e k="sf_dis_resistant_complex_pulse" v="[EN] Multi-resistant pulse complex" />
     <e k="sf_dis_resistant_complex_forage" v="[EN] Multi-resistant forage complex" />
 
-    <e k="sf_experimental_short" v="[EN] Experimental Systems" eh="065b69cd" />
-    <e k="sf_experimental_long" v="[EN] Turn on experimental systems that are not released yet." eh="5226b9cb" />
-    <e k="sf_desc_experimentalSystems" v="[EN] Off by default. Independent of difficulty. Use at your own risk." eh="a8ad3206" />
-    <e k="sf_panel_hdr_experimental" v="[EN] Experimental" eh="704b5561" />
-<e k="sf_release_dialog_title" v="[EN] Release Gate" eh="74d19780" />
 		<e k="sf_map_target_no_data" v="[EN] No data" eh="42a7b262" />
 		<e k="sf_map_limiting" v="[EN] Limiting" eh="208ee821" />
 		<e k="sf_map_ph_optimal" v="[EN] Optimal" eh="cb61fef1" />
@@ -1337,13 +1343,6 @@
     <e k="wc_rf_pda_open_manager" v="Öppna arbetshanteraren" eh="1c6592d5" />
     <e k="sf_pda_btn_rotation_planner" v="Växtföljdsplanerare" eh="5404f1c2" />
     <e k="sf_pda_btn_field_detail" v="Fältdetaljer" eh="03b5acd7" />
-    <e k="sf_exp_confirm_title" v="Experimental Systems" />
-    <e k="sf_exp_confirm_yes" v="Confirm" />
-    <e k="sf_exp_confirm_no" v="Abort" />
-    <e k="sf_exp_confirm_on" v="This turns on systems that are NOT finished. They can behave oddly, change without warning, or affect this savegame in ways that cannot be undone. Keep a backup save." />
-    <e k="sf_exp_confirm_off" v="Experimental systems will stop running on this savegame. Anything they already wrote stays where it is, but it will no longer be updated." />
-    <e k="sf_exp_confirm_q_on" v="Turn experimental systems ON?" />
-    <e k="sf_exp_confirm_q_off" v="Turn experimental systems OFF?" />
     <e k="sf_handful_title" v="The Handful" />
     <e k="sf_handful_sec_nutrients" v="NUTRIENTS" />
     <e k="sf_handful_sec_ground" v="GROUND" />
@@ -1406,9 +1405,9 @@
     <e k="input_SF_HANDFUL" v="Read the Dirt (kneel down)" />
     <e k="sf_notify_establishment_frost" v="Establishment failed: frost" />
     <e k="sf_notify_cover_winterkill" v="Cover crop winter-killed" />    <e k="sf_fieldinfo_drilling" v="Drilling" />
-    <e k="sf_notify_drill_good" v="Drilling: good window ahead" />
-    <e k="sf_notify_drill_risky" v="Drilling: risky, rain likely before emergence" />
-    <e k="sf_notify_drill_forecast_only" v="Drilling: forecast only, soil moisture unknown" />
+    <e k="sf_notify_drill_good" v="Good window ahead" />
+    <e k="sf_notify_drill_risky" v="Risky, rain likely before emergence" />
+    <e k="sf_notify_drill_forecast_only" v="Forecast only, soil moisture unknown" />
     <e k="sf_growth_label" v="[EN] Growth" eh="699aed86" />
     <e k="sf_growth_blocked" v="[EN] Blocked" eh="4ecc0d90" />
     <e k="sf_growth_excellent" v="[EN] Excellent" eh="fcc2d28a" />
@@ -1481,6 +1480,7 @@
     <e k="sf_tgt_state_waiting" v="AUTO: väntar på servern" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="AUTO: mål ej tillgängligt" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="AUTO pausad: ingen växande gröda" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="AUTO pausad: osådd mark" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="AUTO pausad: mål ej tillgängligt" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="AUTO pausad: grödgräns" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="AUTO pausad: fältgräns" eh="60f069bc" />
@@ -1494,6 +1494,8 @@
     <e k="sf_tgt_r_doubled" v="AUTO pausad: dubbel dos är på" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="AUTO: förbereder arbetsytan" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Stäng av AUTO för manuell spridning." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="Tryck på %s för att stänga av AUTO för manuell spridning." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Tilldela en tangent till %s under Kontroller för att stänga av AUTO." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Ingen markavläsning under bommen." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Bommen når förbi kartans kant." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Första bomlinjen, inget debiterat." eh="3624faad" />
@@ -1511,6 +1513,7 @@
     <e k="sf_tgt_rel_above" v="över" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="okänd" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s på %s, fält %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, uppbyggnad före sådd, fält %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Bommens arbetsyta, markceller på %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, fönster %s till %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Begränsande näringsämne: %s" eh="1c1dc809" />

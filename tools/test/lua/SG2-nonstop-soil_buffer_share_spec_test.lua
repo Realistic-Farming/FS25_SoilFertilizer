@@ -1,6 +1,6 @@
 -- SG2-nonstop-soil_buffer_share_spec_test.lua
 --
--- SG-2 non-stop baler framing, PR 1 (Soil's half; Bob's intake BOB-INTAKE-SG2-NONSTOP-BALER-FRAMING-
+-- SG-2 non-stop baler framing, PR 1 (Soil's half; the build intake of
 -- 2026-10-09): a PARTIAL round bale from a non-stop baler takes the buffer's share in the pad
 -- (Baler.lua:1338-1341, the buffer debited by what the bale takes beyond the chamber). When StockGuard
 -- frames the buffer, the buffer's material is the account StockGuard's SG-1 record holds, so the share
@@ -22,7 +22,7 @@
 -- yard ladder's real row. StockGuard's real SG-1 is not loaded here.
 --
 --!env: modenv
---!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/RSF-F211-s6b-baler_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/PolygonClip.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/GroundConditionAdmission.lua, src/ground/GroundNativeObserver.lua, src/ground/GroundMovementProjector.lua, src/ground/GroundMovementCarrier.lua, src/ground/BalerCollection.lua, src/ground/ForageWagonCollection.lua, src/ground/GroundConditionProperty.lua
+--!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/RSF-F211-s6b-baler_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/PolygonClip.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/GroundConditionAdmission.lua, src/ground/GroundNativeObserver.lua, src/ground/GroundMovementProjector.lua, src/ground/GroundMovementCarrier.lua, src/ground/BalerCollection.lua, src/ground/ForageWagonCollection.lua, src/ground/GroundConditionProperty.lua
 
 -- The bench runs inside one function: the concatenated sources' file-level locals with this
 -- file's would pass Lua's 200-local limit for a single function.
@@ -238,7 +238,7 @@ local function birth(opts, bufferPerPixel)
 end
 
 -- ══════════════════════════════════════════════════════════════════════════
--- E. THE ENTRY-POINT BAR: THE BUFFER'S SHARE FROM STOCKGUARD'S BUFFER RECORD (Bob's S-pad)
+-- E. THE ENTRY-POINT BAR: THE BUFFER'S SHARE FROM STOCKGUARD'S BUFFER RECORD (intake S-pad)
 -- ══════════════════════════════════════════════════════════════════════════
 group("E", function()
     local v, okR = boot({ records = { ["s-chamber"] = CHAMBER(), ["s-buffer"] = BUFFER() } })
@@ -278,7 +278,7 @@ group("P", function()
 end)
 
 -- ══════════════════════════════════════════════════════════════════════════
--- N. WITH NO BUFFER RECORD, TODAY'S RESULT (Bob's S-alone)
+-- N. WITH NO BUFFER RECORD, TODAY'S RESULT (intake S-alone)
 -- ══════════════════════════════════════════════════════════════════════════
 group("N", function()
     local own = num((60 * WET + 20 * DRY) / 80)

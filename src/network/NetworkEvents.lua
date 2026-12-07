@@ -90,7 +90,8 @@ function SoilSettingChangeEvent:run(connection)
         local settings = g_SoilFertilityManager.settings
         local oldValue = settings[self.settingName]
 
-        -- Update the setting
+        -- Update the setting (an admin's deliberate change: ends a session force)
+        if type(settings.noteExplicitChange) == "function" then settings:noteExplicitChange(self.settingName) end
         settings[self.settingName] = self.settingValue
         settings:save()
 
@@ -167,7 +168,7 @@ end
 --- owner's farm, a vehicle owned by EVERYONE, or a farm contracting for the owner
 --- (canFarmAccessOtherId :35-49 through Farm:getIsContractingFor, farms/Farm.lua:476),
 --- as the engine's AnimalMoveEvent tests its own objects (:78). Owner equality alone
---- refused contractors (Bob's blocker on #1006). Anything the engine cannot vouch
+--- refused contractors (the review blocker on #1006). Anything the engine cannot vouch
 --- for is refused.
 function SoilNetworkEvents_ConnectionMayControlVehicle(connection, vehicle)
     if connection == nil then return true end
@@ -181,7 +182,7 @@ function SoilNetworkEvents_ConnectionMayControlVehicle(connection, vehicle)
 end
 
 --- [SF-73] On the server: may the sender on connection switch this vehicle's AUTO,
---- which with the release gate open is target automatic, a money and tank mode?
+--- which is target automatic, a money and tank mode?
 --- Beyond the access rule above (Implementation v1.1 section 6): the vehicle exists
 --- and is not being deleted (Vehicle.lua:1096, :1133), the connection resolves to a
 --- user (UserManager:getUserByConnection, users/UserManager.lua:74), the sender's
@@ -1671,8 +1672,10 @@ function SoilNetworkEvents_RequestSettingChange(settingName, value)
     else
         -- Server/Singleplayer: apply directly
         if g_SoilFertilityManager and g_SoilFertilityManager.settings then
-            g_SoilFertilityManager.settings[settingName] = value
-            g_SoilFertilityManager.settings:save()
+            local settings = g_SoilFertilityManager.settings
+            if type(settings.noteExplicitChange) == "function" then settings:noteExplicitChange(settingName) end
+            settings[settingName] = value
+            settings:save()
 
             SoilLogger.info("Server: Setting '%s' changed to %s", settingName, tostring(value))
 
@@ -1886,7 +1889,7 @@ function SoilSprayerAutoModeEvent:run(connection)
 
     -- The same ownership test as the rate event (row 111).
     if g_server ~= nil and not SoilNetworkEvents_ConnectionMayControlVehicle(connection, vehicle) then return end
-    -- [SF-73] AUTO is target automatic behind the release gate: a resolved user of a
+    -- [SF-73] AUTO is target automatic: a resolved user of a
     -- real farm that is actively operating the vehicle, never a spectator.
     if g_server ~= nil and not SoilNetworkEvents_ConnectionMayToggleTarget(connection, vehicle) then return end
 
@@ -1916,7 +1919,7 @@ SoilApplicationTargetResultEvent_mt = Class(SoilApplicationTargetResultEvent, Ev
 InitEventClass(SoilApplicationTargetResultEvent, "SoilApplicationTargetResultEvent")
 
 SoilApplicationTargetResultEvent.SCHEMA = 1
-local SF73_MAX_REASONS = 32   -- the writer's own cap: 14 refusal reasons plus the shortfall states
+local SF73_MAX_REASONS = 32   -- the writer's own cap: the 15 reason codes (REASON_ORDER) plus the shortfall states
 
 function SoilApplicationTargetResultEvent.emptyNew()
     return Event.new(SoilApplicationTargetResultEvent_mt)
@@ -2634,7 +2637,7 @@ local function sfJudgeLayer(vm, layerIdx, def, cs)
             elseif g_client then
                 -- Charge the attempt ONLY on the branch that actually sends a
                 -- request, so a checksum that evaluates a layer but sends
-                -- nothing cannot burn the cap (#803, Claude(A)'s addition).
+                -- nothing cannot burn the cap (#803, an addition).
                 sfValueMapResyncAttempts[layerIdx] = attempts + 1
                 sfValueMapResyncInFlight[layerIdx] = true
                 SoilLogger.warning("Client: value map '%s' drifted (local sum=%d server=%d) - requesting resync (%d/%d)",

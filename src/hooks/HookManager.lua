@@ -614,6 +614,11 @@ function HookManager:installAll(soilSystem)
     local sprayerAreaOk = self:installSprayerAreaHook()
     if sprayerAreaOk then successCount = successCount + 1 else failCount = failCount + 1 end
 
+    -- Organic AT-RISK advisory warning (OM-219): must install after the hook above so
+    -- it stacks on top of the already-wrapped Sprayer.onEndWorkAreaProcessing.
+    local organicAtRiskOk = self:installOrganicAtRiskWarningHook()
+    if organicAtRiskOk then successCount = successCount + 1 else failCount = failCount + 1 end
+
     -- Field ownership changes
     local ownershipOk = self:installOwnershipHook()
     if ownershipOk then successCount = successCount + 1 else failCount = failCount + 1 end
@@ -787,8 +792,8 @@ function HookManager:installAll(soilSystem)
     -- the file top to bottom concludes the rate multiplier is appended later. What
     -- settles append order is the CALL order in this function: the start hook is
     -- installed above as System 1, this call comes after every other append, and
-    -- the only installs that follow it are prepends. Bob re-derived this in the
-    -- #974 cold review; it lives here so nobody has to again.
+    -- the only installs that follow it are prepends. The #974 cold review re-derived
+    -- this; it lives here so nobody has to again.
     self:installDensityRefusalHook()
     -- [SF-73] The target cycle's enforcement is appended AFTER R2, which makes it the
     -- last start append: nothing later can re-arm a target cycle it zeroed or move a
@@ -851,15 +856,26 @@ function HookManager:installAIFruitRequirementGuard()
         return false
     end
 
-    local sizeCache = {}   -- [densityMapId] = resolution in px
+    local sizeCache = {}   -- [densityMapId] = resolution in px, or false once the engine has rejected it
     local reported  = {}   -- [densityMapId] = true once measured and logged
     local groundSize       -- ground-type resolution, measured once
 
+    -- A mapId the engine rejects (invalid type for getDensityMapSize) logs its own
+    -- "invalid type" error on every call, pcall or not: pcall only stops the Lua
+    -- side from propagating, it does not stop the engine's own log line. Caching the
+    -- failure (false, distinct from "never probed") stops this function from calling
+    -- getDensityMapSize again for that mapId, which is the only way to stop the log.
     local function measure(mapId)
         local cached = sizeCache[mapId]
-        if cached ~= nil then return cached end
+        if cached ~= nil then
+            if cached == false then return nil end
+            return cached
+        end
         local ok, size = pcall(getDensityMapSize, mapId)
-        if not ok or size == nil then return nil end
+        if not ok or size == nil then
+            sizeCache[mapId] = false
+            return nil
+        end
         sizeCache[mapId] = size
         return size
     end
@@ -1378,27 +1394,34 @@ function HookManager:installEffectTypeHook()
                 return origOnEnd(self, ...)
             end
 
-            -- Swap FillType global: FillType.LIQUIDFERTILIZER → our custom index
+            -- Build both swapped tables before either global changes, so an error
+            -- here cannot leave one global swapped.
+            -- FillType copy: FillType.LIQUIDFERTILIZER → our custom index
             local origFT = globalEnv.FillType
             local newFT  = {}
             for k, v in pairs(origFT) do newFT[k] = v end
             newFT[vName] = sprayFT
-            globalEnv.FillType = newFT
 
-            -- Swap SprayType global: SprayType.LIQUIDFERTILIZER → our custom spray type index
+            -- SprayType copy: SprayType.LIQUIDFERTILIZER → our custom spray type index
             local origST    = globalEnv.SprayType
             local customSTD = g_sprayTypeManager and g_sprayTypeManager:getSprayTypeByFillTypeIndex(sprayFT)
+            local newST     = nil
             if customSTD then
-                local newST = {}
+                newST = {}
                 for k, v in pairs(origST) do newST[k] = v end
                 newST[vName] = customSTD.index
-                globalEnv.SprayType = newST
             end
 
-            origOnEnd(self, ...)
+            globalEnv.FillType = newFT
+            if newST then globalEnv.SprayType = newST end
+
+            -- An error in the original must not leave the globals swapped for the
+            -- session: restore both, then raise the same error for the caller.
+            local ok, err = pcall(origOnEnd, self, ...)
 
             globalEnv.FillType = origFT
-            if customSTD then globalEnv.SprayType = origST end
+            if newST then globalEnv.SprayType = origST end
+            if not ok then error(err, 0) end
         end
         self:registerCleanup("Sprayer.onEndWorkAreaProcessing (constant remap)", function()
             Sprayer.onEndWorkAreaProcessing = origOnEnd
@@ -1834,6 +1857,32 @@ function HookManager:installSectionControlHook()
                         local fieldDataRef = soilSysRef and soilSysRef.fieldData
                         local fieldEntry   = (fieldDataRef and vehicleFieldId and vehicleFieldId > 0)
                                             and fieldDataRef[vehicleFieldId] or nil
+
+                        -- #1145: a product switch must clear this field's stale overlap
+                        -- record before the suppression loop below reads it. The ordinary
+                        -- product-change reset (SoilFertilitySystem's #442 clear, inside
+                        -- trackSprayerCoverage) only fires once a tick actually sprays
+                        -- (liters > 0) - but once the previous product finished covering
+                        -- the field, the suppression loop below blocks every section on
+                        -- the new product's very first tick too, so liters stays 0 and
+                        -- that reset never gets the chance to fire: a deadlock with no way
+                        -- out until day change or plowing. Running the same clear here,
+                        -- keyed on the pending fill type alone, breaks it. wap is already
+                        -- populated at this point - this hook runs appended AFTER the
+                        -- vanilla onStartWorkAreaProcessing (Utils.appendedFunction runs
+                        -- oldFunc then newFunc), the same assumption Gate 4 below relies on.
+                        if soilSysRef and fieldEntry
+                           and type(soilSysRef.clearOverlapOnProductChange) == "function" then
+                            local specEarly  = sprayerSelf.spec_sprayer
+                            local wapEarly   = specEarly and specEarly.workAreaParameters
+                            local ftIdxEarly = wapEarly and wapEarly.sprayFillType
+                            local ftEarly    = ftIdxEarly and ftIdxEarly > 0 and g_fillTypeManager
+                                               and g_fillTypeManager:getFillTypeByIndex(ftIdxEarly)
+                            if ftEarly then
+                                soilSysRef:clearOverlapOnProductChange(vehicleFieldId, ftEarly.name)
+                            end
+                        end
+
                         -- MAINTENANCE row 234: the overlap record, not the 10 m cells.
                         local overlapRecord = fieldEntry and fieldEntry.sessionOverlapOdo or nil
                         local graceM       = sprayerSelf._sfOverlapGraceM
@@ -2132,7 +2181,7 @@ function HookManager:installSeeAndSprayHook()
                             local ws = fs.weedState or -1
                             if ws >= 0 then
                                 groundTruth = true
-                                weedsGone = (ws == 0 or ws >= 7)
+                                weedsGone = (ws == 0 or ws >= ssCfg.WEED_STATE_WITHERED_FROM)
                             end
                         end
                     end
@@ -2840,6 +2889,26 @@ function HookManager:installOverlapPreventionHook()
 
             -- Keep the last known field ID fresh for headland fallback.
             if fieldEntry then sprayerSelf._sfLastKnownFieldId = vehicleFieldId end
+
+            -- #1145: this is the gate the report's own log matched ("[OverlapPrev]
+            -- suppressed 12 sections"). A product switch must clear this field's
+            -- stale coverage/overlap state before coveredCells/coverage below read
+            -- it, for the same reason as HookManager's other overlap gate
+            -- (installSectionControlHook): the ordinary product-change reset
+            -- (SoilFertilitySystem's #442 clear, inside trackSprayerCoverage) needs
+            -- liters > 0 to fire, but once the previous product finished covering the
+            -- field, this gate suppresses every section on the new product's very
+            -- first tick too (coverageComplete below reads true from the OLD
+            -- product's sessionCoverageFraction), so liters stays 0 and that reset
+            -- never gets the chance to fire - a deadlock with no way out until day
+            -- change or plowing.
+            if soilSys and fieldEntry and type(soilSys.clearOverlapOnProductChange) == "function" then
+                local ftEarly = g_fillTypeManager and g_fillTypeManager:getFillTypeByIndex(fillTypeIndex)
+                if ftEarly then
+                    soilSys:clearOverlapOnProductChange(vehicleFieldId, ftEarly.name)
+                end
+            end
+
             local coveredCells = fieldEntry and fieldEntry.sessionCoverageCells
             -- If no cells have been stamped yet this session, nothing to suppress.
             -- Clear any stale suppression so sections don't stay locked.
@@ -3402,9 +3471,142 @@ function HookManager:installDrainTokenHook()
         if type(target) == "table" and target._sfF196DrainToken ~= nil then
             target._sfF196DrainToken = nil
         end
+        -- #1154: after native and every other hook, take out of the tank the litres the credit
+        -- applied this tick when the game did not drain them.
+        local okDrain, errDrain = pcall(HookManager.drainCreditedLitres, sprayerSelf)
+        if not okDrain and not hookMgrRef._sf1154DrainErrLogged then
+            hookMgrRef._sf1154DrainErrLogged = true
+            SoilLogger.warning("[#1154] credited-litres drain failed: %s", tostring(errDrain))
+        end
     end)
     self:register(Sprayer, "onEndWorkAreaProcessing", original, "Sprayer.onEndWorkAreaProcessing (F196 V13 drain token)")
     SoilLogger.info("[OK] F196 V13 drain token installed on Sprayer.onEndWorkAreaProcessing")
+    return true
+end
+
+--- #1154: the game drains the spray vehicle only when the sprayer's wap.isActive is true
+--- (Sprayer.lua onEndWorkAreaProcessing), but Soil credits the soil on every tick it sees product
+--- used, active or not (the area hook must not gate on isActive: #764). A tick on which isActive is
+--- false therefore credited nutrients for product that never left the tank. This is the one place
+--- that closes that gap: the litres the credit applied this tick (HookManager's area hook, counted in
+--- applySingle) leave the spray vehicle through the same call native makes, and only when native did
+--- not make it. Server only. Nothing is drained for external fill (buy mode: wap.sprayVehicle is nil),
+--- for a pass the overlap gate refused (it credits nothing), or for a target dose (its litres are
+--- physical already, and the mark is never set for one).
+---@param sprayerSelf table the sprayer whose onEndWorkAreaProcessing just ran
+---@return boolean drained true when litres were taken out
+function HookManager.drainCreditedLitres(sprayerSelf)
+    if type(sprayerSelf) ~= "table" then return false end
+    local credited = sprayerSelf._sfCreditedLitersThisTick
+    if credited == nil then return false end
+    sprayerSelf._sfCreditedLitersThisTick = nil   -- a mark never outlives its tick
+    if type(credited) ~= "number" or credited ~= credited or credited <= 0 or credited == math.huge then
+        return false
+    end
+    local spec = sprayerSelf.spec_sprayer
+    local wap = spec and spec.workAreaParameters
+    if wap == nil or not sprayerSelf.isServer or wap.isActive == true then
+        return false   -- native drained this tick, or this is a client
+    end
+    local target = wap.sprayVehicle
+    local fuIdx = wap.sprayVehicleFillUnitIndex
+    if type(target) ~= "table" or fuIdx == nil then
+        return false   -- external fill (buy mode) or no tank: nothing to take out
+    end
+    -- The product that is physically in that tank: wap.sprayFillType can name another type on a
+    -- multi-tank machine (#708), and a removal must name the unit's own type.
+    local fillType = wap.sprayFillType
+    local okType, tankType = pcall(target.getFillUnitFillType, target, fuIdx)
+    if okType and tankType ~= nil and tankType ~= FillType.UNKNOWN then
+        fillType = tankType
+    end
+    if fillType == nil or fillType == FillType.UNKNOWN then
+        return false
+    end
+    -- The arguments native passes (Sprayer.lua onEndWorkAreaProcessing).
+    local unloadInfo = nil
+    if type(sprayerSelf.getFillVolumeUnloadInfo) == "function" then
+        local unloadInfoIndex = spec.unloadInfoIndex
+        local okSpray, sprayType = pcall(sprayerSelf.getActiveSprayType, sprayerSelf)
+        if okSpray and sprayType ~= nil then
+            unloadInfoIndex = sprayType.unloadInfoIndex
+        end
+        local okInfo, info = pcall(sprayerSelf.getFillVolumeUnloadInfo, sprayerSelf, unloadInfoIndex)
+        if okInfo then unloadInfo = info end
+    end
+    local farmId = nil
+    if type(sprayerSelf.getOwnerFarmId) == "function" then
+        farmId = sprayerSelf:getOwnerFarmId()
+    end
+    if farmId == nil then farmId = target.ownerFarmId end
+    pcall(HookManager.logInactiveWorkAreasOnce, sprayerSelf, fillType, credited)
+    local okDrain, err = pcall(target.addFillUnitFillLevel, target, farmId, fuIdx, -credited, fillType, ToolType.UNDEFINED, unloadInfo)
+    if not okDrain then
+        SoilLogger.debug("[#1154] drain of %.4f L failed: %s", credited, tostring(err))
+        return false
+    end
+    return true
+end
+
+--- #1154 diagnostic: the first time a sprayer model reaches the drain above (the game counted
+--- its pass inactive while Soil credited product), write ONE log line naming, for each of its
+--- spray work areas, the spray-type slot it is bound to, which fill types that slot lists, and
+--- whether the slot and the work area count as active. From game 1.25 a work area asks its OWN
+--- slot, so a work area bound to a slot that does not list the tank's product stays inactive; one
+--- log.txt from an affected player then names the cause without needing the vehicle files. At
+--- most DRAIN_DIAG_MAX lines per session, each sprayer model once. The model is named by the last
+--- two parts of its config path (no player folder). Reads only; never raises into the caller.
+HookManager.DRAIN_DIAG_MAX = 3
+---@param sprayerSelf table the sprayer whose pass was inactive
+---@param tankFillType number the fill type index in the tank
+---@param credited number the litres credited this tick
+---@return boolean logged true when a line was written
+function HookManager.logInactiveWorkAreasOnce(sprayerSelf, tankFillType, credited)
+    local seen = HookManager._sf1154DiagSeen
+    if seen == nil then
+        seen = { count = 0, keys = {} }
+        HookManager._sf1154DiagSeen = seen
+    end
+    if seen.count >= HookManager.DRAIN_DIAG_MAX then return false end
+    local cfg = tostring(sprayerSelf.configFileName or "?")
+    local key = cfg:match("([^/\\]+[/\\][^/\\]+)$") or cfg:match("([^/\\]+)$") or cfg
+    if seen.keys[key] then return false end
+    seen.keys[key] = true
+    seen.count = seen.count + 1
+
+    -- The sprayer's own name (brand and model), so the line reads as a machine and not only a path.
+    local fullName = nil
+    if type(sprayerSelf.getFullName) == "function" then
+        local okName, resName = pcall(sprayerSelf.getFullName, sprayerSelf)
+        if okName and type(resName) == "string" and resName ~= "" then fullName = resName end
+    end
+    local ftDef = g_fillTypeManager and g_fillTypeManager:getFillTypeByIndex(tankFillType)
+    local ftName = ftDef and ftDef.name or tostring(tankFillType)
+    local spec = sprayerSelf.spec_sprayer
+    local slots = spec and spec.sprayTypes
+    local parts = {}
+    local waSpec = sprayerSelf.spec_workArea
+    if type(waSpec) == "table" and type(waSpec.workAreas) == "table" then
+        for i, wa in ipairs(waSpec.workAreas) do
+            if type(wa) == "table" and wa.functionName == "processSprayerArea" and #parts < 6 then
+                local slot = (type(wa.sprayType) == "number" and type(slots) == "table") and slots[wa.sprayType] or nil
+                local names, slotActive = "no slot", "na"
+                if type(slot) == "table" then
+                    names = type(slot.fillTypes) == "table" and table.concat(slot.fillTypes, ",") or "any product"
+                    local okSlot, resSlot = pcall(sprayerSelf.getIsSprayTypeActive, sprayerSelf, slot)
+                    if okSlot then slotActive = tostring(resSlot) end
+                end
+                local areaActive = "na"
+                local okArea, resArea = pcall(sprayerSelf.getIsWorkAreaActive, sprayerSelf, wa)
+                if okArea then areaActive = tostring(resArea) end
+                parts[#parts + 1] = string.format("wa%d slot=%s {%s} slotActive=%s areaActive=%s",
+                    i, tostring(wa.sprayType), names, slotActive, areaActive)
+            end
+        end
+    end
+    SoilLogger.info("[#1154 diag] %s (%s): tank holds %s, %.4f L credited while the game counted the pass inactive; slots=%s; work areas: %s",
+        key, fullName or "unnamed", ftName, tonumber(credited) or 0, type(slots) == "table" and tostring(#slots) or "na",
+        #parts > 0 and table.concat(parts, "; ") or "none")
     return true
 end
 
@@ -4876,12 +5078,10 @@ function HookManager:installTedderHook()
                 -- only "the wrapper ran" would hand a tester on default settings a
                 -- line that looks like success next to a drying effect that never
                 -- comes, and they would report the repair as broken when it is
-                -- working and the FAMILY is simply gated off.
+                -- working and HayBet is simply not armed.
                 --
-                -- The ground-material family sits behind the ground_material
-                -- release gate, so on an ordinary save HayBet is inert and the
-                -- honest answer is "the wrapper runs, and there is nothing behind
-                -- it yet". Reading this one line tells you which of the two
+                -- When HayBet is not armed the honest answer is "the wrapper
+                -- runs, and there is nothing behind it yet". Reading this one line tells you which of the two
                 -- states you are in without opening the settings panel.
                 local hb = g_SoilFertilityManager
                     and g_SoilFertilityManager.soilSystem
@@ -4893,8 +5093,7 @@ function HookManager:installTedderHook()
                     tostring(armed),
                     armed
                         and "Drying WILL be applied on this pass."
-                        or "Drying will NOT be applied: the ground-material family is gated off. "
-                           .. "Turn on Experimental Systems to see the drying effect.")
+                        or "Drying will NOT be applied: HayBet is not armed.")
             end
             -- RSF-F208 SECTION 3: THE GROUND-CONDITION CARRIER, BEFORE HAYBET. The
             -- carrier's frame is open around the native call so the observer sees
@@ -5342,11 +5541,10 @@ function HookManager:installCombineSwathHook()
     -- acceptance again.
     --
     -- The armed state is in the line for the reason it was added to the tedder
-    -- hook at aa9e61f8: straw birth sits behind the ground_material release gate
-    -- (materialDown arms at SoilFertilitySystem.lua:294, and the check below
-    -- returns early when it has not), so on an ordinary save this wrapper runs and
-    -- NOTHING FOLLOWS IT. A line that reads like success above a gate that is
-    -- closed is exactly how a tester gets sent hunting an effect that cannot
+    -- hook at aa9e61f8: straw birth needs materialDown armed
+    -- (it arms in SoilFertilitySystem:initialize, and the check below returns early
+    -- when it has not), and then this wrapper runs and NOTHING FOLLOWS IT. A line
+    -- that reads like success above a check that fails is exactly how a tester gets sent hunting an effect that cannot
     -- appear, and how a working repair gets reported as broken.
     local firstRunLogged = false
 
@@ -5382,8 +5580,7 @@ function HookManager:installCombineSwathHook()
                     .. "(RSF-F226 combine half confirmed live). MaterialDown armed: %s. %s",
                     tostring(armed),
                     not armed
-                        and "No straw birth will be recorded: the ground-material family is gated off. "
-                           .. "Turn on Experimental Systems to see straw birth."
+                        and "No straw birth will be recorded: MaterialDown is not armed."
                         or not observed
                         and "No straw birth will be recorded: the ground observer is not installed, so the litres a pass lands cannot be read."
                         or "A straw birth WILL be recorded when this pass lands litres on a field.")
@@ -6053,6 +6250,31 @@ function HookManager:installSprayerAreaHook()
                 return
             end
 
+            -- #1193: a tick on which the game processed no work area put nothing on the ground.
+            -- WorkArea:onUpdateTick sets a work area inactive when its implement is raised or off,
+            -- when its spray type is not the active one, and when the land under it needs an owned
+            -- farmland that the sprayer's farm does not have (land no farm owns, released land,
+            -- another farm's land). Its processing function then never runs, and the engine still
+            -- raises this event, with hasProcessed false. Before this return the credit below ran
+            -- anyway, and drainCreditedLitres (#1154) took the credited litres out of a tank the game
+            -- had not touched: the player paid for fertilizer the ground never got.
+            --
+            -- This is NOT a gate on wap.isActive (read the note below first, #764). On an already
+            -- fertilised field the processing function still runs and returns no changed area, so
+            -- hasProcessed is true while isActive is false, and that tick is still credited.
+            -- Tested with == false and not ~= true: a caller that raises the event without the
+            -- argument (older callers, other mods) is not a refusal.
+            if hasProcessed == false then
+                local _now = (g_currentMission and g_currentMission.time) or 0
+                if not self._sfNotProcessedLogAt or (_now - self._sfNotProcessedLogAt) > 3000 then
+                    self._sfNotProcessedLogAt = _now
+                    SoilLogger.debug(
+                        "SprayerHook SKIP [not processed]: veh=%s - the game processed no work area this tick, no nutrients, no coverage, no drain",
+                        tostring(self.id))
+                end
+                return
+            end
+
             -- Guard: sprayer must have a valid fill type and consumed product this frame.
             -- NOTE: We deliberately do NOT gate on spec.workAreaParameters.isActive here.
             -- isActive is only set true inside processSprayerArea when FSDensityMapUtil.updateSprayArea
@@ -6196,7 +6418,13 @@ function HookManager:installSprayerAreaHook()
                 local isAI = false
                 local okAIb, resAIb = pcall(function() return self:getIsAIActive() end)
                 if okAIb and resAIb then isAI = true end
-                if not isAI and self.spec_aiVehicle and self.spec_aiVehicle.isActive then isAI = true end
+                -- #1098: the spec_aiVehicle term is NOT a driving signal and is
+                -- not read here any more. It is absent from the 1.20 engine and
+                -- was true on 1.24 while a player drove manually, which is
+                -- enough to show it cannot decide this. Left in, it fabricated
+                -- usage for an otherwise empty manual pass - measured at 240 L
+                -- - which changes application, not only money. getIsAIActive()
+                -- above already covers the vanilla helper.
                 if not isAI and self.spec_aiJobVehicle and self.spec_aiJobVehicle.job ~= nil then isAI = true end
                 if not isAI and self.spec_cpAIWorker and self.spec_cpAIWorker.isActive then isAI = true end
                 if not isAI and self.cp and self.cp.isActive then isAI = true end
@@ -6288,6 +6516,12 @@ function HookManager:installSprayerAreaHook()
                 _sfApplySkipLog(string.format("tooSlow spd=%.2f", _spd))
                 return
             end
+
+            -- #1154: the litres this tick's credit actually applied, counted where the credit is
+            -- made (applySingle) and read after the closure, so the drain that runs after every
+            -- other hook (HookManager.drainCreditedLitres) can take exactly those litres out of
+            -- the tank when the game did not.
+            local sfCreditedLiters = 0
 
             local success, errorMsg = pcall(function()
                 local fillType = g_fillTypeManager:getFillTypeByIndex(fillTypeIndex)
@@ -6408,6 +6642,15 @@ function HookManager:installSprayerAreaHook()
                     local cap = sf73Plan.capacity or 0
                     rateMultiplier = (cap > 0) and (liters / cap) or 1.0
                 end
+                -- #1063 part 3 (W3): the rate the player selected, for the pass-coverage
+                -- notice applyFertilizer may show this tick. An SF-73 target cycle's own dose
+                -- rate is not a selection: its notice names the AUTO target rate instead (W2).
+                -- Both cleared after the pcall below, with _sf73TargetField.
+                local _ssRate = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
+                if _ssRate then
+                    _ssRate._passRateMult = (sf73Cycle == nil) and rateMultiplier or nil
+                    _ssRate._passRateTarget = (sf73Cycle ~= nil) or nil
+                end
                 local effectiveLiters = liters
 
                 -- [#1063] The litres per hectare this pass put down, which the litre
@@ -6418,6 +6661,17 @@ function HookManager:installSprayerAreaHook()
                 local _wapCov = spec.workAreaParameters
                 local coverageLitersPerHa = HookManager.getNativeSprayRatePerHa(self, fillTypeIndex)
                     * ((_wapCov and _wapCov.sfRateMult) or 1.0)
+                -- #1063 W2: an SF-73 target cycle counts the ground it dosed, not its dose. The
+                -- start hook leaves a target cycle at 1.0x, so the native rate above would count
+                -- its litres as dose. Its own litres per hectare are its litres over the plan's
+                -- accepted footprint (the closed pixels it doses), so the litre track adds
+                -- exactly that footprint at whatever rate it applied. A refused, priming, held
+                -- or zero cycle never reaches this line: it finished at the top of this hook.
+                if sf73Cycle ~= nil then
+                    local acceptedHa = sf73Plan.acceptedHa
+                    coverageLitersPerHa = (type(acceptedHa) == "number" and acceptedHa > 0 and liters > 0)
+                        and (liters / acceptedHa) or nil
+                end
 
                 -- Section Control double-penalty fix (Issue #345):
                 -- wap.usage already reflects section shutoff (VariableWorkWidth.getIsWorkAreaActive
@@ -6510,7 +6764,12 @@ function HookManager:installSprayerAreaHook()
                     if isFertilizer then
                         if soilSys:onFertilizerApplied(fId, fillTypeIndex, sectionLiters, burnBoomPts) ~= true then
                             fertResult = false
+                        else
+                            sfCreditedLiters = sfCreditedLiters + sectionLiters
                         end
+                    else
+                        -- crop protection with no fertilizer profile: applied directly below
+                        sfCreditedLiters = sfCreditedLiters + sectionLiters
                     end
                     if herbOnlyDirect and soilSys.onHerbicideAppliedDirect then
                         soilSys:onHerbicideAppliedDirect(fId, herbEffectiveness, sectionLiters * herbAreaFraction)
@@ -6524,7 +6783,7 @@ function HookManager:installSprayerAreaHook()
                     local entry = SoilConstants.FERTILIZER_PROFILES[fillType.name]
                     if fertResult and entry and (entry.N or entry.P or entry.K) and
                        rateMultiplier > SoilConstants.SPRAYER_RATE.BURN_RISK_THRESHOLD then
-                        soilSys:applyBurnEffect(fId, rateMultiplier)
+                        soilSys:applyBurnEffect(fId, rateMultiplier, fillType.name)  -- + product name
                     end
                     -- CD-14 heat scorch: called UNCONDITIONALLY, BESIDE the burn
                     -- branch, never inside the FERTILIZER_PROFILES N/P/K guard
@@ -6753,7 +7012,7 @@ function HookManager:installSprayerAreaHook()
                                                     end
                                                     if (not isFert2 or fertResult2)
                                                             and rateMultiplier > SoilConstants.SPRAYER_RATE.BURN_RISK_THRESHOLD then
-                                                        soilSys:applyBurnEffect(fId2, rateMultiplier)
+                                                        soilSys:applyBurnEffect(fId2, rateMultiplier, ftName)  -- + product name
                                                     end
                                                     -- CD-14 heat scorch beside the burn branch (see applySingle);
                                                     -- RSF-F196 V7 gates it for a fertilizer product only.
@@ -6928,9 +7187,12 @@ function HookManager:installSprayerAreaHook()
                     local isAI = false
                     local okAI, resAI = pcall(function() return self:getIsAIActive() end)
                     if okAI and resAI then isAI = true end
-                    if not isAI and self.spec_aiVehicle and self.spec_aiVehicle.isActive then
-                        isAI = true
-                    end
+                    -- #1098: same unsupported term, removed here too. The
+                    -- `not isEntered` guard below blocked the one observed
+                    -- case, but it is not what makes the AI test valid: an
+                    -- unoccupied or parked implement leaves this term deciding
+                    -- alone. A guard that happens to cover one case is not a
+                    -- reason to keep a known-wrong inference.
                     if not isAI and self.spec_aiJobVehicle and self.spec_aiJobVehicle.job ~= nil then
                         isAI = true
                     end
@@ -7029,7 +7291,11 @@ function HookManager:installSprayerAreaHook()
             end)
 
             local ssClear = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
-            if ssClear then ssClear._sf73TargetField = nil end
+            if ssClear then
+                ssClear._sf73TargetField = nil
+                ssClear._passRateMult = nil   -- #1063 W3: a rate never outlives its tick
+                ssClear._passRateTarget = nil -- nor W2's AUTO target marker
+            end
             if not success and sf73Cycle ~= nil and not sf73Cycle.commitStarted then
                 -- product was spent and the consequence path threw: record the failure
                 -- (target stops, anchor cleared) rather than let the next cycle re-dose
@@ -7039,10 +7305,99 @@ function HookManager:installSprayerAreaHook()
             if not success then
                 SoilLogger.error("Sprayer area hook failed: %s", tostring(errorMsg))
             end
+
+            -- #1154: hand the litres this tick credited to the drain that runs after every other
+            -- hook (installDrainTokenHook's append). A target dose (SF-73) is physical already, and
+            -- a credit that failed credited nothing.
+            if success and sf73Cycle == nil and sfCreditedLiters > 0 then
+                self._sfCreditedLitersThisTick = sfCreditedLiters
+            end
         end
     )
     self:register(Sprayer, "onEndWorkAreaProcessing", original, "Sprayer.onEndWorkAreaProcessing")
     SoilLogger.info("[OK] Sprayer/Spreader hook installed (Sprayer.onEndWorkAreaProcessing)")
+    return true
+end
+
+-- =========================================================
+-- HOOK 2b: Organic AT-RISK advisory warning (OM-219)
+-- =========================================================
+--- A pre-breach HUD warning: equipment loaded with a non-approved input that is
+--- actively working a field whose organic state is TRANSITION or CERTIFIED gets a
+--- throttled warning the moment the field resolves under it. Advisory only - this
+--- NEVER blocks, cancels or alters the application; onInputApplied (HOOK 2 above) stays
+--- the real consequence if the warning is ignored. No new persisted state.
+---
+--- A SEPARATE Utils.appendedFunction on the same Sprayer.onEndWorkAreaProcessing entry
+--- point, rather than new logic threaded into HOOK 2's body: HOOK 2 gates on
+--- self.isServer because crediting nutrients is server-authoritative, but this warning
+--- must show on whichever client is actually driving the equipment. No new server round
+--- trip is needed - the field's organic state is already synced to every peer and the
+--- loaded fill type is already known locally to its own client. Reuses the SAME cached
+--- field lookup (HookManager:getFieldIdAtWorldPosition) and the SAME fill-type
+--- resolution (SoilUtils.resolveSprayerFillTypeIndex) HOOK 2 uses, so this is not a
+--- parallel geofence.
+---@return boolean success True if hook installed successfully
+function HookManager:installOrganicAtRiskWarningHook()
+    if not Sprayer or type(Sprayer.onEndWorkAreaProcessing) ~= "function" then
+        SoilLogger.warning("Could not install organic AT-RISK warning hook - Sprayer.onEndWorkAreaProcessing not available")
+        return false
+    end
+
+    local hookMgrRef = self
+
+    local original = Sprayer.onEndWorkAreaProcessing
+    Sprayer.onEndWorkAreaProcessing = Utils.appendedFunction(
+        original,
+        function(self, dt, hasProcessed)
+            if not g_SoilFertilityManager or not g_SoilFertilityManager.organic
+                or not g_SoilFertilityManager.soilSystem
+                or not g_SoilFertilityManager.settings or not g_SoilFertilityManager.settings.enabled then
+                return
+            end
+
+            local spec = self.spec_sprayer
+            if not spec or not spec.workAreaParameters then return end
+            local wap = spec.workAreaParameters
+
+            -- Must be genuinely working this frame, not just parked on a field with the
+            -- implement off - mirrors the turnedOn/isActive signal HOOK 2 trusts.
+            local wapActive = wap.isActive == true
+            if not wapActive and self.getIsTurnedOn ~= nil and not self:getIsTurnedOn() then return end
+
+            local fillTypeIndex = SoilUtils.resolveSprayerFillTypeIndex(self, wap.sprayFillType)
+            if not fillTypeIndex or fillTypeIndex <= 0 then
+                self._sfAtRiskArmKey = nil  -- nothing loaded: re-arm for the next load
+                return
+            end
+
+            local x, _, z = getWorldTranslation(self.rootNode)
+            if not x then return end
+            local fieldId = hookMgrRef:getFieldIdAtWorldPosition(x, z, true)
+            if not fieldId or fieldId <= 0 then
+                self._sfAtRiskArmKey = nil  -- off-field: re-arm for the next entry
+                return
+            end
+
+            -- Edge-triggered: fire once per (field, loaded product) combination, never
+            -- every tick while stationary. Re-arms on field exit (above) or when the
+            -- loaded fill type changes (the key below carries fillTypeIndex too).
+            local armKey = fieldId .. ":" .. fillTypeIndex
+            if armKey == self._sfAtRiskArmKey then return end
+            self._sfAtRiskArmKey = armKey
+
+            local fillType = g_fillTypeManager and g_fillTypeManager:getFillTypeByIndex(fillTypeIndex)
+            if not fillType then return end
+
+            if g_SoilFertilityManager.organic:isFieldAtRisk(fieldId, fillType.name) then
+                g_SoilFertilityManager.soilSystem:showNotification(
+                    g_i18n:getText("sf_notify_organic_at_risk_title"),
+                    string.format(g_i18n:getText("sf_notify_organic_at_risk_body"), fieldId, fillType.name))
+            end
+        end
+    )
+    self:register(Sprayer, "onEndWorkAreaProcessing", original, "Sprayer.onEndWorkAreaProcessing (organic AT-RISK warning)")
+    SoilLogger.info("[OK] Organic AT-RISK warning hook installed (Sprayer.onEndWorkAreaProcessing)")
     return true
 end
 
@@ -7138,12 +7493,16 @@ function HookManager:installNativeFieldInfoHook()
         return nil, nil
     end
 
-    --- Resolves the world (x, z) the player is currently associated with - controlled
-    --- vehicle first (covers driving/standing-in), then the on-foot player root node.
-    --- Mirrors the proven SoilWorkYieldBonus:getPlayerPositionXZ() priority order exactly.
+    --- Resolves the world (x, z) the player is currently associated with - the vehicle the
+    --- local player is in first (covers driving/standing-in), then the on-foot player root node.
+    --- Mirrors the proven SoilWorkYieldBonus:getPlayerPositionXZ() priority order. The vehicle
+    --- is asked of the player (SoilUtils.getLocalPlayerVehicle): g_currentMission.controlledVehicle
+    --- is never assigned in FS25, so the old read always fell through to the root node, which
+    --- is not where the vehicle is while driving.
     local function getPlayerOrVehiclePositionXZ()
-        if g_currentMission ~= nil and g_currentMission.controlledVehicle ~= nil then
-            local x, z = getVehiclePositionXZ(g_currentMission.controlledVehicle)
+        local vehicle = SoilUtils.getLocalPlayerVehicle()
+        if vehicle ~= nil then
+            local x, z = getVehiclePositionXZ(vehicle)
             if x ~= nil then return x, z end
         end
 
@@ -7723,8 +8082,8 @@ function HookManager:installPlowingHook()
 
                     -- Compaction: tillage LOOSENS soil - it never packs it. A subsoiler or a
                     -- plow-action tool clears compaction on every 2 m pixel under its active
-                    -- work areas: one pass clears, as it did on the 10 m cells (Tyson,
-                    -- 2026-10-15). Shallow cultivation is neutral; only traffic adds
+                    -- work areas: one pass clears, as it did on the 10 m cells
+                    -- (2026-10-15). Shallow cultivation is neutral; only traffic adds
                     -- compaction. A deep-tillage tool built on the Cultivator spec (e.g. a
                     -- Bourgault SPS configured as a subsoiler) must never ADD compaction (#672).
                     if g_SoilFertilityManager.settings.compactionEnabled and SoilConstants.COMPACTION then
@@ -7819,7 +8178,7 @@ function HookManager:installDedicatedPlowHook()
                     g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, false, cropBiomass)
                     g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, true)
 
-                    -- Compaction: a plow pass clears every 2 m pixel under its work areas (Tyson, 2026-10-15).
+                    -- Compaction: a plow pass clears every 2 m pixel under its work areas (2026-10-15).
                     if g_SoilFertilityManager.settings.compactionEnabled and SoilConstants.COMPACTION then
                         local relieved = 0
                         for _, quad in ipairs(hookMgrRef:_activeWorkAreaQuads(plowSelf)) do
@@ -8107,7 +8466,7 @@ function HookManager:installWeederHook()
                         SoilLogger.debug("[WeederHook] Field %d: mechanical weed removal applied", farmlandId)
                     end
                     if doRelief then
-                        -- One pass clears every 2 m pixel under the work areas (Tyson, 2026-10-15).
+                        -- One pass clears every 2 m pixel under the work areas (2026-10-15).
                         local relieved = 0
                         for _, quad in ipairs(hookMgrRef:_activeWorkAreaQuads(weederSelf)) do
                             relieved = relieved + mgr.soilSystem:relieveCompactionInQuad(quad)
@@ -9151,7 +9510,11 @@ function HookManager:installPurchaseRefillHook()
 
         -- 1. Check if AI is active (Standard Helper or Courseplay)
         --
-        -- FS25 vanilla: getIsAIActive() / spec_aiVehicle.isActive / spec_aiJobVehicle.job
+        -- FS25 vanilla: getIsAIActive(), which AIJobVehicle extends
+        -- with `or spec_aiJobVehicle.job ~= nil`. spec_aiVehicle.isActive is
+        -- deliberately NOT consulted: see #1098 below. It is absent from the
+        -- 1.20 engine and was observed true on 1.24 during manual driving,
+        -- so it is not a reliable driving signal.
         -- Courseplay: drives via its own input-injection pipeline and does NOT set the
         -- vanilla AI-job system active.  CP marks itself via spec_cpAIWorker.isActive
         -- (all modern CP versions) and optionally vehicle.cp.isActive (legacy CP builds).
@@ -9163,10 +9526,20 @@ function HookManager:installPurchaseRefillHook()
         if ok and res then
             isAI = true
         end
-        -- Vanilla Helper (spec fallbacks)
-        if not isAI and vehicle.spec_aiVehicle and vehicle.spec_aiVehicle.isActive then
-            isAI = true
-        end
+        -- Vanilla Helper (spec fallback)
+        --
+        -- #1098: spec_aiVehicle.isActive was read here as a helper signal.
+        -- Two things are established, and no more than these two. In the 1.20
+        -- extract AIVehicle's spec is agentAttachments plus a debug box and
+        -- has no such field, so this read was inert there. In a 1.24 runtime
+        -- it was observed TRUE while a player drove manually, with job=na,
+        -- cp=na, fieldwork=n and the player in the tractor, and billing
+        -- followed. Together those show the field is NOT a reliable driving
+        -- signal. They do NOT establish what it means on 1.24, and no claim
+        -- about that is made here. getIsAIActive() above is the engine's own
+        -- accessor and already covers the vanilla helper, including the job
+        -- term AIJobVehicle adds to it, so nothing legitimate is lost by not
+        -- guessing from this spec.
         if not isAI and vehicle.spec_aiJobVehicle and vehicle.spec_aiJobVehicle.job ~= nil then
             isAI = true
         end
@@ -9231,9 +9604,200 @@ function HookManager:installPurchaseRefillHook()
     -- SoilDrainVehicle all reach the chain that was there. Prices and identity are
     -- read from the manager at CALL time (V12a's wrapper half), never captured, so
     -- a product that resolved after install is billable.
+    -- ===============================================================
+    -- #1098 BUY-DECISION DIAGNOSTIC. Disabled by default; one line per
+    -- session. Set HookManager.DIAG1098.enabled = true to arm it.
+    --
+    -- It answers the one question offline work cannot: when the F196 layer
+    -- decides to bill, WHICH term made the predicate true, and was anybody
+    -- driving. Each flag is recorded separately rather than collapsed into
+    -- one boolean, because "AI was active" is what is already in doubt.
+    -- ===============================================================
+    HookManager.DIAG1098 = HookManager.DIAG1098 or {
+        enabled      = false,  -- set true to arm
+        fired        = false,
+        armVehicleId = nil,    -- optional: only this vehicle id
+        armProduct   = nil,    -- optional: only this fill type index
+    }
+
+    --- Tri-state renderer. nil means the predicate could NOT be read and is
+    --- reported as "na"; it is never collapsed into "n". Vanilla
+    --- getIsSprayerExternallyFilled returns the rootVehicle TABLE on success,
+    --- so anything that is neither nil nor false counts as y.
+    function HookManager.DIAG1098.flag(value)
+        if value == nil then return "na" end
+        if value == false then return "n" end
+        return "y"
+    end
+
+    --- Sample a predicate EXACTLY ONCE. Returns nil when the function is
+    --- absent or raises, so unknown stays distinguishable from false.
+    function HookManager.DIAG1098.sample(target, name)
+        if type(target) ~= "table" or type(target[name]) ~= "function" then
+            return nil
+        end
+        local ok, res = pcall(target[name], target)
+        if not ok then return nil end
+        return res
+    end
+
+    --- A number or "na". Never a fabricated 0.
+    function HookManager.DIAG1098.num(value)
+        if type(value) ~= "number" then return "na" end
+        return string.format("%.2f", value)
+    end
+
+    --- Farm balance, read-only, nil when it cannot be read.
+    function HookManager.DIAG1098.balance(farmId)
+        if g_currentMission == nil or farmId == nil then return nil end
+        local ok, res = pcall(function()
+            if g_currentMission.getMoney ~= nil then
+                return g_currentMission:getMoney(farmId)
+            end
+            local fm = g_farmManager
+            local farm = fm and fm.getFarmById and fm:getFarmById(farmId)
+            if farm and farm.getBalance then return farm:getBalance() end
+            return nil
+        end)
+        if not ok or type(res) ~= "number" then return nil end
+        return res
+    end
+
+    --- Tank level for one fill unit, read-only, nil when unreadable.
+    function HookManager.DIAG1098.tank(vehicle, fillUnitIndex)
+        if type(vehicle) ~= "table"
+           or type(vehicle.getFillUnitFillLevel) ~= "function" then
+            return nil
+        end
+        local ok, res = pcall(vehicle.getFillUnitFillLevel, vehicle,
+                              fillUnitIndex)
+        if not ok or type(res) ~= "number" then return nil end
+        return res
+    end
+
+    --- Observed money delta, or nil when either end could not be read.
+    function HookManager.DIAG1098.deltaMoney(farmId, before)
+        if type(before) ~= "number" then return nil end
+        local after = HookManager.DIAG1098.balance(farmId)
+        if type(after) ~= "number" then return nil end
+        return after - before
+    end
+
+    --- Observed tank delta, or nil when either end could not be read.
+    function HookManager.DIAG1098.deltaTank(vehicle, fillUnitIndex, before)
+        if type(before) ~= "number" then return nil end
+        local after = HookManager.DIAG1098.tank(vehicle, fillUnitIndex)
+        if type(after) ~= "number" then return nil end
+        return after - before
+    end
+
+    --- Raw AI spec flags for ONE vehicle table. Returns nil per flag when
+    --- the spec is absent, so "absent" stays distinguishable from "false".
+    --- Used for the implement AND for the root, because
+    --- Vehicle:getIsAIActive recurses to the attacher: without the root's
+    --- flags a towed sprayer logs aiActive=y with job=na and the term that
+    --- made the predicate true goes unnamed.
+    function HookManager.DIAG1098.rawFlags(v)
+        local job, cpM, cpL, aiv = nil, nil, nil, nil
+        if type(v) == "table" then
+            if v.spec_aiJobVehicle ~= nil then
+                job = v.spec_aiJobVehicle.job ~= nil
+            end
+            if v.spec_cpAIWorker ~= nil then
+                cpM = v.spec_cpAIWorker.isActive == true
+            end
+            if v.cp ~= nil then cpL = v.cp.isActive == true end
+            if v.spec_aiVehicle ~= nil then
+                aiv = v.spec_aiVehicle.isActive == true
+            end
+        end
+        return job, cpM, cpL, aiv
+    end
+
+    --- Is this the decision we were aimed at? Both filters are optional and
+    --- nil by default, in which case the first tokened decision wins.
+    function HookManager.DIAG1098.isTarget(vehicle, rawType)
+        local D = HookManager.DIAG1098
+        if D.armVehicleId ~= nil then
+            local id = type(vehicle) == "table" and vehicle.id or nil
+            if id ~= D.armVehicleId then return false end
+        end
+        -- armProduct is a RAW fill-type-index filter, identical on both
+        -- branches. It was ambiguous while the two sites passed different
+        -- values for the same parameter.
+        if D.armProduct ~= nil and rawType ~= D.armProduct then
+            return false
+        end
+        return true
+    end
+
+    --- One line, once, at the decision. plannedCharge is what the code
+    --- INTENDED to bill; moneyObs and tankObs are measured before and after
+    --- and are the only fields that evidence what actually happened.
+    function HookManager.DIAG1098.record(vehicle, path, product, rawType,
+                                         billed, plannedCharge, moneyObs,
+                                         tankObs)
+        local D = HookManager.DIAG1098
+        if not D.enabled or D.fired then return end
+        -- Filter on the RAW fill type, which is the engine's own call
+        -- argument and means the same thing on both branches. `product` may
+        -- be the resolved custom index on the billed path and the raw index
+        -- on the delegated one, so filtering on it meant two different
+        -- things depending on which branch ran.
+        if not D.isTarget(vehicle, rawType) then return end
+        D.fired = true
+        local root = type(vehicle) == "table" and vehicle.rootVehicle or nil
+
+        -- Each predicate sampled ONCE.
+        local extFill   = D.sample(vehicle, "getIsSprayerExternallyFilled")
+        local aiActive  = D.sample(vehicle, "getIsAIActive")
+        local fieldwork = D.sample(root, "getIsFieldWorkActive")
+        local entSelf   = D.sample(vehicle, "getIsEntered")
+        local entRoot   = D.sample(root, "getIsEntered")
+
+        -- Raw flags for BOTH sides. nil when the spec is absent, so absent
+        -- stays distinguishable from false.
+        local job, cpM, cpL, aiv = D.rawFlags(vehicle)
+        local rJob, rCpM, rCpL, rAiv = D.rawFlags(root)
+        local rootAi = D.sample(root, "getIsAIActive")
+
+        print(string.format(
+            "[1098-BUY] path=%s veh=%s root=%s product=%s rawType=%s "
+            .. "billed=%s extFill=%s aiActive=%s "
+            .. "job=%s aiVehActive=%s cpModern=%s cpLegacy=%s "
+            .. "rootAiActive=%s rootJob=%s rootAiVehActive=%s "
+            .. "rootCpModern=%s rootCpLegacy=%s "
+            .. "fieldwork=%s enteredSelf=%s enteredRoot=%s "
+            .. "plannedCharge=%s moneyObs=%s tankObs=%s",
+            tostring(path),
+            tostring(type(vehicle) == "table" and vehicle.id or "na"),
+            tostring(type(root) == "table" and root.id or "na"),
+            tostring(product), tostring(rawType), D.flag(billed),
+            D.flag(extFill), D.flag(aiActive),
+            D.flag(job), D.flag(aiv), D.flag(cpM), D.flag(cpL),
+            D.flag(rootAi), D.flag(rJob), D.flag(rAiv),
+            D.flag(rCpM), D.flag(rCpL),
+            D.flag(fieldwork), D.flag(entSelf), D.flag(entRoot),
+            D.num(plannedCharge), D.num(moneyObs), D.num(tankObs)))
+    end
+
     local function makeFillUnitWrapper(predecessor)
         return function(vehicle, farmId, fillUnitIndex, fillLevelDelta, fillTypeIndex, toolType, fillPositionData)
             local token = type(vehicle) == "table" and vehicle._sfF196DrainToken or nil
+            -- #1098 (824): sample the BEFORE values once, only when armed,
+            -- so the observed deltas below are measurements rather than
+            -- expectations. Reads only; nil when unreadable.
+            local diag1098Money0, diag1098Tank0, diag1098Farm = nil, nil, nil
+            if token ~= nil and HookManager.DIAG1098.enabled then
+                pcall(function()
+                    local D = HookManager.DIAG1098
+                    diag1098Farm = (farmId and farmId > 0) and farmId
+                        or (type(vehicle) == "table" and vehicle.ownerFarmId)
+                        or nil
+                    diag1098Money0 = D.balance(diag1098Farm)
+                    diag1098Tank0 = D.tank(vehicle, fillUnitIndex)
+                end)
+            end
             if token ~= nil and HookManager.drainTokenMatches(token, fillUnitIndex, fillLevelDelta, fillTypeIndex) then
                 vehicle._sfF196DrainToken = nil   -- consumed, billed or not
                 -- [SF-73] the actual physical litres of a target dose are the magnitude of
@@ -9263,11 +9827,42 @@ function HookManager:installPurchaseRefillHook()
                     if sf73Cycle ~= nil and TargetApplication ~= nil then
                         TargetApplication.recordApplied(sf73Cycle, fillLevelDelta)
                     end
+                    -- #1098: the billed decision. plannedCharge is what this
+                    -- branch INTENDED to bill; the observed deltas are
+                    -- measured, because the addMoney above is inside a pcall
+                    -- that can fail and skipping the predecessor is an
+                    -- expectation rather than a measurement. The whole
+                    -- recorder runs under pcall so no diagnostic failure can
+                    -- reach the billing path.
+                    if HookManager.DIAG1098.enabled then
+                        pcall(function()
+                            local D = HookManager.DIAG1098
+                            D.record(vehicle, "f196-billed", resolved,
+                                     fillTypeIndex, true, -cost,
+                                     D.deltaMoney(diag1098Farm,
+                                                  diag1098Money0),
+                                     D.deltaTank(vehicle, fillUnitIndex,
+                                                 diag1098Tank0))
+                        end)
+                    end
                     return fillLevelDelta
                 end
                 local applied = predecessor(vehicle, farmId, fillUnitIndex, fillLevelDelta, fillTypeIndex, toolType, fillPositionData)
                 if sf73Cycle ~= nil and TargetApplication ~= nil then
                     TargetApplication.recordApplied(sf73Cycle, applied)
+                end
+                -- #1098: a tokened delta that was NOT billed. Recording this
+                -- too means a trace that shows nothing is a trace that never
+                -- reached the layer, rather than one that chose not to bill.
+                if HookManager.DIAG1098.enabled then
+                    pcall(function()
+                        local D = HookManager.DIAG1098
+                        D.record(vehicle, "f196-delegated", fillTypeIndex,
+                                 fillTypeIndex, false, 0,
+                                 D.deltaMoney(diag1098Farm, diag1098Money0),
+                                 D.deltaTank(vehicle, fillUnitIndex,
+                                             diag1098Tank0))
+                    end)
                 end
                 return applied
             end
@@ -9503,7 +10098,7 @@ function HookManager:installExternalFillHook()
     -- wap.sprayFillType at :926, the overlap prepend reads that stale UNKNOWN at
     -- the start of the NEXT pass and returns before its block decision, so that
     -- pass is unblocked and billed, and the one after blocks again. Suppression on
-    -- every other frame (Bob's trace, ledger 35d0dad).
+    -- every other frame (trace in ledger 35d0dad).
     --
     -- The correct type with zero usage keeps wap trackable, but computing the type
     -- without calling the original means copying about 40 lines of engine fill-type
@@ -9610,8 +10205,8 @@ end
 --     parameters say what the plan says;
 --   * the drain token, the external fill layer and the area hook record the
 --     actual litres and route the cycle (see those hooks).
--- The controller is TargetApplication; nothing runs unless its release gate is
--- open and the vehicle's AUTO is on.
+-- The controller is TargetApplication; nothing runs unless the vehicle's AUTO
+-- is on.
 
 --- The target controller this manager serves, or nil.
 function HookManager:getTargetApplication()
@@ -9653,7 +10248,7 @@ function HookManager:installTargetApplicationHooks()
     end
     self:installOwnedRegisteredFunctionLayer(Sprayer, "getSprayerUsage", makeTargetUsageWrapper, "sprayer",
         "Sprayer.getSprayerUsage (SF-73 owned target layer)")
-    SoilLogger.info("[OK] SF-73 target application installed (cycle start + owned usage layer; LOCKED by the release gate)")
+    SoilLogger.info("[OK] SF-73 target application installed (cycle start + owned usage layer)")
     return true
 end
 
@@ -9815,6 +10410,37 @@ end
 function HookManager.getNativeSprayRatePerHa(sprayer, fillTypeIndex)
     local fillScale, lps = HookManager.getSprayUsageTerms(sprayer, fillTypeIndex)
     return fillScale * lps * 36000
+end
+
+--- [#1063 W4] The 1.0x rate the map itself applies for a product, for the HUD's rate
+--- readout and ghost bar. It is the native rate the usage formula uses (the same
+--- getNativeSprayRatePerHa the coverage estimate reads), stated in the product's public
+--- unit: kilograms per hectare for the twelve dry products (litres x density, U2), litres
+--- per hectare for everything else. A product Soil registers drains exactly its
+--- BASE_RATES entry, so for those this is that entry; a base-game or map product (FERTILIZER,
+--- LIQUIDFERTILIZER, LIME, a map's own fill type) keeps the rate its own spray type
+--- carries, which BASE_RATES never claimed to measure. A product with no spray type has no
+--- rate here: nil is "unavailable", never a stand-in calibration.
+---@param sprayer table|nil  the sprayer, for its usage scale; nil reads the default scale
+---@param fillType table|nil a fill-type descriptor (name, index, massPerLiter)
+---@return table|nil rate { value = number, unit = "dry"|"liquid" }
+function HookManager.getMapBaseRate(sprayer, fillType)
+    if type(fillType) ~= "table" or type(fillType.index) ~= "number" then return nil end
+    local stm = g_sprayTypeManager
+    if stm == nil or type(stm.getSprayTypeByFillTypeIndex) ~= "function" then return nil end
+    local spT = stm:getSprayTypeByFillTypeIndex(fillType.index)
+    local lps = spT and spT.litersPerSecond
+    if type(lps) ~= "number" or lps ~= lps or lps <= 0 then return nil end
+
+    local litres = HookManager.getNativeSprayRatePerHa(sprayer, fillType.index)
+    if type(litres) ~= "number" or litres ~= litres or litres <= 0 then return nil end
+
+    local br = SoilConstants and SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.BASE_RATES
+    local entry = br and fillType.name and br[fillType.name]
+    return {
+        value = HookManager.massEquivalent(fillType, litres),
+        unit  = (entry and entry.unit) or "liquid",
+    }
 end
 
 ---@return boolean success
@@ -10718,7 +11344,7 @@ end
 -- preserver saves it at the start of the tick (_sfSavedSectionStates), and the stamp
 -- runs inside the same tick's onEndWorkAreaProcessing, before the preserver restores
 -- and clears it. So Soil's own See & Spray, Smart Sensor, overlap and boundary
--- suppressions keep stamping as before (Tyson's ruling, 2026-10-06, Option B).
+-- suppressions keep stamping as before (ruled 2026-10-06, Option B).
 --
 -- Only the stamp is filtered. getBoomCellPositions returns what it always did, so the
 -- boom paint and the burn metering that share its points are untouched, and with no

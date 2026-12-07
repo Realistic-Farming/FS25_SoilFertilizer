@@ -11,7 +11,7 @@
 -- middle of the boom lies inside it and a boom-wide work area holds a switched-off
 -- edge section in it. Both were stamped as sprayed.
 --
--- "Off" is Tyson's Option B (2026-10-06): the state a section had before Soil's own
+-- "Off" is Option B (2026-10-06): the state a section had before Soil's own
 -- per-tick section logic ran, as the section state preserver saves it. The player's
 -- width, the engine and another mod (a section-control mod writing section.isActive
 -- before the tick) count; Soil's own See & Spray, Smart Sensor, overlap and boundary
@@ -35,7 +35,7 @@
 -- lane sits at x = 25, so the 10 m columns are lateral [-25,-15], [-15,-5], [-5,5],
 -- [5,15] and [15,25].
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, tools/test/lua/MAINT-229-section_boom_world.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, tools/test/lua/MAINT-229-section_boom_world.lua
 
 local TICKS = SBW.TICKS
 local cpBoom, perSectionBoom, streumaster = SBW.cpBoom, SBW.perSectionBoom, SBW.streumaster

@@ -148,6 +148,7 @@ function SoilFertilitySystem.new(settings)
     -- Monotonic day of the last processed daily pass, for skipped-day catch-up.
     -- 0 means "not yet observed" so the first day-change never spuriously catches up.
     self.lastUpdateMonotonicDay = 0
+    self.frozenGround = FrozenGround ~= nil and FrozenGround.new() or nil  -- #1177
     -- SF-76 FIELD GENESIS: when active, the starting soil profile is seeded
     -- FROM TERRAIN (height-relative, slope, sink proximity) instead of the
     -- smooth regional gradient. Set by the manager on a NEW save (no soilData
@@ -164,8 +165,7 @@ function SoilFertilitySystem.new(settings)
     self.scanRetryAttempts = 0
     self.hookManager = HookManager.new()
     -- [SF-73] Target-accurate N/P/K: the resolver, the footprint and the results.
-    -- LOCKED behind ReleaseGate "sf73_target"; inert until a vehicle's AUTO is on
-    -- with the gate open and an N/P/K product in the cycle.
+    -- Inert until a vehicle's AUTO is on with an N/P/K product in the cycle.
     self.targetApplication = TargetApplication and TargetApplication.new(self) or nil
     -- Install early so custom fill types are in supportedFillTypes before Mission00.load
     -- restores vehicle fill levels from the savegame (fixes fertilizer disappearing on reload).
@@ -208,6 +208,11 @@ function SoilFertilitySystem.new(settings)
     -- [SG2-4c-3] Soil's `soil.groundCondition` property for StockGuard's SG-1: registered
     -- after the coordinator arms, withdrawn at unload or when a condition owner stands down.
     self.groundConditionProperty = GroundConditionProperty and GroundConditionProperty.new() or nil
+    -- Organic Origin Property: Soil's `harvestOrganicOriginV1` StockGuard SG-1
+    -- producer (MD-16's organic premium). Independent of the ground-condition
+    -- family: registered as soon as StockGuard's handle exists, not gated on the
+    -- coordinator arming.
+    self.organicOriginProperty = OrganicOriginProperty and OrganicOriginProperty.new(self.hookManager) or nil
     -- [SF-26] SPATIAL SCOUTING. The walked mask: per-farm, per-field walked
     -- cells that reveal the trouble's pattern where the player walked, on foot.
     -- Armed after the value maps initialize; its own bridges register in
@@ -320,33 +325,30 @@ function SoilFertilitySystem:initialize()
     -- every store method returns early SILENTLY on an unknown key. Without this the
     -- system would look healthy while recording nothing at all.
     --
-    -- RELEASE GATE: the ground-material family (SF-43/44/46/49) is LOCKED. When it
-    -- is not released, none of the four members arm, and every isArmed() check in the
-    -- hooks, bridges and readers goes inert - the family is not wired at all, exactly
-    -- as the release-gate design specifies. Arming is the single door.
-    if self.materialDown and ReleaseGate.isSystemLive("ground_material") then
+    -- Arming is the single door: a member that does not arm leaves every isArmed()
+    -- check in the hooks, bridges and readers inert.
+    if self.materialDown then
         self.materialDown:arm(self.valueMaps)
     end
     -- [SF-49] Armed after the sibling: it depends on that system being live, not
     -- merely present, and refuses to arm if it is not.
-    if self.materialWetness and ReleaseGate.isSystemLive("ground_material") then
+    if self.materialWetness then
         self.materialWetness:arm(self.valueMaps, self.materialDown, self)
     end
     -- [SF-44] Armed after the condition layer: depends on both sibling systems.
-    if self.hayBet and ReleaseGate.isSystemLive("ground_material") then
+    if self.hayBet then
         self.hayBet:arm(self.materialDown, self.materialWetness)
     end
     -- [SF-46] Armed after HayBet; depends on all three sibling systems.
-    if self.yardLadder and ReleaseGate.isSystemLive("ground_material") then
+    if self.yardLadder then
         self.yardLadder:arm(self.materialDown, self.materialWetness, self.hayBet)
     end
     -- [RSF-F208] Armed last in the family: the cells assert both condition layers
     -- share one geometry, the coordinator asserts both owners are armed, and the
-    -- admission interface publishes ONLY when the coordinator armed. Under the
-    -- gate, or on any refusal along that chain, getCapabilities() reports no
-    -- groundCondition and every consumer correctly treats Soil as absent for this
-    -- join. Absent is the normal path and it is what ships today.
-    if self.groundConditionCells and ReleaseGate.isSystemLive("ground_material") then
+    -- admission interface publishes ONLY when the coordinator armed. On any
+    -- refusal along that chain, getCapabilities() reports no groundCondition and
+    -- every consumer correctly treats Soil as absent for this join.
+    if self.groundConditionCells then
         if self.groundConditionCells:arm(self.valueMaps) and self.groundConditionCoordinator then
             if self.groundConditionCoordinator:arm(
                    self.groundConditionCells, self.materialDown, self.materialWetness, self)
@@ -357,19 +359,21 @@ function SoilFertilitySystem:initialize()
         end
     end
     -- [SG2-4c-3] Register `soil.groundCondition` with StockGuard when it published its
-    -- mission handle; the property refuses unless the coordinator armed, so a client, the
-    -- gate or any refusal above registers nothing. A separate registration from the
+    -- mission handle; the property refuses unless the coordinator armed, so a client or
+    -- any refusal above registers nothing. A separate registration from the
     -- admission interface: it moves no admissionRevision. StockGuard absent is the
     -- Soil-alone path.
     if self.groundConditionProperty and self.groundConditionCoordinator then
         self.groundConditionProperty:register(self.groundConditionCoordinator, g_currentMission)
     end
+    -- Register `harvestOrganicOriginV1` with StockGuard when it published its mission
+    -- handle. Only needs StockGuard itself, not the ground-condition coordinator.
+    if self.organicOriginProperty then
+        self.organicOriginProperty:register(g_currentMission)
+    end
     -- [SF-26] Armed after the value maps; reads diseasePressure for the truth
     -- sample and writes it back for the display compose.
-    -- RELEASE GATE: Read the Dirt (the walked mask + the kneel + the handful read)
-    -- is LOCKED; when not released, spatialScouting never arms and the kneel/mask/
-    -- handful all no-op through isArmed().
-    if self.spatialScouting and ReleaseGate.isSystemLive("read_the_dirt") then
+    if self.spatialScouting then
         self.spatialScouting:arm(self.valueMaps)
     end
 
@@ -462,6 +466,9 @@ function SoilFertilitySystem:delete()
     -- [SG2-4c-3] Withdraw the property before the layers it reads go.
     if self.groundConditionProperty then
         self.groundConditionProperty:withdraw("unload")
+    end
+    if self.organicOriginProperty then
+        self.organicOriginProperty:withdraw("unload")
     end
     self.hookManager:uninstallAll()
     if self.layerSystem then
@@ -1166,6 +1173,23 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.zoneYieldCaptureReady = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
     field.harvestUnderwriteProvenance = nil
+    -- A new crop cycle: its first harvest shifts the crop history.
+    -- false, not nil: nil means "an old save" to updateFieldNutrients. The first
+    -- sowing pass of the cycle records its day, and each pass records the sown crop.
+    -- Both tell a cut of the new crop from the rest of an old crop that is still
+    -- standing (see updateFieldNutrients).
+    if field.historyShiftedThisCycle ~= false or field.historyCycleSowDay == nil then
+        field.historyCycleSowDay = (g_currentMission and g_currentMission.environment
+                                    and g_currentMission.environment.currentDay) or 0
+    end
+    field.historyShiftedThisCycle = false
+    field.historyCycleCrop = nil
+    if seedsFruitType and g_fruitTypeManager then
+        local cycleDesc = g_fruitTypeManager:getFruitTypeByIndex(seedsFruitType)
+        if cycleDesc and cycleDesc.name and cycleDesc.name ~= "" then
+            field.historyCycleCrop = cycleDesc.name
+        end
+    end
 
     -- SF-18: opening (or extending) the establishment window. Every sowing pass
     -- extends, making re-drilling and multi-day drilling the same case.
@@ -1179,9 +1203,12 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     -- Record the crop being seeded so the HUD/map show it right away (#661). Live FieldState
     -- detection only returns the new crop once the sampled point (field centroid) has actually
     -- been seeded, so on a half-finished pass the readout fell back to lastCrop and showed the
-    -- PREVIOUS crop (e.g. "beans" while drilling wheat). sownCrop is a display-only bridge:
-    -- it does NOT touch the lastCrop rotation-history chain (kept intact for #204) and is
-    -- cleared on harvest. getFieldInfo prefers it over lastCrop when no live crop is detected.
+    -- PREVIOUS crop (e.g. "beans" while drilling wheat). sownCrop is a bridge to the crop in
+    -- the ground: it does NOT touch the lastCrop rotation-history chain (kept intact for #204)
+    -- and is cleared on harvest and by a full establishment kill (EstablishmentFailure
+    -- _recordFullKill). getFieldInfo prefers it over lastCrop when no live crop is detected.
+    -- Disease selection reads it too (the selectDisease callers, the hybrid strainForPair,
+    -- the scout report and the admin Set Disease list), so it is not display-only.
     if seedsFruitType and g_fruitTypeManager then
         local seedDesc = g_fruitTypeManager:getFruitTypeByIndex(seedsFruitType)
         if seedDesc and seedDesc.name and seedDesc.name ~= "" then
@@ -2441,9 +2468,7 @@ function SoilFertilitySystem:_updateActiveDisease(fieldId, field, season, isRain
         -- first), so a mode that decayed below threshold today reads as ineligible today.
         -- A hybrid is never reachable through selectDisease's weighted roll -- it is not in
         -- DISEASE_REGISTRY or any per-crop candidate list -- so this is its only door.
-        -- RELEASE GATE: the hybrid family (CD-10) is LOCKED; when not released, the pre-pass
-        -- never runs and a normal disease is rolled instead.
-        if ReleaseGate.isSystemLive("cd10_hybrids") then
+        do
             local hybridId = HybridStrains.selectOnset(field, currentDay)
             if hybridId then
                 field.activeDisease = hybridId
@@ -2455,7 +2480,9 @@ function SoilFertilitySystem:_updateActiveDisease(fieldId, field, season, isRain
 
         local _, isCool = self:_diseaseClimateNow(season)
         local seed = fieldId * 1000 + (currentDay or 0)
-        local picked = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isRaining, isCool, seed)
+        -- The crop in the ground, not last year's harvest. getFieldInfo uses the same fallback
+        -- when it detects no live crop.
+        local picked = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isRaining, isCool, seed)
         if picked then
             field.activeDisease = picked
             field.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(picked)
@@ -2488,7 +2515,7 @@ function SoilFertilitySystem:getScoutReport(fieldId)
             fieldId = fieldId,
             enabled = true,
             discovered = false,
-            crop = field.lastCrop,
+            crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
             fungicideActive = (field.fungicideDaysLeft or 0) > 0,
             fungicideDaysLeft = field.fungicideDaysLeft or 0,
         }
@@ -2512,7 +2539,7 @@ function SoilFertilitySystem:getScoutReport(fieldId)
         fungicideActive = (field.fungicideDaysLeft or 0) > 0,
         fungicideDaysLeft = field.fungicideDaysLeft or 0,
         diseaseId = field.activeDisease,
-        crop = field.lastCrop,
+        crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
     }
 
     if field.activeDisease then
@@ -2605,7 +2632,7 @@ end
 --- A refusal writes NOTHING, flips nothing, sends nothing and broadcasts nothing,
 --- and returns NO report at all (nil plus SCOUT_REFUSED): the current report would be
 --- the full truth once the owner has scouted, so a refused door must not read it
---- back (Bob, #998). On a client the same test runs against the synced farmland
+--- back (review of #998). On a client the same test runs against the synced farmland
 --- owner before the optimistic flip and the event; the server tests again from the
 --- sender's own player record.
 ---@param fieldId number
@@ -2702,7 +2729,7 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
     if not effDiseaseId then
         local season = self:_currentSeason()
         local _, isCool = self:_diseaseClimateNow(season)
-        effDiseaseId = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isWet, isCool,
+        effDiseaseId = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isWet, isCool,
             fieldId * 1000 + (self:_currentDay() or 0))
     end
 
@@ -2798,7 +2825,7 @@ function SoilFertilitySystem:debugSetDisease(fieldId, pressure, diseaseId)
     else
         local season = self:_currentSeason()
         local isWet, isCool = self:_diseaseClimateNow(season)
-        local picked = SoilDiseaseSystem.selectDisease(field.lastCrop, season, isWet, isCool,
+        local picked = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isWet, isCool,
             fieldId * 1000 + (self:_currentDay() or 0))
         field.activeDisease = picked
         field.activeDiseaseSeverity = picked and SoilDiseaseSystem.yieldSeverity(picked) or 1.0
@@ -2815,7 +2842,7 @@ function SoilFertilitySystem:debugSetDisease(fieldId, pressure, diseaseId)
 
     self:log("[DebugDisease] Field %d: pressure=%.0f disease=%s",
         fieldId, field.diseasePressure, tostring(field.activeDisease or "none"))
-    return true, { pressure = field.diseasePressure, disease = field.activeDisease, crop = field.lastCrop }
+    return true, { pressure = field.diseasePressure, disease = field.activeDisease, crop = field.sownCrop or field.lastCrop }
 end
 
 -- Hook delegate: called by HookManager on environment update
@@ -2839,6 +2866,7 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
             if elapsed > maxCatchup then elapsed = maxCatchup end
         end
         self.lastUpdateMonotonicDay = monoDay
+        if self.frozenGround ~= nil then self.frozenGround:closeDay() end  -- #1177
         self:updateDailySoil(elapsed)
         -- Advance organic transitions (uses the monotonic day internally).
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -2852,6 +2880,10 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
             if not okCd then self.cd15:fail("onDayChanged", errCd) end
         end
     end
+
+    -- #1177: after the day close (the new day's first hour is the new day's) and
+    -- before the leach (so a reload's first frame already knows the ground).
+    if self.frozenGround ~= nil then self.frozenGround:sampleHour(currentDay, env) end
 
     -- Rain effects (+ SCS-001 irrigation-driven leaching)
     -- #740: getEffectiveRainScale is the real weather, topped up by the short-month climate
@@ -3741,28 +3773,49 @@ function SoilFertilitySystem:rerollAllFields()
     return count
 end
 
--- Re-roll the starting soil profile of every field the local player's farm does NOT
--- own, leaving owned fields (and all the fertilisation work done on them) untouched.
--- Companion to rerollAllFields for players who want to vary the rest of the map after
--- the 2.4.2.6 spread change without wiping the soil they built up themselves (#632).
--- Ownership is read via g_farmlandManager:getFarmlandOwner, the same idiom the spray
--- hook uses. If the player's farm can't be resolved we abort rather than risk wiping
--- owned fields. Returns: rerolled count, skipped (owned) count.
-function SoilFertilitySystem:rerollUnownedFields()
-    local playerFarmId = g_currentMission and g_currentMission:getFarmId()
-    if not playerFarmId or playerFarmId == 0 then
-        SoilLogger.warning("rerollUnownedFields: no valid player farm id - aborting to protect owned fields")
-        return 0, 0
-    end
+-- B5 for rerollUnownedFields: is this NPC-managed ground (kept)? A bridge that raises
+-- keeps the field too, the same fail-closed rule as the owner read. A method, not a
+-- file-level local: the bench joins many src files into one chunk, and Lua 5.1 allows
+-- only 200 locals in a chunk's main function.
+function SoilFertilitySystem:_rerollKeepsNpcGround(fieldId)
+    if not NpcSoilBridge then return false end
+    local ok, isNpc = pcall(NpcSoilBridge.isNPCManaged, NpcSoilBridge, fieldId)
+    return (not ok) or isNpc == true
+end
 
-    local rerolled, skipped = 0, 0
+-- Re-roll the starting soil profile of every field that NO farm owns, leaving owned
+-- fields (and all the fertilisation work done on them) untouched. Companion to
+-- rerollAllFields for players who want to vary the rest of the map after the 2.4.2.6
+-- spread change without wiping the soil they built up themselves (#632).
+--
+-- "Unowned" means FarmlandManager:getFarmlandOwner answers NO_OWNER_FARM_ID (0), the
+-- engine's answer for land nobody has bought (and for unknown ids). It does NOT mean
+-- "not owned by the farm running the command": on a multiplayer server that reading
+-- re-rolled every other farm's fields along with the open land. Anything that is not a
+-- clean 0 (a farm id, nil, a non-number, a getter that raises) is treated as owned and
+-- kept, and an NPC-bridge lookup that raises keeps the field too. With no farmland
+-- manager at all nothing can be proven unowned, so we abort.
+-- Contract (mission) fields are unowned land, so they ARE re-rolled.
+-- Returns: rerolled count, skipped (owned or NPC-managed) count, list of re-rolled field
+-- ids; nil, reason on abort.
+function SoilFertilitySystem:rerollUnownedFields()
+    local fm = g_farmlandManager
+    if fm == nil or type(fm.getFarmlandOwner) ~= "function" then
+        SoilLogger.warning("rerollUnownedFields: farmland manager unavailable - aborting to protect owned fields")
+        return nil, "the farmland manager is not available"
+    end
+    local noOwner = (FarmlandManager ~= nil and type(FarmlandManager.NO_OWNER_FARM_ID) == "number")
+        and FarmlandManager.NO_OWNER_FARM_ID or 0
+
+    local rerolled, skipped, rerolledIds = 0, 0, {}
     for fieldId, field in pairs(self.fieldData) do
         if type(fieldId) == "number" and type(field) == "table" then
-            local owner = g_farmlandManager and g_farmlandManager:getFarmlandOwner(fieldId)
-            if owner == playerFarmId then
-                -- Player's own field - leave its soil and progress alone.
+            local ok, owner = pcall(fm.getFarmlandOwner, fm, fieldId)
+            if not ok or owner ~= noOwner then
+                -- Owned by some farm (any farm, not only ours), or the owner could not
+                -- be read: leave its soil and progress alone.
                 skipped = skipped + 1
-            elseif NpcSoilBridge and NpcSoilBridge:isNPCManaged(fieldId) == true then
+            elseif self:_rerollKeepsNpcGround(fieldId) then
                 -- B5: designated NPC ground is SKIPPED, never rerolled. This
                 -- protects the disease/pest reservoir history the feature exists
                 -- to create.
@@ -3789,11 +3842,12 @@ function SoilFertilitySystem:rerollUnownedFields()
                     TargetApplication.freezeBaseline(field)
                 end
                 rerolled = rerolled + 1
+                rerolledIds[#rerolledIds + 1] = fieldId
             end
         end
     end
-    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned", rerolled, skipped)
-    return rerolled, skipped
+    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned or NPC-managed", rerolled, skipped)
+    return rerolled, skipped, rerolledIds
 end
 
 -- ── Zone Data Pre-Population ──────────────────────────────────────────────────
@@ -4621,6 +4675,103 @@ function SoilFertilitySystem:vmLocalBump(worldX, worldZ, deltas, radius, fieldId
     end
 end
 
+--- [SF-2m] The value-map keys the sprayer pass writes once per pixel (_nutrientPassStrip).
+SoilFertilitySystem.PASS_NUTRIENT_KEYS = { "nitrogen", "phosphorus", "potassium", "organicMatter" }
+
+--- [SF-2m] N, P, K and organic matter for one sprayer tick, one pass's dose per pixel:
+--- the pass write #1125 gave pH (PositionalPH _phPassStrip), on its own anchor
+--- (field._nutrientPass). The tick that starts a pass, or follows a jump of more than
+--- three boom lengths, sets the anchor and drops its dose: that spray fell behind the
+--- line, on ground no quad will cover. A tick that moves the boom less than
+--- PASS_MIN_TRAVEL holds the anchor and carries its dose. A tick that moves it further
+--- closes the quad from the anchor line to its own line and adds the carried dose's
+--- density (dose over the quad's area) once to every pixel whose centre lies inside
+--- it, each through a square well inside that pixel. Successive quads share edges, so
+--- each pixel centre of a pass is in exactly one of them. A pause longer than
+--- PASS_GAP_MS, a product change or time going backwards ends the pass.
+---@return string 'seeded' | 'reset' | 'held' | 'written' | 'empty'
+function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs)
+    local pass = field._nutrientPass
+    if pass == nil or pass.product ~= sd.product or pass.time == nil
+        or nowMs < pass.time or (nowMs - pass.time) > PositionalPH.PASS_GAP_MS then
+        pass = { product = sd.product, carry = {} }
+        field._nutrientPass = pass
+    end
+    pass.time = nowMs
+
+    local anchor = pass.anchor
+    if anchor == nil then
+        pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
+        pass.carry = {}
+        return 'seeded'
+    end
+
+    -- Tip pairing, as paintBoomStrip pairs them (RSF-836): the endpoints arrive in
+    -- either order, so take whichever pairing moved less.
+    local dxS = (ax - anchor.ax) + (bx - anchor.bx)
+    local dzS = (az - anchor.az) + (bz - anchor.bz)
+    local dxW = (ax - anchor.bx) + (bx - anchor.ax)
+    local dzW = (az - anchor.bz) + (bz - anchor.az)
+    if dxW * dxW + dzW * dzW < dxS * dxS + dzS * dzS then
+        ax, az, bx, bz = bx, bz, ax, az
+        dxS, dzS = dxW, dzW
+    end
+    local travel = math.sqrt(dxS * dxS + dzS * dzS) * 0.5
+    if travel > boomLen * 3 then
+        pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
+        pass.carry = {}
+        return 'reset'
+    end
+
+    local carry = pass.carry
+    carry.nitrogen      = (carry.nitrogen or 0)      + sd.dN
+    carry.phosphorus    = (carry.phosphorus or 0)    + sd.dP
+    carry.potassium     = (carry.potassium or 0)     + sd.dK
+    carry.organicMatter = (carry.organicMatter or 0) + sd.dOM
+    if travel < PositionalPH.PASS_MIN_TRAVEL then return 'held' end
+
+    local quad = {
+        { x = anchor.ax, z = anchor.az }, { x = anchor.bx, z = anchor.bz },
+        { x = bx, z = bz }, { x = ax, z = az },
+    }
+    local twice = 0
+    for i = 1, 4 do
+        local p, q = quad[i], quad[i % 4 + 1]
+        twice = twice + (p.x * q.z - q.x * p.z)
+    end
+    local areaM2 = math.abs(twice) * 0.5
+    if areaM2 <= boomLen * 0.02 then return 'held' end
+
+    pass.carry = {}
+    pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
+
+    local vm = self.valueMaps
+    local grain = vm ~= nil and type(vm.getGrainMetres) == "function" and vm:getGrainMetres() or nil
+    local cells = PositionalPH.centresInQuad(quad, grain, vm ~= nil and vm.terrainSize or nil)
+    if #cells == 0 then return 'empty' end
+    local r = grain * PositionalPH.CELL_HALF
+    local perArea = sd.area / (areaM2 / 10000)
+    local rawSpan = SoilValueMaps ~= nil and SoilValueMaps.RAW_SPAN or nil
+    for _, key in ipairs(SoilFertilitySystem.PASS_NUTRIENT_KEYS) do
+        local value = (carry[key] or 0) * perArea
+        if value ~= 0 then
+            -- Round each pixel's write to the nearest raw step (2026-10-16):
+            -- addPaintStrip floors toward zero, which under-applied every pass by up to
+            -- one step. Half a step added away from zero turns that floor into rounding.
+            local entry = rawSpan ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry(key) or nil
+            local def = entry ~= nil and entry.def or nil
+            if def ~= nil and def.maxVal ~= nil and def.minVal ~= nil then
+                local half = 0.5 * (def.maxVal - def.minVal) / rawSpan
+                value = value + (value > 0 and half or -half)
+            end
+            for _, c in ipairs(cells) do
+                vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, value)
+            end
+        end
+    end
+    return 'written'
+end
+
 --- Paint the sprayer's real boom strip into the value maps additively as a
 --- SWEPT QUAD (RSF-762). Each frame with a valid dose paints the parallelogram
 --- between the last PAINTED boom line and the current boom line, then advances
@@ -4677,6 +4828,19 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
         sd.dPH = 0
     end
 
+    -- [SF-2m] N, P, K and organic matter go on their own pass anchor too, one pass's
+    -- dose per pixel (_nutrientPassStrip). They are consumed here every tick, so the
+    -- strip below writes them only when the positional pass helpers are not loaded.
+    if (sd.dN ~= 0 or sd.dP ~= 0 or sd.dK ~= 0 or sd.dOM ~= 0)
+        and PositionalPH ~= nil and type(PositionalPH.centresInQuad) == "function" then
+        self:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs)
+        sd.dN, sd.dP, sd.dK, sd.dOM = 0, 0, 0, 0
+        -- The boom took this tick's dose, so the narrow-tool dot in applyFertilizer defers.
+        field._vmBoomPaintTime = nowMs
+        local minimapLayer = g_SoilFertilityManager and g_SoilFertilityManager.soilMinimapLayer
+        if minimapLayer then minimapLayer:markDirty() end
+    end
+
     local anchor = field._vmLastBoomLine
     local sx, sz, wx, wz, hx, hz
     local areaM2
@@ -4730,6 +4894,8 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
         local areaHa = areaM2 / 10000
         local scale = sd.area / areaHa
         local vm = self.valueMaps
+        -- [SF-2m] N, P, K and OM normally went to _nutrientPassStrip above and are 0
+        -- here; these strip writes are reached only when PositionalPH is not loaded.
         if sd.dN  ~= 0 then vm:addPaintStrip("nitrogen",      sx, sz, wx, wz, hx, hz, sd.dN  * scale) end
         if sd.dP  ~= 0 then vm:addPaintStrip("phosphorus",    sx, sz, wx, wz, hx, hz, sd.dP  * scale) end
         if sd.dK  ~= 0 then vm:addPaintStrip("potassium",     sx, sz, wx, wz, hx, hz, sd.dK  * scale) end
@@ -5669,7 +5835,6 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
     -- in updateDailySoil ahead of the batch). Protection fence is LAW inside.
     -- Neutral when absent / no snapshot / protected field.
     if g_server ~= nil and NeighbourCrossing and NeighbourCrossing.ENABLED
-       and ReleaseGate.isSystemLive("spatial_soil")
        and self._neighbourSnapshot and self._neighbourSnapshot[fieldId] then
         local hookMgr = self.hookManager
         if hookMgr then
@@ -5683,10 +5848,7 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
     -- (the daily pass is server-authoritative), after the field aggregate is
     -- settled. The field-level model is untouched; this adds only WHERE the
     -- pressure lands and how it moves. Neutral when disabled or no cells.
-    -- RELEASE GATE: the spatial-soil family (SF-19 and the drop) is LOCKED; when not
-    -- released the per-cell distribution never runs and pressure stays field-level.
-    if g_server ~= nil and SpatialPressures and SpatialPressures.ENABLED
-       and ReleaseGate.isSystemLive("spatial_soil") then
+    if g_server ~= nil and SpatialPressures and SpatialPressures.ENABLED then
         local poly = self:_getFieldPolyVerts(fieldId, field)
         SpatialPressures:run(self, fieldId, field, currentDay, poly,
             self._neighbourSnapshot and self._neighbourSnapshot[fieldId])
@@ -5766,6 +5928,39 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
 end
 
 
+--- Potassium leach factor for a field's soil class (SoilConstants.RAIN.K_LEACH_BY_SOIL),
+--- plus the class it used. Probe order mirrors HookManager:_seedRateSoilFactor
+--- (getFieldSoilType, then getSoilType). Neutral 1.0 / nil when SCS is not installed, throws,
+--- or returns a class the table does not list, so those fields leach as before. SCS
+--- switched off in its settings still reports the class (as for seed rate and wetness).
+--- Called per field on the leach path, so: no closures, and each method is checked
+--- before it is called (SCS has no getSoilType today; calling nil through pcall would
+--- raise and catch an error for every field on every rainy frame).
+---@param fieldId number
+---@return number factor
+---@return string|nil soilClass
+function SoilFertilitySystem:potassiumLeachSoilFactor(fieldId)
+    local tbl = SoilConstants.RAIN and SoilConstants.RAIN.K_LEACH_BY_SOIL
+    if not tbl then return 1.0, nil end
+    local csMgr = g_currentMission and g_currentMission.cropStressManager
+    if not csMgr then return 1.0, nil end
+    local soilClass
+    if type(csMgr.getFieldSoilType) == "function" then
+        local ok, a = pcall(csMgr.getFieldSoilType, csMgr, fieldId)
+        if ok and type(a) == "string" then soilClass = a end
+    end
+    if soilClass == nil and type(csMgr.getSoilType) == "function" then
+        local ok2, b = pcall(csMgr.getSoilType, csMgr, fieldId)
+        if ok2 and type(b) == "string" then soilClass = b end
+    end
+    if soilClass == nil then return 1.0, nil end
+    soilClass = string.lower(soilClass)
+    local f = tbl[soilClass]
+    if type(f) ~= "number" or f < 0 then return 1.0, nil end
+    return f, soilClass
+end
+
+
 -- Apply rain effects
 -- PHASE 1: Only leach owned/active fields - unowned parcels don't need
 -- per-frame nutrient calculations since no player is managing them.
@@ -5786,6 +5981,8 @@ local RWE_LEACH_MULTIPLIERS = {
 -- When SCS is absent (moisture nil) this is byte-identical to the original rain-only leach.
 function SoilFertilitySystem:applyRainEffects(dt, rainScale)
     if not self.settings.enabled or not self.settings.rainEffects then return end
+    -- #1177: frozen ground takes in no water. Covers both callers (rain, SCS moisture).
+    if self.frozenGround ~= nil and self.frozenGround:isFrozen() then return end
     rainScale = rainScale or 0
 
     local rain = SoilConstants.RAIN
@@ -5868,8 +6065,13 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
 
                 local leachFactor = drive * baseFactor * scsMoistureMult
                 if leachFactor > 0 then
-                    field.nitrogen   = math.max(limits.MIN, field.nitrogen   - (leachFactor * rain.NITROGEN_MULTIPLIER))
-                    field.potassium  = math.max(limits.MIN, field.potassium  - (leachFactor * rain.POTASSIUM_MULTIPLIER))
+                    -- N loses at the field's blended source rate
+                    -- (anhydrous slow ... AN fast); 1.0 = upstream when no source recorded.
+                    local nLeach = leachFactor * rain.NITROGEN_MULTIPLIER * (field.nLeachMult or 1.0)
+                    -- K is held on clay exchange sites and washes through sand; scales K only.
+                    local kLeach = leachFactor * rain.POTASSIUM_MULTIPLIER * self:potassiumLeachSoilFactor(fieldId)
+                    field.nitrogen   = math.max(limits.MIN, field.nitrogen   - nLeach)
+                    field.potassium  = math.max(limits.MIN, field.potassium  - kLeach)
                     field.phosphorus = math.max(limits.MIN, field.phosphorus - (leachFactor * rain.PHOSPHORUS_MULTIPLIER))
                     -- [SF-79] pH acidification goes through the positional writer.
                     if type(self._phApplyField) == "function" then
@@ -5892,9 +6094,9 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
                         if SpatialNutrients and SpatialNutrients.ENABLED
                            and field._snBands and #field._snBands > 1 then
                             SpatialNutrients:queueBandedDelta(self, fieldId, field,
-                                "nitrogen",  -(leachFactor * rain.NITROGEN_MULTIPLIER))
+                                "nitrogen",  -nLeach)
                             SpatialNutrients:queueBandedDelta(self, fieldId, field,
-                                "potassium", -(leachFactor * rain.POTASSIUM_MULTIPLIER))
+                                "potassium", -kLeach)
                             -- pH rides the same banded distribution downward.
                             SpatialNutrients:queueBandedDelta(self, fieldId, field,
                                 "pH",        -(leachFactor * rain.PH_ACIDIFICATION))
@@ -5903,8 +6105,8 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
                             self:_vmQueueFieldDelta(field, "phosphorus", -(leachFactor * rain.PHOSPHORUS_MULTIPLIER))
                             self:_vmFlushFieldDeltas(fieldId, field)
                         else
-                            self:_vmQueueFieldDelta(field, "nitrogen",   -(leachFactor * rain.NITROGEN_MULTIPLIER))
-                            self:_vmQueueFieldDelta(field, "potassium",  -(leachFactor * rain.POTASSIUM_MULTIPLIER))
+                            self:_vmQueueFieldDelta(field, "nitrogen",   -nLeach)
+                            self:_vmQueueFieldDelta(field, "potassium",  -kLeach)
                             self:_vmQueueFieldDelta(field, "phosphorus", -(leachFactor * rain.PHOSPHORUS_MULTIPLIER))
                             self:_vmQueueFieldDelta(field, "pH",         -(leachFactor * rain.PH_ACIDIFICATION))
                             self:_vmFlushFieldDeltas(fieldId, field)
@@ -5941,20 +6143,88 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
         return
     end
 
+    -- A cut with no area, or with no pixel scale, depletes nothing and returns before
+    -- lastCrop and lastHarvest are written. Return before the history shift too: else
+    -- the shift (and the cycle flag) runs with no record, and the next cut shifts again.
+    if not area or not (area > 0) then return end   -- also stops a NaN area
+    if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then
+        SoilLogger.debug("updateFieldNutrients: getFruitPixelsToSqm unavailable - skipping depletion for field %d", fieldId)
+        return
+    end
+
     -- Shift crop history ONCE per harvest event (lastCrop → lastCrop2 → lastCrop3).
     -- updateFieldNutrients fires many times during a single harvest (addCutterArea is
     -- per-cut, see Step 1), so an unguarded shift pushes the SAME crop into lastCrop2 and
     -- lastCrop3 within one harvest - faking a 3-season monoculture and a false rotation
-    -- fatigue penalty (#638). A genuine new harvest event = the crop differs from the last
-    -- recorded crop, OR this harvest is on a later game day than the previous record. Both
-    -- conditions collapse the repeated per-cut calls (same crop, same day) into one shift,
-    -- while still recording back-to-back same-crop seasons so fatigue detection works.
+    -- fatigue penalty (#638). The first guard was a day rule: shift when the crop differs
+    -- from the last recorded crop, OR this harvest is on a later game day than the
+    -- previous record.
+    --
+    -- The day rule alone shifted AGAIN on the first cut after midnight of one harvest,
+    -- which put the standing crop in lastCrop2 (false Fatigue). historyShiftedThisCycle
+    -- is set at the first cut and cleared (false) at sowing, so one sowing-to-harvest
+    -- cycle shifts one time. The rules, in order:
+    --   - a different crop from lastCrop always shifts, so a missed sowing of a new
+    --     crop cannot freeze the history;
+    --   - a perennial forage (PERENNIAL_FORAGE_NAMES) is cut again and again with no
+    --     sowing between: a cut shifts when more than one period passed since the last
+    --     cut. A cut that continues past midnight, or after a short pause for rain, is
+    --     the same cut. Fatigue never applies to a perennial forage, so this rule only
+    --     keeps its history display. Other crops that regrow use the rules below;
+    --   - the flag is clear, but this cut is the rest of the old standing crop: no
+    --     shift, and the flag stays clear for the new crop. That is so when the next
+    --     crop sown is a different crop (historyCycleCrop) and half a year (6 periods)
+    --     or less passed since the last cut. It is also so when 2 periods or less
+    --     passed since the first sowing pass of the cycle (historyCycleSowDay): no
+    --     crop can be ready that soon. The fastest crops (soybean, spinach) need 3
+    --     period changes from sowing to harvest, so at least 2 periods and 1 day; in
+    --     the DAILY growth mode, at least 3 days. Examples: the same crop drilled
+    --     behind the combine, a seeder whose root is over this field, or a rain pause
+    --     after such a sowing;
+    --   - the flag is clear: shift (the first cut of the cycle);
+    --   - the flag is set, or nil (an old save, or no sowing or harvest since this
+    --     build): shift only when more than half a year (6 periods) passed since the
+    --     last cut. That is a new crop that no sowing reached, for example a crop that
+    --     the game planted on land that no farm owns (FieldManager NPC fields) and that
+    --     a harvest mission cut, or a crop set with gsFieldSetState. A shorter gap is
+    --     the same harvest, also when it continues past midnight or after a pause.
     local currentDay = (g_currentMission and g_currentMission.environment
                         and g_currentMission.environment.currentDay) or 0
-    if field.lastCrop ~= fruitDesc.name or field.lastHarvest ~= currentDay then
+    local shiftedThisCycle = field.historyShiftedThisCycle
+    local daysSinceCut = currentDay - (field.lastHarvest or 0)
+    local daysPerPeriod = (g_currentMission and g_currentMission.environment
+                           and g_currentMission.environment.daysPerPeriod) or 1
+    local halfYearDays = 6 * daysPerPeriod
+    local growthMode = g_currentMission and g_currentMission.missionInfo
+                       and g_currentMission.missionInfo.growthMode
+    local noCropReadyDays = (GrowthMode ~= nil and growthMode == GrowthMode.DAILY) and 2
+                            or 2 * daysPerPeriod
+    local forageCut = SoilConstants.PERENNIAL_FORAGE_NAMES ~= nil
+        and SoilConstants.PERENNIAL_FORAGE_NAMES[string.lower(fruitDesc.name or "")] == true
+    local newHarvestEvent
+    local markCycle = true
+    if field.lastCrop ~= fruitDesc.name then
+        newHarvestEvent = true
+    elseif forageCut then
+        newHarvestEvent = daysSinceCut > daysPerPeriod
+    elseif shiftedThisCycle == false and field.historyCycleCrop ~= nil
+           and field.historyCycleCrop ~= fruitDesc.name and daysSinceCut <= halfYearDays then
+        newHarvestEvent = false
+        markCycle = false
+    elseif shiftedThisCycle == false and field.historyCycleSowDay ~= nil
+           and (currentDay - field.historyCycleSowDay) <= noCropReadyDays then
+        newHarvestEvent = false
+        markCycle = false
+    elseif shiftedThisCycle == false then
+        newHarvestEvent = true
+    else
+        newHarvestEvent = daysSinceCut > halfYearDays
+    end
+    if newHarvestEvent then
         field.lastCrop3 = field.lastCrop2
         field.lastCrop2 = field.lastCrop
     end
+    if markCycle then field.historyShiftedThisCycle = true end
 
     -- Look up crop-specific extraction rates (how much N/P/K this crop removes from soil)
     -- Different crops have different nutrient demands:
@@ -5970,19 +6240,10 @@ function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harve
     -- (1 = crop present), NOT actual grain volume. Area is always the reliable value.
     -- factor = areaHa / fieldAreaHa  =>  proportional slice of field depleted this call.
     local fieldAreaHa = (field.fieldArea and field.fieldArea > 0) and field.fieldArea or 1.0
-    local factor
-    local areaHa = 0
-    if area and area > 0 then
-        if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then
-            SoilLogger.debug("updateFieldNutrients: getFruitPixelsToSqm unavailable - skipping depletion for field %d", fieldId)
-            return
-        end
-        areaHa = MathUtil.areaToHa(area, g_currentMission:getFruitPixelsToSqm())
-        factor = (areaHa / fieldAreaHa) * SoilConstants.HARVEST_HA_FACTOR
-        SoilLogger.debug("Harvest factor: area=%.0fpx areaHa=%.6f fieldHa=%.2f factor=%.6f", area, areaHa, fieldAreaHa, factor)
-    else
-        return
-    end
+    -- (A cut with no area, or with no pixel scale, returned above.)
+    local areaHa = MathUtil.areaToHa(area, g_currentMission:getFruitPixelsToSqm())
+    local factor = (areaHa / fieldAreaHa) * SoilConstants.HARVEST_HA_FACTOR
+    SoilLogger.debug("Harvest factor: area=%.0fpx areaHa=%.6f fieldHa=%.2f factor=%.6f", area, areaHa, fieldAreaHa, factor)
 
     -- Step 2: Apply difficulty multiplier
     -- Simple (0.7x): 30% less depletion, easier for new players
@@ -6237,8 +6498,8 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
     -- Every independent physical consequence stays (nutrient buffer, the coarse
     -- field N/P/K/OM scalars, positional pH/OM, burn, organic input, coverage);
     -- only the legacy per-pixel N/P/K writes are replaced by the target's frozen
-    -- polygon writer, and the volume-based "fully treated" notice is not a crop
-    -- window outcome, so it is not shown. The area hook names the field.
+    -- polygon writer. The pass-coverage notice is shown, worded for the AUTO target
+    -- rate (#1063 W2). The area hook names the field.
     local sf73 = self._sf73TargetField ~= nil and self._sf73TargetField == fieldId
 
     local field = self:getOrCreateField(fieldId, true)
@@ -6463,7 +6724,18 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         end
 
         local tunFert = getTuningMult(self.settings, "tuningFertilizerEfficiency", "RATE_MULT")
+        -- blend the field's N-source leach multiplier toward this
+        -- product, weighted by the N points actually added (after the 100 cap).
+        local nBefore = field.nitrogen
         if entry.N then field.nitrogen   = math.min(limits.MAX, field.nitrogen   + entry.N * factor * tunFert) end
+        do
+            local nAdded = field.nitrogen - nBefore
+            local srcMult = SoilConstants.N_SOURCE_LEACH and SoilConstants.N_SOURCE_LEACH[fillType.name]
+            if nAdded > 0 and srcMult then
+                local old = field.nLeachMult or 1.0
+                field.nLeachMult = (nBefore * old + nAdded * srcMult) / (nBefore + nAdded)
+            end
+        end
         if entry.P then field.phosphorus = math.min(limits.MAX, field.phosphorus + entry.P * factor * tunFert) end
         if entry.K then field.potassium  = math.min(limits.MAX, field.potassium  + entry.K * factor * tunFert) end
         -- [SF-79] pH is NOT mutated as a field scalar here. The positional writer
@@ -6671,35 +6943,74 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
 
     field.fertilizerApplied = (field.fertilizerApplied or 0) + liters
 
-    -- Check for "Field fully treated" notification (once per field per day at 90% threshold)
-    -- Skip notification for crop-protection products (INSECTICIDE, FUNGICIDE, HERBICIDE) -
-    -- they share FERTILIZER_PROFILES entries for pest/disease reduction but are not fertilizers,
-    -- so "fully treated with INSECTICIDE" would be misleading and incorrect.
+    -- #1063 part 3 (W3): the pass-coverage notice (checkPassCoverageNotice below).
+    -- Crop-protection products (INSECTICIDE, FUNGICIDE, HERBICIDE) share
+    -- FERTILIZER_PROFILES entries for pest/disease reduction but are not fertilizers,
+    -- so they get no notice. An SF-73 target cycle gets it too, since W2 counts its
+    -- coverage as ground; its sentence names the AUTO target rate.
     local isCropProtection = (
         (SoilConstants.PEST_PRESSURE    and SoilConstants.PEST_PRESSURE.INSECTICIDE_TYPES    and SoilConstants.PEST_PRESSURE.INSECTICIDE_TYPES[fillType.name])    or
         (SoilConstants.DISEASE_PRESSURE and SoilConstants.DISEASE_PRESSURE.FUNGICIDE_TYPES   and SoilConstants.DISEASE_PRESSURE.FUNGICIDE_TYPES[fillType.name])    or
         (SoilConstants.WEED_PRESSURE    and SoilConstants.WEED_PRESSURE.HERBICIDE_TYPES      and SoilConstants.WEED_PRESSURE.HERBICIDE_TYPES[fillType.name])
     )
-    if not isCropProtection and not sf73 then
-        local baseRateEntry = SoilConstants.SPRAYER_RATE.BASE_RATES[fillType.name] or
-                             SoilConstants.SPRAYER_RATE.BASE_RATES.DEFAULT
-        local targetVolume = areaInHa * baseRateEntry.value
-        local coverageThreshold = targetVolume * SoilConstants.SPRAYER_RATE.FERTILIZER_COVERAGE_THRESHOLD
-
-        local minCoverage = SoilConstants.COVERAGE and SoilConstants.COVERAGE.MIN_FULL_CREDIT or 0.70
-        -- RSF-F196 U3 (site 2 of 4): the buffer is litres (U1, unchanged) and the
-        -- threshold is derived from a kg/ha rate, so the litres convert first.
-        if massEquivalent(fillType, field.nutrientBuffer[fillTypeIndex]) >= coverageThreshold and
-           (field.coverageFraction or 0) >= minCoverage then
-            local today = (g_currentMission and g_currentMission.environment and
-                           g_currentMission.environment.currentDay) or 0
-            if not self.fertNotifyShown then self.fertNotifyShown = {} end
-            if self.fertNotifyShown[fieldId] ~= today then
-                self:showNotification(g_i18n:getText("sf_notify_treated_title"), string.format(g_i18n:getText("sf_notify_treated_body"), fieldId, fillType.name))
-                self.fertNotifyShown[fieldId] = today
-            end
-        end
+    if not isCropProtection then
+        self:checkPassCoverageNotice(fieldId, field, fillType)
     end
+end
+
+--- #1063 part 3 (W3; Design's answer of 2026-10-02, section 2): the pass-coverage notice
+--- that replaced "Field %d fully treated with %s".
+---
+--- It fires once per field, product and in-game day, when the CURRENT product's pass
+--- coverage (sessionCoverageFraction, which the product-switch reset of #442 and #1145
+--- keeps to one product) reaches FERTILIZER_COVERAGE_THRESHOLD, at whatever rate the
+--- player chose. It states the coverage and the selected rate, and says "estimated" when
+--- the coverage was worked out from litres rather than counted from boom cells (no
+--- _geometricCoverageOwner). It no longer compares the product's litres with a 1.0x
+--- BASE_RATES dose (RSF-F196 U3 site 2, retired for this notice only), so it never claims
+--- that a full dose went down or that N/P/K needs were met.
+---
+--- The rate is the multiplier the sprayer hook read from the rate manager for this tick
+--- (_passRateMult, set beside that lookup and cleared after the hook's pcall). With no
+--- rate in reach the notice is not shown, rather than claim x1.00. An SF-73 target cycle
+--- (_passRateTarget, set and cleared beside it) has no selected rate: its sentence says
+--- the AUTO target rate instead (#1063 W2).
+---@param fieldId  number
+---@param field    table  self.fieldData[fieldId]
+---@param fillType table  the credited product's fill type
+function SoilFertilitySystem:checkPassCoverageNotice(fieldId, field, fillType)
+    if type(field) ~= "table" or type(fillType) ~= "table" then return end
+    if field.sessionLastProduct ~= fillType.name then return end
+    local autoTarget = self._passRateTarget == true
+    local rate = self._passRateMult
+    if not autoTarget and (type(rate) ~= "number" or rate ~= rate or rate <= 0 or rate == math.huge) then return end
+    local coverage = field.sessionCoverageFraction or 0
+    local target = SoilConstants.SPRAYER_RATE.FERTILIZER_COVERAGE_THRESHOLD or 0.90
+    if coverage < target then return end
+
+    local today = (g_currentMission and g_currentMission.environment and
+                   g_currentMission.environment.currentDay) or 0
+    if type(self.fertNotifyShown) ~= "table" then self.fertNotifyShown = {} end
+    local shown = self.fertNotifyShown[fieldId]
+    if type(shown) ~= "table" or shown.day ~= today then
+        shown = { day = today }
+        self.fertNotifyShown[fieldId] = shown
+    end
+    if shown[fillType.name] then return end
+    shown[fillType.name] = true
+
+    local estimated = not field._geometricCoverageOwner
+    local pct = math.floor(math.min(1.0, coverage) * 100 + 0.5)
+    local name = fillType.title or fillType.name
+    local body
+    if autoTarget then
+        local bodyKey = estimated and "sf_notify_pass_body_target_est" or "sf_notify_pass_body_target"
+        body = string.format(g_i18n:getText(bodyKey), fieldId, name, pct)
+    else
+        local bodyKey = estimated and "sf_notify_pass_body_est" or "sf_notify_pass_body"
+        body = string.format(g_i18n:getText(bodyKey), fieldId, name, pct, rate)
+    end
+    self:showNotification(g_i18n:getText("sf_notify_treated_title"), body)
 end
 
 -- =========================================================
@@ -6750,22 +7061,10 @@ function SoilFertilitySystem:isTargetModeForDisplay(vehicle)
     return ok and on == true
 end
 
---- Whether SF-73's release lock is open on this peer, for the HUD's target block
---- (section 7): the same fail-closed switch as target mode (TA:isGateOpen). The opt-in
---- it reads is a synced setting, so a client answers as its server does. Locked, the
---- HUD draws today's panel and nothing new.
-function SoilFertilitySystem:isTargetGateOpen()
-    local ta = self.targetApplication
-    if ta == nil or type(ta.isGateOpen) ~= "function" then return false end
-    local ok, open = pcall(ta.isGateOpen, ta)
-    return ok and open == true
-end
-
 --- [W1b] The field's last confirmed target footprint outcome (REACHED, a shortfall, or a
---- post-spend failure), a copy, for the PDA; nil while SF-73 is locked or when this peer has
---- seen none since load or join. Display only: one footprint's result, never a field claim.
+--- post-spend failure), a copy, for the PDA; nil when this peer has seen none since
+--- load or join. Display only: one footprint's result, never a field claim.
 function SoilFertilitySystem:getLastTargetPassForField(fieldId)
-    if not self:isTargetGateOpen() then return nil end
     local ta = self.targetApplication
     if ta == nil or type(ta.getLastOutcomeForField) ~= "function" then return nil end
     local ok, r = pcall(ta.getLastOutcomeForField, ta, fieldId)
@@ -6775,10 +7074,9 @@ end
 
 --- [PDA pause] The field's last no-crop pause (an AUTO refusal for no growing crop on this
 --- field), a copy carrying `notedAt` and the `fieldCrop` stamp it was noted under, for the PDA;
---- nil while SF-73 is locked or when this peer has seen none since load or join. Display only.
+--- nil when this peer has seen none since load or join. Display only.
 --- getLastTargetPassForField above stays outcomes only.
 function SoilFertilitySystem:getLastTargetPauseForField(fieldId)
-    if not self:isTargetGateOpen() then return nil end
     local ta = self.targetApplication
     if ta == nil or type(ta.getLastPauseForField) ~= "function" then return nil end
     local ok, r = pcall(ta.getLastPauseForField, ta, fieldId)
@@ -6788,10 +7086,9 @@ end
 
 --- [W1b] The refusal reason a player surface names for a target result (the one display
 --- order the HUD and the PDA read, TargetNutrientCore.REASON_DISPLAY_ORDER), so another
---- mod's view (FarmTablet, W1c) names the same reason. nil while SF-73 is locked, for an
+--- mod's view (FarmTablet, W1c) names the same reason. nil for an
 --- outcome, or for a result with no reason it knows.
 function SoilFertilitySystem:getTargetPrimaryReason(result)
-    if not self:isTargetGateOpen() then return nil end
     if TargetNutrientCore == nil or type(TargetNutrientCore.primaryReason) ~= "function" then return nil end
     local ok, reason = pcall(TargetNutrientCore.primaryReason, result)
     if ok then return reason end
@@ -6800,15 +7097,11 @@ end
 
 --- Read contract 2 (SF-73 section 6): the crop-need answer. FIELD_REPORT from the
 --- field scalars without coordinates; strict LOCAL map truth with them.
---- Unavailable (nil) while SF-73's release lock is closed, on the same switch as target
---- mode (TA:isGateOpen, fail-closed): the readers (SeasonalCropStress, DairyCore) keep
---- their complete legacy paths and move to crop windows when SF-73 unlocks (Design, on
---- #1029).
+--- The readers (SeasonalCropStress, DairyCore) move to crop windows on this answer and
+--- keep their complete legacy paths for a nil one (Design, on #1029).
 function SoilFertilitySystem:getCropNutrientRelationship(fieldId, x, z)
     local ta = self.targetApplication
     if ta == nil then return nil end
-    local okGate, open = pcall(ta.isGateOpen, ta)
-    if not okGate or open ~= true then return nil end
     local ok, r = pcall(ta.getCropNutrientRelationship, ta, fieldId, x, z)
     if ok then return r end
     return nil
@@ -6962,6 +7255,32 @@ local function _soilApplyCappedReduction(dailyTable, fieldId, proposedRed, maxDa
     local clamped = math.min(proposedRed, remaining)
     entry.applied = entry.applied + clamped
     return clamped
+end
+
+--- #1145: clear this field's overlap record (and session coverage) the moment a
+--- product switch is detected, independent of whether a tick has sprayed anything
+--- yet. The existing #442 reset below (inside trackSprayerCoverage) needs liters > 0
+--- to fire, but Overlap Prevention can suppress every section before that ever
+--- happens, once the previous product already finished covering the field - a
+--- deadlock with no way out until day change or plowing. HookManager's overlap gate
+--- calls this first, from the pending fill type alone, so the switch can never block
+--- on its own stale coverage. sessionLastProduct is deliberately left untouched: the
+--- #442 check below still needs to see the OLD name once liters > 0, so it reruns
+--- this same reset (now a no-op) and then writes the new name itself, same as always.
+---@param fieldId number
+---@param fillTypeName string
+function SoilFertilitySystem:clearOverlapOnProductChange(fieldId, fillTypeName)
+    local field = self.fieldData[fieldId]
+    if not field then return end
+    if not fillTypeName or not field.sessionLastProduct or fillTypeName == field.sessionLastProduct then
+        return
+    end
+    field.sessionCoverageHa       = 0
+    field.sessionCoverageFraction = 0
+    field.sessionCoverageCells    = {}
+    field.sessionOverlapOdo, field.sessionOverlapBy = nil, nil
+    field._geometricCoverageOwner = nil
+    field.sprayTrailPts           = nil
 end
 
 --- Track sprayer coverage using liters consumed per tick as a proxy for area sprayed.
@@ -7583,13 +7902,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     -- collapses to the single-chemical path when it is.
     local blendPartners = SoilBlends.getPartners(chemId)
 
-    -- RELEASE GATE: the tank-mix family (CD-12) is LOCKED. When not released, a blend
-    -- fill type degrades to the generic fungicide path: rateName stays FUNGICIDE, no
-    -- lastFungicide tag, no max-over-partners control, and its resistance partners are
-    -- NOT split (a blend is not a real chemical until CD-12 releases). The fill type
-    -- itself still exists (registered at load) but behaves inert, per the design doc.
-    local blendsLive = ReleaseGate.isSystemLive("cd12_tank_mixes")
-    if blendPartners and blendsLive then
+    if blendPartners then
         -- The blend carries its own calibrated rate (the mean of its partners'), so the
         -- meter denominator below is the blend's pass and not generic FUNGICIDE's.
         rateName = chemId
@@ -7609,9 +7922,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             -- earns full control while one fresh mode earns half. Without it, max-over-partners
             -- composed with the hybrid's flat 0.25 category default means a two-chemical mix
             -- answers a hybrid no better than one jug. No-op on ordinary diseases.
-            if ReleaseGate.isSystemLive("cd10_hybrids") then
-                best = best * HybridStrains.freshModeFactor(field, field.activeDisease, blendPartners)
-            end
+            best = best * HybridStrains.freshModeFactor(field, field.activeDisease, blendPartners)
             effectiveness = (effectiveness or 1.0) * best
         end
     elseif chemId and SoilConstants.FUNGICIDE_CATALOG[chemId] then
@@ -7621,9 +7932,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             local control = SoilDiseaseSystem.effectiveness(chemId, field.activeDisease) or 1.0
             -- CD-10: one jug spans one mode, so against a two-mode hybrid it earns half
             -- control at best. This is the asymmetry that makes mixing worth doing.
-            if ReleaseGate.isSystemLive("cd10_hybrids") then
-                control = control * HybridStrains.freshModeFactor(field, field.activeDisease, { chemId })
-            end
+            control = control * HybridStrains.freshModeFactor(field, field.activeDisease, { chemId })
             effectiveness = (effectiveness or 1.0) * control
         end
     end
@@ -7677,10 +7986,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     -- which would collapse the denominator and re-create the saturation this fixes.
     -- CD-12: the partners this pass builds on. A single chemical is the one-element case and
     -- collapses to exactly the arithmetic that shipped before blends existed.
-    -- RELEASE GATE: when CD-12 is locked, a blend is not a real chemical, so it builds
-    -- no split resistance - the partner set collapses to the blend's own name (which has
-    -- no mode, so the loop simply finds nothing to build).
-    local resistParts = (blendPartners and blendsLive) and blendPartners or { chemId }
+    local resistParts = blendPartners or { chemId }
     local partnerCount = #resistParts
 
     local isOrganicField = field.organic ~= nil
@@ -7689,11 +7995,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     local doseFactor = math.min(1.0, (liters or 0) / targetVol)
     local bestFactor = nil
 
-    -- RELEASE GATE: the disease-resistance family (CD-9) is LOCKED. When not
-    -- released, resistance never accumulates and effectiveness is never reduced by
-    -- it: a sprayed fungicide behaves as the stable generic baseline. CD-10 hybrids
-    -- and CD-12 blend handling ride this same family and are gated with it.
-    if ReleaseGate.isSystemLive("cd9_resistance") then
+    do
         for _, partner in ipairs(resistParts) do
             local mode = self.getModeForFillType(partner)
             if mode then
@@ -7777,11 +8079,51 @@ end
 --- (soil is tracked per field, not per zone, and yield is field-average by design),
 --- but metering by duration makes the *magnitude* proportional to the over-applied
 --- area for a given boom, so a small/brief overlap no longer craters the field.
+--- Is there a burnable (established, uncut) crop under the sprayer?
+--- Same verdict the lime/organic amendment burn uses (isAmendmentBurnRisk). Cached per
+--- game tick because applyBurnEffect runs once per boom section. True when the ground
+--- cannot be read, so a failed lookup never silently removes the upstream burn.
+---@param field table
+---@return boolean
+function SoilFertilitySystem:_burnCropEstablishedAtSpray(field)
+    local now = (g_currentMission and g_currentMission.time) or 0
+    if field._burnCropCheckTime == now then return field._burnCropCheckResult end
+
+    local result = true
+    local spx, spz = self._lastSprayX, self._lastSprayZ
+    if spx and spz and FieldState and FruitType then
+        local ok, fs = pcall(function()
+            local s = FieldState.new()
+            s:update(spx, spz)
+            return s
+        end)
+        if ok and fs then
+            if fs.fruitTypeIndex ~= nil and fs.fruitTypeIndex ~= FruitType.UNKNOWN then
+                result = self:isAmendmentBurnRisk(fs.fruitTypeIndex, fs.growthState)
+            else
+                result = false
+            end
+        end
+    end
+    field._burnCropCheckTime   = now
+    field._burnCropCheckResult = result
+    return result
+end
+
 ---@param fieldId number
 ---@param rateMultiplier number The actual rate multiplier used (e.g. 1.5)
-function SoilFertilitySystem:applyBurnEffect(fieldId, rateMultiplier)
+---@param fillTypeName string|nil product name, scales the N drain by the product's N content
+function SoilFertilitySystem:applyBurnEffect(fieldId, rateMultiplier, fillTypeName)
     local field = self.fieldData[fieldId]
     if not field then return end
+
+    -- A rate burn needs a leaf canopy to scorch. On bare, cut or
+    -- seedling-stage ground a heavy P/K/N pass is just a build application, so it
+    -- neither burns nor opens a burn pass. Unknown crop state keeps upstream behaviour.
+    if not self:_burnCropEstablishedAtSpray(field) then
+        field._lastBurnTickTime = nil
+        return
+    end
 
     local burnCfg = SoilConstants.SPRAYER_RATE
     local limits  = SoilConstants.NUTRIENT_LIMITS
@@ -7818,6 +8160,13 @@ function SoilFertilitySystem:applyBurnEffect(fieldId, rateMultiplier)
     end
 
     -- ── This tick's slice, clamped to the remaining per-pass budget ───────────
+    -- N drain scales with the product's N content (potash/MAP ~ 0,
+    -- urea/UAN/AN/anhydrous = full). pH drop is left as upstream.
+    local prof = fillTypeName and SoilConstants.FERTILIZER_PROFILES[fillTypeName]
+    if prof then
+        fullN = fullN * math.min(1.0, (prof.N or 0) / (burnCfg.BURN_N_SCALE_REF or 100))
+    end
+
     local frac   = math.min(1.0, dt / fullMs)
     local phDrop = math.min(fullPh * frac, math.max(0.0, fullPh - (field._burnPassPh or 0)))
     local nDrain = math.min(fullN  * frac, math.max(0.0, fullN  - (field._burnPassN  or 0)))
@@ -8437,6 +8786,18 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         coverageFraction        = field.coverageFraction or 0,
         sessionCoverageFraction = field.sessionCoverageFraction or 0,
         sessionLastProduct      = field.sessionLastProduct,
+        -- #1063: true when the pass coverage above was worked out from litres rather than
+        -- counted from boom cells, the test the pass-coverage notice uses for "estimated".
+        -- The owner flag is server state, so this reads true on a client too, and before the
+        -- first boom cell is counted, after a reload and after a product switch. Read it only
+        -- together with a session coverage above 0 (the HUD's Pass line and the sprayer panel's
+        -- cells both do); on a client, where no sync carries the session coverage, that is
+        -- never so, the HUD draws no Pass line and the panel shows 0% with no "~". One gap is
+        -- known: on a sectioned rig the first metres of a pass are counted by the 2 m overlap
+        -- cells before the first 10 m cell sets the owner, so in those first metres the flag reads
+        -- true with a small coverage above 0 and the labels say estimated (owed, MAINTENANCE
+        -- row of 2026-11-20).
+        sessionCoverageEstimated = not field._geometricCoverageOwner,
         compaction = posCompaction or (field.compaction or 0),
         fromZoneCell = fromZoneCell,
         needsFertilization = needsFert,
@@ -8517,6 +8878,7 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
     -- [SF-73] The unknown-N/P/K schema marker: this save carries the field-owned
     -- N/P/K baselines, so a missing one on load is unavailable, never re-frozen.
     setXMLInt(xmlFile, key .. "#sf73UnknownNPK", 1)
+    if self.frozenGround ~= nil then self.frozenGround:saveXML(xmlFile, key) end  -- #1177
 
     -- OM-213 organic premium provenance ledger (farm-level; rides this file as the
     -- safety copy, the same one StateLedger's block mirrors).
@@ -8538,6 +8900,16 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             setXMLString(xmlFile, fieldKey .. "#lastCrop", field.lastCrop or "")
             setXMLString(xmlFile, fieldKey .. "#lastCrop2", field.lastCrop2 or "")
             setXMLString(xmlFile, fieldKey .. "#lastCrop3", field.lastCrop3 or "")
+            -- Three states: absent (nil, old rule), 0 (false), 1 (true).
+            if field.historyShiftedThisCycle ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle", field.historyShiftedThisCycle and 1 or 0)
+            end
+            if field.historyCycleCrop ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#historyCycleCrop", field.historyCycleCrop)
+            end
+            if field.historyCycleSowDay ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay", field.historyCycleSowDay)
+            end
             setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
             setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
             setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
@@ -8559,6 +8931,10 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             -- clients never compute onset, so it is deliberately not synced.
             if (field.hybridBlockedUntilDay or 0) > 0 then
                 setXMLInt(xmlFile, fieldKey .. "#hybridBlockedUntilDay", field.hybridBlockedUntilDay)
+            end
+            -- blended N-source leach multiplier (server-side only, not synced)
+            if field.nLeachMult and math.abs(field.nLeachMult - 1.0) > 0.001 then
+                setXMLFloat(xmlFile, fieldKey .. "#nLeachMult", field.nLeachMult)
             end
             -- CD-9: Serialize per-MOA resistance as comma-separated mode:score pairs
             if field.resistance then
@@ -8663,7 +9039,9 @@ end
 
 -- Load from XML file
 function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
-    if not xmlFile then return end
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua. A bad
+    -- handle must not reach the reset below: it would erase every field in memory.
+    if xmlFile == nil or xmlFile == 0 then return end
 
     local defaults = SoilConstants.FIELD_DEFAULTS
     self.fieldData = {}
@@ -8683,6 +9061,7 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
     -- [SF-73] The unknown-N/P/K marker, with one reader: the per-field baseline
     -- rule below (TargetApplication.applyLoadedBaseline).
     local sf73Marked = (getXMLInt(xmlFile, key .. "#sf73UnknownNPK") or 0) == 1
+    if self.frozenGround ~= nil then self.frozenGround:loadXML(xmlFile, key) end  -- #1177
 
     -- OM-213 organic premium provenance ledger (absent on older saves = empty).
     if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -8733,6 +9112,7 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             end)(),
             lastFungicide = getXMLString(xmlFile, fieldKey .. "#lastFungicide"),
             hybridBlockedUntilDay = getXMLInt(xmlFile, fieldKey .. "#hybridBlockedUntilDay"),
+            nLeachMult = getXMLFloat(xmlFile, fieldKey .. "#nLeachMult"),   -- 
             -- CD-9: Deserialize per-MOA resistance from comma-separated mode:score pairs
             resistance = (function()
                 local rt = {}
@@ -8772,6 +9152,19 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             sessionCoverageCells = {},
             sessionLastProduct = nil,
         }
+        -- An old soilData.xml has no attribute: the flag stays nil.
+        local historyShifted = getXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle")
+        if historyShifted ~= nil then
+            self.fieldData[fieldId].historyShiftedThisCycle = (historyShifted == 1)
+        end
+        local historyCycleCrop = getXMLString(xmlFile, fieldKey .. "#historyCycleCrop")
+        if historyCycleCrop ~= nil and historyCycleCrop ~= "" then
+            self.fieldData[fieldId].historyCycleCrop = historyCycleCrop
+        end
+        local historyCycleSowDay = getXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay")
+        if historyCycleSowDay ~= nil then
+            self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
+        end
 
         -- Organic certification state (leaves the field conventional if absent)
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -8869,7 +9262,7 @@ end
 --- the ceiling, and at DECAY_MONTHLY that is roughly a year of game time to clear.
 ---
 --- RULED (Arissani, 2026-08-01): the player never made that choice, the bug did, so the
---- fields should not stay burned. Shape ruled by Tyson the same day: clear rather than
+--- fields should not stay burned. Shape ruled the same day: clear rather than
 --- rescale. Rescaling sounds gentler but the inflation factor is UNKNOWABLE -- it depended
 --- on boom width and framerate -- so any divisor would be invented. And only ~3 days
 --- separate the two builds, in which honest accrual could reach at most a pass or two out
@@ -8985,6 +9378,7 @@ function SoilFertilitySystem:getSoilStateTable()
     -- [SF-73] sf73UnknownNPK mirrors the XML root marker the same way.
     local out = { lastUpdateDay = self.lastUpdateDay or 0, f66ResistanceReset = 1, sf79PHSchema = 1,
                   sf73UnknownNPK = 1, fields = {} }
+    if self.frozenGround ~= nil then out.frozenGround = self.frozenGround:toTable() end  -- #1177
     if type(self.fieldData) ~= "table" then return out end
 
     for fieldId, field in pairs(self.fieldData) do
@@ -9061,6 +9455,16 @@ function SoilFertilitySystem:getSoilStateTable()
                 end
                 e.sf79PHPending = pt
             end
+            -- The crop-cycle flag (matches XML save); nil is left out.
+            if type(field.historyShiftedThisCycle) == "boolean" then
+                e.historyShiftedThisCycle = field.historyShiftedThisCycle
+            end
+            if type(field.historyCycleCrop) == "string" then
+                e.historyCycleCrop = field.historyCycleCrop
+            end
+            if type(field.historyCycleSowDay) == "number" then
+                e.historyCycleSowDay = field.historyCycleSowDay
+            end
             -- Organic certification sub-table (only when present).
             if field.organic then
                 e.organic = {
@@ -9111,9 +9515,11 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
 
     if type(data) ~= "table" then
         self.lastUpdateDay = _curDay
+        if self.frozenGround ~= nil then self.frozenGround:fromTable(nil) end  -- #1177
         return 0
     end
     self.lastUpdateDay = data.lastUpdateDay or _curDay
+    if self.frozenGround ~= nil then self.frozenGround:fromTable(data.frozenGround) end  -- #1177
     self:_beginF66ResistanceRelief((data.f66ResistanceReset or 0) == 1)
     -- [SF-79] The schema marker, with the same one reader as the XML load: the
     -- per-field seed freeze below. Two sources, either one marks:
@@ -9203,6 +9609,16 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 sessionCoverageCells  = {},
                 sessionLastProduct    = nil,
             }
+            -- An old snapshot has no key: the flag stays nil.
+            if type(e.historyShiftedThisCycle) == "boolean" then
+                f.historyShiftedThisCycle = e.historyShiftedThisCycle
+            end
+            if type(e.historyCycleCrop) == "string" and e.historyCycleCrop ~= "" then
+                f.historyCycleCrop = e.historyCycleCrop
+            end
+            if type(e.historyCycleSowDay) == "number" then
+                f.historyCycleSowDay = e.historyCycleSowDay
+            end
             -- Organic certification (leaves the field conventional if absent).
             if e.organic and e.organic.state and e.organic.state ~= "" then
                 f.organic = {
@@ -9325,8 +9741,8 @@ end
 --- Compact the strip a heavy vehicle drove over: the 2 m pixels whose centres lie
 --- in the rectangle `width` wide from (x0, z0) to (x1, z1). Each pixel gains once
 --- per game day. The per-pixel points are scaled to the strip width so the same
---- driving moves the field average as much as the 10 m cells did (Tyson,
---- 2026-10-14): a 10 m cell was credited about 10 m of width per step.
+--- driving moves the field average as much as the 10 m cells did
+--- (2026-10-14): a 10 m cell was credited about 10 m of width per step.
 ---@param x0 number  segment start (world)
 ---@param z0 number
 ---@param x1 number  segment end (world)
@@ -9434,7 +9850,7 @@ end
 --- Compaction relief under one work area of a subsoiler, a plow-action tool or a
 --- grassland weeder: every 2 m pixel whose centre lies in `quad` goes to 0. A pass
 --- cleared its 10 m cells before the move to 2 m, because the relief hooks run every
---- tick; on 2 m it clears the ground the tool really worked (Tyson, 2026-10-15). It
+--- tick; on 2 m it clears the ground the tool really worked (2026-10-15). It
 --- is idempotent, so the many ticks a work area spends over a pixel need no dedup.
 ---@param quad table  4 world vertices {x=,z=} in perimeter order
 ---@return number pixels relieved
@@ -9482,7 +9898,7 @@ end
 --- The average is DERIVED as compactionSum / compactionTotalCells, so the sum is faded
 --- by the same ratio as the average or a later pixel write would re-derive the old
 --- average (the "decompaction reset on the next wheel pass" report, nemrod153). The
---- map fades each pixel by the same ratio (Tyson, 2026-10-14: proportional per
+--- map fades each pixel by the same ratio (2026-10-14: proportional per
 --- pixel), through banded passes once the pending fade reaches MAP_DECAY_STEP.
 ---@param field table  fieldData entry
 ---@param reductionPoints number  points to shave off the field-average compaction

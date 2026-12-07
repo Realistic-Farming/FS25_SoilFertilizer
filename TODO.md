@@ -25,7 +25,8 @@
 - [x] SF-77 topography cache (2026-08-12): `TopographyCache.lua`, the load-time terrain grid (adaptive 12-48 m cell, floor rounding, 180k cap, row-major) built once at map load with per-cell height, slope class, sink and distance-to-water; terrain edits mark cells stale via the terrainDeformationSyncer listener; stale answers are shaped defaults never nil; the static water-dist table persists via its own StateLedger module and delivers via NetworkSync. Consumers: SF-76 first, SCS-042 second. Neutral until a consumer wires in. 54 assertions in SF-77-topography_cache_spec_test.lua. Merged to development in PR #823.
 - [x] SF-76 field genesis (2026-08-12): a new save's starting soil is seeded from terrain (height-relative, slope, sink proximity; from SF-77's cache when present, one direct sample when not). `_genesisDeviation` replaces the regional term in `_computeInitialSoil` only when `genesisActive`; same amplitude bounds, noise and clamps untouched. Manager arms genesis on a new save (no soilData.xml, server-only) with a deterministic savegame-directory-hash seed. Existing saves untouched (zero writes). 23 assertions in SF-76-field_genesis_spec_test.lua. PR feat/SF76 open.
 - [~] Text fitting helper for raw renderText (SF #771): `UIHelper.fitText(text, size, maxWidth, minSizeFactor, ellipsis)` returns fitted text plus the size to draw at, mirroring TextElement RESIZE. `UIHelper.renderTextFitted` is the drop-in for a renderText call with a known width. `SoilSettingsPanel:drawText` takes an optional `maxWidth` and is wired. 38 assertions in text_fitting_771_test.lua. Also added `getfenv`/`setfenv` shims to the test prelude, since FS25 is Lua 5.1 and the harness is fengari 5.3, and UIHelper publishes its handle via `getfenv(0)`.
-- [ ] Adopt the fitting helper in the remaining raw renderText surfaces (#771 follow-up): `SoilHUD.lua` (31 calls, the surface actually in the reporter's screenshot), `SoilMapOverlay.lua` (14), `SoilHarvesterPanel.lua` (14), `SoilSprayerInfoPanel.lua` (11), `SoilVariableRatePanel.lua` (5), `SoilSmartSensorPanel.lua` (4), `SoilMinimapLayer.lua` (2), `SoilTuningPanel.lua` (1), `SoilCropTuningPanel.lua` (1). Each needs a per-column width decided at the call site, which is why it is not a mechanical sweep.
+- [x] Soil HUD fitted text (#771, the surface in the reporter's screenshot): every translated text run on the HUD monitor and the sprayer rate panel is drawn through `SoilHUD.drawFitted`, which gives it the width it has (shrink down to 70 percent, then an ellipsis; a run that fits is drawn exactly as before). Where a left and a right text share a row the right one is fitted first (at most 45 percent of the row) and the left one gets what is left: title and status badge, field and crop, the N/P/K and pH value and status, the pressure rows' label and value. Five raw calls stay on purpose (the sixth `renderText(` in the file is the helper's own): the coverage rows and the target rows (already drawn smaller to fit), the single-letter N/P/K label and the numeric rate readouts. 109 assertions in SF-771-soilhud_text_fitting_test.lua, from the real update and drawPanel with English and long translations, recording the colour and bold state each run is drawn with (it fails 30 rows on the development source), and a 41-mutant battery, mutate_sf771.py, that kills 39 and records 2 as equivalent by construction. Not proved: real glyph widths (the bench uses a linear width model) and the look on screen.
+- [ ] Adopt the fitting helper in the remaining raw renderText surfaces (#771 follow-up, 54 calls counted 2026-11-21): `SoilMapOverlay.lua` (16), `SoilHarvesterPanel.lua` (14), `SoilSprayerInfoPanel.lua` (11), `SoilVariableRatePanel.lua` (5), `SoilSmartSensorPanel.lua` (4), `SoilMinimapLayer.lua` (2), `SoilTuningPanel.lua` (1), `SoilCropTuningPanel.lua` (1). Each needs a per-column width decided at the call site, which is why it is not a mechanical sweep.
 - [x] Dry products haulable (SF #773, Arissani PARITY ruling): added `BULK` and `AUGERWAGON` category lines to `fillTypes.xml` covering UREA AN AMS MAP DAP POTASH POLIFOSKA GYPSUM COMPOST BIOSOLIDS CHICKEN_MANURE PELLETIZED_MANURE, matching the two transport categories vanilla FERTILIZER sits in. `isBulkType="true"` was already set on all twelve and is not the transport gate. Extension is additive, verified at `FillTypeManager.lua:145` and `:85`. Liquid half already satisfied via the existing LIQUIDFERTILIZER line. Reporter kylemeyer13 asked only for BULK; AUGERWAGON is included because parity with vanilla FERTILIZER is the ruling and vanilla FERTILIZER is in both. Built on development, PR open.
 - [x] Organic market premium provenance (OM-213, SF half): the farm-level organic share accumulator for MarketDynamics' OrganicPremium modifier. `OrganicCertification:recordHarvest` folds each harvest pass into `organicFraction[farmId][fillTypeIndex]` (D1 blend, certified field = organic) from the combine's engine-passed `farmId`/`outputFillType`; `getFarmOrganicFraction` publishes the share; persists via soilData.xml and the StateLedger block. 20 assertions in om_213_organic_premium_test.lua (runs the real MarketEngine). Built on development, PR open.
 - [x] Spray-paint streak re-fix (RSF-762): `SoilValueMaps:addPaintStrip` (additive parallelogram painter) + `paintBoomStrip` as a swept quad (prev painted line to current, no overlap, self-heals failed ticks, mass-conserving dose with the strip's own area as denominator). `markBoomCells` is now coverage-only. 34 assertions across the rewritten spray_paint_735_test.lua and rsf_762_spray_paint_strip_test.lua. Built on development, PR open.
@@ -142,6 +143,7 @@
 ## Drilling-window advisory (2026-08-14)
 - [x] Advisory verdict from the SCS rain outlook + moisture vs kill condition; three hedged strings in 26 languages; SF field-info line; silent without SCS.
 - [x] 5 assertions; suite 2944/0.
+- [x] 2026-11-21, MAINTENANCE row 200: the row says the word once. The field info's Drilling row is a label ("Drilling") and a value, and every verdict also began with "Drilling: ", so it read "Drilling   Drilling: good window ahead". The three verdict strings (`sf_notify_drill_good`, `_risky`, `_forecast_only`, used by that row only) dropped the prefix in all 27 language files ("Good window ahead", "Risky, rain likely before emergence", "Forecast only, soil moisture unknown"); every file carried the English text, so the edit is the same in each. `MAINT-200-drilling_row_wording_test.lua`: the real `buildFieldInfoLines` for each of the three verdicts in each of the 27 languages (84 rows fail on the development files). Not proved: how the row looks in the game's field info panel.
 - [~] In-game; FarmTablet mirror (hub read of the same surface).
 
 ## SF-55 traffic on wet ground (2026-08-14)
@@ -381,3 +383,191 @@
 - [x] `src/disease/CD15Grid.lua`: `newWalk` / `walkNext` / `walkDone`, a walk in `orderedCells` order that copies a tile's keys on entry and allocates nothing per cell. `src/disease/CD15Model.lua`: SETTLE walks. `src/disease/CD15Day.lua`: `snapshotSources` walks and makes a table only for a source. `src/disease/CD15Admission.lua`: discovery walks the rows (`d.rowWalk`, skip-ahead to a saved cursor) and skips cells admitted as new rows earlier in the same call.
 - [x] Bar `SF-1128-cd15_store_walk_entry_test.lua` (32 rows; over 300 updates development calls `orderedCells` 264 times, the fix 0).
 - [~] In game (owed): TESTING row 585.
+
+## N, P, K and organic matter one dose per pixel (step 2b, 2026-10-16)
+
+- [x] `src/SoilFertilitySystem.lua`: `_nutrientPassStrip` (own anchor `field._nutrientPass`, reusing PositionalPH's pass constants and `centresInQuad`; each pixel written through a square inside it, rounded to the nearest raw step); `paintBoomStrip` hands N, P, K and OM to it whenever PositionalPH is loaded, the old strip stays as the fallback.
+- [x] Bar `SF-2m-nutrient_whole_pixel_dose_entry_test.lua` (39 rows; development fails 15).
+- [ ] Step 3, the pressures, then step 4, retiring zone data.
+- [~] In game (owed): TESTING row 589.
+
+## 2026-10-16 (Fred (via Desk)): ViabilityMask pass in slices (#1128)
+
+- [x] `src/ViabilityMask.lua`: `startPass` / `stepPass` (ENUMERATE, OWNERS, COMMIT), `runPass` runs both at once; `_beginEnumeration` / `_enumerateSome` (resumable, owners kept as the lowest farmland id per square); fixed-size `carrierOwnershipHash` and `planContentHash`; `_commitFarmland` cancels on a token or geometry change since enumeration. `src/SoilFertilityManager.lua`: `update` steps the pass.
+- [x] Bar `SF-1128-viability_pass_slices_entry_test.lua` (113 rows; development fails 18).
+- [ ] Plan memory on large maps: one region per 2 m square stays in Lua (about 2.6 million on Midwest Moraines). Measure in game; the brief allows a measured execution-grain coarsening.
+- [~] In game (owed): TESTING row 590, and the Wizard workshop's same-save Moraines test.
+
+## 2026-11-11 (Fred (via Desk)): organic origin from the birth's place (MD-16 chain, StockGuard #75)
+
+- [x] `src/OrganicOriginProperty.lua`: `birthPosition(context)` reads `context.report.outcomeEvidence.vehiclePosition` (StockGuard #75), finite x and z only; `resolveFieldId(context)` looks up the field there; `resolveActingVehicle` and its `g_currentMission.controlledVehicle` read are gone (no assignment of that field anywhere in the decompiled dataS/scripts).
+- [x] Bar `organic-origin-property_spec_test.lua`, TRANSFORM group T1 to T11 (development fails 6).
+- [~] In game (owed): the TESTING row for this PR, single player and dedicated server, with StockGuard #75.
+
+## 2026-11-16 (Fred (via Desk)): the player's vehicle read from the player (MAINTENANCE row 326)
+
+- [x] `SoilUtils.getLocalPlayerVehicle()` and `SoilUtils.getLocalPlayerVehicleCamera()` (the vehicle's `getActiveCamera()`; FS25 has no `spec_cameraSystem`); used by `SoilHUD:enterEditMode` and `SoilHUD:update`, `SoilSprayerDebug` (`src/main.lua`) and the native FIELD INFO hook's position helper (`HookManager`). Bar `MAINT-326-local_player_vehicle_entry_point_test.lua` (19 rows; development fails 8).
+- [ ] The five remaining `controlledVehicle` reads (`SoilSettingsGUI.lua:313`, `:1658`, `:1857`, `SoilHUD.lua:1341`, `SoilSettingsPanel.lua:1326`) are benign or dead fallbacks; retire them when those files are next touched.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-17 (Fred (via Desk)): the credited litres leave the tank (#1154)
+
+- [x] `HookManager.lua`: `applySingle` counts the litres the credit applied (`sfCreditedLiters`), the area hook hands them on after its closure (`_sfCreditedLitersThisTick`, never for an SF-73 target dose), and `HookManager.drainCreditedLitres` takes them out of the spray vehicle from the drain-token hook's append when `wap.isActive` is false. Bar `SF-1154-credit_without_native_drain_entry_point_test.lua` (29 assertions; development fails 12, 16 of 16 mutants killed).
+- [ ] Engine-side cause on the reporter's sprayer: which spray-type slots its work areas bind (game 1.25.1.0 asks each work area's own slot). Waiting on the reporter's vehicle or his base-game-product test; the root fix (names on every bound slot) only if that confirms it.
+- [~] In game (owed): the TESTING row for this PR, a sprayer pass on 1.25.1.0 with the tank level read before and after.
+
+## 2026-11-17 (Fred (via Desk)): the one-time #1154 diagnostic line
+
+- [x] `HookManager.logInactiveWorkAreasOnce` (called from `drainCreditedLitres`): one `[#1154 diag]` line per sprayer model per session, three at most, naming each spray work area's slot, the slot's listed fill types and whether the slot and the area count as active. Bar rows J0 to J12 in `SF-1154-credit_without_native_drain_entry_point_test.lua` (development fails 9; all 16 mutants killed).
+- [ ] Read the first `[#1154 diag]` line from an affected sprayer, decide whether the root fix (names on every bound slot) is the cause, then build or close the MAINTENANCE row dated 2026-11-17.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-17 (Fred (via Desk)): AI guard reject-once density cache (#1141)
+
+- [x] `src/hooks/HookManager.lua`: `installAIFruitRequirementGuard`'s `measure()` caches a rejected mapId (`false`, distinct from "never probed", also for an engine answer of nil) instead of only caching a successful `getDensityMapSize` read, so a mapId the engine rejects is probed at most once instead of once per AI update tick.
+- [x] Bar `SF1141-aiguard_density_negative_cache_test.lua` (12 assertions; development fails 4) and the mutation script `mutate_sf1141_aiguard.py` (5 mutants).
+- [~] In game (owed): the TESTING row for this PR, Courseplay over already-seeded ground with log.txt read before and after.
+
+## 2026-11-18 (Fred (via Desk)): the pass-coverage notice (#1063 part 3, W3)
+
+- [x] `src/SoilFertilitySystem.lua`: `checkPassCoverageNotice` replaces the dose comparison at the end of `applyFertilizer`. `src/hooks/HookManager.lua`: the area hook hands the selected rate over (`_passRateMult`) and clears it with `_sf73TargetField`. Two new strings, `sf_notify_pass_body` and `sf_notify_pass_body_est`, in all 27 language files; the unused `sf_notify_treated_body` is removed (the title key stays).
+- [x] Bars: group D of `RSF-F196-unit_rule_test.lua` (rewritten for the retired site 2: D1 to D10, and F8), group W3 of `SF-1063-pass_percent_unsectioned_spec_test.lua` (W3.0 to W3.8, from the hook to the shipped English sentence), OBS 9 and 11 of `RSF-F196-unit_rule_fallback_observable_test.lua`. Development fails 14 of them; `mutate_sf1063_w3.py` kills 10 of 10 mutants running only those three files.
+- [x] W2: AUTO target passes count ground, then take the notice (2026-11-20).
+- [x] The HUD Pass % line says "estimated" on rigs without sections (2026-11-20).
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-18 (Fred (via Desk)): See & Spray pass 3 read point (#1154)
+
+- [x] `src/specializations/SFNozzleEffects.lua`: `pass3ReadPoint` picks the first value-map pixel centre ahead of the nozzle (heading from `localDirectionToWorld(rootNode, 0, 0, 1)`, margin a quarter pixel, grain from `SoilValueMaps:getGrainMetres`); pass 3 reads there, and makes no decision off the nozzle's farmland or with no heading.
+- [x] Bar `SF-1154-see_spray_pass3_lookahead_spec_test.lua` (16 assertions through the real `onUpdate` and `getIsWorkAreaActive`, Soil's value maps at 2 m a pixel); development fails 9 and errors on the missing helper. `mutate_sf1154_pass3.py` kills 6 of 6 on the 4 files that load the specialization.
+- [ ] (a) the centre nozzle and a single work area, for fertilizers; (b) the whole-boom message (Tyson, 2026-11-18).
+- [~] In game (owed): the TESTING row for this PR; the reporter (iXter B18 with See & Spray, x0.60 and x1.00) has offered to test a build.
+
+## 2026-11-19 (Fred (via Desk)): See & Spray, one-piece boom with a fertilizer (#1154 follow-up a)
+
+- [x] `src/specializations/SFNozzleEffects.lua`: `onUpdate` records `spec.anyNozzleActive`; `getIsWorkAreaActive` keeps an undivided work area open for a fertilizer while any nozzle is open; `SFNozzleEffects.isFertilizerFill` (a profile and not a See & Spray chemical).
+- [x] Group U of `SF-1154-see_spray_pass3_lookahead_spec_test.lua` (U1 to U7); development fails U3 and U7. `mutate_sf1154a_undivided.py` kills 5 of 5 on the 4 files that load the specialization.
+- [ ] (b) the whole-boom message.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-19: the whole-boom See & Spray message (#1154 follow-up b)
+
+- [x] `src/specializations/SFNozzleEffects.lua`: `effectData.ssClosed` set at pass 3's "full" exit and the chemical check's "no target" exit; `SFNozzleEffects.sfCheckWholeBoomClosed`, called from `onUpdate`. Strings `sf_ss_closed_full` and `sf_ss_closed_notarget` in all 27 language files.
+- [x] Group B of `SF-1154-see_spray_pass3_lookahead_spec_test.lua` (B1 to B7, B3b/c); development fails the B rows. `mutate_sf1154b_boom_message.py`: 7 mutants, all killed (M2 only after B3b was added).
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-19: the release gate removed
+
+- [x] `src/ReleaseGate.lua`, `src/ui/SoilReleaseDialog.lua` and `xml/gui/SoilReleaseDialog.xml` removed; every gated call site runs unconditionally (main.lua bridges, the ground-material and Read the Dirt arms, CD-9/10/12, spatial soil, growth modulation, SF-73 target mode and its HUD, PDA and crop-need reads).
+- [x] `experimentalSystems` out of `SettingsSchema`, `Settings`, `SoilSettingsPanel` (section, description, the drawn confirmation) and `SoilSettingsGUI` (`SoilRelease`, the command locks); 12 keys out of all 27 language files.
+- [x] Benches: the two gate-only benches removed; the rows that pinned the locked state removed or rebuilt (the W1b legacy baseline is now AUTO off); `src/ReleaseGate.lua` out of every load list; the gate mutants out of the old batteries.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-20: AUTO target passes count ground (#1063 W2)
+
+- [x] `src/hooks/HookManager.lua`: a target cycle's coverage litres per hectare are its litres over `sf73Plan.acceptedHa`; the hook marks a target cycle (`_passRateTarget`) beside `_passRateMult` and clears both after its pcall.
+- [x] `src/SoilFertilitySystem.lua`: `applyFertilizer` no longer skips the notice for a target cycle; `checkPassCoverageNotice` uses `sf_notify_pass_body_target` / `_target_est` for it. The two strings are in all 27 language files.
+- [x] Bars: group E14 of `SF-73-target_entry_point_test.lua` (E14.0 to E14.18); development fails E14.1, .2, .5, .9, .10 and .12. `RSF-F196-unit_rule_test.lua` D6 now expects the target sentence. `mutate_sf1063_w2.py`: 8 mutants, all killed, on that bench alone.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-20: the HUD shows the map's own 1.0x rate (#1063 W4)
+
+- [x] `src/hooks/HookManager.lua`: `getMapBaseRate(sprayer, fillType)` returns the spray type's native rate (`getNativeSprayRatePerHa`, usage scale included) in the product's unit class, kg/ha for the twelve dry products, or nil when the map has no spray type for the product.
+- [x] `src/ui/SoilHUD.lua`: `getRateConfig(fillType, sprayer)` reads it; the rate panel, its four neighbouring steps and the ghost bar use it. No rate: the multiplier alone and no ghost. Edit mode with no sprayer keeps the layout placeholder.
+- [x] Bars: `SF-1063-w4_map_base_rate_test.lua` (groups R, G and C, 52 assertions through the real HUD update, rate panel and nutrient row); the ghost rows of `RSF-F196-unit_rule_test.lua`, `RSF-F196-unit_rule_fallback_observable_test.lua` and `SF-73-ghost_bar_target_mode_spec_test.lua` now register a spray type as production does. `mutate_sf1063_w4.py`: 12 mutants, all killed, on the four files that hold the rows.
+- [~] In game (owed): the TESTING row for this PR.
+
+## 2026-11-20: the HUD Pass line says estimated (#1063)
+
+- [x] `src/SoilFertilitySystem.lua`: `getFieldInfo` carries `sessionCoverageEstimated = not field._geometricCoverageOwner`.
+- [x] `src/ui/SoilHUD.lua`: `update` appends `sf_hud_pass_estimated` to the Pass line when it is set; `drawCoverageLines` draws the coverage rows and fits a wide one to the panel.
+- [x] One new string, `sf_hud_pass_estimated`, in all 27 language files (the word each language's notice uses for "estimated").
+- [x] `src/ui/SoilSprayerInfoPanel.lua`: the stats bar's PASS and session-ha cells carry a "~" when `sessionCoverageEstimated` is set and a pass is under way (session coverage above 0); an idle rig, a reload, a product switch and a client show no "~".
+- [x] Bars: `SF-1063-hud_pass_estimated_test.lua` (groups E, P, D, Q and L, 52 assertions, from a real field record through `getFieldInfo`, `update`, the real `drawPanel` and the real sprayer info panel, idle and under way); group H of `SF-1063-pass_percent_unsectioned_spec_test.lua` reads the flag after the real sprayer ticks; `mutate_sf1063_hud_est.py`: 18 mutants, all killed, on the first bench alone.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap (owed, its own MAINTENANCE row): on a sectioned rig the first metres of a pass at field entry can read as estimated, until the first 10 m boom cell is accepted and sets the owner.
+
+## Comments named the wrong key for the settings panel (2026-11-21)
+- [x] `SoilFertilityManager.lua`, `SoilSettingsPanel.lua` and `SoilSettingsUI.lua` called the settings panel's action "Shift+O". `SF_OPEN_SETTINGS` ships on Right Shift + S (`modDesc.xml`) and a player can rebind it. The comments now name the action. Comments only; no code changes.
+
+## The backup refill's AI test has a bar that can fail (2026-11-21)
+- [x] The BUY-mode backup refill in `installSprayerAreaHook` (issue #125) tests whether the vehicle is a hired worker before it puts the litres back and charges the farm. `spec_aiVehicle.isActive` was taken out of that test, but no bar failed when it was put back at this block, because the existing helper-buy bench drives an empty pass that never reaches the refill. `MAINT-320-backup_refill_ai_term_spec_test.lua` drives one real pass through the hook on the protection-sprayer world with a custom product (UAN32) whose catalogue entry and price are filled by the real `registerCustomSprayTypes`, not by the test (base-game FERTILIZER is in neither table in production, so it cannot reach the refill's AI test): a hired worker is charged and refilled, an unoccupied implement whose only flag is `spec_aiVehicle.isActive` is neither, and a hired worker with the helper-buy setting off is neither. `mutate_maint320.py`: 4 of 4 mutants killed (the term restored, every vehicle treated as AI, the refill never happening, the setting ignored).
+- [~] Not proved: the game's own AI state flags on a real vehicle, the charge going through the game's money pipeline, or the engine's real fill type list resolving UAN32. The fill type and spray type managers are modelled, and the native sprayer does not drain the tank in this world, so the refill's +10 L is measured on an undrained tank.
+
+## See & Spray herbicide reads the game's weed map (2026-11-27)
+- [x] `SFNozzleEffects.lua`: the per-nozzle HERBICIDE decision reads the game's weed state at the probe point (`readEngineWeedState`, guarded by `getMapHasWeed()`) and falls back to Soil's pressure only when the map cannot be read. The whole-boom closing is logged once per closing, at most every 30 s, with its reason and the source of the weed reading.
+- [x] Bar `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (33 assertions) and `mutate_maint343.py` (13 of 13 killed). The four other tests that name `SFNozzleEffects` stay green (99 assertions). Targeted runs only; the whole suite was not rerun.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: `sfCheckFieldSeeSpraysTarget`, the field-level check for a sprayer with no nozzle nodes, still reads Soil's weed pressure only.
+
+## One shared weed-state boundary for See & Spray herbicide (2026-11-27)
+- [x] `Constants.lua`: `SEE_AND_SPRAY.WEED_STATE_WITHERED_FROM = 7`. `HookManager.installSeeAndSprayHook` and `SFNozzleEffects:sfUpdateNozzleEffectState` both read it; the nozzle path's own copy is gone. No behaviour change.
+- [x] Bars `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions) and group W8 of the MAINT-343 bar; `mutate_maint346.py` (5 of 5 killed) and `mutate_maint343.py` (13 of 13). The four other tests that name `SFNozzleEffects` stay green. Targeted runs only; the whole suite was not rerun.
+- [~] In game: none needed, the behaviour is unchanged.
+- [ ] Known gap, not part of this change: deriving the boundary from the map's own herbicide table, for a map whose weed table differs.
+
+## Potassium leaches by soil class (#1172, proposal #1173) (2026-11-30)
+
+- [x] `Constants.lua`: `RAIN.K_LEACH_BY_SOIL`. `SoilFertilitySystem:potassiumLeachSoilFactor` feeds the field value, the banded value-map path and the uniform path. `sf_k_soil_retention_test.lua` passes 34/34.
+- [~] In game (owed): `SoilFieldInfo` on a sandy and a clay field, and K on each after some rainy days.
+- [ ] Open: a HUD line for the soil class (needs a new string in every translation file). Organic matter in the K factor and clay fixation are not modelled.
+
+## `SoilRerollUnownedFields` keeps every farm's soil (#1179) (2026-11-30)
+
+- [x] `SoilFertilitySystem:rerollUnownedFields` tests the owner against the no-owner farm id, keeps a field whose owner cannot be read, and sends only the re-rolled fields. Bar 31/31, battery 9/9.
+- [~] In game (owed): a listen server with two farms.
+- [ ] Open: contract fields are still re-rolled (they are unowned). A client's per-pixel map layer updates only at rejoin. `SoilRerollFields` does not broadcast to clients.
+
+## Precision Farming turns Soil off for the session, not the save (#1180) (2026-11-30)
+
+- [x] `Settings:forceOffForSession` and `getPersistedValue`; `saveSettings` writes the persisted value; every explicit change door calls `noteExplicitChange`. Bar 44/44, battery 11/11.
+- [~] In game (owed): save with Precision Farming on, load without it, and check `soilStatus`.
+- [ ] Known risk, older than this change: a save while the sim is off writes a `soilData.xml` with no fields.
+
+## A HUD or panel that fails to start no longer turns the mod off (#1181) (2026-11-30)
+
+- [x] `onMissionLoaded` starts the parts one at a time; guards on the monitor's edit, layout and visibility paths. Bar 55/55, battery 18/18.
+- [~] In game (owed): make one panel's `initialize` raise, then check the log, the other panels and `soilStatus`.
+- [ ] Open: an on-screen message. `SoilEnable` does not start the HUD and panels mid-session.
+
+## A soilData.xml that cannot load or be created is a failure (#1187) (2026-12-02)
+
+- [x] Guards in `loadSoilData`, `_readSoilXMLSchemaMarker`, `saveSoilData` and `SoilFertilitySystem:loadFromXMLFile`. Bars 72/72 and 52/52, battery 18/18.
+- [~] In game (owed): load a damaged `soilData.xml`, and save into a read-only folder.
+- [ ] Open: a damaged file keeps CD-15 local disease in quarantine, and the next save writes over the damaged file. The two `SoilScoutingBridge.lua` fallback guards still check only for nil.
+
+## The named disease comes from the crop in the field (#1186) (2026-12-02)
+
+- [x] `sownCrop or lastCrop` at the three `selectDisease` callers, `HybridStrains.strainForPair` and the admin list. Bars 43/43 and 5/5, battery 21/21.
+- [~] In game (owed): sow wheat after soybean, then `SoilSetDisease` and `SoilScout`, also after a reload.
+- [ ] Open: pressure still builds from the last crop; an old disease can stay on a new crop; a crop destroyed with no harvest leaves the sown crop set.
+
+## A harvest past midnight shifts the crop history one time (#1188) (2026-12-02)
+
+- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 108/108.
+- [~] In game (owed): harvest across midnight with a save and reload in between, and check `lastCrop2`.
+- [ ] Open: `onMow` still sets the last crop with no shift, and two fields on one farmland share one history.
+
+## The sprayer remap restores FillType and SprayType when the call fails (#1189) (2026-12-02)
+
+- [x] `HookManager:installEffectTypeHook` swaps after the lookup and restores on every path. Bar 40/40.
+- [~] In game (owed): a regression pass with a custom liquid (UAN32): the tank goes down, N goes up, no `HookManager.lua` error.
+- [ ] Open: the `getSharedMotionPathEffect` swap has no `pcall`, and `inverseRemap` is not refreshed on reapply.
+
+## A pea crop counts as a legume (#1190) (2026-12-02)
+
+- [x] `CROP_ROTATION.LEGUMES` has `pea`. Bar 21/21.
+- [~] In game (owed): harvest pea after wheat and check the rotation line and the first spring day.
+- [ ] Open, each a balance choice: pea has no row of its own in the harvest extraction, nutrient target and yield tier tables, and the rotation planner offers `peas`.
+
+## Leaching pauses while the ground is frozen (#1178, proposal #1177) (2026-12-03)
+
+- [x] New `FrozenGround.lua`, `SoilConstants.FROZEN_GROUND`, a gate at the top of `applyRainEffects`, and the state in `soilData.xml` and the ledger table. Bar 107/107.
+- [~] In game (owed): the multiplayer case, and a reload with StateLedger.
+- [ ] Open: skipped days count as one day; a client that joins in winter starts thawed; there is no thaw pulse; the `FrozenGround.lua` header wrongly lists sleeping as a skipped stretch.
+
+## No credit and no drain on a tick the game processed nothing (2026-12-03)
+- [x] `HookManager.installSprayerAreaHook`: returns when `hasProcessed == false`, after the overlap check and before the credit, coverage and drain guards (#1193). One debug line per three seconds per vehicle.
+- [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.

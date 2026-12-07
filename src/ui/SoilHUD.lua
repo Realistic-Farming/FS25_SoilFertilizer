@@ -163,7 +163,7 @@ function SoilHUD.new(soilSystem, settings)
     self.savedCamRotX = nil
     self.savedCamRotY = nil
     self.savedCamRotZ = nil
-    -- Vehicle camera freeze (spec_cameraSystem path)
+    -- Vehicle camera freeze (the driven vehicle's active VehicleCamera)
     self.savedVehicleCamRotX = nil
     self.savedVehicleCamRotY = nil
 
@@ -267,6 +267,10 @@ end
 
 -- ── Edit mode ────────────────────────────────────────────
 function SoilHUD:enterEditMode()
+    -- An uninitialized HUD draws nothing; edit mode on it would lock the cursor and
+    -- freeze the camera every frame around an invisible panel. (The mod loaded
+    -- disabled, or initialize raised: see SoilFertilityManager:onMissionLoaded.)
+    if not self.initialized then return end
     self.editMode = true
     self.dragging = false
     self.subDragMoved = false
@@ -283,16 +287,13 @@ function SoilHUD:enterEditMode()
             end
         end
     end
-    -- Also freeze vehicle camera via spec_cameraSystem (handles in-vehicle camera orbit)
+    -- Also freeze the vehicle camera of the vehicle the player is in (handles in-vehicle camera orbit)
     self.savedVehicleCamRotX = nil
     self.savedVehicleCamRotY = nil
-    local cv = g_currentMission and g_currentMission.controlledVehicle
-    if cv and cv.spec_cameraSystem then
-        local ac = cv.spec_cameraSystem.activeCamera
-        if ac then
-            self.savedVehicleCamRotX = ac.rotX
-            self.savedVehicleCamRotY = ac.rotY
-        end
+    local ac = SoilUtils.getLocalPlayerVehicleCamera()
+    if ac then
+        self.savedVehicleCamRotX = ac.rotX
+        self.savedVehicleCamRotY = ac.rotY
     end
     SoilLogger.debug("[SoilHUD] Edit mode ON")
 end
@@ -342,6 +343,10 @@ function SoilHUD:getLayoutPath()
 end
 
 function SoilHUD:saveLayout()
+    -- hud.xml is per player profile and shared by every savegame. An uninitialized HUD
+    -- (the mod loaded disabled, or initialize raised) never read it, so writing would
+    -- replace the player's layout with the constructor defaults.
+    if not self.initialized then return end
     local path = self:getLayoutPath()
     if not path then return end
     local xml = XMLFile.create("sf_hud", path, "hudLayout")
@@ -377,11 +382,18 @@ function SoilHUD:saveLayout()
 
         -- Sub-panel collapsed states
         local sfm = g_SoilFertilityManager
+        -- A panel retired this session (its initialize raised) keeps the state it loaded
+        -- with, instead of dropping the key and coming back expanded next time.
+        local kept = self.savedCollapsed or {}
         if sfm and sfm.variableRatePanel then
             xml:setBool("hudLayout.collapsed_varRate", sfm.variableRatePanel.collapsed)
+        elseif kept.varRate ~= nil then
+            xml:setBool("hudLayout.collapsed_varRate", kept.varRate)
         end
         if sfm and sfm.smartSensorPanel then
             xml:setBool("hudLayout.collapsed_smartSensor", sfm.smartSensorPanel.collapsed)
+        elseif kept.smartSensor ~= nil then
+            xml:setBool("hudLayout.collapsed_smartSensor", kept.smartSensor)
         end
 
         xml:save()
@@ -652,8 +664,10 @@ function SoilHUD:onMouseEvent(posX, posY, isDown, isUp, button, eventUsed)
         -- yield clicks inside their cached edit rectangles; their own handlers
         -- will claim the event later in the same dispatch.
         if sfm then
+            -- Indexed by count, not ipairs: a panel retired at load leaves a nil hole.
             local directPanels = { sfm.harvesterPanel, sfm.sprayerInfoPanel }
-            for _, panel in ipairs(directPanels) do
+            for i = 1, 2 do
+                local panel = directPanels[i]
                 local px = panel and panel._lastPanelX
                 local py = panel and panel._lastPanelY
                 local pw = panel and panel._lastPanelW
@@ -866,16 +880,14 @@ function SoilHUD:update(dt)
         -- Setting ac.rotX/Y alone isn't enough - VehicleCamera calls setRotation(rotateNode)
         -- BEFORE our update runs (APPEND hook), so we must re-apply to the actual scene node.
         if self.savedVehicleCamRotX ~= nil then
-            local cv = g_currentMission and g_currentMission.controlledVehicle
-            if cv and cv.spec_cameraSystem then
-                local ac = cv.spec_cameraSystem.activeCamera
-                if ac then
-                    ac.rotX = self.savedVehicleCamRotX
-                    ac.rotY = self.savedVehicleCamRotY
-                    local node = ac.rotateNode or ac.cameraNode
-                    if node and setRotation then
-                        pcall(setRotation, node, self.savedVehicleCamRotX, self.savedVehicleCamRotY, 0)
-                    end
+            local ac = SoilUtils.getLocalPlayerVehicleCamera()
+            if ac then
+                ac.rotX = self.savedVehicleCamRotX
+                ac.rotY = self.savedVehicleCamRotY
+                local node = ac.rotateNode or ac.cameraNode
+                if node and setRotation then
+                    -- The camera applies its own rotZ with rotX and rotY (VehicleCamera.lua:228).
+                    pcall(setRotation, node, self.savedVehicleCamRotX, self.savedVehicleCamRotY, ac.rotZ or 0)
                 end
             end
         end
@@ -936,13 +948,20 @@ function SoilHUD:update(dt)
             if showSession then
                 local sessPct = math.floor(sessCov * 100 + 0.5)
                 local lastProd = info.sessionLastProduct
+                local passLine
                 if lastProd then
                     local ft = g_fillTypeManager and g_fillTypeManager:getFillTypeByName(lastProd)
                     local productLabel = (ft and ft.title) or lastProd
-                    table.insert(parts, string.format(g_i18n:getText("sf_hud_pass_coverage"), sessPct, productLabel))
+                    passLine = string.format(g_i18n:getText("sf_hud_pass_coverage"), sessPct, productLabel)
                 else
-                    table.insert(parts, string.format(g_i18n:getText("sf_hud_pass_noproduct"), sessPct))
+                    passLine = string.format(g_i18n:getText("sf_hud_pass_noproduct"), sessPct)
                 end
+                -- #1063: a pass coverage worked out from litres, not counted from boom
+                -- cells, says so: the same test the pass-coverage notice uses.
+                if info.sessionCoverageEstimated == true then
+                    passLine = passLine .. " " .. g_i18n:getText("sf_hud_pass_estimated")
+                end
+                table.insert(parts, passLine)
             end
             self._fmt_covLines = parts
         else
@@ -1381,6 +1400,9 @@ end
 
 -- ── Toggle visibility (J key) ────────────────────────────
 function SoilHUD:toggleVisibility()
+    -- An uninitialized monitor draws nothing: flipping `visible` and saying "Soil HUD
+    -- shown" would be a lie. Every door (J, the Control Center action) lands here.
+    if not self.initialized then return end
     self.visible = not self.visible
     local msg = self.visible and "Soil HUD shown" or "Soil HUD hidden"
     if g_currentMission and g_currentMission.hud and g_currentMission.hud.showBlinkingWarning then
@@ -1599,6 +1621,41 @@ function SoilHUD:draw()
 
 end
 
+--- Draws one run of text that must not be wider than maxWidth (#771). A string that is too
+--- wide is drawn smaller, down to the shared floor, and only then cut with an ellipsis, the
+--- way the game's own text elements resize; a string that fits is drawn exactly as renderText
+--- would. The caller sets bold, colour and alignment first, because the measuring reads the
+--- current bold state. Returns the width the text was drawn at, so a neighbour can be given
+--- what is left of the row.
+---@return number width
+function SoilHUD.drawFitted(x, y, size, text, maxWidth)
+    text = text or ""
+    local drawSize = size
+    if UIHelper ~= nil and UIHelper.fitText ~= nil then
+        text, drawSize = UIHelper.fitText(text, size, maxWidth)
+    end
+    renderText(x, y, drawSize, text)
+    if type(getTextWidth) ~= "function" then return 0 end
+    return getTextWidth(drawSize, text) or 0
+end
+
+--- The coverage rows (the daily coverage and the per-pass Pass line), left-aligned in the
+--- panel, one LINE_H slot each. A row wider than the panel's inner width is drawn smaller
+--- rather than spilling past its edge, as the rate panel's target block does (#1063).
+---@return number cy  the y of the last row's slot
+function SoilHUD:drawCoverageLines(covLines, px, cy, pw, s, fontMult)
+    local pad  = SoilHUD.PAD * s
+    local maxW = pw - 2 * pad
+    for _, line in ipairs(covLines) do
+        cy = cy - SoilHUD.LINE_H * s
+        local size = 0.010 * fontMult * s
+        local w = type(getTextWidth) == "function" and getTextWidth(size, line) or nil
+        if w ~= nil and w > maxW and w > 0 then size = size * maxW / w end
+        renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, size, line)
+    end
+    return cy
+end
+
 -- ── Main panel ───────────────────────────────────────────
 function SoilHUD:drawPanel()
     local s   = self.scale
@@ -1670,18 +1727,26 @@ function SoilHUD:drawPanel()
     local asleep = info ~= nil and info.simDisabled == true
 
     -- Title + overall status badge
-    setTextBold(true)
-    setTextColor(1, 1, 1, 1)
-    renderText(tx, ty - 0.006*s, 0.012 * fontMult * s, g_i18n:getText("sf_hud_title"))
+    -- Every text run below goes through SoilHUD.drawFitted with the width it has: a long
+    -- translation is drawn smaller, then cut with an ellipsis, instead of running into its
+    -- neighbour or past the panel edge (#771). Where a left and a right text share a row, the
+    -- right one is fitted first (at most 45% of the row) and the left one gets what is left.
+    local innerW = pw - 2 * pad
+    local gap    = pad * 0.5
 
+    setTextBold(true)
+    local badgeW = 0
     if info and not asleep then
         local statusLabel, statusCol = self:overallStatus(info)
         setTextAlignment(RenderText.ALIGN_RIGHT)
         setTextColor(statusCol[1], statusCol[2], statusCol[3], 1.0)
-        renderText(px + pw - pad, ty - 0.006*s, 0.011 * fontMult * s, g_i18n:getText("sf_report_rec_" .. statusLabel:lower()))
+        badgeW = SoilHUD.drawFitted(px + pw - pad, ty - 0.006*s, 0.011 * fontMult * s,
+            g_i18n:getText("sf_report_rec_" .. statusLabel:lower()), innerW * 0.45) + gap
     end
-    setTextBold(false)
     setTextAlignment(RenderText.ALIGN_LEFT)
+    setTextColor(1, 1, 1, 1)
+    SoilHUD.drawFitted(tx, ty - 0.006*s, 0.012 * fontMult * s, g_i18n:getText("sf_hud_title"), innerW - badgeW)
+    setTextBold(false)
 
     -- Current Y cursor (below title bar)
     local cy = py + ph - titleH - pad
@@ -1691,14 +1756,15 @@ function SoilHUD:drawPanel()
     local cropText  = self._fmt_cropText
 
     cy = cy - SoilHUD.LINE_H * s
-    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    renderText(tx, cy, 0.010 * fontMult * s, fieldText or "")
+    local cropW = 0
     if cropText then
         setTextAlignment(RenderText.ALIGN_RIGHT)
         setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
-        renderText(px + pw - pad, cy, 0.010 * fontMult * s, cropText)
+        cropW = SoilHUD.drawFitted(px + pw - pad, cy, 0.010 * fontMult * s, cropText, innerW * 0.45) + gap
         setTextAlignment(RenderText.ALIGN_LEFT)
     end
+    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+    SoilHUD.drawFitted(tx, cy, 0.010 * fontMult * s, fieldText or "", innerW - cropW)
 
     if asleep then
         -- Asleep / disabled field (#692): one explanatory line in place of the soil metrics,
@@ -1709,8 +1775,8 @@ function SoilHUD:drawPanel()
         cy = cy - SoilHUD.LINE_H * s
         setTextAlignment(RenderText.ALIGN_CENTER)
         setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
-        renderText(px + pw * 0.5, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s,
-            g_i18n:getText("sf_hud_asleep"))
+        SoilHUD.drawFitted(px + pw * 0.5, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s,
+            g_i18n:getText("sf_hud_asleep"), innerW)
         setTextAlignment(RenderText.ALIGN_LEFT)
         cy = cy - pad * 0.8
         self:drawRect(px + pad, cy, pw - pad*2, SoilHUD.getSeparatorHeight(), SoilHUD.C_DIVIDER)
@@ -1724,7 +1790,7 @@ function SoilHUD:drawPanel()
         self:drawRect(px + pad, cy, pw - pad*2, SoilHUD.getSeparatorHeight(), SoilHUD.C_DIVIDER)
         setTextAlignment(RenderText.ALIGN_RIGHT)
         setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], 0.60)
-        renderText(px + pw - pad, cy + 0.001*s, 0.007 * fontMult * s, g_i18n:getText("sf_hud_unit_ppm"))
+        SoilHUD.drawFitted(px + pw - pad, cy + 0.001*s, 0.007 * fontMult * s, g_i18n:getText("sf_hud_unit_ppm"), innerW * 0.3)
         setTextAlignment(RenderText.ALIGN_LEFT)
         cy = cy - pad * 0.8
     end
@@ -1755,9 +1821,10 @@ function SoilHUD:drawPanel()
         local omLabelX = tx
         local omValX   = tx + 0.018*s
         setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-        renderText(omLabelX, cy, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_om"))
+        SoilHUD.drawFitted(omLabelX, cy, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_om"), 0.030*s)
         setTextColor(omCol[1], omCol[2], omCol[3], 1.0)
-        renderText(omValX + 0.015*s, cy, 0.010 * fontMult * s, self._fmt_omStr or "")
+        SoilHUD.drawFitted(omValX + 0.015*s, cy, 0.010 * fontMult * s, self._fmt_omStr or "",
+            px + pw - pad - (omValX + 0.015*s))
 
         local hasDetailRows = self:getDetailRowCount(info) > 0
         if hasDetailRows then
@@ -1804,13 +1871,9 @@ function SoilHUD:drawPanel()
                 local covPoor, _, covGood = self:palette()
                 local cr, cg, cb = covPoor[1], covPoor[2], covPoor[3]
                 if cov >= minCov then cr, cg, cb = covGood[1], covGood[2], covGood[3] end
-                local pad = SoilHUD.PAD * s
                 setTextAlignment(RenderText.ALIGN_LEFT)
                 setTextColor(cr, cg, cb, 1.0)
-                for _, line in ipairs(covLines) do
-                    cy = cy - SoilHUD.LINE_H * s
-                    renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, line)
-                end
+                cy = self:drawCoverageLines(covLines, px, cy, pw, s, fontMult)
             end
 
             -- Compaction row
@@ -1829,7 +1892,7 @@ function SoilHUD:drawPanel()
                 setTextAlignment(RenderText.ALIGN_LEFT)
                 setTextColor(cr, cg, cb, 1.0)
                 cy = cy - SoilHUD.LINE_H * s
-                renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, compText)
+                SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, compText, innerW)
             end
         end
 
@@ -1840,7 +1903,7 @@ function SoilHUD:drawPanel()
             setTextAlignment(RenderText.ALIGN_LEFT)
             setTextColor(0.88, 0.25, 0.25, 1.0)  -- red: this is a penalty
             cy = cy - SoilHUD.LINE_H * s
-            renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnText)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnText, innerW)
         end
 
         -- Amendment burn-risk row (#684) - heads-up that liming/manuring NOW would scorch the
@@ -1851,7 +1914,7 @@ function SoilHUD:drawPanel()
             setTextAlignment(RenderText.ALIGN_LEFT)
             setTextColor(0.95, 0.62, 0.15, 1.0)  -- amber: a warning, not yet a penalty
             cy = cy - SoilHUD.LINE_H * s
-            renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnRiskText)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnRiskText, innerW)
         end
 
         -- Yield efficiency summary (nil when no managed crop)
@@ -1869,7 +1932,7 @@ function SoilHUD:drawPanel()
             setTextAlignment(RenderText.ALIGN_LEFT)
             setTextColor(yr, yg, yb, 1.0)
             cy = cy - SoilHUD.LINE_H * s
-            renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, yieldText)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, yieldText, innerW)
         end
 
         -- Divider before hint
@@ -1890,7 +1953,7 @@ function SoilHUD:drawPanel()
     if SoilLiveHint ~= nil and SoilLiveHint.rewrite ~= nil then
         hintText = SoilLiveHint.rewrite(hintText, { "SF_HUD_DRAG" })
     end
-    renderText(px + pw * 0.5, cy, 0.009 * fontMult * s, hintText)
+    SoilHUD.drawFitted(px + pw * 0.5, cy, 0.009 * fontMult * s, hintText, innerW)
 
     -- Reset text state
     setTextBold(false)
@@ -1949,8 +2012,9 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
         local fillTypeIndex = fillType and fillType.index
         if fillTypeIndex then
             local currentBuffer = info.nutrientBuffer[fillTypeIndex] or 0
-            local br = SoilConstants.SPRAYER_RATE.BASE_RATES
-            local baseRate = (fillType and br[fillType.name]) or br.DEFAULT
+            -- #1063 W4: 1.0x is the map's own base rate for the product, not BASE_RATES
+            -- standing in for a rate the map never gave. No rate for it, no projection.
+            local baseRate = self:getRateConfig(fillType, self._cachedSprayer)
             
             if baseRate then
                 -- Scale target volume by the current rate so the ghost bar reflects
@@ -2034,8 +2098,6 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     local ppmMult = SoilConstants.PPM_DISPLAY and SoilConstants.PPM_DISPLAY[baseLabel] or 1.0
     local valX    = barX + barW + 0.006*s
 
-    setTextColor(displayCol[1], displayCol[2], displayCol[3], 1.0)
-
     -- Base value string is pre-formatted in refreshFieldData (cachedValStr); only the
     -- optional ghost-bar delta suffix is computed live here because it depends on the
     -- current sprayer state which changes independently of the 0.5s field-detect cycle.
@@ -2050,13 +2112,18 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
             valStr = valStr .. string.format(" (+%d)", projPpm)
         end
     end
-    renderText(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, valStr)
-
-    -- Status label
+    -- Status label first (right edge, at most 45% of the room right of the value's start),
+    -- then the value gets the rest of the row (#771).
+    local rightEdge = px + pw - pad
+    local rowRoom   = rightEdge - valX
     setTextAlignment(RenderText.ALIGN_RIGHT)
     setTextColor(displayCol[1], displayCol[2], displayCol[3], 0.80)
-    renderText(px + pw - pad, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s, SoilHUD.statusText(displayStatus))
+    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s,
+        SoilHUD.statusText(displayStatus), rowRoom * 0.45)
     setTextAlignment(RenderText.ALIGN_LEFT)
+    setTextColor(displayCol[1], displayCol[2], displayCol[3], 1.0)
+    SoilHUD.drawFitted(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, valStr,
+        rowRoom - statusW - pad * 0.5)
 
     return cy
 end
@@ -2078,7 +2145,7 @@ function SoilHUD:drawPHRow(info, px, cy, pw, s, fontMult, fillType)
     -- Label
     setTextAlignment(RenderText.ALIGN_LEFT)
     setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    renderText(tx, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_ph"))
+    SoilHUD.drawFitted(tx, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_ph"), 0.013*s)
 
     local barX  = tx + 0.015*s
     local barY  = cy + (rowH - barH) * 0.5
@@ -2127,22 +2194,24 @@ function SoilHUD:drawPHRow(info, px, cy, pw, s, fontMult, fillType)
     local optX = barX + optNorm * barW
     self:drawRect(optX - divW*0.5, barY - 0.001*s, divW, barH + 0.002*s, {0.85, 0.85, 0.85, 0.70})
 
-    -- Numeric value
+    -- Numeric value and status text (right-aligned). The status is fitted first, then the
+    -- value gets the rest of the row (#771).
     local valX = barX + barW + 0.006*s
-    setTextColor(pHCol[1], pHCol[2], pHCol[3], 1.0)
-    renderText(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s,
-               phKnown and string.format("%.1f", pH) or "--")
-
-    -- Status text (right-aligned)
     local phStatus
     if not phKnown then phStatus = "Unknown"
     elseif pH >= 6.5 and pH <= 7.0 then phStatus = "Good"
     elseif pH >= 5.5 and pH <= 7.5 then phStatus = "Fair"
     else phStatus = "Poor" end
+    local rightEdge = px + pw - pad
+    local rowRoom   = rightEdge - valX
     setTextAlignment(RenderText.ALIGN_RIGHT)
     setTextColor(pHCol[1], pHCol[2], pHCol[3], 0.80)
-    renderText(px + pw - pad, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s, SoilHUD.statusText(phStatus))
+    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s,
+        SoilHUD.statusText(phStatus), rowRoom * 0.45)
     setTextAlignment(RenderText.ALIGN_LEFT)
+    setTextColor(pHCol[1], pHCol[2], pHCol[3], 1.0)
+    SoilHUD.drawFitted(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s,
+        phKnown and string.format("%.1f", pH) or "--", rowRoom - statusW - pad * 0.5)
 
     return cy
 end
@@ -2158,6 +2227,7 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     local barW     = self:getMetricBarWidth(pw, s, 0.038, 0.035)
     local textSize = 0.010 * fontMult * s
     local tx       = px + pad
+    local rightEdge = px + pw - pad
 
     -- Pre-decrement so the row occupies [cy, cy+rowH] - same pattern as drawNutrientRow,
     -- which ensures bars are centred within their own row and not in the row above (#HUD).
@@ -2167,10 +2237,10 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     -- of the bar + %, so neither the severity nor the name leaks on the free monitor.
     if hiddenText then
         setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-        renderText(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey))
+        SoilHUD.drawFitted(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey), 0.036*s)
         setTextAlignment(RenderText.ALIGN_LEFT)
         setTextColor(SoilHUD.C_FAIR[1], SoilHUD.C_FAIR[2], SoilHUD.C_FAIR[3], 1.0)
-        renderText(tx + 0.038*s, cy + (rowH - textSize) * 0.5, textSize, hiddenText)
+        SoilHUD.drawFitted(tx + 0.038*s, cy + (rowH - textSize) * 0.5, textSize, hiddenText, rightEdge - (tx + 0.038*s))
         return cy
     end
 
@@ -2181,9 +2251,9 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     elseif pressure < wp.MEDIUM then col = SoilHUD.C_FAIR
     else                             col = SoilHUD.C_POOR end
 
-    -- Label - vertically centred in row
+    -- Label - vertically centred in row, no wider than the gap before the bar
     setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    renderText(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey))
+    SoilHUD.drawFitted(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey), 0.036*s)
 
     -- Bar - centred in row, horizontally aligned with nutrient bars
     local barX = tx + 0.038*s
@@ -2204,7 +2274,8 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     if isProtected then label = label .. " " .. g_i18n:getText("sf_hud_protected") end
     setTextAlignment(RenderText.ALIGN_LEFT)
     setTextColor(col[1], col[2], col[3], 1.0)
-    renderText(barX + barW + 0.006*s, cy + (rowH - textSize) * 0.5, textSize, label)
+    SoilHUD.drawFitted(barX + barW + 0.006*s, cy + (rowH - textSize) * 0.5, textSize, label,
+        rightEdge - (barX + barW + 0.006*s))
 
     return cy
 end
@@ -2320,19 +2391,26 @@ function SoilHUD:getSprayerFillType(sprayer)
     return g_fillTypeManager and g_fillTypeManager:getFillTypeByIndex(fillTypeIndex)
 end
 
---- Returns the BASE_RATES entry for a fill type, falling back to DEFAULT.
-function SoilHUD:getRateConfig(fillType)
-    local br = SoilConstants.SPRAYER_RATE.BASE_RATES
-    if fillType and br[fillType.name] then
-        return br[fillType.name]
+--- [#1063 W4] The 1.0x rate for the product a sprayer holds, as the map applies it:
+--- { value, unit } from HookManager.getMapBaseRate, or nil when the map gives no rate
+--- for it (the readout then shows the multiplier alone). BASE_RATES no longer stands in
+--- for a rate the map did not give, and DEFAULT is no longer shown as a measured rate.
+---@return table|nil rateConfig
+function SoilHUD:getRateConfig(fillType, sprayer)
+    if HookManager == nil or type(HookManager.getMapBaseRate) ~= "function" then
+        -- Observable, never silent: a bench that loads the HUD alone can assert this.
+        SoilHUD.mapRateFallbacks = (SoilHUD.mapRateFallbacks or 0) + 1
+        return nil
     end
-    return br.DEFAULT
+    return HookManager.getMapBaseRate(sprayer, fillType)
 end
 
 --- Returns a formatted rate string with units for the given multiplier.
 --- Shows gal/ac (liquid) or lb/ac (dry) when useImperialUnits is true,
 --- otherwise L/ha or kg/ha.
 function SoilHUD:formatRate(multiplier, rateConfig)
+    -- No rate from the map: the multiplier alone, never an invented amount (#1063 W4).
+    if rateConfig == nil then return string.format("%.2fx", multiplier) end
     local value    = rateConfig.value * multiplier
     local imperial = (self.settings.useImperialUnits ~= false)
     local conv     = SoilConstants.SPRAYER_RATE
@@ -2359,6 +2437,7 @@ end
 
 --- Returns just the numeric part of the rate (no unit suffix), for adjacent step labels.
 function SoilHUD:formatRateNumber(multiplier, rateConfig)
+    if rateConfig == nil then return string.format("%.2f", multiplier) end
     local value    = rateConfig.value * multiplier
     local imperial = (self.settings.useImperialUnits ~= false)
     local conv     = SoilConstants.SPRAYER_RATE
@@ -2442,8 +2521,7 @@ end
 -- The host's own floor for target automatic (Implementation v1.1 section 7, the Wizard
 -- brief sections 2 and 3, Iris's answer of 2026-10-02 section 1). It is built only from
 -- the soil system's reads: the machine-pass result (getApplicationTargetResult), the
--- target-mode read (isTargetModeForDisplay) and the release lock (isTargetGateOpen).
--- Locked, there is no block and the panel is today's. Under target mode the block
+-- target-mode read (isTargetModeForDisplay). Under target mode the block
 -- replaces the legacy "Target:" line, which is built from field info and defaults and
 -- "cannot stand in for the new confirmed implement-footprint result" (:89).
 
@@ -2463,6 +2541,7 @@ SoilHUD.targetPrimaryReason    = TargetNutrientCore and TargetNutrientCore.prima
 SoilHUD.TARGET_REASON_COPY = {
     UNSUPPORTED_CROP            = { line = "sf_tgt_r_unsupported_crop", tone = "paused" },
     UNKNOWN_GROUND              = { line = "sf_tgt_r_unavailable", note = "sf_tgt_n_unknown_ground", tone = "paused" },
+    BARE_GROUND                 = { line = "sf_tgt_r_bare_ground", tone = "paused" },
     OUTSIDE_MAP                 = { line = "sf_tgt_r_unavailable", note = "sf_tgt_n_outside_map", tone = "paused" },
     MIXED_CROP                  = { line = "sf_tgt_r_mixed_crop", tone = "paused" },
     MIXED_FIELD                 = { line = "sf_tgt_r_mixed_field", tone = "paused" },
@@ -2477,9 +2556,45 @@ SoilHUD.TARGET_REASON_COPY = {
     -- the first boom line is observed, not a paid pass, and not a refusal (no notice)
     FOOTPRINT_PRIMING           = { line = "sf_tgt_r_priming", note = "sf_tgt_n_priming", tone = "neutral", notRefusal = true },
 }
--- Iris's manual hint: only when no growing crop is the cycle's one reason, and never
--- past denied access, an invalid product or a failed write.
+-- Iris's manual hint: only when no crop (none growing, or none planted, #1182) is all the
+-- cycle names, and never past denied access, an invalid product or a failed write.
 SoilHUD.TARGET_MANUAL_HINT = "sf_tgt_n_manual"
+-- The same hint with the way to turn AUTO off (#1182): the live key, or, when no key can be
+-- read for the action (normally because the player cleared it), where to assign one.
+-- SF_TOGGLE_AUTO ships on Right Shift+Insert (modDesc.xml). Never a key that is not live.
+SoilHUD.TARGET_MANUAL_HINT_KEY  = "sf_tgt_n_manual_key"
+SoilHUD.TARGET_MANUAL_HINT_BIND = "sf_tgt_n_manual_bind"
+SoilHUD.TARGET_NO_CROP = { UNSUPPORTED_CROP = true, BARE_GROUND = true }
+
+--- True when every reason the result carries is a no-crop reason (and it carries one).
+function SoilHUD.isNoCropOnly(r)
+    local reasons = type(r) == "table" and r.reasons or nil
+    if type(reasons) ~= "table" or #reasons == 0 then return false end
+    for _, x in ipairs(reasons) do
+        if not SoilHUD.TARGET_NO_CROP[x] then return false end
+    end
+    return true
+end
+
+--- The manual hint's key and argument: the live key when there is one, the Controls entry
+--- when the action is unbound, the plain hint when the binding cannot be read.
+---@return string key, string|nil arg
+function SoilHUD.manualHint()
+    if SoilLiveHint == nil or type(SoilLiveHint.chordKind) ~= "function" then
+        return SoilHUD.TARGET_MANUAL_HINT, nil
+    end
+    local ok, chord, kind = pcall(SoilLiveHint.chordKind, "SF_TOGGLE_AUTO")
+    if ok and kind == "live" and type(chord) == "string" and chord ~= "" then
+        return SoilHUD.TARGET_MANUAL_HINT_KEY, chord
+    end
+    if ok and kind == "unassigned" and g_i18n ~= nil then
+        local okName, name = pcall(g_i18n.getText, g_i18n, "input_SF_TOGGLE_AUTO")
+        if okName and type(name) == "string" and name ~= "" then
+            return SoilHUD.TARGET_MANUAL_HINT_BIND, name
+        end
+    end
+    return SoilHUD.TARGET_MANUAL_HINT, nil
+end
 
 -- A closed footprint's outcome. The four shortfalls share a line and name their kind
 -- in the note (the Wizard brief :46: binding, hardware, supply, quantization).
@@ -2511,7 +2626,7 @@ SoilHUD.TARGET_REL_COPY = {
 -- notice's join. The notice's title and a client's failure notice reuse
 -- sf_target_failed_title and sf_target_failed_body.
 SoilHUD.TARGET_KEYS = {
-    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", footprint = "sf_tgt_d_footprint",
+    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", passBuild = "sf_tgt_d_pass_build", footprint = "sf_tgt_d_footprint",
     nutrient = "sf_tgt_d_nutrient", binding = "sf_tgt_d_binding", litres = "sf_tgt_d_litres",
     useful = "sf_tgt_d_useful", notify = "sf_tgt_notify",
 }
@@ -2563,8 +2678,8 @@ function SoilHUD.targetViewForResult(r, confirmed)
     if reason ~= nil then
         local c = SoilHUD.TARGET_REASON_COPY[reason]
         view.line, view.note, view.tone, view.reason = c.line, c.note, c.tone, reason
-        if reason == "UNSUPPORTED_CROP" and #shown.reasons == 1 and not final then
-            view.note = SoilHUD.TARGET_MANUAL_HINT
+        if SoilHUD.isNoCropOnly(shown) and not final then
+            view.note, view.noteArg = SoilHUD.manualHint()
         end
         return view
     end
@@ -2628,8 +2743,17 @@ function SoilHUD.formatTargetRows(view)
     end
     local r = view.details and view.result or nil
     if r == nil then return rows end
-    rows[#rows + 1] = { text = string.format(tgt.text(K.pass), tgt.productTitle(r), tgt.cropTitle(r),
-        tostring(r.fieldId or "?")), tone = "detail" }
+    -- #1182: a pre-plant build names no crop: "<product>, pre-plant build, field <id>", and no N
+    -- row (the build has no N target, so an N window and relationship would mislead)
+    local build = TargetApplication ~= nil and TargetApplication.isBuildOutcome ~= nil
+        and TargetApplication.isBuildOutcome(r)
+    if build then
+        rows[#rows + 1] = { text = string.format(tgt.text(K.passBuild), tgt.productTitle(r),
+            tostring(r.fieldId or "?")), tone = "detail" }
+    else
+        rows[#rows + 1] = { text = string.format(tgt.text(K.pass), tgt.productTitle(r), tgt.cropTitle(r),
+            tostring(r.fieldId or "?")), tone = "detail" }
+    end
     if tgt.finite(r.grainMetres) and r.grainMetres > 0 then
         rows[#rows + 1] = { text = string.format(tgt.text(K.footprint), tgt.number(r.grainMetres, 1)), tone = "detail" }
     end
@@ -2638,7 +2762,7 @@ function SoilHUD.formatTargetRows(view)
         local ppmTable = SoilConstants.PPM_DISPLAY or {}
         for _, n in ipairs(tgt.NUTRIENTS) do
             local x = r.nutrients and r.nutrients[n]
-            if x ~= nil then
+            if x ~= nil and not (build and n == "N") then
                 local ppm = ppmTable[n] or 1
                 local value = tgt.finite(x.after) and x.after or x.reading
                 local relKey = SoilHUD.TARGET_REL_COPY[x.relationship] or SoilHUD.TARGET_REL_COPY.UNDETERMINED
@@ -2662,6 +2786,15 @@ function SoilHUD.formatTargetRows(view)
     return rows
 end
 
+--- True when the target view is a live refusal: AUTO is on, the result is current (not the
+--- final one after AUTO went off) and names a refusal reason. Priming is not one: it is the
+--- first boom line, shown in its own neutral words.
+function SoilHUD.isTargetPauseView(view)
+    if type(view) ~= "table" or view.final or view.reason == nil then return false end
+    local c = SoilHUD.TARGET_REASON_COPY[view.reason]
+    return c ~= nil and not c.notRefusal
+end
+
 --- One notice on entering a refusal (Iris, 2026-10-02 section 1): once per reason in an
 --- AUTO activation (the result's epoch) for this vehicle, never per cycle, through the
 --- soil system's helper, which respects showNotifications. A client also hears of an
@@ -2679,7 +2812,9 @@ function SoilHUD:notifyTargetEntry(ss, mem, r, view)
         key = view.reason
         body = tgt.text(view.line)
         if view.note ~= nil then
-            body = string.format(tgt.text(SoilHUD.TARGET_KEYS.notify), body, tgt.text(view.note))
+            local note = tgt.text(view.note)
+            if view.noteArg ~= nil then note = string.format(note, tostring(view.noteArg)) end
+            body = string.format(tgt.text(SoilHUD.TARGET_KEYS.notify), body, note)
         end
     else
         return
@@ -2701,8 +2836,7 @@ end
 function SoilHUD:buildTargetView(sprayer, ss, rm, rateVehId, profile)
     if self._targetMemory == nil then self._targetMemory = {} end
     self:pruneTargetMemory()
-    if sprayer == nil or ss == nil or type(ss.isTargetGateOpen) ~= "function" then return nil end
-    if ss:isTargetGateOpen() ~= true then return nil end
+    if sprayer == nil or ss == nil then return nil end
     local mem = self._targetMemory[sprayer]
     if mem == nil then
         mem = { notified = {} }
@@ -2754,7 +2888,14 @@ function SoilHUD:drawSprayerRatePanel()
     currentIdx = math.max(1, math.min(#steps, currentIdx or 1))
     local fontMult   = SoilConstants.HUD.FONT_SIZE_MULTIPLIERS[self.settings.hudFontSize or 2]
     local fillType   = sprayer and self:getSprayerFillType(sprayer) or nil
-    local rateConfig = self:getRateConfig(fillType)
+    -- With a sprayer, the readout is the map's own 1.0x rate for its product (#1063 W4).
+    -- Edit mode with no sprayer only previews the layout, so it keeps the placeholder.
+    local rateConfig
+    if sprayer ~= nil then
+        rateConfig = self:getRateConfig(fillType, sprayer)
+    else
+        rateConfig = SoilConstants.SPRAYER_RATE.BASE_RATES.DEFAULT
+    end
     local curMult    = steps[currentIdx] or 1.0
     local burnGuaranteed = curMult >= SoilConstants.SPRAYER_RATE.BURN_GUARANTEED_THRESHOLD
     local burnPossible = not burnGuaranteed
@@ -2825,11 +2966,15 @@ function SoilHUD:drawSprayerRatePanel()
     end
 
     -- Header: "APP. RATE  AUTO: OFF [<key>]" or "APP. RATE  ( AUTO: ON )".
-    -- The toggle key is read live from the input binding. SF_TOGGLE_AUTO ships
-    -- unbound, so if the player has not bound it we show no key hint at all.
+    -- The toggle key is read live from the input binding. SF_TOGGLE_AUTO ships on
+    -- Right Shift+Insert; if the action has no binding we show no key hint at all.
     -- isAuto = auto rate mode active on this vehicle AND the setting is enabled
     local isAuto = sprayer ~= nil and rm ~= nil
         and rm:getAutoMode(_rateVehId2) and self.settings.autoRateControl
+    -- AUTO is on but this cycle is refused: the sprayer draws nothing (TargetApplication
+    -- enforceStart, a refused plan sets usage 0), so the rate reads 0 in the paused colour
+    -- instead of the selected step in AUTO green (#1182).
+    local autoPaused = isAuto and SoilHUD.isTargetPauseView(tview)
     local autoKey = ""   -- stays empty until a real bound key is found below
     if g_inputDisplayManager ~= nil then
         local ok, helpElement = pcall(function()
@@ -2861,11 +3006,14 @@ function SoilHUD:drawSprayerRatePanel()
     setTextBold(true)
     setTextAlignment(RenderText.ALIGN_CENTER)
     setTextColor(1, 1, 1, 0.90)
-    if isAuto then
+    if autoPaused then
+        local pc = SoilHUD.TARGET_TONE.paused
+        setTextColor(pc[1], pc[2], pc[3], pc[4])
+    elseif isAuto then
         setTextColor(0.4, 1.0, 0.4, 1.0)
     end
-    renderText(cx, panelY + panelH - headerH * 0.5 - self:py(3)*s,
-        0.009 * fontMult * s, headerText)
+    SoilHUD.drawFitted(cx, panelY + panelH - headerH * 0.5 - self:py(3)*s,
+        0.009 * fontMult * s, headerText, pw * 0.94)
     setTextBold(false)
 
     -- SF-73 section 7: the target block, one row per line, under the header. A row too
@@ -2891,7 +3039,9 @@ function SoilHUD:drawSprayerRatePanel()
 
     -- Current rate color (burn-aware or auto-aware)
     local curCol
-    if isAuto then
+    if autoPaused then
+        curCol = SoilHUD.TARGET_TONE.paused
+    elseif isAuto then
         curCol = {0.4, 1.0, 0.4, 1.0}
     elseif burnGuaranteed then
         curCol = {1.0, 0.20, 0.20, 1.0}
@@ -2902,7 +3052,7 @@ function SoilHUD:drawSprayerRatePanel()
     end
 
     -- Current rate (large, centered, bold)
-    local curRateStr = self:formatRate(curMult, rateConfig)
+    local curRateStr = self:formatRate(autoPaused and 0 or curMult, rateConfig)
     setTextBold(true)
     setTextAlignment(RenderText.ALIGN_CENTER)
     setTextColor(curCol[1], curCol[2], curCol[3], 1.0)
@@ -2939,7 +3089,7 @@ function SoilHUD:drawSprayerRatePanel()
                 if profile.K and profile.K > 0 then targetText = targetText .. math.floor(targets.K * (ppm.K or 1) + 0.5) .. "K " end
                 if profile.pH and profile.pH > 0 then targetText = targetText .. targets.pH .. "pH " end
                 setTextColor(0.7, 0.9, 0.7, 0.8)
-                renderText(cx, scrollY - self:py(6)*s, 0.008 * fontMult * s, targetText)
+                SoilHUD.drawFitted(cx, scrollY - self:py(6)*s, 0.008 * fontMult * s, targetText, pw * 0.94)
             end
         end
     end
@@ -2995,10 +3145,10 @@ function SoilHUD:drawSprayerRatePanel()
     setTextAlignment(RenderText.ALIGN_CENTER)
     if burnGuaranteed then
         setTextColor(1.0, 0.15, 0.15, 1.0)
-        renderText(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_guaranteed"))
+        SoilHUD.drawFitted(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_guaranteed"), pw * 0.94)
     elseif burnPossible then
         setTextColor(0.95, 0.65, 0.10, 1.0)
-        renderText(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_possible"))
+        SoilHUD.drawFitted(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_possible"), pw * 0.94)
     end
 
     setTextAlignment(RenderText.ALIGN_LEFT)

@@ -559,8 +559,10 @@ function SFNozzleEffects:onUpdate(dt, isActiveForInput, isActiveForInputIgnoreSe
     -- gates the centre work area too, instead of the centre always leaking product.
     local sectionActive = {}
     local centerActive  = nil
+    local anyActive     = false
     for _, ed in ipairs(spec.sprayerEffects) do
         local idx = ed.sectionIndex
+        if ed.isActive then anyActive = true end
         if idx ~= nil and idx ~= 0 then
             if sectionActive[idx] == nil then sectionActive[idx] = false end
             if ed.isActive then sectionActive[idx] = true end
@@ -571,6 +573,10 @@ function SFNozzleEffects:onUpdate(dt, isActiveForInput, isActiveForInputIgnoreSe
     end
     spec.sectionActive = sectionActive
     spec.centerActive  = centerActive
+    -- #1154 follow-up (a): whether any nozzle at all is open, for an undivided boom (getIsWorkAreaActive).
+    spec.anyNozzleActive = anyActive
+    -- #1154 follow-up (b): tell the player in the cab when See & Spray itself has closed the whole boom.
+    SFNozzleEffects.sfCheckWholeBoomClosed(self, spec)
 
     -- Animate shader fade transitions for any nozzle with an effect node.
     for _, effectData in ipairs(spec.sprayerEffects) do
@@ -594,6 +600,48 @@ function SFNozzleEffects:onUpdate(dt, isActiveForInput, isActiveForInputIgnoreSe
             end
         end
     end
+end
+
+--- #1154 follow-up (b): a message when See & Spray has closed
+--- the whole boom by its own judgement (every nozzle closed as "full" or "notarget"; a nozzle
+--- closed for any other reason keeps it from counting), so a player knows why nothing is going
+--- down. Once per closing (the boom must reopen before it can say it again), not more often than
+--- SS_MESSAGE_GAP_MS, and only on the machine whose player is in the vehicle: onUpdate runs on
+--- every machine, and in 1.25.1 its arguments are not input flags (Vehicle.lua raises it with
+--- dt, mapBoundingSize, wx, wy), so the engine's own getIsActiveForInput(true, true) decides.
+--- Through the soil system's showNotification, which respects the notifications setting.
+SFNozzleEffects.SS_MESSAGE_GAP_MS = 30000
+function SFNozzleEffects.sfCheckWholeBoomClosed(vehicle, spec)
+    local effects = spec.sprayerEffects
+    local closedBySS = effects ~= nil and #effects > 0
+    local reason = nil
+    if closedBySS then
+        for _, ed in ipairs(effects) do
+            if ed.isActive or ed.ssClosed == nil then closedBySS = false; break end
+            if ed.ssClosed == "full" or reason == nil then reason = ed.ssClosed end
+        end
+    end
+    if not closedBySS then spec._ssWholeClosed = false; return end
+    if spec._ssWholeClosed then return end
+    spec._ssWholeClosed = true
+    local now = g_time or 0
+    -- #1174: the decision appeared nowhere in log.txt, so a report could not say whether See & Spray
+    -- had closed the boom or why. One line per closing (the boom must reopen to log again) and not
+    -- more often than SS_MESSAGE_GAP_MS, so a boom that flaps across patchy weeds cannot fill the
+    -- log. On every machine, whether or not a message is shown. The weed reading is the first nozzle's.
+    if spec._ssLogAt == nil or now - spec._ssLogAt >= SFNozzleEffects.SS_MESSAGE_GAP_MS then
+        spec._ssLogAt = now
+        local weedRead = effects[1] and effects[1].ssWeedRead or "n/a"
+        SoilLogger.info("See & Spray closed every nozzle on vehicle %s: %s (weed reading: %s)",
+            tostring(vehicle.id), tostring(reason), tostring(weedRead))
+    end
+    if spec._ssMessageAt ~= nil and now - spec._ssMessageAt < SFNozzleEffects.SS_MESSAGE_GAP_MS then return end
+    if type(vehicle.getIsActiveForInput) ~= "function" or not vehicle:getIsActiveForInput(true, true) then return end
+    local ss = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
+    if ss == nil or type(ss.showNotification) ~= "function" or g_i18n == nil then return end
+    spec._ssMessageAt = now
+    local key = (reason == "full") and "sf_ss_closed_full" or "sf_ss_closed_notarget"
+    ss:showNotification(g_i18n:getText("sf_see_spray_panel_title"), g_i18n:getText(key))
 end
 
 -- ── Nozzle state functions ────────────────────────────────────────────────────
@@ -653,10 +701,79 @@ function SFNozzleEffects:sfUpdateNozzleEffectsState(sprayerEffects, dt, isTurned
     end
 end
 
+--- #1154: where pass 3 reads the ground for a nozzle standing at (probeX, probeZ).
+--- Pass 3 judges the ground the boom is about to cover. Read on the boom line it read the
+--- strip this pass had just credited: each tick's dose goes into every value-map pixel
+--- whose centre the boom has passed (_nutrientPassStrip), so within a second every probe
+--- read full, every nozzle closed, and a sprayer whose one undivided work area follows the
+--- centre nozzle stopped for good while the credit kept the strip under it full.
+--- It now reads the first value-map pixel whose centre lies ahead of the nozzle, along the
+--- vehicle's heading (the engine's forward, localDirectionToWorld(rootNode, 0, 0, 1)), by at
+--- least PASS3_CENTRE_MARGIN of a pixel: a pixel the pass cannot have credited yet, and
+--- the nearest one, so the decision leads the boom by about one pixel and no more. The
+--- returned point is that pixel's centre, so a caller testing which farmland it is on tests
+--- the ground actually read. With no value-map grid the point is PASS3_LOOKAHEAD_MIN
+--- metres ahead (pass 3 then reads field averages, which no point changes). The nozzle's
+--- own node is not used for the direction: it is the vehicle's i3d node and may be rotated.
+--- Returns nil when there is no heading, so the caller makes no decision rather than fall
+--- back to the credited strip.
+SFNozzleEffects.PASS3_CENTRE_MARGIN = 0.25
+SFNozzleEffects.PASS3_LOOKAHEAD_MIN = 1.0
+function SFNozzleEffects.pass3ReadPoint(vehicle, probeX, probeZ, valueMaps)
+    local root = vehicle and vehicle.rootNode
+    if root == nil or type(localDirectionToWorld) ~= "function" then return nil end
+    local ok, dx, _, dz = pcall(localDirectionToWorld, root, 0, 0, 1)
+    if not ok or type(dx) ~= "number" or type(dz) ~= "number" then return nil end
+    local len = math.sqrt(dx * dx + dz * dz)
+    if len < 1e-6 then return nil end
+    local hx, hz = dx / len, dz / len
+    local grain, terrain = nil, nil
+    if valueMaps ~= nil and type(valueMaps.getGrainMetres) == "function" then
+        grain, terrain = valueMaps:getGrainMetres(), valueMaps.terrainSize
+    end
+    if type(grain) ~= "number" or grain <= 0 or type(terrain) ~= "number" or terrain <= 0 then
+        local d = SFNozzleEffects.PASS3_LOOKAHEAD_MIN
+        return probeX + hx * d, probeZ + hz * d
+    end
+    local half = terrain * 0.5
+    local function centreOf(v) return (math.floor((v + half) / grain) + 0.5) * grain - half end
+    local margin = grain * SFNozzleEffects.PASS3_CENTRE_MARGIN
+    local d = grain * 0.5
+    for _ = 1, 4 do
+        local cx, cz = centreOf(probeX + hx * d), centreOf(probeZ + hz * d)
+        if (cx - probeX) * hx + (cz - probeZ) * hz >= margin then return cx, cz end
+        d = d + grain * 0.5
+    end
+    return centreOf(probeX + hx * d), centreOf(probeZ + hz * d)
+end
+
+--- #1174: the engine's own weed state at a world point, or nil when it cannot be read. It is the
+--- call FieldState:update makes (FieldState.lua:107), without the rest of that update's reads,
+--- because this runs for every nozzle every frame. A map with no weed layer answers 0 everywhere
+--- (WeedSystem:getWeedStateAtWorldPos), which would read as "no weeds" and close every nozzle for
+--- good, so it is checked first: no layer, no reading, and Soil's own pressure decides.
+---@return number|nil
+function SFNozzleEffects.readEngineWeedState(x, z)
+    local weedSystem = g_currentMission and g_currentMission.weedSystem
+    if weedSystem == nil or type(x) ~= "number" or type(z) ~= "number" then return nil end
+    local okLayer, hasLayer = pcall(weedSystem.getMapHasWeed, weedSystem)
+    if not okLayer or hasLayer ~= true then return nil end
+    local okState, state = pcall(weedSystem.getWeedStateAtWorldPos, weedSystem, x, z)
+    if not okState or type(state) ~= "number" or state < 0 then return nil end
+    return state
+end
+
 -- Per-nozzle decision: returns (isActive, amountScale).
 -- Checks in order: sprayer state → section active → field boundary → See & Spray threshold.
 function SFNozzleEffects:sfUpdateNozzleEffectState(effectData, dt, isTurnedOn, lastSpeed)
     local spec = self[SFNozzleEffects.SPEC_TABLE_NAME]
+    -- #1154 follow-up (b): why See & Spray closed this nozzle, when it was its own judgement:
+    -- "full" (pass 3, the ground ahead already has enough) or "notarget" (the chemical check).
+    -- Any other closing (switched off, too slow, a section or field boundary) leaves it nil.
+    effectData.ssClosed = nil
+    -- #1174: where the weed reading behind a HERBICIDE decision came from this pass: "engine" (the
+    -- engine's weed map) or "pressure" (Soil's own, when the map cannot be read). nil otherwise.
+    effectData.ssWeedRead = nil
 
     if not isTurnedOn                                      then return false, 1 end
     if (tonumber(lastSpeed) or 0) < 0.25                  then return false, 1 end
@@ -742,13 +859,22 @@ function SFNozzleEffects:sfUpdateNozzleEffectState(effectData, dt, isTurnedOn, l
         if sfm3 and sfm3.soilSystem and prof then
             local fieldId3 = nozzleFarmId or spec._sfFieldId
             local fd3 = fieldId3 and sfm3.soilSystem.fieldData[fieldId3]
-            if fd3 then
+            -- #1154: read ahead of the boom (pass3ReadPoint). When there is no heading, or
+            -- the point ahead is off this nozzle's farmland (the end of the field, where it
+            -- would read a neighbour's ground), pass 3 makes no decision and the nozzle
+            -- sprays, as it does without See & Spray.
+            local readX, readZ = SFNozzleEffects.pass3ReadPoint(self, probeX, probeZ, sfm3.soilSystem.valueMaps)
+            if readX ~= nil and nozzleFarmId ~= nil and g_farmlandManager ~= nil then
+                local aheadFarm = g_farmlandManager:getFarmlandIdAtWorldPosition(readX, readZ)
+                if aheadFarm ~= nozzleFarmId then readX = nil end
+            end
+            if fd3 and readX ~= nil then
                 -- REFINED: per-pixel nutrient reads from the value maps at the probe
                 -- position, falling back to field averages for unwritten pixels.
                 local soilSys3 = sfm3.soilSystem
                 local vm3 = (soilSys3.vmAvailable and soilSys3:vmAvailable()) and soilSys3.valueMaps or nil
                 local function vmRead(key)
-                    if vm3 then return vm3:readValueAtWorld(key, probeX, probeZ) end
+                    if vm3 then return vm3:readValueAtWorld(key, readX, readZ) end
                     return nil
                 end
                 local cellN  = vmRead("nitrogen")      or fd3.nitrogen      or 0
@@ -764,7 +890,7 @@ function SFNozzleEffects:sfUpdateNozzleEffectState(effectData, dt, isTurnedOn, l
                 if (prof.pH or 0) > 0 then adequate = adequate and (cellPH >= tgt.pH);  anyCriteria = true end
                 local omProd = SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
                 if omProd and omProd[ft.name] then adequate = adequate and (cellOM >= tgt.OM); anyCriteria = true end
-                if anyCriteria and adequate then return false, 1 end
+                if anyCriteria and adequate then effectData.ssClosed = "full"; return false, 1 end
             end
         end
     end
@@ -808,9 +934,23 @@ function SFNozzleEffects:sfUpdateNozzleEffectState(effectData, dt, isTurnedOn, l
 
     if isPest    and pestVal    >= ssCfg.PEST_THRESHOLD    then return true, 1 end
     if isDisease and diseaseVal >= ssCfg.DISEASE_THRESHOLD then return true, 1 end
-    if isWeed    and weedVal    >= ssCfg.WEED_THRESHOLD
-        and not (fd.herbicideDaysLeft and fd.herbicideDaysLeft > 0) then return true, 1 end
+    if isWeed then
+        -- #1174: the engine's weed map is the ground truth, as it is for the credit hook
+        -- (HookManager.installSeeAndSprayHook): a state of 0, or 7 and up, is no target; anything
+        -- else is. Soil's own pressure, which a new field starts at 0 and only the daily batch fills
+        -- from that map, decides only when the map cannot be read.
+        local engineState = SFNozzleEffects.readEngineWeedState(px, pz)
+        if engineState ~= nil then
+            effectData.ssWeedRead = "engine"
+            if engineState > 0 and engineState < ssCfg.WEED_STATE_WITHERED_FROM then return true, 1 end
+        else
+            effectData.ssWeedRead = "pressure"
+            if weedVal >= ssCfg.WEED_THRESHOLD
+                and not (fd.herbicideDaysLeft and fd.herbicideDaysLeft > 0) then return true, 1 end
+        end
+    end
 
+    effectData.ssClosed = "notarget"
     return false, 1
 end
 
@@ -885,8 +1025,33 @@ function SFNozzleEffects:getIsWorkAreaActive(superFunc, workArea)
     -- on a no-target cell instead of leaking product while the outer boom holds. Safe
     -- default (spray) when there is no centre nozzle to consult (centerActive == nil).
     if spec.centerActive == false and (idx == nil or idx == spec.centerSectionIndex) then
+        -- #1154 follow-up (a): an undivided work area (no
+        -- sectionIndex) is the whole boom, so for a fertilizer the centre nozzle alone does
+        -- not decide it. The boom stays open while any nozzle still reads ground that needs
+        -- the product, and closes only when every nozzle reads it as full. The usage already
+        -- scales to the open share of nozzles (getSprayerUsage). Chemicals, and a real centre
+        -- section on a sectioned boom, keep the centre nozzle's decision.
+        if idx == nil and spec.anyNozzleActive == true and SFNozzleEffects.isFertilizerFill(self) then
+            return true
+        end
         return false
     end
+    return true
+end
+
+--- #1154 follow-up (a): is the product in the sprayer a fertilizer (it has a FERTILIZER_PROFILE)
+--- and not one of the crop-protection products See & Spray targets (some carry a profile too)?
+function SFNozzleEffects.isFertilizerFill(vehicle)
+    local wap = vehicle and vehicle.spec_sprayer and vehicle.spec_sprayer.workAreaParameters
+    local idx = wap and wap.sprayFillType
+    if idx == nil or idx == 0 or g_fillTypeManager == nil then return false end
+    local ft = g_fillTypeManager:getFillTypeByIndex(idx)
+    if ft == nil or ft.name == nil then return false end
+    local C = SoilConstants
+    if not (C.FERTILIZER_PROFILES and C.FERTILIZER_PROFILES[ft.name]) then return false end
+    if C.PEST_PRESSURE and C.PEST_PRESSURE.INSECTICIDE_TYPES and C.PEST_PRESSURE.INSECTICIDE_TYPES[ft.name] then return false end
+    if C.DISEASE_PRESSURE and C.DISEASE_PRESSURE.FUNGICIDE_TYPES and C.DISEASE_PRESSURE.FUNGICIDE_TYPES[ft.name] then return false end
+    if C.WEED_PRESSURE and C.WEED_PRESSURE.HERBICIDE_TYPES and C.WEED_PRESSURE.HERBICIDE_TYPES[ft.name] then return false end
     return true
 end
 

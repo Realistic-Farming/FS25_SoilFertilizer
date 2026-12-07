@@ -1,6 +1,6 @@
 -- SG2-5-0-drop_contributions_spec_test.lua
 --
--- SG2-5 slice 5-0 (SG-2 v2.3 :345, Bob's G1 ruling of 2026-10-02): an admitted drop takes
+-- SG2-5 slice 5-0 (SG-2 v2.3 :345, the G1 ruling of 2026-10-02): an admitted drop takes
 -- the condition of the material StockGuard drops, as the `soil.groundCondition` records it
 -- carried, through the optional `observation.contributions` of deliverMovement
 -- (src/ground/GroundConditionAdmission.lua). Soil reads each record through its own
@@ -25,7 +25,7 @@
 --     before any lease can be delivered, so no game reaches that branch.
 --
 --!env: modenv
---!load: tools/test/lua/RSF-F208-s3-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/GroundConditionAdmission.lua, src/ground/GroundNativeObserver.lua, src/ground/GroundMovementProjector.lua, src/ground/GroundMovementCarrier.lua, src/ground/GroundConditionProperty.lua, src/SoilFertilityManager.lua
+--!load: tools/test/lua/RSF-F208-s3-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/GroundConditionAdmission.lua, src/ground/GroundNativeObserver.lua, src/ground/GroundMovementProjector.lua, src/ground/GroundMovementCarrier.lua, src/ground/GroundConditionProperty.lua, src/SoilFertilityManager.lua
 
 -- The bench runs inside one function: the concatenated sources' file-level locals with this
 -- file's would pass Lua's 200-local limit for a single function.

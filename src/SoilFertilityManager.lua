@@ -165,8 +165,8 @@ function SoilFertilityManager.new(mission, modDirectory, modName, disableGUI)
     -- SF-53 GROWTH CREDIT: the reward half of the SF-2M pair. A daily
     -- bookkeeper counts days of excellence; the period hand advances credit
     -- cells one step at the drained FINISHED_GROWTH_PERIOD delivery, bucketed
-    -- on the engine's own fruit plane. Inert unless the growth_modulation
-    -- release gate is open and the mask is enabled.
+    -- on the engine's own fruit plane. Inert while the mask is
+    -- disabled.
     self.growthCredit = GrowthCredit and GrowthCredit.new(self) or nil
     -- [SF-53 One Ground] The single family growth dispatch. The manager owns the
     -- one START/FINISHED message pair and routes to each conformed member, so a
@@ -177,14 +177,14 @@ function SoilFertilityManager.new(mission, modDirectory, modName, disableGUI)
     -- SF-78 GROWTH BLOCK: the hold half of the SF-2M pair. Capture at
     -- START_GROWTH_PERIOD, restore at the drained FINISHED delivery through
     -- the family write machine; blocked cells fall behind the field. Inert
-    -- unless the growth_modulation release gate is open and the mask enabled.
+    -- while the mask is disabled.
     self.growthBlock = GrowthBlock and GrowthBlock.new(self) or nil
 
     -- SF-14 ZONE YIELD: the payout half of the SF-2M family. Per-cell
     -- yieldEfficiency capture at growth time (riding the family's shared
     -- read) and the area-weighted harvest read that supersedes the SF-16
-    -- scalar freeze on the spatial path. Inert unless the growth_modulation
-    -- release gate is open and the mask enabled.
+    -- scalar freeze on the spatial path. Inert while the mask
+    -- is disabled.
     self.zoneYield = ZoneYield and ZoneYield.new(self) or nil
 
     -- SF-77 TOPOGRAPHY CACHE: the load-time terrain grid (height, slope, sink,
@@ -283,12 +283,6 @@ function SoilFertilityManager.new(mission, modDirectory, modName, disableGUI)
             SoilLogger.info("Soil Guide dialog registered")
         end
 
-        -- Release gate dialog (opened from the version/changelog dialog)
-        if SoilReleaseDialog and g_gui then
-            SoilReleaseDialog.register(modDirectory)
-            SoilLogger.info("Soil Release dialog registered")
-        end
-
         -- Overlay help dialog (4th sidebar button on soil map)
         if SoilOverlayHelpDialog and g_gui then
             SoilOverlayHelpDialog.register(modDirectory)
@@ -309,7 +303,7 @@ function SoilFertilityManager.new(mission, modDirectory, modName, disableGUI)
         end
 
 
-        -- Settings panel (SHIFT+O)
+        -- Settings panel (opened by the SF_OPEN_SETTINGS action)
         if SoilSettingsPanel then
             self.settingsPanel = SoilSettingsPanel.new(self.settings)
             SoilLogger.info("Settings panel created")
@@ -389,47 +383,87 @@ function SoilFertilityManager.new(mission, modDirectory, modName, disableGUI)
     return self
 end
 
+--- The HUD and panels onMissionLoaded initializes, in order. Each is a field on the manager.
+SoilFertilityManager.GUI_INIT_ORDER = {
+    "soilHUD", "settingsPanel", "tuningPanel", "cropTuningPanel",
+    "variableRatePanel", "smartSensorPanel", "sprayerInfoPanel", "harvesterPanel",
+}
+
+--- The menu panels: each one's open() retries initialize, and its draw and update return
+--- early until it is visible, so a failed one is kept and can recover when next opened.
+SoilFertilityManager.GUI_RETRY_ON_OPEN = { settingsPanel = true, tuningPanel = true, cropTuningPanel = true }
+
 --- Called after mission is loaded (loadMission00Finished).
 --- Initializes HUD and settings panel - fields not yet guaranteed populated at this point.
+---
+--- Each part is initialized on its own, and one that raises never stops the rest. The soil
+--- simulation is NOT touched. This used to set settings.enabled = false and save it, so a
+--- single HUD error (often a conflict with another mod) turned the whole mod off in that
+--- savegame for good, with nothing on screen to say why.
+---
+--- A failed PANEL is retired for the session (deleted, its field cleared: every caller
+--- already checks for nil, the same state as a client whose module failed to load).
+--- Except the menu panels (settings, tuning, crop tuning, GUI_RETRY_ON_OPEN): their
+--- open() retries initialize and their draw/update wait for `isVisible`, so they are kept
+--- and a one-off failure can recover the next time the player opens them.
+--- A failed soilHUD is KEPT: besides the Soil Monitor it is the field-detection and
+--- sprayer-cache service auto-rate, scout and handful read, and the anchor of the on-foot
+--- keys, and none of that needs initialize. It just stays uninitialized, so draw,
+--- onMouseEvent and enterEditMode do nothing: only the monitor itself is off.
 function SoilFertilityManager:onMissionLoaded()
     if not self.settings.enabled then return end
 
-    local success, errorMsg = pcall(function()
-        if self.soilHUD then
-            self.soilHUD:initialize()
+    for _, key in ipairs(SoilFertilityManager.GUI_INIT_ORDER) do
+        local part = self[key]
+        if part ~= nil and type(part.initialize) == "function" then
+            local ok, err = pcall(part.initialize, part)
+            if not ok and key == "soilHUD" then
+                SoilLogger.error("Error during mission load - the Soil Monitor failed to initialize and is hidden for this session (the soil simulation, auto-rate, scout and handful keep running): %s",
+                    tostring(err))
+            elseif not ok and SoilFertilityManager.GUI_RETRY_ON_OPEN[key] then
+                SoilLogger.error("Error during mission load - %s failed to initialize; it will retry when opened. The soil simulation keeps running: %s",
+                    key, tostring(err))
+            elseif not ok then
+                SoilLogger.error("Error during mission load - %s failed to initialize and is off for this session (the soil simulation keeps running): %s",
+                    key, tostring(err))
+                self:_retireGuiPart(key)
+            end
         end
-
-        if self.settingsPanel then
-            self.settingsPanel:initialize()
-        end
-
-        if self.tuningPanel then
-            self.tuningPanel:initialize()
-        end
-
-        if self.cropTuningPanel then
-            self.cropTuningPanel:initialize()
-        end
-
-        if self.variableRatePanel then
-            self.variableRatePanel:initialize()
-        end
-        if self.smartSensorPanel then
-            self.smartSensorPanel:initialize()
-        end
-        if self.sprayerInfoPanel then
-            self.sprayerInfoPanel:initialize()
-        end
-        if self.harvesterPanel then
-            self.harvesterPanel:initialize()
-        end
-    end)
-
-    if not success then
-        SoilLogger.error("Error during mission load - %s", tostring(errorMsg))
-        self.settings.enabled = false
-        self.settings:save()
     end
+end
+
+--- The per-frame HUD step of update() (client side only: soilHUD exists there).
+--- A monitor whose initialize raised is kept only as the field-detection service (see
+--- onMissionLoaded). If its update raises too, that service is broken: say so once and
+--- stop, instead of a warning on every frame. An initialized monitor's error is logged
+--- each time, as before.
+---@param dt number
+function SoilFertilityManager:_updateHud(dt)
+    local hud = self.soilHUD
+    if hud == nil or self._hudServiceStopped then return end
+    local success, err = pcall(hud.update, hud, dt)
+    if not success and not hud.initialized then
+        SoilLogger.error("HUD update error on a monitor that failed to initialize - its field detection is off for this session: %s", tostring(err))
+        self._hudServiceStopped = true
+    elseif not success then
+        SoilLogger.warning("HUD update error: %s", tostring(err))
+    end
+end
+
+--- Switch one HUD/panel off for the rest of the session after its initialize raised.
+--- Its delete runs guarded (a half-built part may fail there too), then the field is
+--- cleared so nothing draws, updates or routes input to it.
+---@param key string field name from GUI_INIT_ORDER
+function SoilFertilityManager:_retireGuiPart(key)
+    local part = self[key]
+    if part == nil then return end
+    if type(part.delete) == "function" then
+        local ok, err = pcall(part.delete, part)
+        if not ok then
+            SoilLogger.warning("%s cleanup after a failed initialize also failed: %s", key, tostring(err))
+        end
+    end
+    self[key] = nil
 end
 
 --- Bring the live soil system fully online: sim core, minimap heatmap, per-crop tuning,
@@ -438,8 +472,7 @@ end
 --- the monitor AND the minimap layer AND field data - not just the sim core. That gap is why
 --- a save that loaded with the mod disabled stayed half-dead after SoilEnable (minimap layer
 --- and field data never re-initialized). Each subsystem rebuilds its own state, so a repeat
---- call is safe. Guarded so a subsystem error can't propagate (notably it must NOT bubble up
---- to the load() catch that persists enabled=false).
+--- call is safe. Guarded so a subsystem error can't propagate to its caller.
 function SoilFertilityManager:activateSoilSystem()
     if not self.soilSystem then return end
 
@@ -480,7 +513,7 @@ function SoilFertilityManager:activateSoilSystem()
         -- SF-53 GROWTH CREDIT: initialize + register both clocks (the daily
         -- bookkeeper with Time Guard, the period bell with the message center).
         -- Server-only by the fruit-plane write's nature; the module's own live
-        -- gate keeps it inert until the growth_modulation release gate opens.
+        -- gate keeps it inert while the mask is disabled.
         if self.growthCredit then
             self.growthCredit:initialize()
             if g_server ~= nil then
@@ -500,7 +533,7 @@ function SoilFertilityManager:activateSoilSystem()
         -- subscription (brief 3.3/3.11); START/FINISHED arrive through the family
         -- dispatch above. register() is a no-op kept for the uniform member API.
         -- Server-only by the fruit-plane write's nature; the module's own live
-        -- gate keeps it inert until the growth_modulation release gate opens.
+        -- gate keeps it inert while the mask is disabled.
         if self.growthBlock then
             self.growthBlock:initialize()
             if g_server ~= nil then
@@ -512,7 +545,7 @@ function SoilFertilityManager:activateSoilSystem()
         -- subscription (brief 3.3/3.10); START/FINISHED arrive through the family
         -- dispatch above. register() is a no-op kept for the uniform member API.
         -- Server-only by the value-map write's nature; the module's own live gate
-        -- keeps it inert until the growth_modulation release gate opens. The
+        -- keeps it inert while the mask is disabled. The
         -- capture job pump advances from the manager update path.
         if self.zoneYield then
             self.zoneYield:initialize()
@@ -614,7 +647,9 @@ function SoilFertilityManager:onMissionStarted()
             self.hasPrecisionFarming = self.pfBridge:initialize()
             if self.hasPrecisionFarming then
                 SoilLogger.warning("Precision Farming is active for this savegame. Soil & Fertilizer is not compatible with it and will disable itself.")
-                self.settings.enabled = false
+                -- Off for this session only: the player's own on/off choice stays in the
+                -- settings file, so a later load without PF starts the mod again by itself.
+                self.settings:forceOffForSession("precisionFarming")
                 self._disabledByPF = true  -- track that WE disabled it, not the player
 
                 -- Queue incompatibility dialog with a delay to ensure GUI is stable
@@ -624,20 +659,15 @@ function SoilFertilityManager:onMissionStarted()
                     self._pendingIncompatDelay  = 3500
                 end
                 return
-            else
-                -- PF is absent. Re-enable only if we were the ones who disabled it
-                -- (i.e. the player didn't manually turn the mod off themselves).
-                if self._disabledByPF then
-                    SoilLogger.info("Precision Farming not detected - re-enabling Soil & Fertilizer")
-                    self.settings.enabled = true
-                    self._disabledByPF = false
-                    self.settings:save()
-                end
             end
+            -- PF is absent. Nothing to undo: forceOffForSession never wrote the forced
+            -- `false` to disk, so `enabled` as loaded is the player's own choice. (The old
+            -- re-enable branch here read _disabledByPF, which is always nil on a fresh
+            -- manager, so it never ran.)
         end
 
         if not self.settings.enabled then
-            SoilLogger.info("Mod disabled in settings - skipping soil system init")
+            SoilLogger.info("Mod disabled in settings - skipping soil system init (type SoilEnable in the console to turn it back on)")
             return
         end
 
@@ -737,7 +767,7 @@ function SoilFertilityManager:onToggleHUDInput()
     end
 end
 
--- Input callback for Settings Panel (Shift+O)
+-- Input callback for the SF_OPEN_SETTINGS action (the Settings Panel; Right Shift + S by default)
 function SoilFertilityManager:onOpenSettingsInput()
     if not (self.settings and self.settings.enabled) then return end
     if self.settingsPanel then
@@ -755,6 +785,9 @@ function SoilFertilityManager:onHUDDragInput()
         return
     end
     if not self.soilHUD then return end
+    -- An uninitialized monitor (initialize raised at load) never enters edit mode, so the
+    -- toggle below would only ever ENTER the sub-panels' edit mode and could not leave it.
+    if not self.soilHUD.initialized then return end
     if not self.soilHUD.visible then return end
     if not (self.settings and self.settings.showHUD and self.settings.enabled) then return end
     if self.soilHUD.editMode then
@@ -832,7 +865,11 @@ function SoilFertilityManager:onSprayerRateUpInput()
     if not vehicle then return end
     local rm = self.sprayerRateManager
     if rm then
-        local newIdx = rm:cycleUp(vehicle.id)
+        -- P/K/lime products may climb into the >2.0x build steps
+        -- (the HUD's per-frame cached fill type is the product of the sprayer the HUD shows)
+        local hudFt = self.soilHUD and self.soilHUD._cachedFillType
+        local buildOk = (hudFt ~= nil and SoilConstants.allowsBuildRate(hudFt.name)) or false
+        local newIdx = rm:cycleUp(vehicle.id, buildOk)
         SoilLogger.debug("Rate UP input: vehicle %d, new index %d (multiplier %.2f)",
             vehicle.id, newIdx, rm:getMultiplier(vehicle.id))
         if SoilNetworkEvents_SendSprayerRate then
@@ -897,15 +934,7 @@ function SoilFertilityManager:onHandfulInput()
         end
     end
 
-    -- Gate 1: the family is LOCKED unless the player opted into experimental
-    -- systems. Same registry the rest of Read the Dirt checks.
-    if ReleaseGate and not ReleaseGate.isSystemLive("read_the_dirt") then
-        local msg = ReleaseGate.lockMessage and ReleaseGate.lockMessage("read_the_dirt", ReleaseGate.liveOptIn())
-        if msg then warn(msg) end
-        return
-    end
-
-    -- Gate 2: you have to actually be kneeling. PlayerStateCrouch flips this flag
+    -- Gate 1: you have to actually be kneeling. PlayerStateCrouch flips this flag
     -- on entry/exit (player/PlayerMover.lua setIsCrouching); crouch is a HOLD in
     -- FS25, not a toggle, so the player holds crouch and presses the key. A hand
     -- tool whose canCrouch is false blocks the crouch state outright - that is
@@ -917,7 +946,7 @@ function SoilFertilityManager:onHandfulInput()
         return
     end
 
-    -- Gate 3: a field and a resolved spot underfoot.
+    -- Gate 2: a field and a resolved spot underfoot.
     local fieldId, x, z = nil, nil, nil
     if self.soilHUD.detectCurrentFieldId then
         local ok, cur, cx, cz = pcall(function() return self.soilHUD:detectCurrentFieldId() end)
@@ -1261,7 +1290,8 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     local xmlPath = savegamePath .. "/soilData.xml"
     local xmlFile = createXMLFile("soilData", xmlPath, "soilData")
 
-    if xmlFile then
+    -- createXMLFile returns 0 when it cannot create the file, and 0 is true in Lua.
+    if xmlFile ~= nil and xmlFile ~= 0 then
         self.soilSystem:saveToXMLFile(xmlFile, "soilData")
         -- FieldSentry (#651): persist the player's manual blacklist alongside soil data.
         if FieldSentry_API then FieldSentry_API.saveToXMLFile(xmlFile, "soilData.fieldSentry") end
@@ -1378,7 +1408,8 @@ function SoilFertilityManager:_readSoilXMLSchemaMarker()
     local xmlPath = savegamePath .. "/soilData.xml"
     if not fileExists(xmlPath) then return false end
     local xmlFile = loadXMLFile("soilDataSchemaMarker", xmlPath)
-    if not xmlFile then return false end
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+    if xmlFile == nil or xmlFile == 0 then return false end
     local marked = (getXMLInt(xmlFile, "soilData#sf79PHSchema") or 0) == 1
     delete(xmlFile)
     return marked
@@ -1424,7 +1455,9 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
     local xmlPath = savegamePath .. "/soilData.xml"
     if fileExists(xmlPath) then
         local xmlFile = loadXMLFile("soilData", xmlPath)
-        if xmlFile then
+        -- loadXMLFile returns 0 when it cannot load the file (a corrupt soilData.xml),
+        -- and 0 is true in Lua: such a file must take the UNREADABLE branch below.
+        if xmlFile ~= nil and xmlFile ~= 0 then
             self.soilSystem:loadFromXMLFile(xmlFile, "soilData")
             -- FieldSentry (#651): restore the manual blacklist (no-op if none saved).
             if FieldSentry_API then FieldSentry_API.loadFromXMLFile(xmlFile, "soilData.fieldSentry") end
@@ -1457,7 +1490,7 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
             end
             SoilLogger.info("Soil data loaded from %s (%d fields)", xmlPath, fieldCount)
         else
-            SoilLogger.error("loadSoilData: loadXMLFile returned nil for: %s", xmlPath)
+            SoilLogger.error("loadSoilData: loadXMLFile could not load: %s", xmlPath)
             -- [CD-15 1b] A file that exists and cannot be read is evidence, not a first activation.
             if CD15Save ~= nil then CD15Save.noteLoadedHeader({ schema = -1, status = "UNREADABLE" }, "XML") end
         end
@@ -1667,6 +1700,12 @@ function SoilFertilityManager:update(dt)
         self.zoneYield:advanceJobs(budget)
     end
 
+    -- [#1128] ViabilityMask's daily pass runs a slice per update; Time Guard's
+    -- midnight settle only starts it.
+    if self.viability and type(self.viability.stepPass) == 'function' then
+        self.viability:stepPass(ViabilityMask.PASS_SQUARES_PER_UPDATE)
+    end
+
     -- Always update soil system (server side)
     if self.soilSystem then
         self.soilSystem:update(dt)
@@ -1682,16 +1721,7 @@ function SoilFertilityManager:update(dt)
         self.soilMapOverlay:updateMinimapZoom(dt)
     end
 
-    -- FIX: Only update HUD if it exists (client side only)
-    if self.soilHUD then
-        -- Add pcall to prevent crashes if HUD has issues
-        local success, err = pcall(function()
-            self.soilHUD:update(dt)
-        end)
-        if not success then
-            SoilLogger.warning("HUD update error: %s", tostring(err))
-        end
-    end
+    self:_updateHud(dt)
 
     -- Settings panel camera-lock and cursor keepalive
     if self.settingsPanel then
@@ -1842,7 +1872,7 @@ function SoilFertilityManager:_checkOneVehicleCompaction(vehicle)
     -- Below the minimum the stored position stays put, so a slow vehicle builds up its
     -- travel and lays the strip once it has really moved MIN_MOVE_DISTANCE_M. It used to
     -- move on every sample, so nothing under 7.2 km/h (a working combine) ever laid
-    -- compaction here (Tyson, 2026-10-15). Parked jitter never reaches the minimum.
+    -- compaction here (2026-10-15). Parked jitter never reaches the minimum.
     if dist < (cp.MIN_MOVE_DISTANCE_M or 2.0) then return false end   -- parked / barely moved
     self:_rememberCompactionPos(vehicle, x, z)
     if dist > (cp.MAX_SEGMENT_M or 30.0) then return false end        -- discontinuity: no line across the gap
@@ -1857,8 +1887,8 @@ function SoilFertilityManager:_checkOneVehicleCompaction(vehicle)
         stepAt(lx + dx * t, lz + dz * t)
     end
 
-    -- Compaction: the strip as wide as the vehicle along the driven segment (Tyson,
-    -- 2026-10-14). compactStrip gates each 2 m pixel to once a day and to real field
+    -- Compaction: the strip as wide as the vehicle along the driven segment
+    -- (2026-10-14). compactStrip gates each 2 m pixel to once a day and to real field
     -- ground, and finds the field under each pixel itself.
     local width = (vehicle.size and vehicle.size.width) or cp.VEHICLE_WIDTH_FALLBACK_M or 3.0
     pcall(function() self.soilSystem:compactStrip(lx, lz, x, z, width, points) end)
@@ -2555,8 +2585,8 @@ end
 -- ============================================================
 -- Server-local. Listeners register at trusted server initialization only and are never
 -- saved or supplied by a client. Every answer is detached data; exact native unique id
--- binding, never farm, fill type or capacity similarity. With the ground-material family
--- off (Experimental Systems) the capabilities are nil and every read is UNAVAILABLE.
+-- binding, never farm, fill type or capacity similarity. While the ground-material family
+-- is not armed the capabilities are nil and every read is UNAVAILABLE.
 
 local function yardLadderOf(self)
     local sys = self.soilSystem
@@ -2618,7 +2648,7 @@ end
 --- never registered stops reading as restoring, and the ground coordinator's availability
 --- hold ends. EACH OWNER TRIGGERS ITS OWN decision: the coordinator arms on the condition
 --- owners alone, so it must not depend on the yard ladder being armed to leave its hold
---- (Bob's MAJOR on #1022).
+--- (the review's MAJOR on #1022).
 function SoilFertilityManager:_groundMissionStarted()
     local sys = self.soilSystem
     if sys == nil then return end
@@ -2740,7 +2770,6 @@ function SoilFertilityManager:getWaterDaysInLast(days, throughDay)
     local mw = self.soilSystem and self.soilSystem.materialWetness
     if mw == nil or type(mw.waterDaysInLast) ~= 'function' then return nil end
     if not mw:isArmed() then return nil end
-    if not ReleaseGate.isSystemLive("ground_material") then return nil end
     local ok, count, known = pcall(mw.waterDaysInLast, mw, days, throughDay)
     if not ok then return nil end
     if known == nil or known <= 0 then return nil end

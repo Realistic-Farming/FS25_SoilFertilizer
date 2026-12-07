@@ -1,6 +1,6 @@
 -- CD15-1b-save_participant_spec_test.lua
 --
--- CD-15 step 1b (Bob's intake BOB-INTAKE-CD15-1B-1C-2026-10-05, Part 1): the local disease save
+-- CD-15 step 1b (build intake of 2026-10-05, Part 1): the local disease save
 -- participant. The header in the selected backend (soilData.xml, or StateLedger's block), the one
 -- soilDisease.xml payload frozen at the end of the career chain with every distinct fruit and haulm
 -- image named for the same-call prepare, the completion in the FINAL directory, and the restore that
@@ -33,7 +33,7 @@
 --   J  joined to StockGuard (a stub boundary): CD-15 names its images there too
 --
 --!env: modenv
---!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/GC-6-savegame_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/SoilNativeSave.lua, src/ground/GroundConditionSave.lua
+--!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/GC-6-savegame_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/SoilNativeSave.lua, src/ground/GroundConditionSave.lua
 --!text: src/disease/CD15Grid.lua, src/disease/CD15Day.lua, src/disease/CD15Model.lua, src/disease/CD15Save.lua, src/integrations/SoilStateLedgerBridge.lua, src/SoilFertilityManager.lua
 
 -- The last six sources (--!text, in main.lua's order) run here as their own chunks, in this
@@ -64,8 +64,11 @@ end
 
 -- ── The disk (the controller model's ENGINE_DISK too) and the XML handle calls (GC-6's) ──
 local DISK = {}
+-- A path in CORRUPT exists, but loadXMLFile cannot load it and returns 0, as the engine does.
+local CORRUPT = {}
 local function resetDisk()
     DISK = {}
+    CORRUPT = {}
     REAL.ENGINE_DISK = DISK
     REAL.ENGINE_PREPARE_LOG, REAL.ENGINE_DIRECT_LOG, REAL.ENGINE_PREPARED = {}, {}, {}
     ENGINE_SAVE.startError, ENGINE_SAVE.finishError, ENGINE_SAVE.finishSync, ENGINE_SAVE.errorAfterMove = nil, nil, false, false
@@ -76,7 +79,7 @@ local function newHandle(path) return { path = path, data = {} } end
 function createXMLFile(_name, path, _root) return newHandle(path) end
 function loadXMLFile(_name, path)
     local d = DISK[path]
-    if d == nil then return 0 end
+    if d == nil or CORRUPT[path] then return 0 end
     local h = newHandle(path)
     for k, v in pairs(d) do h.data[k] = v end
     return h
@@ -432,6 +435,22 @@ group("Q", function()
     T.eq("Q14 NAMED: a session quarantined with no earlier evidence saves a QUARANTINED header with its reason, and no payload",
         decided .. "|" .. headerText("q14f") .. "/" .. markerText("q14f"), "QUARANTINED:RESTORE_ERROR|1/QUARANTINED/nil/nil/RESTORE_ERROR/nil/none")
     T.eq("Q15 NAMED: and the next load stays quarantined, not a clean first activation", reloadQ("q14f", 21), "QUARANTINED:CARRIED:RESTORE_ERROR/0/0/nil")
+    unload()
+end)
+
+-- A soilData.xml that exists and cannot load (loadXMLFile returns 0): loadSoilData reports it
+-- UNREADABLE, CD-15 quarantines, and the quarantine carries into later saves and loads.
+group("QC", function()
+    goodSave("qc1", "qc1f", 22)
+    CORRUPT["qc1f/soilData.xml"] = true
+    T.eq("QC1 NAMED: a corrupt soilData.xml quarantines the local disease, nothing restored or minted",
+        reloadQ("qc1f", 22), "QUARANTINED:HEADER_INVALID:SCHEMA:-1/0/0/nil")
+    T.eq("QC2 the header came from the XML backend as UNREADABLE",
+        tostring(W.part.headerSource) .. "/" .. tostring(W.part.loadedHeader and W.part.loadedHeader.status), "XML/UNREADABLE")
+    nativeSave("qc1g")
+    T.eq("QC3 the next save writes a QUARANTINED header with that reason, and no payload",
+        headerText("qc1g") .. "/" .. markerText("qc1g"), "1/QUARANTINED/nil/nil/HEADER_INVALID:SCHEMA:-1/nil/none")
+    T.eq("QC4 and the next load stays quarantined", reloadQ("qc1g", 22), "QUARANTINED:CARRIED:HEADER_INVALID:SCHEMA:-1/0/0/nil")
     unload()
 end)
 

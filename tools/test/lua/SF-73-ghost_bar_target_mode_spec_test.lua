@@ -1,6 +1,6 @@
 -- SF-73-ghost_bar_target_mode_spec_test.lua
 --
--- Tyson's DAP report (2026-10-01, Bob's check BOB-CHECK-DAP-FIELD2-REFUSAL): the Soil HUD's
+-- The DAP report of 2026-10-01 (the field-2 DAP check): the Soil HUD's
 -- N/P/K ghost bar projected a P gain that SF-73's target plan had refused. The ghost bar
 -- projects field area x BASE_RATES x the rate multiplier, less the buffer; it knows nothing
 -- of the plan. SF-73 Implementation brief v1.1 section 7 (:89): "its old display cannot
@@ -10,8 +10,7 @@
 --
 -- THE ENTRY-POINT BAR. The real SoilHUD (SoilHUD.new) runs its real update(), which reads
 -- the sprayer the player sits in and caches the decision through the soil system's real
--- read: on the server and host TargetApplication:isTargetMode (the release gate through
--- ReleaseGate and the live settings, auto rate control, and the real SprayerRateManager's
+-- read: on the server and host TargetApplication:isTargetMode (the live settings, auto rate control, and the real SprayerRateManager's
 -- AUTO mode); on a client the result received through the real TargetApplication:receive.
 -- The row is then drawn by the real drawNutrientRow with the HUD's cached state, as draw()
 -- does (SoilHUD.lua, the N/P/K rows). The fixture supplies the world only: the player in a
@@ -19,7 +18,7 @@
 -- the field-detect timer) is set aside so update() reaches its cache block; it is not
 -- under test.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
 
 SoilLogger.debug = function() end
 SoilLogger.info = function() end
@@ -33,6 +32,12 @@ local UREA = { name = "UREA", index = 50, massPerLiter = 0.00077 }
 FillType = FillType or { UNKNOWN = 0 }
 g_fillTypeManager = { getFillTypeByIndex = function(_, i) if i == 50 then return UREA end end,
                       getFillTypeByName  = function(_, n) if n == "UREA" then return UREA end end }
+-- #1063 W4: the ghost's 1.0x rate is the map's own spray type for the product, registered as
+-- production registers a dry product (registerCustomSprayTypes): its kg/ha over its density,
+-- over 36000.
+g_sprayTypeManager = { getSprayTypeByFillTypeIndex = function(_, i)
+  if i == 50 then return { litersPerSecond = (BR.UREA.value / (UREA.massPerLiter * 1000)) / 36000 } end
+end }
 
 -- The world: one field record, the player in a sprayer with UREA in its tank.
 local FIELD = { fieldArea = 2.0, nutrientBuffer = { [50] = 200 } }
@@ -51,7 +56,6 @@ local function world(opts)
   g_server = opts.server and {} or nil
   g_currentMission = { time = 10000 }
   local settings = { enabled = true, autoRateControl = true, replenishmentRate = 3, hudPosition = 1 }
-  settings.allowsExperimentalSystems = function() return opts.experimental == true end
   local ss = setmetatable({ fieldData = {}, settings = settings }, { __index = SoilFertilitySystem })
   ss.targetApplication = TargetApplication.new(ss)
   local rm = SprayerRateManager.new()
@@ -102,16 +106,6 @@ local function near(a, b) return type(a) == "number" and math.abs(a - b) < 1e-12
 -- =====================================================================
 -- HOST: target mode decided by the real gates
 -- =====================================================================
-do
-  world({ server = true, experimental = false, auto = true })
-  W.hud:update(16)
-  T.ok("H0 [reached] update() cached the player's sprayer and its UREA", W.hud._cachedSprayer == W.sprayer and W.hud._cachedFillType == UREA)
-  T.eq("H1 experimental systems off (SF-73 locked), AUTO on: not target mode", W.hud._cachedTargetMode, false)
-  local ok, err, ghost, suffix = drawN()
-  T.ok("H2 the row drew (" .. tostring(err) .. ")", ok)
-  T.ok("H3 so the ghost is today's, to the width (" .. tostring(ghost) .. ")", near(ghost, expectedGhost(1.0)) and ghost > 0)
-  T.eq("H4 and the (+N) suffix is shown", suffix, true)
-end
 do
   world({ server = true, experimental = true, auto = false })
   W.hud:update(16)

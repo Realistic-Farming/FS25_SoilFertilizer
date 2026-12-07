@@ -1,7 +1,7 @@
 -- CD15-1a-local_grid_spec_test.lua
 --
--- CD-15 step 1a (brief v1.14 :67-135, :216, :222; Bob's intake
--- Drafts/BOB-INTAKE-CD15-STEP1-2026-09-30.md): the schema-1 cell record, the sparse
+-- CD-15 step 1a (brief v1.14 :67-135, :216, :222; the build
+-- intake of 2026-09-30): the schema-1 cell record, the sparse
 -- 32x32 tile store, the geometry and its fingerprint, the CD-15 day clock, the
 -- ratified clean baseline, and the daily local pass with one-hop snapshotted spread
 -- and a 256-cell work bound, beside the old field model.
@@ -29,7 +29,7 @@
 --   M  (CD-15 1b, #1062's MINOR 1) a seam that throws: the field pass runs on, the model
 --      UNAVAILABLE with its reason
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/utils/SoilUtils.lua, src/utils/SoilContextInput.lua, src/OrganicCertification.lua, src/config/SettingsSchema.lua, src/FieldSentry.lua, src/maps/SoilValueMaps.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/disease/CD15Grid.lua, src/disease/CD15Day.lua, src/disease/CD15Model.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/utils/SoilUtils.lua, src/utils/SoilContextInput.lua, src/OrganicCertification.lua, src/config/SettingsSchema.lua, src/FieldSentry.lua, src/maps/SoilValueMaps.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/disease/CD15Grid.lua, src/disease/CD15Day.lua, src/disease/CD15Model.lua
 
 local INFO, WARN = {}, {}
 SoilLogger.info = function(fmt, ...) INFO[#INFO + 1] = string.format(fmt, ...) end

@@ -42,7 +42,7 @@
 --   SP singleplayer: the farm scouts the land it owns; land it has not bought (a field
 --      mission's field among it) is refused, the reading declared to Design
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/ReleaseGate.lua, src/SpatialScouting.lua, src/SoilFertilitySystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/hooks/HookManager.lua, src/SoilFertilityManager.lua, src/settings/SoilSettingsGUI.lua, src/ui/SoilScoutDialog.lua, src/OrganicCertification.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/SpatialScouting.lua, src/SoilFertilitySystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/hooks/HookManager.lua, src/SoilFertilityManager.lua, src/settings/SoilSettingsGUI.lua, src/ui/SoilScoutDialog.lua, src/OrganicCertification.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua
 
 local S, SFS = SpatialScouting, SoilFertilitySystem
 -- The dialog's chemical list formats prices through the engine's UIHelper (a GUI helper, not the subject).
@@ -329,7 +329,7 @@ group("P", function()
   local later = sys:getScoutReport(2)
   T.eq("P2 and the field reads the same afterwards", tostring(later.discovered), "false")
   -- Once the owner has scouted, the current report is the full truth: a refused door
-  -- must not read it back (Bob, #998).
+  -- must not read it back (review of #998).
   sys:scoutField(2, 2)
   rep, refused = sys:scoutField(2, 1)
   T.eq("P2b a neighbour refused on a field the owner has scouted still gets no report", tostring(rep) .. "/" .. tostring(refused) .. "/" .. tostring(sys:getScoutReport(2).diseaseId), "nil/NO_STANDING/septoria")
@@ -361,7 +361,7 @@ end)
 -- ══════════════════════════════════════════════════════════════════════════
 -- SP. SINGLEPLAYER
 -- ══════════════════════════════════════════════════════════════════════════
--- The reading declared to Design (Bob, #998): a singleplayer farm does not own every
+-- The reading declared to Design (review of #998): a singleplayer farm does not own every
 -- field, and the brief's item 4 gives singleplayer no exemption, so land the farm
 -- has not bought (a field mission's field among it) is refused exactly as the walk
 -- and the kneel already refuse it. Whether singleplayer or an active field mission

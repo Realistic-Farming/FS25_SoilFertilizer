@@ -16,7 +16,7 @@
 --
 -- All cell counts, shares and tick durations below are test fixtures, not
 -- transcribed agronomy and not live-map measurements.
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ReleaseGate.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/OrganicCertification.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/integrations/SoilNetworkSyncBridge.lua, src/ui/SoilHUD.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilTreatmentRates.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/OrganicCertification.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/integrations/SoilNetworkSyncBridge.lua, src/ui/SoilHUD.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilTreatmentRates.lua
 
 local EPS = 0.000000001 -- pure-Lua arithmetic tolerance, not a simulation tolerance
 
@@ -466,7 +466,7 @@ do
 end
 
 do
-  -- Bob's blocker: a farmland carrying TWO parcels. The first-match helper would reject
+  -- The review blocker: a farmland carrying TWO parcels. The first-match helper would reject
   -- every cell on the second parcel and switch the burn off there for good (F347 by
   -- another road). The parcel union admits a cell inside ANY parcel.
   local parcelA = { {x = 0, z = 0}, {x = 2 * CELL, z = 0}, {x = 2 * CELL, z = 2 * CELL}, {x = 0, z = 2 * CELL} }

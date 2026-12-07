@@ -42,6 +42,7 @@ C.REASON = {
     MIXED_CROP                  = "MIXED_CROP",
     MIXED_FIELD                 = "MIXED_FIELD",
     UNKNOWN_GROUND              = "UNKNOWN_GROUND",
+    BARE_GROUND                 = "BARE_GROUND",
     OUTSIDE_MAP                 = "OUTSIDE_MAP",
     FARM_ACCESS                 = "FARM_ACCESS",
     SOWABILITY_UNKNOWN          = "SOWABILITY_UNKNOWN",
@@ -59,15 +60,18 @@ C.REASON_ORDER = {
     "UNKNOWN_GROUND", "OUTSIDE_MAP", "FARM_ACCESS", "SOWABILITY_UNKNOWN",
     "NOZZLE_PARTIAL", "CELL_OVERLAP", "CULTIVATION_NO_TARGET",
     "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE", "FOOTPRINT_PRIMING",
+    "BARE_GROUND",
 }
 
 -- The reason a player surface names when a cycle carries several (section 7; W1a and W1b
 -- read this one order, so every surface names the same reason for the same result). Denied
 -- access and an invalid product come first, so no surface points the farmer at manual
 -- application past either (Iris, 2026-10-02 section 1). Wire order is REASON_ORDER above.
+-- Bare ground (#1182) sits just above no growing crop: a boom over an unsown strip and
+-- stubble names the unsown ground, and both say to apply by hand.
 C.REASON_DISPLAY_ORDER = {
     "FARM_ACCESS", "UNKNOWN_PRODUCT", "OUTSIDE_MAP", "UNKNOWN_GROUND", "MIXED_FIELD", "MIXED_CROP",
-    "UNSUPPORTED_CROP", "CULTIVATION_NO_TARGET", "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE",
+    "BARE_GROUND", "UNSUPPORTED_CROP", "CULTIVATION_NO_TARGET", "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE",
     "NOZZLE_PARTIAL", "CELL_OVERLAP", "SOWABILITY_UNKNOWN", "FOOTPRINT_PRIMING",
 }
 

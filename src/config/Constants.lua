@@ -39,7 +39,7 @@ SoilConstants.TIMING = {
 --     effectiveDays = max(1, round(baseDays * daysPerPeriod / REFERENCE_DPP))
 -- A save at REFERENCE_DPP days-per-month is unchanged; shorter saves scale down.
 -- REFERENCE_DPP is the days-per-month the shipped duration constants were tuned
--- against (Tyson's ruling, 2026-07-23). Time Guard absent -> the absolute count.
+-- against (ruled 2026-07-23). Time Guard absent -> the absolute count.
 -- EXCLUSIONS (already season-honest, must NOT double-scale): the organic
 -- TRANSITION_YEARS (year-normalised via Time Guard at its own read site,
 -- OrganicCertification:getTransitionDays) and the fallow threshold (multiplied
@@ -339,7 +339,7 @@ SoilConstants.OM_DYNAMICS = {
     -- against daily decay, while a no-till field builds it. Together with the residue
     -- incorporation gains and the no-till daily credit below, the SEASON OM trajectory
     -- ranks direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
-    -- Magnitudes are XML-configurable and Agronomy-dial-scalable (Tyson's to tune).
+    -- Magnitudes are XML-configurable and Agronomy-dial-scalable (open to tuning).
     OXIDATION = {
         PLOW         = 0.14,  -- was the lone PLOW_OXIDATION_LOSS 0.10; steepened for the gradient
         CULTIVATOR   = 0.06,
@@ -417,8 +417,10 @@ SoilConstants.CROP_ROTATION = {
     LEGUME_GROWTH_N_PER_DAY = 0.15,  -- small live N trickle while a legume is standing (nodule fixation surplus, #674) - deliberately well below the post-crop bonus so we don't double-count
     FATIGUE_MULTIPLIER      = 1.15,  -- nutrient extraction ×1.15 for same-crop consecutive seasons
     -- alfalfa == luzerne (NA vs EU name); greenbean/green_beans match field beans.
+    -- pea is the FS25 fruit name (PEA, lower-cased by the readers); peas stays for maps
+    -- and mods that use that name.
     -- All fix nitrogen, so rotating away from them earns the spring N bonus (#694).
-    LEGUMES = { soybean = true, peas = true, beans = true, luzerne = true, clover = true,
+    LEGUMES = { soybean = true, pea = true, peas = true, beans = true, luzerne = true, clover = true,
                 alfalfa = true, greenbean = true, green_beans = true },
 }
 
@@ -436,8 +438,22 @@ SoilConstants.PH_NORMALIZATION = {
 SoilConstants.RAIN = {
     LEACH_BASE_FACTOR = 0.00000008,  -- base leach per dt per rainScale (÷12 for scale adjustment)
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
-    POTASSIUM_MULTIPLIER = 2,        -- potassium moderate leaching
-    PHOSPHORUS_MULTIPLIER = 0.5,     -- phosphorus binds to soil (least mobile)
+    -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
+    -- P/K build holds for years like real soil; N is unchanged (still the mobile one).
+    POTASSIUM_MULTIPLIER = 1,        -- potassium moderate leaching
+    -- Potassium leach by soil class (SCS getFieldSoilType), loam = 1.0 reference.
+    -- K+ is a cation held on clay and organic-matter exchange sites (CEC), so it
+    -- barely moves on clay and washes through sand; nitrate (an anion) is not held
+    -- this way, so this scales K ONLY. Relative K loss sand 1.0 : loam 0.5 : clay 0.3
+    -- (sand:clay ~3.3, gentler than the ~10x CEC gap), re-referenced to loam so a field with no class
+    -- (SCS not installed, unknown string) leaches exactly as before. SCS switched off
+    -- in its settings still reports the class, as for SEED_RATE_BY_SOIL.
+    K_LEACH_BY_SOIL = {
+        sandy = 2.0,
+        loamy = 1.0,
+        clay  = 0.6,
+    },
+    PHOSPHORUS_MULTIPLIER = 0.25,    -- phosphorus binds to soil (least mobile)
     PH_ACIDIFICATION = 0.1,          -- rain acidification multiplier
     MIN_RAIN_THRESHOLD = 0.1,        -- minimum rainScale to trigger effects
 
@@ -458,6 +474,49 @@ SoilConstants.RAIN = {
     -- (0.018); SF-side tunable, so it stays decoupled from SCS internals.
     IRRIGATION_RATE_LEACH_REF  = 0.018,  -- irrigation rate (per-hour gain) that counts as full-intensity irrigation
 }
+
+-- ========================================
+-- FROZEN GROUND (#1177)
+-- ========================================
+-- Ice in the soil blocks water from soaking in, so rain and meltwater run off
+-- instead of carrying nutrients down. While the ground is frozen, applyRainEffects
+-- skips the leach and the rain acidification. Soil cools and warms far more slowly
+-- than air, so the state needs several days in a row on the same side of the line:
+-- one frosty night does not freeze the ground, one mild afternoon does not thaw it.
+-- Driven by WeatherGuard's temperature (FrozenGround.lua). No WeatherGuard, or no
+-- reading, means never frozen: the leach runs exactly as before.
+SoilConstants.FROZEN_GROUND = {
+    FREEZE_TEMP_C  = 0.0,  -- a day whose average is at or below this counts as cold
+    DAYS_TO_FREEZE = 2,    -- cold days in a row before the ground freezes
+    DAYS_TO_THAW   = 2,    -- warmer days in a row before frozen ground thaws
+    MIN_READINGS   = 12,   -- hourly readings a day needs to count (fewer: neither way)
+}
+
+-- Relative N leach rate by N source (1.0 = upstream behaviour).
+-- A field's blended multiplier (field.nLeachMult) moves toward the source of each N
+-- addition, weighted by N points added, and scales the N leach only. Sources not
+-- listed count as 1.0.
+SoilConstants.N_SOURCE_LEACH = {
+    ANHYDROUS = 0.50,  -- ammonium held in the retention band, nitrifies slowly
+    UREA = 0.90, LIQUID_UREA = 0.90,
+    AMS = 0.80, LIQUID_AMS = 0.80,
+    MAP = 0.70, LIQUID_MAP = 0.70, DAP = 0.70, LIQUID_DAP = 0.70,
+    UAN28 = 1.00, UAN32 = 1.00, LIQUIDFERTILIZER = 1.00, FERTILIZER = 1.00,
+    AN = 1.20,         -- half nitrate: mobile on contact
+    MANURE = 0.60, LIQUIDMANURE = 0.70, DIGESTATE = 0.70, COMPOST = 0.50,
+    BIOSOLIDS = 0.60, CHICKEN_MANURE = 0.60, PELLETIZED_MANURE = 0.60,
+}
+
+--- May this product use the appended build-rate steps (>2.0x)?
+--- True for P/K/lime-type products with negligible N.
+---@param fillTypeName string|nil
+---@return boolean
+function SoilConstants.allowsBuildRate(fillTypeName)
+    local p = fillTypeName and SoilConstants.FERTILIZER_PROFILES[fillTypeName]
+    if not p or p.pestReduction or p.diseaseReduction then return false end
+    if (p.N or 0) > SoilConstants.SPRAYER_RATE.BUILD_MAX_PRODUCT_N then return false end
+    return (p.P or 0) > 0 or (p.K or 0) > 0 or (p.pH or 0) > 0
+end
 
 -- ========================================
 -- CROP EXTRACTION RATES (per 1,000 liters harvested)
@@ -807,6 +866,20 @@ SoilConstants.CROP_NUTRIENT_TARGETS = {
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
 }
 
+-- Pre-plant build (#1182). With the player setting preplantBuild on (the default), AUTO
+-- over a known field with no growing crop (bare ground, or the stubble or withered remains
+-- of a supported arable crop) doses a mineral P and/or K product to a soil-test build
+-- window and never doses for N: N needs a planned crop, P and K do not (build-and-maintain
+-- practice). The window is the default row's P and K (owner, #1185). N here only completes
+-- the window table: a build plan has no N need and N never binds.
+SoilConstants.SF73_BARE_BUILD = {
+    targets = {
+        N = SoilConstants.CROP_NUTRIENT_TARGETS.default.N,
+        P = SoilConstants.CROP_NUTRIENT_TARGETS.default.P,
+        K = SoilConstants.CROP_NUTRIENT_TARGETS.default.K,
+    },
+}
+
 -- ========================================
 -- PPM DISPLAY SCALE
 -- ========================================
@@ -1019,11 +1092,12 @@ SoilConstants.ZONE = {
 -- ========================================
 -- FERTILIZER COVERAGE TRACKING (v2)
 -- ========================================
--- A fertilizer pass requires MIN_FULL_CREDIT fraction of the field to be
--- physically covered before the "fully treated" notification fires.
+-- MIN_FULL_CREDIT is the daily coverage at which the HUD's coverage line turns
+-- good. The pass-coverage notice reads SPRAYER_RATE.FERTILIZER_COVERAGE_THRESHOLD
+-- (#1063 part 3).
 -- Coverage is tracked per-field daily via the cell grid shared with ZONE.
 SoilConstants.COVERAGE = {
-    MIN_FULL_CREDIT = 0.70,  -- 70% of field cells must be visited for full-treated notification
+    MIN_FULL_CREDIT = 0.70,  -- 70% daily coverage: the HUD's coverage line turns good
     PROTECTION_THRESHOLD = 0.80,  -- 80% session coverage required before crop-protection "active" status is granted (issue #441)
 }
 
@@ -1063,7 +1137,21 @@ SoilConstants.SPRAYER_RATE = {
         0.60, 0.70, 0.80, 0.90, 1.00,
         1.10, 1.20, 1.30, 1.40, 1.50,
         1.60, 1.70, 1.80, 1.90, 2.00,
+        -- build-rate steps (indices 21-24), APPENDED so every
+        -- existing index/save/network value keeps its meaning. Only reachable for
+        -- P/K/lime-type products (see allowsBuildRate); N products stop at 2.0x.
+        2.50, 3.00, 3.50, 4.00,
     },
+    -- first appended build-rate index, and the highest N points
+    -- (FERTILIZER_PROFILES units) a product may carry and still unlock it. MAP 11,
+    -- DAP 16, POLIFOSKA 5, manures/compost < 4 qualify; STARTER 63, UREA 155, UAN 210+
+    -- do not.
+    BUILD_FIRST_INDEX         = 21,
+    BUILD_MAX_PRODUCT_N       = 20,
+    -- the rate burn's N drain scales by min(1, profile.N / REF),
+    -- so a P/K product (N ~ 0) no longer drains nitrogen. UREA/UAN/AN/ANHYDROUS >= REF
+    -- keep the full drain; AMS/STARTER sit at ~0.65.
+    BURN_N_SCALE_REF          = 100,
     DEFAULT_INDEX             = 10,    -- 1.0x
     BURN_RISK_THRESHOLD       = 1.25,  -- above this: chance of burn
     BURN_GUARANTEED_THRESHOLD = 1.50,  -- at or above this: burn every time
@@ -1094,7 +1182,7 @@ SoilConstants.SPRAYER_RATE = {
     SCORCH_PH_DROP_CERTAIN     = 0.30,  -- max pH lost over a full scorch pass at/above certainT
     SCORCH_N_DRAIN_RISK        = 5.0,   -- max N drained over a full scorch pass in the risk band (scaled by excess)
     SCORCH_N_DRAIN_CERTAIN     = 12.0,  -- max N drained over a full scorch pass at/above certainT
-    FERTILIZER_COVERAGE_THRESHOLD = 0.90, -- % field coverage needed before nutrients are credited (V1.6 Realism Update)
+    FERTILIZER_COVERAGE_THRESHOLD = 0.90, -- current-product pass coverage at which the pass-coverage notice fires (#1063 part 3)
 
     -- Reference application rates at 1.0x (step 10) per fill type.
     -- unit = "liquid" → value in L/ha;  unit = "dry" → value in kg/ha.
@@ -1946,7 +2034,7 @@ SoilConstants.COMPACTION = {
     -- Relief: one pass of a subsoiler, a plow-action tool or a grassland weeder
     -- (isGrasslandWeeder: aerators, sward renovators, #680) sets every 2 m pixel under
     -- its active work areas to 0. A pass already cleared its 10 m cells before the move
-    -- to 2 m, because the relief hooks run every tick (Tyson, 2026-10-15).
+    -- to 2 m, because the relief hooks run every tick (2026-10-15).
     -- Deep grassland sward-lifters (e.g. Latapia 5P1H) ARE built as Cultivator+isSubsoiler,
     -- so the subsoiler pass already relieves them - but as cultivators they destroy the
     -- grass. Tools whose configFileName matches one of these lowercase substrings are treated
@@ -2001,6 +2089,11 @@ SoilConstants.SEE_AND_SPRAY = {
     -- ramps from MIN_RATE up to MAX_RATE. Only used when per-vehicle Variable Rate
     -- is enabled; otherwise See & Spray stays hard on/off.
     FULL_RATE_PRESSURE = 50,
+    -- The first native weed state that means "weeds gone" (MAINTENANCE row 346). maps_weed.xml: a
+    -- herbicide turns states 1 to 6 into 0 or 7 to 9, and 7 to 9 are the withered result. The credit hook
+    -- (HookManager.installSeeAndSprayHook) and the per-nozzle decision (SFNozzleEffects) both read this one
+    -- value, so they cannot disagree about which weed states are a target.
+    WEED_STATE_WITHERED_FROM = 7,
 }
 
 -- ========================================
@@ -2082,7 +2175,7 @@ SoilConstants.RESISTANCE = {
     -- system punished him identically for a decision he was never offered.
     --
     -- 0.25 gives roughly 80 full-rate passes to saturation against the synthetic's 20.
-    -- Ruled by Tyson 2026-08-01 on Claude(A)'s recommendation. This is the tuning knob:
+    -- Ruled 2026-08-01. This is the tuning knob:
     -- raise it to burn naturals faster, lower it to make them nearer-permanent.
     BUILD_RATE_NATURAL   = 0.25,
     BUILD_RATE_SYNTHETIC = 1.0,

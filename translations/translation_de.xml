@@ -81,6 +81,8 @@
     <e k="sf_dm_4" v="Nass" eh="ae789b86" />
     <e k="sf_auto_rate_short" v="DoseControl" eh="6f99137d" />
     <e k="sf_auto_rate_long" v="Passt die ausgebrachte Düngermenge automatisch an den aktuellen Nährstoffbedarf des Feldes an." eh="a9ca9f6b" />
+    <e k="sf_preplant_build_short" v="P- und K-Aufbau vor der Saat" eh="a1cedf87" />
+    <e k="sf_preplant_build_long" v="AUTO baut P und K auf unbestelltem Boden und Stoppeln mit einem mineralischen P- oder K-Dünger auf" eh="d6d27aba" />
     <e k="sf_hud_theme_1" v="Grün" eh="d382816a" />
     <e k="sf_hud_theme_2" v="Blau" eh="9594eec9" />
     <e k="sf_hud_theme_3" v="Bernstein" eh="88068e33" />
@@ -565,6 +567,7 @@
     <e k="sf_hud_coverage" v="[EN] Coverage: %d%% / %d%%" eh="d407bb6d" />
     <e k="sf_hud_pass_coverage" v="[EN] Pass: %d%% (%s)" eh="531a10ef" />
     <e k="sf_hud_pass_noproduct" v="[EN] Pass: %d%%" />
+    <e k="sf_hud_pass_estimated" v="(geschätzt)" eh="f8db73c1" />
     <e k="sf_hud_compaction" v="[EN] Compaction: %d%%" eh="bef3a4f5" />
     <e k="sf_hud_yield_eff" v="[EN] Yield: %d%%" eh="7b49cf24" />
     <e k="sf_hud_amend_burn" v="[EN] Burn penalty: -%d%%" eh="34059aac" />
@@ -586,7 +589,10 @@
     <e k="sf_notify_critical_title" v="Kritischer Pflegealarm" eh="3f981d0c" />
     <e k="sf_notify_critical_body" v="Feld %d benötigt deine Aufmerksamkeit! Zustand: %d%%" eh="171246aa" />
     <e k="sf_notify_treated_title" v="Boden-Update" eh="4633156e" />
-    <e k="sf_notify_treated_body" v="Feld %d vollständig mit %s behandelt" eh="585aa9b7" />
+    <e k="sf_notify_pass_body" v="Zielabdeckung der Überfahrt erreicht: Feld %d, %s, %d%% abgedeckt bei x%.2f" eh="4560b693" />
+    <e k="sf_notify_pass_body_est" v="Zielabdeckung der Überfahrt erreicht: Feld %d, %s, etwa %d%% abgedeckt (geschätzt) bei x%.2f" eh="14708dfd" />
+    <e k="sf_notify_pass_body_target" v="Zielabdeckung der Überfahrt erreicht: Feld %d, %s, %d%% abgedeckt mit der AUTO-Zielmenge" eh="1bfcfb5a" />
+    <e k="sf_notify_pass_body_target_est" v="Zielabdeckung der Überfahrt erreicht: Feld %d, %s, etwa %d%% abgedeckt (geschätzt) mit der AUTO-Zielmenge" eh="a0d629f1" />
     <e k="sf_notify_burn_title" v="Düngerschäden" eh="ad8ed599" />
     <e k="sf_notify_burn_body" v="Feld %d: Schäden durch Überdosierung (pH %.1f)" eh="cb731ee3" />
     <e k="sf_notify_sync_error" v="Boden-Mod: Datensynchronisationsproblem erkannt. Bitte melden, falls dies anhält." eh="1a307946" />
@@ -594,6 +600,8 @@
     <e k="sf_notify_lime_crop_body" v="[EN] Field %d: Lime on growing crop - yield -80%% at harvest!" eh="9174b3ef" />
     <e k="sf_notify_om_crop_title" v="Warnung Bodenverbesserung" eh="33228c86" />
     <e k="sf_notify_om_crop_body" v="[EN] Field %d: Organic matter on growing crop - yield -20%% at harvest." eh="8a78f46a" />
+    <e k="sf_notify_organic_at_risk_title" v="Warnung Bio-Risiko" eh="7bbbeca0" />
+    <e k="sf_notify_organic_at_risk_body" v="Feld %d: %s ist nicht bio-zertifiziert - die Anwendung verstösst gegen die Zertifizierung" eh="1f9f927e" />
 
     <e k="sf_panel_cat_sim" v="Spielmechanik" eh="4f502b57" />
     <e k="sf_panel_cat_sim_desc" v="Verändere den Einfluss von Feuchtigkeit, Niederschlag und den Jahreszeiten auf deine Böden." eh="3c584cdb" />
@@ -655,6 +663,7 @@
     <e k="sf_desc_replenishmentRate" v="Geschwindigkeit der Nährstoffwiederherstellung" eh="858d2b23" />
     <e k="sf_desc_useImperialUnits" v="Einheiten werden in gal/ac und lb/ac dargestellt." eh="8ba3d81a" />
     <e k="sf_desc_autoRateControl" v="DoseControl" eh="bb4e5880" />
+    <e k="sf_desc_preplantBuild" v="AUTO baut P und K auf Feldern ohne wachsende Kultur auf" eh="2cca5d61" />
     <e k="sf_desc_cropRotation" v="Unterschiedliche Kulturen haben unterschiedliche Einflüsse auf die Folgekultur" eh="bb79b03a" />
     <e k="sf_desc_activeMapLayer" v="Welche Information als Overlay auf der Minimap angezeigt wird" eh="3c01c599" />
     <e k="sf_desc_overlayDensity" v="Darstellungsqualität des Overlay. Niedrig: 8k, Mittel: 20k oder Hoch: 40k" eh="42503763" />
@@ -778,6 +787,8 @@
     <!-- SMART-SENSOR-PANEL -->
     <!-- SEE-&-SPRAY-PANEL -->
     <e k="sf_see_spray_panel_title" v="Punktuelle Unkrautbekämpfung" eh="a7e00bf0" />
+    <e k="sf_ss_closed_full" v="See &amp; Spray hat alle Düsen geschlossen: Der Boden voraus hat bereits genug von diesem Produkt." eh="ad4a487a" />
+    <e k="sf_ss_closed_notarget" v="See &amp; Spray hat alle Düsen geschlossen: Auf dem Boden voraus wurde kein Ziel gefunden." eh="b40c5615" />
     <e k="sf_see_spray_pest"        v="Schädlinge" />
     <e k="sf_see_spray_disease"     v="Krankheit" />
     <e k="sf_see_spray_weed"        v="Unkraut" />
@@ -1253,11 +1264,6 @@
     <e k="sf_dis_resistant_complex_pulse" v="[EN] Multi-resistant pulse complex" />
     <e k="sf_dis_resistant_complex_forage" v="[EN] Multi-resistant forage complex" />
 
-    <e k="sf_experimental_short" v="[EN] Experimental Systems" eh="065b69cd" />
-    <e k="sf_experimental_long" v="[EN] Turn on experimental systems that are not released yet." eh="5226b9cb" />
-    <e k="sf_desc_experimentalSystems" v="[EN] Off by default. Independent of difficulty. Use at your own risk." eh="a8ad3206" />
-    <e k="sf_panel_hdr_experimental" v="[EN] Experimental" eh="704b5561" />
-<e k="sf_release_dialog_title" v="[EN] Release Gate" eh="74d19780" />
     <e k="sf_map_target_no_data" v="[EN] No data" eh="42a7b262" />
     <e k="sf_map_limiting" v="[EN] Limiting" eh="208ee821" />
     <e k="sf_map_ph_optimal" v="[EN] Optimal" eh="cb61fef1" />
@@ -1355,13 +1361,6 @@
     <e k="wc_rf_pda_open_manager" v="Arbeitermanager öffnen" eh="1c6592d5" />
     <e k="sf_pda_btn_rotation_planner" v="Fruchtfolgeplaner" eh="5404f1c2" />
     <e k="sf_pda_btn_field_detail" v="Felddetails" eh="03b5acd7" />
-    <e k="sf_exp_confirm_title" v="Experimental Systems" />
-    <e k="sf_exp_confirm_yes" v="Confirm" />
-    <e k="sf_exp_confirm_no" v="Abort" />
-    <e k="sf_exp_confirm_on" v="This turns on systems that are NOT finished. They can behave oddly, change without warning, or affect this savegame in ways that cannot be undone. Keep a backup save." />
-    <e k="sf_exp_confirm_off" v="Experimental systems will stop running on this savegame. Anything they already wrote stays where it is, but it will no longer be updated." />
-    <e k="sf_exp_confirm_q_on" v="Turn experimental systems ON?" />
-    <e k="sf_exp_confirm_q_off" v="Turn experimental systems OFF?" />
     <e k="sf_handful_title" v="The Handful" />
     <e k="sf_handful_sec_nutrients" v="NUTRIENTS" />
     <e k="sf_handful_sec_ground" v="GROUND" />
@@ -1424,9 +1423,9 @@
     <e k="input_SF_HANDFUL" v="Read the Dirt (kneel down)" />
     <e k="sf_notify_establishment_frost" v="Establishment failed: frost" />
     <e k="sf_notify_cover_winterkill" v="Cover crop winter-killed" />    <e k="sf_fieldinfo_drilling" v="Drilling" />
-    <e k="sf_notify_drill_good" v="Drilling: good window ahead" />
-    <e k="sf_notify_drill_risky" v="Drilling: risky, rain likely before emergence" />
-    <e k="sf_notify_drill_forecast_only" v="Drilling: forecast only, soil moisture unknown" />
+    <e k="sf_notify_drill_good" v="Good window ahead" />
+    <e k="sf_notify_drill_risky" v="Risky, rain likely before emergence" />
+    <e k="sf_notify_drill_forecast_only" v="Forecast only, soil moisture unknown" />
     <e k="sf_growth_label" v="[EN] Growth" eh="699aed86" />
     <e k="sf_growth_blocked" v="[EN] Blocked" eh="4ecc0d90" />
     <e k="sf_growth_excellent" v="[EN] Excellent" eh="fcc2d28a" />
@@ -1499,6 +1498,7 @@
     <e k="sf_tgt_state_waiting" v="Zielautomatik: warte auf den Server" eh="d0dee32a" />
     <e k="sf_tgt_state_unavailable" v="Zielautomatik: Ziel nicht verfügbar" eh="7bd3b0aa" />
     <e k="sf_tgt_r_unsupported_crop" v="Zielautomatik pausiert: keine wachsende Kultur" eh="823303a6" />
+    <e k="sf_tgt_r_bare_ground" v="Zielautomatik pausiert: unbestellter Boden" eh="d73fbf02" />
     <e k="sf_tgt_r_unavailable" v="Zielautomatik pausiert: Ziel nicht verfügbar" eh="cbffec00" />
     <e k="sf_tgt_r_mixed_crop" v="Zielautomatik pausiert: Kulturgrenze" eh="e6c986c2" />
     <e k="sf_tgt_r_mixed_field" v="Zielautomatik pausiert: Feldgrenze" eh="60f069bc" />
@@ -1512,6 +1512,8 @@
     <e k="sf_tgt_r_doubled" v="Zielautomatik pausiert: doppelte Menge ist aktiv" eh="b5c9c45a" />
     <e k="sf_tgt_r_priming" v="Zielautomatik: Arbeitsfläche wird vorbereitet" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Zum manuellen Ausbringen die bedarfsgerechte Düngung ausschalten." eh="2c00e211" />
+    <e k="sf_tgt_n_manual_key" v="%s drücken, um die bedarfsgerechte Düngung für manuelles Ausbringen auszuschalten." eh="1f1a4b7f" />
+    <e k="sf_tgt_n_manual_bind" v="Unter Steuerung eine Taste für %s zuweisen, um die bedarfsgerechte Düngung auszuschalten." eh="97cdc551" />
     <e k="sf_tgt_n_unknown_ground" v="Kein Bodenwert unter dem Gestänge." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="Das Gestänge reicht über den Kartenrand." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Erste Gestängelinie, nichts berechnet." eh="3624faad" />
@@ -1529,6 +1531,7 @@
     <e k="sf_tgt_rel_above" v="darüber" eh="55a9d6aa" />
     <e k="sf_tgt_rel_unknown" v="unbekannt" eh="ad921d60" />
     <e k="sf_tgt_d_pass" v="%s auf %s, Feld %s" eh="b18f55ea" />
+    <e k="sf_tgt_d_pass_build" v="%s, P- und K-Aufbau vor der Saat, Feld %s" eh="043d6218" />
     <e k="sf_tgt_d_footprint" v="Arbeitsfläche des Gestänges, Bodenzellen von %s m" eh="09e43d0c" />
     <e k="sf_tgt_d_nutrient" v="%s %s, Fenster %s bis %s, %s" eh="5386e56e" />
     <e k="sf_tgt_d_binding" v="Begrenzender Nährstoff: %s" eh="1c1dc809" />

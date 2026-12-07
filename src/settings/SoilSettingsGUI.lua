@@ -14,8 +14,10 @@ local function requestSettingChange(settingId, value)
     if SoilNetworkEvents_RequestSettingChange then
         SoilNetworkEvents_RequestSettingChange(settingId, value)
     else
-        g_SoilFertilityManager.settings[settingId] = value
-        g_SoilFertilityManager.settings:save()
+        local settings = g_SoilFertilityManager.settings
+        if type(settings.noteExplicitChange) == "function" then settings:noteExplicitChange(settingId) end
+        settings[settingId] = value
+        settings:save()
     end
 end
 
@@ -29,21 +31,6 @@ local function bypassLockedMsg()
         return string.format("Locked on %s difficulty. Available on Simple only.", s:getDifficultyName())
     end
     return nil
-end
-
--- Returns a refusal message when a console command belongs to an experimental (LOCKED)
--- system and the player has not opted into experimental systems. Mirrors bypassLockedMsg()
--- but on the release axis - the two locks are orthogonal and both must pass. Policy lives
--- in ReleaseGate + Settings:allowsExperimentalSystems().
-local function releaseGateLockedMsg(commandName)
-    if not ReleaseGate then return nil end
-    local s = g_SoilFertilityManager and g_SoilFertilityManager.settings
-    local optIn = s and s.allowsExperimentalSystems and s:allowsExperimentalSystems()
-    -- Fail-open: if the opt-in predicate is not readable (pre-init, no manager, or a
-    -- settings stub without the method), do not gate the command. The release gate is
-    -- an explicit opt-out of new systems; it must not block a path it cannot read.
-    if optIn == nil then return nil end
-    return ReleaseGate.commandLockMessage(commandName, optIn)
 end
 
 function SoilSettingsGUI.new()
@@ -74,7 +61,7 @@ function SoilSettingsGUI:registerConsoleCommands()
     addConsoleCommand("soilRecoverField", "Recover field to default values: soilRecoverField [fieldId]", "consoleCommandRecoverField", self)
     addConsoleCommand("SoilRerollFields", "Re-roll starting soil (N/P/K/pH/OM) for all fields with the new regional variation (#632)", "consoleCommandRerollFields", self)
     addConsoleCommand("SoilReliefCheck", "SF-20: run the relief acceptance checks on a field (direction/magnitude/conservation)", "consoleCommandReliefCheck", self)
-    addConsoleCommand("SoilRerollUnownedFields", "Re-roll starting soil only for fields you don't own (keeps your own farm's soil) (#632)", "consoleCommandRerollUnownedFields", self)
+    addConsoleCommand("SoilRerollUnownedFields", "Re-roll starting soil only for fields no farm owns (keeps every farm's soil) (#632)", "consoleCommandRerollUnownedFields", self)
     addConsoleCommand("SoilBlacklistField", "FieldSentry: sleep/wake a field's soil sim: SoilBlacklistField <fieldId> [true|false] (#651)", "consoleCommandBlacklistField", self)
     addConsoleCommand("SoilFieldSentry", "FieldSentry: show a field's sim status, or list all slept fields: SoilFieldSentry [fieldId] (#651)", "consoleCommandFieldSentry", self)
     addConsoleCommand("SoilMeadowField", "FieldSentry: flag/clear a field as meadow (grassland profile): SoilMeadowField <fieldId> [true|false] (#651)", "consoleCommandMeadowField", self)
@@ -90,8 +77,7 @@ function SoilSettingsGUI:registerConsoleCommands()
     addConsoleCommand("SoilAddCrop", "Add a custom crop to the tuning table (seeded from generic defaults): SoilAddCrop <name> (#717)", "consoleCommandAddCrop", self)
     -- REFINED: per-pixel value map debug commands
     addConsoleCommand("SoilVmStats", "REFINED: show per-pixel value map status (resolution, layers)", "consoleCommandVmStats", self)
-    addConsoleCommand("SoilMaterialBench", "SF-43/49 family gate: time ms per engine call for the ground-material passes: SoilMaterialBench [fieldId] [iterations]", "consoleCommandMaterialBench", self)
-    addConsoleCommand("SoilRelease", "Release gate: show which systems are STABLE vs experimental-LOCKED", "consoleCommandRelease", self)
+    addConsoleCommand("SoilMaterialBench", "SF-43/49: time ms per engine call for the ground-material passes: SoilMaterialBench [fieldId] [iterations]", "consoleCommandMaterialBench", self)
     addConsoleCommand("SoilVersionShow", "Show the version / What's New dialog (preview the changelog UI)", "consoleCommandShowVersion", self)
     addConsoleCommand("SoilVmRead", "REFINED: read value map layers at a position: SoilVmRead [x z] (defaults to player/vehicle position)", "consoleCommandVmRead", self)
     addConsoleCommand("SoilVmPaint", "REFINED: paint a value at a position: SoilVmPaint <layer> <value> [radius] [x z] (layer: nitrogen|phosphorus|potassium|pH|organicMatter|compaction)", "consoleCommandVmPaint", self)
@@ -161,7 +147,7 @@ function SoilSettingsGUI:consoleProbe741()
     local ok2, comp = pcall(function() return target.getCompletion and target:getCompletion() end)
     P("  eval getCompletion() =", ok2 and tostring(comp) or "err")
     P("=== end probe ===")
-    return "SF741PROBE written to log.txt -- tell Claude"
+    return "SF741PROBE written to log.txt"
 end
 
 -- ── TEMP WeatherGuard PROBE (the WG-1 build-gating confirm) ───────────────
@@ -211,7 +197,7 @@ function SoilSettingsGUI:consoleProbeWeather()
                          "getCurrentTemperature", "getTemperature", "getIsWeatherActive" }) do
         P("  w." .. n .. " =", type(w[n]))
     end
-    P("  w.currentWeather =", tostring(w.currentWeather), " (Claude(A)'s suspected no-op field)")
+    P("  w.currentWeather =", tostring(w.currentWeather), " (suspected no-op field)")
     P("  w.weatherType    =", tostring(w.weatherType))
 
     P("=== live current-sky reads ===")
@@ -283,8 +269,8 @@ function SoilSettingsGUI:consoleProbeWeather()
         P("  no forecastItems on this map (WeatherForecastHUD guards for exactly this)")
     end
 
-    -- Claude(A)'s documented path, tested head-on so we can say which one is real.
-    P("=== forecast:dataForTime path (Claude(A)'s route) ===")
+    -- The documented path, tested head-on so we can say which one is real.
+    P("=== forecast:dataForTime path (documented route) ===")
     if type(w.forecast) == "table" and type(w.forecast.dataForTime) == "function" then
         local baseDay = env.currentMonotonicDay or env.currentDay or 1
         for _, d in ipairs({ 0, 1, 3, 7, 9, 14 }) do
@@ -357,8 +343,6 @@ end
 --- Timing uses getTimeSec() (seconds, float) - the pattern proven in the reference
 --- scripting corpus, `(endTime - startTime) * 1000` for milliseconds.
 function SoilSettingsGUI:consoleCommandMaterialBench(fieldIdArg, iterArg)
-    local gate = releaseGateLockedMsg("SoilMaterialBench")
-    if gate then return gate end
     if g_server == nil then return "Material bench is server-only" end
     if getTimeSec == nil then return "getTimeSec() unavailable on this build - cannot time" end
 
@@ -551,7 +535,7 @@ function SoilSettingsGUI:consoleCommandHelp()
     print("SoilVmPaint <layer> <value> [radius] [x z] - REFINED: paint value map")
     print("SoilVmReseed - REFINED: force-reseed value maps from field data")
     print("SoilRerollFields - Re-roll starting soil for all fields (new regional variation)")
-    print("SoilRerollUnownedFields - Re-roll starting soil for fields you don't own (keeps your own)")
+    print("SoilRerollUnownedFields - Re-roll starting soil for fields no farm owns (keeps every farm's)")
     print("SoilBlacklistField <fieldId> [true|false] - FieldSentry: sleep/wake a field's soil sim (#651)")
     print("SoilFieldSentry [fieldId] - FieldSentry: show a field's sim status, or list slept fields (#651)")
     print("SoilMeadowField <fieldId> [true|false] - FieldSentry: flag/clear a field as meadow (#651)")
@@ -776,13 +760,6 @@ end
 -- writes ground state. None of that is observable on a bench -- the brief says so itself
 -- and assigns it to a person. This command is that person's instrument: it asks the live
 -- engine what actually got registered instead of asking the source what it intended.
-function SoilSettingsGUI:consoleCommandRelease()
-    if not ReleaseGate then return "Release gate not loaded" end
-    local s = g_SoilFertilityManager and g_SoilFertilityManager.settings
-    local optIn = s and s.allowsExperimentalSystems and s:allowsExperimentalSystems()
-    return ReleaseGate.status(optIn)
-end
-
 -- Force-show the version / What's New dialog (it otherwise only appears once per
 -- version on load), so the changelog UI can be previewed on demand.
 function SoilSettingsGUI:consoleCommandShowVersion()
@@ -796,8 +773,6 @@ function SoilSettingsGUI:consoleCommandShowVersion()
 end
 
 function SoilSettingsGUI:consoleCommandBlendCheck()
-    local gate = releaseGateLockedMsg("SoilBlendCheck")
-    if gate then return gate end
     if not (g_fillTypeManager and g_sprayTypeManager) then
         return "Fill/spray type managers unavailable - run this in a loaded savegame."
     end
@@ -924,8 +899,6 @@ local function chemicalsForMode(mode)
 end
 
 function SoilSettingsGUI:consoleCommandResistance(fieldId)
-    local gate = releaseGateLockedMsg("SoilResistance")
-    if gate then return gate end
     local sfm = g_SoilFertilityManager
     if not (sfm and sfm.soilSystem) then return "Error: Soil Mod not initialized" end
     local soilSys = sfm.soilSystem
@@ -1014,8 +987,6 @@ end
 --- application -- because that call shape IS the bug: before the fix, a flat increment per
 --- call saturated a mode inside the first pass.
 function SoilSettingsGUI:consoleCommandResistanceTest(chemical, passes, fieldId)
-    local gate = releaseGateLockedMsg("SoilResistanceTest")
-    if gate then return gate end
     local sfm = g_SoilFertilityManager
     if not (sfm and sfm.soilSystem) then return "Error: Soil Mod not initialized" end
     local soilSys = sfm.soilSystem
@@ -1411,12 +1382,27 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
             -- by PPM_DISPLAY (N×3, P×0.6, K×4) and this report previously did not, so the
             -- two surfaces disagreed on every field. pH and OM are already in real units.
             local ppm = SoilConstants.PPM_DISPLAY or { N = 1, P = 1, K = 1 }
+            -- Soil class and its potassium leach factor, so a field whose K holds
+            -- (clay) or drains (sand) after rain reads as soil, not as a bug.
+            -- Left out when SCS has no class for the field.
+            local soilClassLine = ""
+            local soilSys = g_SoilFertilityManager.soilSystem
+            if type(soilSys.potassiumLeachSoilFactor) == "function" then
+                local kf, soilClass = soilSys:potassiumLeachSoilFactor(fid)
+                if soilClass ~= nil then
+                    local note = (kf < 1.0 and "holds potassium")
+                        or (kf > 1.0 and "potassium leaches faster")
+                        or "reference"
+                    soilClassLine = string.format("Soil Class: %s (%s, K leaching x%.2f)\n", soilClass, note, kf)
+                end
+            end
             local fInfo = string.format(
                 "=== Field %d Soil Information ===\n" ..
                 "Nitrogen: %d ppm (%s)\nPhosphorus: %d ppm (%s)\nPotassium: %d ppm (%s)\n" ..
                 "Organic Matter: %.1f%%\npH: %s\n" ..
                 "Last Crop: %s\nDays Since Harvest: %d\nFertilizer Applied: %.0fL\n" ..
                 "Needs Fertilization: %s\n" ..
+                "%s" ..
                 "================================",
                 fid,
                 math.floor(info.nitrogen.value   * ppm.N + 0.5), info.nitrogen.status,
@@ -1427,7 +1413,8 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
                 info.lastCrop or "None",
                 info.daysSinceHarvest,
                 info.fertilizerApplied,
-                info.needsFertilization and "Yes" or "No"
+                info.needsFertilization and "Yes" or "No",
+                soilClassLine
             )
             print(fInfo)
             SoilSettingsGUI.writeFieldDump(fid, info)
@@ -1562,10 +1549,19 @@ function SoilSettingsGUI:consoleCommandResetSettings()
         -- per-category reset). Calling settings:resetToDefaults() directly only
         -- mutated local state on MP clients - the server never heard about it and
         -- the client desynced until the next full sync.
+        local settings = g_SoilFertilityManager.settings
+        -- What `enabled` will be once the reset lands. Decided from what is SENT, not
+        -- read back afterwards: on an MP client the server's answer has not arrived yet.
+        local enabledAfter = settings.enabled
         for _, def in ipairs(SettingsSchema.definitions) do
-            requestSettingChange(def.id, def.default)
+            local exempt = type(settings.isResetExempt) == "function" and settings:isResetExempt(def.id)
+            if not exempt then
+                requestSettingChange(def.id, def.default)
+                if def.id == "enabled" then enabledAfter = def.default end
+            end
         end
-        if g_SoilFertilityManager.soilSystem then
+        -- A reset never starts the sim next to PF; otherwise it re-initializes as before.
+        if g_SoilFertilityManager.soilSystem and enabledAfter then
             g_SoilFertilityManager.soilSystem:initialize()
         end
         if g_SoilFertilityManager.settingsUI then
@@ -1618,8 +1614,8 @@ function SoilSettingsGUI:consoleCommandDrainVehicle()
     -- declares no economy). Read at call time through the manager, so a map or mod that
     -- redefines a product is honoured and no second price copy can drift (the old
     -- hand-written table here did). NOT EconomyManager:getPricePerLiter, which adds
-    -- the seasonal factor and the difficulty multipliers: the ruling (Tyson,
-    -- 2026-09-23) is the XML price at the existing 50%, and the XML price is
+    -- the seasonal factor and the difficulty multipliers: the ruling
+    -- (2026-09-23) is the XML price at the existing 50%, and the XML price is
     -- seasonal-invariant, so there is no buy-cheap, drain-dear timing. A product with
     -- no usable shop price (nil, non-finite, negative or 0) refunds 0 and says so.
     local function shopPricePerLiter(idx)
@@ -1938,12 +1934,25 @@ function SoilSettingsGUI:consoleCommandRerollUnownedFields()
         return "Re-roll must be run on the server/host (it owns the field data)."
     end
 
-    local rerolled, skipped = g_SoilFertilityManager.soilSystem:rerollUnownedFields()
+    local soilSystem = g_SoilFertilityManager.soilSystem
+    local rerolled, skipped, rerolledIds = soilSystem:rerollUnownedFields()
+    if rerolled == nil then
+        return string.format("Re-roll aborted, nothing changed: %s.", tostring(skipped))
+    end
     g_SoilFertilityManager:saveSoilData()
+    -- Joined clients mirror fieldData: send them the re-rolled fields now instead of
+    -- leaving them on the old values until they rejoin. Only those fields: a full
+    -- resync would also rebuild every OWNED field's client entry from scratch.
+    if SoilNetworkEvents_BroadcastFieldUpdate and type(rerolledIds) == "table" then
+        for _, fieldId in ipairs(rerolledIds) do
+            SoilNetworkEvents_BroadcastFieldUpdate(fieldId, soilSystem.fieldData[fieldId])
+        end
+    end
 
     return string.format(
-        "Re-rolled starting soil for %d field(s) you don't own and saved; " ..
-        "left your %d owned field(s) untouched. Reopen the soil map if it looks stale.",
+        "Re-rolled starting soil for %d field(s) no farm owns and saved; " ..
+        "left %d field(s) owned by a farm (or NPC-managed) untouched. Reopen the soil map if it looks stale. " ..
+        "Joined players get the new field values now; their soil map layer refreshes when they rejoin.",
         rerolled, skipped)
 end
 
