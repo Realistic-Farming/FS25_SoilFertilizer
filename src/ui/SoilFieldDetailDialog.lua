@@ -304,14 +304,16 @@ function SoilFieldDetailDialog:_populateData()
         end
     end
 
-    -- Nutrients (pass per-crop targets when a crop is planted)
-    local ct = info.cropTargets
+    -- Nutrients (pass per-crop targets when a crop is planted). [#1196] Only while the
+    -- crop stands (getFieldInfo.needLevels.crop), and Good from its yield threshold.
+    local lv = info.needLevels or {}
+    local ct = (info.needLevels == nil or lv.crop ~= nil) and info.cropTargets or nil
     self:_setNutrient(self.detailN, self.detailNStatus,
-        info.nitrogen.value, info.nitrogen.status, "%", ct and ct.N)
+        info.nitrogen.value, info.nitrogen.status, "%", ct and ct.N, lv.N, info.nitrogen.exact)
     self:_setNutrient(self.detailP, self.detailPStatus,
-        info.phosphorus.value, info.phosphorus.status, "%", ct and ct.P)
+        info.phosphorus.value, info.phosphorus.status, "%", ct and ct.P, lv.P, info.phosphorus.exact)
     self:_setNutrient(self.detailK, self.detailKStatus,
-        info.potassium.value, info.potassium.status, "%", ct and ct.K)
+        info.potassium.value, info.potassium.status, "%", ct and ct.K, lv.K, info.potassium.exact)
 
     -- pH (0-14 scale, not %)
     if self.detailPH then
@@ -531,7 +533,9 @@ end
 ---@param statusStr  string    "Good"|"Fair"|"Poor"
 ---@param suffix     string    "%" or ""
 ---@param cropTarget table|nil {min=number, opt=number} per-crop target (internal scale)
-function SoilFieldDetailDialog:_setNutrient(valueEl, statusEl, value, statusStr, suffix, cropTarget)
+---@param level number|nil  [#1196] the crop's yield threshold (getFieldInfo.needLevels): Good from it
+---@param exactValue number|nil  [#1196] the unrounded value, compared with the targets
+function SoilFieldDetailDialog:_setNutrient(valueEl, statusEl, value, statusStr, suffix, cropTarget, level, exactValue)
     local COLOR_POOR, COLOR_FAIR, COLOR_GOOD = getStatusColors()
     suffix = suffix or ""
     if valueEl then
@@ -541,10 +545,18 @@ function SoilFieldDetailDialog:_setNutrient(valueEl, statusEl, value, statusStr,
         local label, color
         if cropTarget then
             -- Colour by crop-specific target rather than global thresholds
-            if value >= cropTarget.opt then
+            local cmp = exactValue or value
+            local s = level ~= nil and statusStr and statusStr:lower() or nil
+            if s ~= nil then
+                -- [#1196] getFieldInfo's word already judges the crop's yield threshold
+                -- (Good from it, Poor under min(poor, level)): show that word
+                if s == "good" then label, color = tr("sf_pda_status_good", "Good"), COLOR_GOOD
+                elseif s == "fair" then label, color = tr("sf_pda_status_fair", "Fair"), COLOR_FAIR
+                else label, color = tr("sf_pda_status_poor", "Poor"), COLOR_POOR end
+            elseif cmp >= cropTarget.opt then
                 label = tr("sf_pda_status_good", "Good")
                 color = COLOR_GOOD
-            elseif value >= cropTarget.min then
+            elseif cmp >= cropTarget.min then
                 label = tr("sf_pda_status_fair", "Fair")
                 color = COLOR_FAIR
             else

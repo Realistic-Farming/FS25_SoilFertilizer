@@ -1459,9 +1459,11 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                 end
             end
         end
-        checkNutrient(info.nitrogen.value   or 0, (T.nitrogen   and T.nitrogen.fair)   or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
-        checkNutrient(info.phosphorus.value or 0, (T.phosphorus and T.phosphorus.fair) or 30, tr("sf_map_layer_p", "Phosphorus (P)"))
-        checkNutrient(info.potassium.value  or 0, (T.potassium  and T.potassium.fair)  or 80, tr("sf_map_layer_k", "Potassium (K)"))
+        -- [#1196] Each against the field's need level (getFieldInfo.needLevels), else fair
+        local lv = info.needLevels or {}
+        checkNutrient(info.nitrogen.exact   or info.nitrogen.value   or 0, lv.N or (T.nitrogen   and T.nitrogen.fair)   or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
+        checkNutrient(info.phosphorus.exact or info.phosphorus.value or 0, lv.P or (T.phosphorus and T.phosphorus.fair) or 30, tr("sf_map_layer_p", "Phosphorus (P)"))
+        checkNutrient(info.potassium.exact  or info.potassium.value  or 0, lv.K or (T.potassium  and T.potassium.fair)  or 80, tr("sf_map_layer_k", "Potassium (K)"))
         addRow(tr("sf_map_limiting", "Limiting"), limLabel, limR, limG, limB)
 
         local crop = cropTitle(info.lastCrop) or tr("sf_hud_fallow", "Fallow")

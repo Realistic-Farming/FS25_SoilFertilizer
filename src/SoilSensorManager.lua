@@ -17,7 +17,7 @@ SoilSensorManager = SoilSensorManager or {}
 SoilSensorManager.__index = SoilSensorManager
 
 -- Nutrient level (0-100) above which the nutrient sensor skips spraying.
--- Separate from YIELD_SENSITIVITY.OPTIMAL_THRESHOLD (50 = yield penalty floor).
+-- Separate from the yield thresholds (#1196: each crop's own, SoilFertilitySystem.yieldThresholds).
 -- 70 = "well stocked" / green zone on the SF HUD bar.
 SoilSensorManager.NUTRIENT_TARGET = 70
 

@@ -559,3 +559,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
+
+- [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
+- [x] The harvest, the ZoneYield capture, the monitor forecast and `SoilFieldForecast` use one helper and agree. The status word, the need flag, urgency (also the painted layer), the treatment plan and dialog, the PDA treatment list and merged rows, the map's limiting nutrient and the sprayer panel judge a standing crop against the same thresholds; bare ground and stubble are judged on the default row for P and K.
+- [x] Bar: `SF-1196-yield_crop_targets_test.lua` (271 assertions; on development 72 fail and four groups stop because the helpers do not exist). Its table checks hold both target tables, so the bar passes with or without the target-table change of #1196 (checked on a merged tree). `mutate_sf1196_yield_crop_targets.py`: 39 mutants, see the PR.
+- [~] Must ship in the same release as the target-table change of #1196.
+- [~] Not proved: multiplayer; the usual owned-field capture with a patchy field (the capture did not run in normal play, #1206).

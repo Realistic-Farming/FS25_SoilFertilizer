@@ -1123,16 +1123,22 @@ local function buildNeedsString(info)
     local nThreshPoor  = thresh and thresh.nitrogen   and thresh.nitrogen.poor   or 30
     local pThreshPoor  = thresh and thresh.phosphorus and thresh.phosphorus.poor or 25
     local kThreshPoor  = thresh and thresh.potassium  and thresh.potassium.poor  or 20
+    -- [#1196] A nutrient is named below the field's need level (getFieldInfo.needLevels:
+    -- the standing crop's yield threshold), where the field loses yield; else below Poor.
+    local lv = info.needLevels or {}
+    nThreshPoor = lv.N or nThreshPoor
+    pThreshPoor = lv.P or pThreshPoor
+    kThreshPoor = lv.K or kThreshPoor
     local fertThresh   = SoilConstants.FERTILIZATION_THRESHOLDS
     local phThreshLow  = fertThresh and fertThresh.pH or 5.5
 
-    if info.nitrogen.value   < nThreshPoor then
+    if (info.nitrogen.exact or info.nitrogen.value) < nThreshPoor then
         table.insert(needs, tr("sf_pda_need_n", "Nitrogen"))
     end
-    if info.phosphorus.value < pThreshPoor then
+    if (info.phosphorus.exact or info.phosphorus.value) < pThreshPoor then
         table.insert(needs, tr("sf_pda_need_p", "Phosphorus"))
     end
-    if info.potassium.value  < kThreshPoor then
+    if (info.potassium.exact or info.potassium.value) < kThreshPoor then
         table.insert(needs, tr("sf_pda_need_k", "Potassium"))
     end
     -- [SF-79] unknown pH cannot assert a lime need.
