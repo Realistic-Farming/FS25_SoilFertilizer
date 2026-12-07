@@ -1516,6 +1516,8 @@
     <e k="sf_report_rotation_na" v="N/D" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s parou: fertilização alvo em pausa em terreno misto, negado ou desconhecido. A aplicação manual continua disponível." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Um ajudante parou: fertilização alvo em pausa em terreno misto, negado ou desconhecido. A aplicação manual continua disponível." eh="abf38208" />
+    <e k="sf_target_ai_n_fixing" v="[EN] %s stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="9a3938b8" />
+    <e k="sf_target_ai_n_fixing_host" v="[EN] A helper stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="8f193282" />
     <e k="sf_target_failed_title" v="Fertilização alvo" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Campo %d: o produto foi gasto, mas o resultado local de N/P/K não está confirmado. O automático alvo parou; a aplicação manual continua disponível." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Última passagem AUTO" eh="831631b1" />
@@ -1540,10 +1542,14 @@
     <e k="sf_tgt_r_cultivation" v="AUTO em pausa: sem alvo num cultivador" eh="5aeeefac" />
     <e k="sf_tgt_r_source_contract" v="AUTO em pausa: via de abastecimento não suportada" eh="0655193b" />
     <e k="sf_tgt_r_doubled" v="AUTO em pausa: dose dupla ativa" eh="b5c9c45a" />
+    <e k="sf_tgt_r_n_fixing" v="[EN] AUTO paused: the crop fixes its own nitrogen" eh="2f3ea126" />
     <e k="sf_tgt_r_priming" v="AUTO: a preparar a pegada" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Desligue o AUTO para aplicação manual." eh="2c00e211" />
     <e k="sf_tgt_n_manual_key" v="Prima %s para desligar o AUTO para aplicação manual." eh="1f1a4b7f" />
     <e k="sf_tgt_n_manual_bind" v="Atribua uma tecla a %s em Controlos para desligar o AUTO." eh="97cdc551" />
+    <e k="sf_tgt_n_n_fixing" v="[EN] To apply anyway, turn AUTO off." eh="7b48f8d0" />
+    <e k="sf_tgt_n_n_fixing_key" v="[EN] To apply anyway, press %s to turn AUTO off." eh="a188cdce" />
+    <e k="sf_tgt_n_n_fixing_bind" v="[EN] To apply anyway, assign a key to %s in Controls and turn AUTO off." eh="b80d71c0" />
     <e k="sf_tgt_n_unknown_ground" v="Sem leitura do solo sob a barra." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="A barra ultrapassa o limite do mapa." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Primeira linha da barra, nada cobrado." eh="3624faad" />

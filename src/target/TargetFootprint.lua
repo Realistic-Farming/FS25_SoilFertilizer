@@ -311,8 +311,8 @@ end
 
 --- The witness over the swept quad and the native paint polygons, with the guard.
 ---@param polys table        the polygons that can meet treated ground
----@param opts table         { farmId, env, cache, soilRecordFor(farmlandId), cropKeyFor(desc) }
----@return table verdict { accepted, state, reasons = {..}, fruitIndex, cropKey, farmlandId, cells }
+---@param opts table         { farmId, env, cache, soilRecordFor(farmlandId), cropKeyFor(desc), nExemptFor(desc, growth) }
+---@return table verdict { accepted, state, reasons = {..}, fruitIndex, cropKey, farmlandId, cells, nExempt }
 function F.witness(polys, opts)
     local env = opts.env or F.ENGINE
     local verdict = { accepted = false, reasons = {}, cells = 0, newCells = 0 }
@@ -329,6 +329,7 @@ function F.witness(polys, opts)
         local cropKeys = opts.cropKeyCache or {}
         local fruit, farmland = nil, nil
         local seenFarmlands = {}
+        local standing = {}   -- [#1192] nExemptFor's answer per fruit and growth state, this call
         local count, why = F.forEachCell(polys, grain, F.GUARD_CELLS, terrainSize, function(_i, _j, cx, cz, key)
             local c = cache[key]
             if c == nil then
@@ -368,6 +369,15 @@ function F.witness(polys, opts)
             if living and type(desc.getIsCut) == "function" and desc:getIsCut(c.growth) then living = false end
             if living and type(desc.getIsWithered) == "function" and desc:getIsWithered(c.growth) then living = false end
             if not ck or not living then add("UNSUPPORTED_CROP") end
+            -- [#1192] one standing soybean or pea cell marks the width: a boom over
+            -- emerged and not-yet-up cells of the same crop counts as standing
+            if living and ck and opts.nExemptFor ~= nil then
+                local byState = standing[c.fruit]
+                if byState == nil then byState = {}; standing[c.fruit] = byState end
+                local g = c.growth or false
+                if byState[g] == nil then byState[g] = opts.nExemptFor(desc, c.growth) == true end
+                if byState[g] then verdict.nExempt = true end
+            end
             -- [#1182 pre-plant build] only bare ground and the cut or withered remains of a
             -- supported arable crop can take a build; a growing crop, a perennial or an
             -- unknown crop under the width cannot

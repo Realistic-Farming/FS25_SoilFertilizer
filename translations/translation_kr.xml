@@ -1496,6 +1496,8 @@
     <e k="sf_report_rotation_na" v="해당 없음" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s 정지: 혼합, 접근 불가 또는 알 수 없는 토지에서 목표 시비가 일시 중지되었습니다. 수동 살포는 계속 사용할 수 있습니다." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="도우미가 정지했습니다: 혼합, 접근 불가 또는 알 수 없는 토지에서 목표 시비가 일시 중지되었습니다. 수동 살포는 계속 사용할 수 있습니다." eh="abf38208" />
+    <e k="sf_target_ai_n_fixing" v="[EN] %s stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="9a3938b8" />
+    <e k="sf_target_ai_n_fixing_host" v="[EN] A helper stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="8f193282" />
     <e k="sf_target_failed_title" v="목표 시비" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="%d번 필드: 제품이 소모되었지만 국소 N/P/K 결과가 확인되지 않았습니다. 목표 자동이 중지되었습니다. 수동 살포는 계속 사용할 수 있습니다." eh="29d18403" />
     <e k="sf_tgt_title_last" v="마지막 자동 작업" eh="831631b1" />
@@ -1520,10 +1522,14 @@
     <e k="sf_tgt_r_cultivation" v="자동 일시 중지: 컬티베이터에는 목표 없음" eh="5aeeefac" />
     <e k="sf_tgt_r_source_contract" v="자동 일시 중지: 지원되지 않는 공급 방식" eh="0655193b" />
     <e k="sf_tgt_r_doubled" v="자동 일시 중지: 두 배 살포 켜짐" eh="b5c9c45a" />
+    <e k="sf_tgt_r_n_fixing" v="[EN] AUTO paused: the crop fixes its own nitrogen" eh="2f3ea126" />
     <e k="sf_tgt_r_priming" v="자동: 작업 흔적 준비 중" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="수동 살포하려면 자동을 끄세요." eh="2c00e211" />
     <e k="sf_tgt_n_manual_key" v="%s 키를 눌러 자동을 끄고 수동 살포하세요." eh="1f1a4b7f" />
     <e k="sf_tgt_n_manual_bind" v="자동을 끄려면 조작 설정에서 %s에 키를 지정하세요." eh="97cdc551" />
+    <e k="sf_tgt_n_n_fixing" v="[EN] To apply anyway, turn AUTO off." eh="7b48f8d0" />
+    <e k="sf_tgt_n_n_fixing_key" v="[EN] To apply anyway, press %s to turn AUTO off." eh="a188cdce" />
+    <e k="sf_tgt_n_n_fixing_bind" v="[EN] To apply anyway, assign a key to %s in Controls and turn AUTO off." eh="b80d71c0" />
     <e k="sf_tgt_n_unknown_ground" v="붐 아래 토양 측정값이 없습니다." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="붐이 지도 가장자리를 넘었습니다." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="첫 붐 라인, 비용 없음." eh="3624faad" />
