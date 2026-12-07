@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Pflugbonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Pflugvorteile für Bodenfruchtbarkeit ein-/ausschalten (verbesserter Stickstoff und organische Substanz)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Ernterückstände" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Aktiviert die Nährstofffreisetzung aus Ernterückständen, welche in den Boden eingearbeitet wurden" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Aktiviert/deaktiviert organische Substanz aus Ernterückständen, die Bodenbearbeitungsgeräte und Direktsämaschinen in den Boden einarbeiten. Stoppeln fügen sie einmal hinzu, bei der ersten Überfahrt, ohne N, P oder K. Eine eingearbeitete Zwischenfrucht oder Gründüngung fügt auch N, P und K hinzu. Ist sie aus, verursachen auch Grubber keinen Verlust an organischer Substanz." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Unkraut" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Unkraut konkurriert mit den Kulturpflanzen um Wasser und Nährstoffe und kann den Ertrag verringern" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Schädlinge" eh="18a7c2be" />
@@ -653,7 +653,7 @@
     <e k="sf_desc_seasonalEffects" v="beeinflusst den Stickstoffhaushalt deiner Pflanzen" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Regen verursacht Nährstoffauswaschung" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Pflugbonus für Bodenwiederherstellung" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Bodenbearbeitung setzt Nährstoffe aus Ernterückständen frei" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Bodenbearbeitung arbeitet Stoppeln einmalig als organische Substanz ein" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Unkraut konkurriert mit den Kulturpflanzen um Wasser und Nährstoffe und kann den Ertrag verringern." eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Schädlinge können Pflanzen schädigen und bei starkem Befall den Ertrag reduzieren." eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Ein Befall mit Krankheiten kann das Pflanzenwachstum beeinträchtigen und zu Ertragsverlusten führen." eh="0858395f" />

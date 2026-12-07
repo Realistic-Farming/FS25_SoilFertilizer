@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Szántás Bónusz" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="A szántás előnyeinek engedélyezése/tiltása a talaj termékenységére (javított nitrogén és szerves anyag)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Maradvány beforgatás" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="A talajművelő eszközökkel (kultivátorok, ekék, sávos művelés, direktvető gépek) a talajba juttatott növényi maradványokból származó tápanyag-felszabadulás engedélyezése/tiltása" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="A talajművelő eszközök és direktvető gépek által a talajba dolgozott növényi maradványokból származó szerves anyag engedélyezése/tiltása. A tarló egyszer adja hozzá, az első menetnél, N, P és K nélkül. A bedolgozott takarónövény vagy zöldtrágya N-t, P-t és K-t is ad. Kikapcsolva a kultivátorok sem okoznak szervesanyag-veszteséget." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Gyomnyomás" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Dinamikus gyomnövekedés és terméshozam-hatás engedélyezése/tiltása" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Kártevőnyomás" eh="18a7c2be" />
@@ -655,7 +655,7 @@
     <e k="sf_desc_seasonalEffects" v="Évszakokhoz kötött talajváltozások" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Az eső tápanyag-kimosódást okoz" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Szántási bónusz a talaj regenerációjához" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="A talajművelés felszabadítja a maradványok tápanyagait" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="A talajművelés egyszer szerves anyagként dolgozza be a tarlót" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Gyomterjedés követése és büntetése" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Rovarkártevő fertőzések követése" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Gombás növénybetegségek követése" eh="0858395f" />

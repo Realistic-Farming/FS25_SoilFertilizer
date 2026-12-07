@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus Membajak" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Aktifkan/nonaktifkan manfaat membajak bagi kesuburan tanah (peningkatan nitrogen dan bahan organik)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Inkorporasi Residu" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Aktifkan/nonaktifkan pelepasan nutrisi dari residu tanaman yang diolah ke dalam tanah oleh alat pengolah tanah (kultivator, bajak, strip-till, drill langsung)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Aktifkan/nonaktifkan bahan organik dari residu tanaman yang diolah ke dalam tanah oleh alat pengolah tanah dan drill langsung. Tunggul panen menambahkannya satu kali, pada lintasan pertama, tanpa N, P, atau K. Tanaman penutup atau pupuk hijau yang dibenamkan juga menambahkan N, P, dan K. Saat nonaktif, kultivator juga tidak menyebabkan kehilangan bahan organik." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Tekanan Gulma" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Aktifkan/nonaktifkan pertumbuhan gulma dinamis dan dampak hasil" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Tekanan Hama" eh="18a7c2be" />
@@ -674,7 +674,7 @@
     <e k="sf_desc_seasonalEffects" v="Perubahan tanah berdasarkan musim" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Hujan menyebabkan pencucian nutrisi" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus bajak untuk pemulihan tanah" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Pengolahan tanah melepaskan nutrisi residu" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Pengolahan tanah membenamkan tunggul sebagai bahan organik, satu kali" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Lacak dan beri penalti penyebaran gulma" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Lacak serangan hama serangga" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Lacak penyakit jamur tanaman" eh="0858395f" />

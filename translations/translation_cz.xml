@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus za orbu" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Povolit/zakázat přínos orby pro úrodnost půdy (zlepšení dusíku a organické hmoty)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Zapracování posklizňových zbytků" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Povolit/zakázat uvolňování živin z posklizňových zbytků zapracovaných kultivačními stroji (kultivátory, pluhy, strip-till, přímé setí)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Povolit/zakázat organickou hmotu z posklizňových zbytků, které kultivační stroje a secí stroje pro přímé setí zapracují do půdy. Strniště ji přidá jednou, při prvním přejezdu, bez N, P a K. Zapracovaná meziplodina nebo zelené hnojení přidá také N, P a K. Pokud je vypnuto, kultivátory také nezpůsobují ztrátu organické hmoty." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Růst plevele" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Povolit/zakázat dynamický růst plevele a jeho vliv na úrodu" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Výskyt škůdců" eh="18a7c2be" />
@@ -677,7 +677,7 @@
     <e k="sf_desc_seasonalEffects" v="Sezónní změny půdy" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Déšť způsobujevyplavování živin" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus za orbu pro obnovu půdy" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Kultivace uvolňuje živiny ze posklizňových zbytků" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Kultivace zapracuje strniště jako organickou hmotu, jednou" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Sledování a penalizace šíření plevele" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Sledování zamoření hmyzími škůdci" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Sledování houbových chorob plodin" eh="0858395f" />

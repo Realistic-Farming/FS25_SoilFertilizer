@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Tillage pays the residue credit once, only for the stubble it works (#1211) (2026-12-06)
+
+- [x] `HookManager.lua`, section "Residue count": the residue count (start and end of each tool tick, the union of the work areas, cut-state fruit on harvested ground with raw ground values). `onPlowing`, `onCultivation`, `onSowing` and `onStripTill` take a residue area; `RESIDUE_INCORPORATION` is one OM amount. Bar 108/108, mutants 35/35.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps: the plough's count reaches about 75 % of the stubble it clears; mulched stubble pays nothing (three routes in #1211); at a field edge where the tool's root is off the field, that tick's residue is lost; wheel tracks in a ripe crop count as stubble.

@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bônus Aração" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Ativar/desativar benefícios aração para fertilidade solo (melhor nitrogênio e matéria orgânica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporação de Resíduos" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Ativar/desativar a liberação de nutrientes dos resíduos de culturas incorporados ao solo por ferramentas de preparo (cultivadores, arados, strip-till, semeadoras diretas)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Ativar/desativar a matéria orgânica dos resíduos de culturas que as ferramentas de preparo e as semeadoras diretas incorporam ao solo. A palhada a adiciona uma única vez, na primeira passada, sem N, P nem K. Uma cultura de cobertura ou adubo verde incorporado também adiciona N, P e K. Desativado, os cultivadores também não causam perda de matéria orgânica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pressão de Ervas Daninhas" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Ativar/desativar o crescimento dinâmico de ervas daninhas e o impacto na produtividade" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pressão de Pragas" eh="18a7c2be" />
@@ -675,7 +675,7 @@
     <e k="sf_desc_seasonalEffects" v="Mudanças no solo impulsionadas pelas estações" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="A chuva causa lixiviação de nutrientes" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bônus de arado para recuperação do solo" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="O preparo do solo libera nutrientes dos resíduos" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="O preparo do solo incorpora a palhada como matéria orgânica, uma única vez" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Rastrear e penalizar a propagação de ervas daninhas" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Rastrear infestação de pragas de insetos" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Rastrear doenças fúngicas de culturas" eh="0858395f" />

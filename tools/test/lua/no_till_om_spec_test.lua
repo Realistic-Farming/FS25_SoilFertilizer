@@ -28,13 +28,12 @@ do
   -- (residue) and one loss term (oxidation) per tillage type.
   T.ok("strip-till OM_BOOST retired", SoilConstants.STRIP_TILL.OM_BOOST == nil)
 
-  -- Residue incorporation is UNCHANGED by #738 (the ruled candidate set). Strip-till's
-  -- generosity is preserved by its LOW oxidation, not a bloated residue value - folding
-  -- the old +0.10 in here would have tied/beaten direct-drill and broken the ordering.
-  T.near("residue OM PLOW unchanged 0.15",         ri.PLOW.OM,         0.15)
-  T.near("residue OM CULTIVATOR unchanged 0.08",   ri.CULTIVATOR.OM,   0.08)
-  T.near("residue OM STRIP_TILL unchanged 0.05",   ri.STRIP_TILL.OM,   0.05)
-  T.near("residue OM DIRECT_DRILL unchanged 0.03", ri.DIRECT_DRILL.OM, 0.03)
+  -- #1211 (D2): the residue OM is one amount per residue, paid once by the first pass
+  -- over stubble, whatever the tool (0.15, the old plough value). Strip-till's generosity
+  -- is preserved by its LOW oxidation, not a bloated residue value.
+  T.near("#1211: one residue OM amount 0.15 for every tool", ri.OM, 0.15)
+  T.ok("#1211: no per-tool residue table", ri.PLOW == nil and ri.CULTIVATOR == nil
+       and ri.STRIP_TILL == nil and ri.DIRECT_DRILL == nil)
 end
 
 -- ── Oxidation monotone with disturbance; per-pass and season ordering ──
@@ -43,25 +42,29 @@ do
   T.ok("oxidation strictly monotone with disturbance PLOW>CULT>STRIP>DRILL",
        ox.PLOW > ox.CULTIVATOR and ox.CULTIVATOR > ox.STRIP_TILL and ox.STRIP_TILL >= ox.DIRECT_DRILL)
 
-  -- Per-pass net OM = residue gain minus that type's own oxidation.
-  local netPlow  = ri.PLOW.OM         - ox.PLOW
-  local netCult  = ri.CULTIVATOR.OM   - ox.CULTIVATOR
-  local netStrip = ri.STRIP_TILL.OM   - ox.STRIP_TILL
-  local netDrill = ri.DIRECT_DRILL.OM - ox.DIRECT_DRILL
+  -- #1211 (D2): the first pass over residue nets the residue OM minus that type's own
+  -- oxidation; a later pass on the same ground finds no residue and nets the oxidation only.
+  local netPlow  = ri.OM - ox.PLOW
+  local netCult  = ri.OM - ox.CULTIVATOR
+  local netStrip = ri.OM - ox.STRIP_TILL
+  local netDrill = ri.OM - ox.DIRECT_DRILL
 
-  T.ok("per-pass net rises as disturbance falls: plough < cultivator < strip-till",
+  T.ok("first pass on residue: net rises as disturbance falls: plough < cultivator < strip-till",
        netPlow < netCult and netCult < netStrip)
-  T.ok("every tilled type still nets positive per pass (residue outweighs its own oxidation)",
+  T.ok("every tilled type nets positive on its first pass over residue (D2)",
        netPlow > 0 and netCult > 0 and netStrip > 0)
+  T.ok("a later pass on bare ground nets negative for every tilled type (oxidation only, D2)",
+       -ox.PLOW < 0 and -ox.CULTIVATOR < 0 and -ox.STRIP_TILL < 0)
 
-  -- Ruled SEASON ordering. Indicative 3 tillage passes over a ~60-day season; the daily
-  -- no-till credit lifts direct-drill above the tilled lineup. The universal daily OM
-  -- decay hits every field equally, so it is a common baseline excluded from the ranking.
+  -- Ruled SEASON ordering. Indicative 3 tillage passes over a ~60-day season: the first
+  -- takes the residue, the other two find none; the daily no-till credit lifts direct-drill
+  -- above the tilled lineup. The universal daily OM decay hits every field equally, so it is
+  -- a common baseline excluded from the ranking.
   local PASSES, DAYS = 3, 60
-  local sPlow  = PASSES * netPlow
-  local sCult  = PASSES * netCult
-  local sStrip = PASSES * netStrip
-  local sDrill = PASSES * netDrill + DAYS * om.NO_TILL_DAILY_CREDIT
+  local sPlow  = ri.OM - PASSES * ox.PLOW
+  local sCult  = ri.OM - PASSES * ox.CULTIVATOR
+  local sStrip = ri.OM - PASSES * ox.STRIP_TILL
+  local sDrill = ri.OM - PASSES * ox.DIRECT_DRILL + DAYS * om.NO_TILL_DAILY_CREDIT
 
   T.ok("season OM ranks direct-drill > strip-till > cultivator > plough (#738 ruling)",
        sDrill > sStrip and sStrip > sCult and sCult > sPlow)
