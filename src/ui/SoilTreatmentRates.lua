@@ -263,7 +263,9 @@ local function collectPlanRows(fieldId)
     local kFair = (thresh.potassium and thresh.potassium.fair) or 40
 
     local nVal = info.nitrogen and info.nitrogen.value or 0
-    if nVal < nPoor then
+    if info.nitrogenExempt then
+        -- #1192: no N row while soybean or pea stands
+    elseif nVal < nPoor then
         appendNutrientRows(rows, "N", nVal, targetN, rrMult, fieldArea,
             { {"UREA","N"}, {"UAN32","N"} },
             tr("sf_treat_action_n_poor", "Apply UAN32, UREA, or ANHYDROUS."), "poor", 3, 0)

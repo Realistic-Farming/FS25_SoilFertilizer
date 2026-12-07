@@ -1367,6 +1367,10 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                 local target = ct[targKey].opt * ppmMul
                 local gap    = val - target
                 local crop   = cropTitle(info.lastCrop) or tr("sf_hud_fallow", "Crop")
+                if layerIdx == 1 and info.nitrogenExempt then
+                    -- [#1192] soybean or pea standing: no N target and no gap, one neutral row
+                    addRow(gapLabel, tr("sf_n_fixed_by_crop", "Fixed"), NEU[1], NEU[2], NEU[3])
+                else
                 addRow(targetLabel .. " (" .. crop .. ")", string.format("%d %s", math.floor(target + 0.5), ppmUnit), NEU[1], NEU[2], NEU[3])
                 if gap >= 0 then
                     addRow(gapLabel, string.format("+%d %s", math.floor(gap + 0.5), ppmUnit), ttGOOD[1], ttGOOD[2], ttGOOD[3])
@@ -1378,6 +1382,7 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                     local okNeed, needStr = pcall(string.format, tr("sf_map_gap_needed", "%d %s needed"), needN, ppmUnit)
                     if not okNeed then needStr = string.format("%d %s needed", needN, ppmUnit) end
                     addRow(gapLabel, needStr, ttPOOR[1], ttPOOR[2], ttPOOR[3])
+                end
                 end
             else
                 local crop = cropTitle(info.lastCrop)
@@ -1459,7 +1464,9 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                 end
             end
         end
-        checkNutrient(info.nitrogen.value   or 0, (T.nitrogen   and T.nitrogen.fair)   or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
+        if not info.nitrogenExempt then   -- #1192: N is never limiting while soybean or pea stands
+            checkNutrient(info.nitrogen.value or 0, (T.nitrogen and T.nitrogen.fair) or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
+        end
         checkNutrient(info.phosphorus.value or 0, (T.phosphorus and T.phosphorus.fair) or 30, tr("sf_map_layer_p", "Phosphorus (P)"))
         checkNutrient(info.potassium.value  or 0, (T.potassium  and T.potassium.fair)  or 80, tr("sf_map_layer_k", "Potassium (K)"))
         addRow(tr("sf_map_limiting", "Limiting"), limLabel, limR, limG, limB)
