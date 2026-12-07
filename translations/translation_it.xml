@@ -1595,6 +1595,17 @@
     <e k="sf_inoc_class_R" v="Sopravvive sui residui; l'aratura ne interra la maggior parte." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Sopravvive nel suolo per anni; l'aratura non aiuta." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Nessuna coltura su questo campo. Un fungicida non riduce l'inoculo." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Parassiti che svernano nel campo: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Parassiti che svernano nel campo: nessuno" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="parassiti del mais" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="parassiti della patata" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="parassiti della barbabietola" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="parassiti dei cereali" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="parassiti del girasole" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="parassiti del sorgo" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="parassiti di colza e senape" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="parassiti delle leguminose" eh="43949500" />
+    <e k="sf_pestgroup_other" v="parassiti di altre colture" eh="d20e31f6" />
 </elements>
 
 

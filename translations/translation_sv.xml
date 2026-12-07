@@ -1548,6 +1548,17 @@
     <e k="sf_inoc_class_R" v="Överlever på skörderester; plöjning gräver ner det mesta." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Överlever i jorden i flera år; plöjning hjälper inte." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Ingen gröda på det här fältet. Ett svampmedel minskar inte smittämnet." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Skadedjur som övervintrar på fältet: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Skadedjur som övervintrar på fältet: inga" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="majsskadegörare" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="potatisskadegörare" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="betskadegörare" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="spannmålsskadegörare" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="solrosskadegörare" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sorghumskadegörare" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="skadegörare på raps och senap" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="skadegörare på baljväxter" eh="43949500" />
+    <e k="sf_pestgroup_other" v="skadegörare på andra grödor" eh="d20e31f6" />
 </elements>
 
 

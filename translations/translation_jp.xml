@@ -1575,6 +1575,17 @@
     <e k="sf_inoc_class_R" v="作物残渣で生き残ります。耕起で大部分が埋まります。" eh="baffd42f" />
     <e k="sf_inoc_class_S" v="土壌中で何年も生き残ります。耕起は効果がありません。" eh="f04ac623" />
     <e k="sf_treat_no_host" v="この畑には作物がありません。殺菌剤は伝染源を減らしません。" eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="圃場で越冬する害虫: %s、%s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="圃場で越冬する害虫: なし" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="トウモロコシの害虫" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="ジャガイモの害虫" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="ビートの害虫" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="穀物の害虫" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="ヒマワリの害虫" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="ソルガムの害虫" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="ナタネとカラシナの害虫" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="マメ科作物の害虫" eh="43949500" />
+    <e k="sf_pestgroup_other" v="その他の作物の害虫" eh="d20e31f6" />
 </elements>
 
 

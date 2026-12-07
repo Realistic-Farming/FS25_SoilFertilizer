@@ -1549,6 +1549,17 @@
     <e k="sf_inoc_class_R" v="Bitki artıklarında yaşar; sürüm çoğunu toprağa gömer." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Toprakta yıllarca yaşar; sürüm yardımcı olmaz." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Bu tarlada ürün yok. Fungisit inokulumu azaltmaz." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Tarlada kışlayan zararlılar: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Tarlada kışlayan zararlılar: yok" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="mısır zararlıları" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="patates zararlıları" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="pancar zararlıları" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="tahıl zararlıları" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="ayçiçeği zararlıları" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sorgum zararlıları" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="kolza ve hardal zararlıları" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="baklagil zararlıları" eh="43949500" />
+    <e k="sf_pestgroup_other" v="diğer ürünlerin zararlıları" eh="d20e31f6" />
 </elements>
 
 

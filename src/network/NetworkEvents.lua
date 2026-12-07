@@ -236,6 +236,33 @@ local function sfCountWithinBound(count, bound)
     return type(count) == "number" and count >= 0 and count <= bound
 end
 
+--- SF-A3: the pest carry-over rides after the disease carry (#1210) in every field stream:
+--- its effective value (amount x tillage factor; the server holds the parts, a client
+--- only the synced value) and its host group ("" when there is none). Global functions,
+--- not file locals: the test runner joins sources into one chunk, near Lua 5.1's limit
+--- of 200 locals.
+function SoilNetworkEvents_WritePestCarry(streamId, field)
+    local v
+    if field.pestCarryAmount ~= nil then
+        v = field.pestCarryAmount * (field.pestCarryTill or 1)
+    else
+        v = field.pestCarry or 0
+    end
+    streamWriteFloat32(streamId, v)
+    streamWriteString(streamId, (v > 0 and field.pestCarryGroup) or "")
+end
+
+--- Read the pair SoilNetworkEvents_WritePestCarry wrote; returns the clamped value and
+--- the group or nil.
+function SoilNetworkEvents_ReadPestCarry(streamId)
+    local v = streamReadFloat32(streamId)
+    local g = streamReadString(streamId)
+    if type(v) ~= "number" or v ~= v then v = 0 end
+    v = math.max(0, math.min(100, v))
+    if g == "" then g = nil end
+    return v, g
+end
+
 -- ========================================
 -- SETTING SYNC EVENT (Server -> Clients)
 -- ========================================
@@ -602,6 +629,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
         local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
+        local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
 
         -- Validate and sanitize field data
         local function validateNumber(value, min, max, default, name)
@@ -656,6 +684,8 @@ function SoilFullSyncEvent:readStream(streamId, connection)
                 activeDiseaseSeverity = (activeDisease and SoilDiseaseSystem) and SoilDiseaseSystem.yieldSeverity(activeDisease) or 1.0,
                 diseaseDiscovered = diseaseDiscovered or false,
                 fieldEverScouted = everScouted == true,
+                pestCarry = pestCarry,
+                pestCarryGroup = pestCarryGroup,
                 dryDayCount = dryDays,
                 burnDaysLeft = burnDays,
                 coverageFraction = math.max(0, math.min(1, coverageFrac or 0)),
@@ -767,6 +797,7 @@ function SoilFullSyncEvent:writeStream(streamId, connection)
         streamWriteBool(streamId, field.fieldEverScouted == true)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
+        SoilNetworkEvents_WritePestCarry(streamId, field)   -- SF-A3, after the disease carry
     end
 end
 
@@ -937,6 +968,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         streamWriteBool(streamId, field.fieldEverScouted == true)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
+        SoilNetworkEvents_WritePestCarry(streamId, field)   -- SF-A3, after the disease carry
     end
 end
 
@@ -1025,6 +1057,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
+        local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
 
         if type(fieldId) == "number" and fieldId >= 0 then
             self.batchFields[fieldId] = {
@@ -1051,6 +1084,8 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
                 activeDiseaseSeverity = (activeDisease and SoilDiseaseSystem) and SoilDiseaseSystem.yieldSeverity(activeDisease) or 1.0,
                 diseaseDiscovered     = diseaseDiscovered or false,
                 fieldEverScouted      = everScouted == true,
+                pestCarry             = pestCarry,
+                pestCarryGroup        = pestCarryGroup,
                 dryDayCount           = math.max(0, dryDays),
                 burnDaysLeft          = math.max(0, burnDays),
                 nutrientBuffer        = buffer,
@@ -1265,6 +1300,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
     -- #1210: the disease carry summary (after the existing values; pest carry follows).
     local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
+    local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
 
     -- Clamp all values to valid ranges
     self.field = {
@@ -1296,6 +1332,8 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
         activeDiseaseSeverity = (activeDisease and SoilDiseaseSystem) and SoilDiseaseSystem.yieldSeverity(activeDisease) or 1.0,
         diseaseDiscovered = diseaseDiscovered or false,
         fieldEverScouted = everScouted == true,
+        pestCarry = pestCarry,
+        pestCarryGroup = pestCarryGroup,
         dryDayCount = math.max(0, dryDays),
         burnDaysLeft = math.max(0, burnDays),
         nutrientBuffer   = buffer,
@@ -1397,6 +1435,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     streamWriteBool(streamId, self.field.fieldEverScouted == true)
     -- #1210: the disease carry summary (same order as the full/batch sync).
     SoilNetworkEvents_WriteDiseaseCarry(streamId, self.field)
+    SoilNetworkEvents_WritePestCarry(streamId, self.field)   -- SF-A3, after the disease carry
 end
 
 function SoilFieldUpdateEvent:run(connection)

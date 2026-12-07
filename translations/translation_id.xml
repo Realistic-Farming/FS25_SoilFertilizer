@@ -1595,6 +1595,17 @@
     <e k="sf_inoc_class_R" v="Bertahan pada sisa tanaman; membajak mengubur sebagian besar." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Bertahan di tanah selama bertahun-tahun; membajak tidak membantu." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Tidak ada tanaman di lahan ini. Fungisida tidak mengurangi inokulum." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Hama yang melewati musim dingin di ladang: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Hama yang melewati musim dingin di ladang: tidak ada" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="hama jagung" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="hama kentang" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="hama bit" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="hama serealia" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="hama bunga matahari" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="hama sorgum" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="hama rapa dan sawi" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="hama kacang-kacangan" eh="43949500" />
+    <e k="sf_pestgroup_other" v="hama tanaman lain" eh="d20e31f6" />
 </elements>
 
 

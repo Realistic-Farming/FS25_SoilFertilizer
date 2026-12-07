@@ -166,7 +166,8 @@ SoilConstants.RELIEF = {
 -- Thresholds for plowing operations
 SoilConstants.PLOWING = {
     MIN_DEPTH_FOR_PLOWING = 0.15,  -- Minimum working depth (meters) to qualify as deep plowing
-    PEST_PRESSURE_REDUCTION    = 30,  -- Points removed from pest pressure on plowing
+    -- Pests: no flat reduction. A plough pass reduces the pest carry-over by tool class
+    -- (PEST_CARRY.TILL_FACTOR), because there is no pest pressure on a field with no crop.
     -- #1210: no code reads the three DISEASE_PRESSURE_REDUCTION values any more. Tillage
     -- now buries residue-borne disease records through the worked share of each tool
     -- class (SoilConstants.HOST_STEP.TILL_SURFACE); a flat cut per pass is gone. The
@@ -183,7 +184,7 @@ SoilConstants.PLOWING = {
 -- only perennial roots survive, which the game does not distinguish.
 SoilConstants.CULTIVATION = {
     WEED_PRESSURE_REDUCTION    = 100, -- Full reset (was 20 - insufficient for clearing all weeds)
-    PEST_PRESSURE_REDUCTION    = 10,
+    -- Pests: see PEST_CARRY.TILL_FACTOR (chisel, disc, subsoiler classes).
     DISEASE_PRESSURE_REDUCTION = 15,  -- #1210: not read (see PLOWING)
 }
 
@@ -193,7 +194,7 @@ SoilConstants.CULTIVATION = {
 -- Strip-till (e.g. Orthman) tills narrow 6-8" deep knife-bands (~30% of
 -- field surface).  Surface residue stays in the untilled zones, so:
 --   • Weeds: LESS effective than full cultivator (partial coverage)
---   • Pests: MORE effective than cultivator (deep knife disrupts soil larvae)
+--   • Pests: a narrow band only, so a small cut of the pest carry-over (PEST_CARRY)
 --   • Disease: LESS than cultivator (residue left on surface → spore habitat)
 --   • No pH normalization (no soil layer inversion)
 --   • OM: modest net gain per pass - its residue incorporation (below) less its
@@ -206,7 +207,7 @@ SoilConstants.CULTIVATION = {
 -- hook is required.
 SoilConstants.STRIP_TILL = {
     WEED_PRESSURE_REDUCTION    = 15,  -- pts; less than cultivator (partial surface coverage)
-    PEST_PRESSURE_REDUCTION    = 12,  -- pts; more than cultivator (deep knife action)
+    -- Pests: see PEST_CARRY.TILL_FACTOR (strip class; onStripTill has no caller today).
     DISEASE_PRESSURE_REDUCTION = 10,  -- #1210: not read (see PLOWING)
     -- OM_BOOST retired into the residue+oxidation gradient (#738). No pH normalization.
 }
@@ -1326,9 +1327,10 @@ SoilConstants.WEED_PRESSURE = {
 -- PEST PRESSURE
 -- ========================================
 -- Per-field 0-100 insect/pest infestation score.
--- Grows daily, peaks in summer, rain accelerates it.
+-- Grows daily only under a living host crop, peaks in summer, rain accelerates it.
 -- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- When the host crop ends, a crop-group share stays in the field as a carry-over
+-- (PEST_CARRY below) and the pressure goes to 0.
 SoilConstants.PEST_PRESSURE = {
     -- Daily base growth rate (points/day) by current pressure tier
     GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
@@ -1356,7 +1358,8 @@ SoilConstants.PEST_PRESSURE = {
         sunflower = 1.2,
         wheat     = 0.8,
         barley    = 0.7,
-        oats      = 0.7,
+        oat       = 0.7,   -- the base-game fruit name
+        oats      = 0.7,   -- kept for mods that name the fruit oats
         rye       = 0.7,
         sorghum   = 0.7,
     },
@@ -1372,15 +1375,9 @@ SoilConstants.PEST_PRESSURE = {
     -- Days insecticide suppresses pest growth after application
     INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
-    -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
-    -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
-    -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing
-    -- tier at 20. At f = 0.60 the steady peak is 21.3, so a neglected field crosses
-    -- 20 over a couple of years and holds in the low band, while a harvest still
-    -- disperses well over a third: a real reset, not a no-op.
-    HARVEST_RESET_FRACTION = 0.60,
+    -- No harvest reset. onHarvest runs once for each combine cut (thousands of times
+    -- on one field), so a per-call reset took the pressure to about 0 at every
+    -- harvest. The crop end is now a daily-pass event (PEST_CARRY below).
 
     -- Harvest yield penalty at each pressure tier
     YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
@@ -1392,6 +1389,61 @@ SoilConstants.PEST_PRESSURE = {
     LOW    = 20,
     MEDIUM = 50,
     HIGH   = 75,
+}
+
+-- ========================================
+-- PEST CARRY-OVER (between host crops)
+-- ========================================
+-- When the host crop ends, a share of the pest pressure stays in the field as a
+-- carry-over: the pests that overwinter in the soil or the stubble of that crop.
+-- The share depends on the crop group. The next crop of the same group starts at
+-- the carry-over and uses it up; a crop of another group starts at OTHER_GROUP_FRACTION
+-- of it (soil generalists such as wireworms) and the carry-over stays for a later
+-- host. The carry-over halves every HALF_LIFE_MONTHS months (also under a host of
+-- another group, which leaves it in place). Tillage between the harvest and the next host
+-- start reduces it by tool class.
+-- The shares rank the groups as the extension sources rank them (no source gives
+-- the in-field share as a number).
+SoilConstants.PEST_CARRY = {
+    -- Lowercase engine fruit name -> host group. A crop that is not listed is its
+    -- own group (the group id is its name) with DEFAULT_SHARE.
+    GROUP_OF = {
+        maize = "maize",
+        potato = "potato",
+        sugarbeet = "beet", beetroot = "beet", spinach = "beet",
+        wheat = "cereal", barley = "cereal", oat = "cereal", oats = "cereal",
+        rye = "cereal", triticale = "cereal", spelt = "cereal",
+        sunflower = "sunflower",
+        sorghum = "sorghum",
+        canola = "brassica", mustard = "brassica",
+        soybean = "pulse", pea = "pulse", peas = "pulse", greenbean = "pulse",
+        beans = "pulse", lentil = "pulse", lentils = "pulse", chickpea = "pulse",
+        chickpeas = "pulse",
+    },
+    -- Group -> share of the pest pressure that stays at host end.
+    SHARE = {
+        maize = 0.5, potato = 0.5, beet = 0.4, cereal = 0.3, sunflower = 0.3,
+        sorghum = 0.3, brassica = 0.2, pulse = 0.1,
+    },
+    DEFAULT_SHARE = 0.2,
+    -- A host of another group takes this fraction of the carry-over and leaves it.
+    OTHER_GROUP_FRACTION = 0.2,
+    -- Decay by elapsed game days / days per month.
+    HALF_LIFE_MONTHS = 12,
+    -- A carry-over below this many points is removed (at decay and at host end). Small:
+    -- a crop that ends at a low pressure leaves a carry-over of a few tenths of a point,
+    -- and that still counts for the next crop of its group.
+    DROP_BELOW = 0.05,
+    -- Tillage factor F per tool class: a full pass of the class leaves F of the
+    -- carry-over. A worked share w of the field gives 1 - w x (1 - F); the classes
+    -- multiply. A second pass of the same class adds nothing (w is capped at 1).
+    TILL_FACTOR = {
+        -- strip: for onStripTill, which no hook calls today (a strip-till tool built on
+        -- the Cultivator spec counts as chisel or disc).
+        plough = 0.6, chisel = 0.8, disc = 0.8, subsoiler = 0.9, strip = 0.9, mulch = 0.7,
+    },
+    -- The mulcher shreds stalks (corn borer and stem weevil larvae) only on these groups.
+    MULCH_GROUPS = { maize = true, sorghum = true, sunflower = true, cotton = true },
 }
 
 -- ========================================

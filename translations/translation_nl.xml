@@ -1579,6 +1579,17 @@
     <e k="sf_inoc_class_R" v="Overleeft op gewasresten; ploegen begraaft het grootste deel." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Overleeft jarenlang in de bodem; ploegen helpt niet." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Geen gewas op dit veld. Een fungicide vermindert het inoculum niet." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Plagen die in het veld overwinteren: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Plagen die in het veld overwinteren: geen" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="maïsplagen" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="aardappelplagen" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="bietenplagen" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="graanplagen" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="zonnebloemplagen" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sorghumplagen" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="plagen van koolzaad en mosterd" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="plagen van peulvruchten" eh="43949500" />
+    <e k="sf_pestgroup_other" v="plagen van andere gewassen" eh="d20e31f6" />
 </elements>
 
 

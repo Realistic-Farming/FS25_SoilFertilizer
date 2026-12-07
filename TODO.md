@@ -544,7 +544,7 @@
 
 ## A harvest past midnight shifts the crop history one time (#1188) (2026-12-02)
 
-- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 108/108.
+- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 111/111.
 - [~] In game (owed): harvest across midnight with a save and reload in between, and check `lastCrop2`.
 - [ ] Open: `onMow` still sets the last crop with no shift, and two fields on one farmland share one history.
 
@@ -578,3 +578,9 @@
 - [x] `src/carry/DiseaseCarry.lua`: records, decay, burial, the inoculum term, naming, the level rule, the fungicide gate, the planner, the dialog line; `SoilConstants.DISEASE_CARRY`; eight keys in every language file.
 - [~] In game (owed where the PR says so): the TESTING row for this PR.
 - [ ] Open: CD-15 step 2 adopts the host step and the records (maintainer decision D2); the farmland pixel filter on the host read; a client sees only the largest scouted record in the planner.
+## Pests fall without a host crop; part of them carries over (SF-A3 pest carry-over, stacks on #1210) (2026-12-06)
+
+- [x] New `src/carry/PestCarry.lua`: host end, host start, level rule, decay, tillage factor by tool class, mulcher class (`TILL_CLASSES.mulch`), insecticide gate. `SoilConstants.PEST_CARRY`. The pest block of `_processOneDailyField` reads the host step's event record. `onHarvest` keeps no pest reset. The flat pest tillage reductions are removed. Bar 111/111.
+- [x] Saved in `soilData.xml` and the ledger table; synced after `fieldEverScouted` in the three field streams and the bridge.
+- [~] Owed: multiplayer on two machines (the dialog line on a client).
+- [ ] Known gaps: NPCFavor's pest treatment calls `applyNamedFungicide` with `INSECTICIDE` and fails; the SF-19 pest cell spread adds 8 points a day with no month scaling; in-season pest growth (the next change).

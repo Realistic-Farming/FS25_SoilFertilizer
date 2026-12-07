@@ -1548,6 +1548,17 @@
     <e k="sf_inoc_class_R" v="Зберігається на рослинних рештках; оранка заорює більшу частину." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Зберігається в ґрунті роками; оранка не допомагає." eh="f04ac623" />
     <e k="sf_treat_no_host" v="На цьому полі немає культури. Фунгіцид не зменшує інокулюм." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Шкідники, що зимують на полі: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Шкідники, що зимують на полі: немає" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="шкідники кукурудзи" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="шкідники картоплі" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="шкідники буряка" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="шкідники зернових" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="шкідники соняшнику" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="шкідники сорго" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="шкідники ріпаку та гірчиці" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="шкідники бобових" eh="43949500" />
+    <e k="sf_pestgroup_other" v="шкідники інших культур" eh="d20e31f6" />
 </elements>
 
 

@@ -1577,6 +1577,17 @@
     <e k="sf_inoc_class_R" v="Overlever på planterester; pløying graver ned det meste." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Overlever i jorda i årevis; pløying hjelper ikke." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Ingen avling på dette jordet. Et soppmiddel reduserer ikke smittestoffet." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Skadedyr som overvintrer på jordet: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Skadedyr som overvintrer på jordet: ingen" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="maisskadedyr" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="potetskadedyr" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="beteskadedyr" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="kornskadedyr" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="solsikkeskadedyr" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sorghumskadedyr" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="skadedyr på raps og sennep" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="skadedyr på belgvekster" eh="43949500" />
+    <e k="sf_pestgroup_other" v="skadedyr på andre vekster" eh="d20e31f6" />
 </elements>
 
 

@@ -261,6 +261,8 @@ source(modDirectory .. "src/SoilFertilitySystem.lua")
 source(modDirectory .. "src/carry/HostStep.lua")
 -- #1210: the disease carry-over records (inoculum between crops).
 source(modDirectory .. "src/carry/DiseaseCarry.lua")
+-- SF-A3: the pest carry-over between host crops. Uses the host step, so it loads after it.
+source(modDirectory .. "src/carry/PestCarry.lua")
 -- SF-79 POSITIONAL PH: the chemical-soil authority is the pH value map; the field
 -- number is a report derived from its written pixels. Hangs the private writer
 -- (`_applyPHFootprint`) and report/cache routines on SoilFertilitySystem, so it

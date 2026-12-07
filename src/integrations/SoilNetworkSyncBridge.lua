@@ -101,6 +101,7 @@ end
 --   organicState, organicStartDay, organicCertifiedDay, organicBreaches,
 --   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
 --   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210)
+--   pestCarry, pestCarryGroup (SF-A3)
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
     local n = 0
@@ -164,6 +165,12 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
         arr[#arr + 1] = field.diseaseCarry or 0
         arr[#arr + 1] = field.diseaseCarryId or ""
         arr[#arr + 1] = field.diseaseCarryClass or ""
+        -- SF-A3: the pest carry-over (effective points, then the group or ""), after the
+        -- disease carry, the same order as NetworkEvents.
+        local pestCarry = field.pestCarryAmount ~= nil
+            and field.pestCarryAmount * (field.pestCarryTill or 1) or (field.pestCarry or 0)
+        arr[#arr + 1] = pestCarry
+        arr[#arr + 1] = (pestCarry > 0 and field.pestCarryGroup) or ""
     end
     arr[1] = n
     return arr
@@ -254,6 +261,10 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
             field.diseaseCarryClass = (cls == "R" or cls == "S") and cls or ""
             i = i + 3
         end
+        -- SF-A3 pest carry-over, read right after the disease carry.
+        field.pestCarry = clamp(arr[i], 0, 100); i = i + 1
+        local pcg = arr[i]; i = i + 1
+        field.pestCarryGroup = (type(pcg) == "string" and pcg ~= "") and pcg or nil
 
         out[fieldId] = field
     end

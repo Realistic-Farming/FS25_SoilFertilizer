@@ -1549,6 +1549,17 @@
     <e k="sf_inoc_class_R" v="Säilyy kasvijätteissä; kyntö hautaa suurimman osan." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Säilyy maassa vuosia; kyntö ei auta." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Tällä pellolla ei ole kasvustoa. Sienitautien torjunta-aine ei vähennä inokulumia." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Pellolla talvehtivat tuholaiset: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Pellolla talvehtivat tuholaiset: ei yhtään" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="maissin tuholaiset" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="perunan tuholaiset" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="juurikkaan tuholaiset" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="viljan tuholaiset" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="auringonkukan tuholaiset" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="durran tuholaiset" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="rypsin, rapsin ja sinapin tuholaiset" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="palkokasvien tuholaiset" eh="43949500" />
+    <e k="sf_pestgroup_other" v="muiden kasvien tuholaiset" eh="d20e31f6" />
 </elements>
 
 

@@ -1548,6 +1548,17 @@
     <e k="sf_inoc_class_R" v="Tồn tại trên tàn dư cây trồng; cày vùi được phần lớn." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Tồn tại trong đất nhiều năm; cày không giúp ích." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Không có cây trồng trên ruộng này. Thuốc trừ nấm không làm giảm nguồn bệnh." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Sâu hại qua đông trên ruộng: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Sâu hại qua đông trên ruộng: không có" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="sâu hại ngô" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="sâu hại khoai tây" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="sâu hại củ cải đường" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="sâu hại ngũ cốc" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="sâu hại hướng dương" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sâu hại cao lương" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="sâu hại cải dầu và mù tạt" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="sâu hại cây họ đậu" eh="43949500" />
+    <e k="sf_pestgroup_other" v="sâu hại cây trồng khác" eh="d20e31f6" />
 </elements>
 
 

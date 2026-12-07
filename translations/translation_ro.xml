@@ -1596,6 +1596,17 @@
     <e k="sf_inoc_class_R" v="Supraviețuiește pe resturile vegetale; arătura îngroapă cea mai mare parte." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Supraviețuiește în sol ani de zile; arătura nu ajută." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Nicio cultură pe acest câmp. Un fungicid nu reduce inoculul." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Dăunători care iernează în câmp: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Dăunători care iernează în câmp: niciunul" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="dăunătorii porumbului" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="dăunătorii cartofului" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="dăunătorii sfeclei" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="dăunătorii cerealelor" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="dăunătorii florii-soarelui" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="dăunătorii sorgului" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="dăunătorii rapiței și muștarului" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="dăunătorii leguminoaselor" eh="43949500" />
+    <e k="sf_pestgroup_other" v="dăunătorii altor culturi" eh="d20e31f6" />
 </elements>
 
 

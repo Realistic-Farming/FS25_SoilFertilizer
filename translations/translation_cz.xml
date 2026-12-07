@@ -1607,6 +1607,17 @@
     <e k="sf_inoc_class_R" v="Přežívá na posklizňových zbytcích; orba zaorá většinu." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Přežívá v půdě roky; orba nepomáhá." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Na tomto poli není plodina. Fungicid inokulum nesnižuje." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Škůdci přezimující na poli: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Škůdci přezimující na poli: žádní" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="škůdci kukuřice" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="škůdci brambor" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="škůdci řepy" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="škůdci obilnin" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="škůdci slunečnice" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="škůdci čiroku" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="škůdci řepky a hořčice" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="škůdci luštěnin" eh="43949500" />
+    <e k="sf_pestgroup_other" v="škůdci jiných plodin" eh="d20e31f6" />
 </elements>
 
 

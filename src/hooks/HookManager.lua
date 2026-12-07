@@ -8345,14 +8345,17 @@ function HookManager:installCropBiomassProbe(class, className)
             --   compactionEnabled + a flagged deep grassland tool -> sward snapshot (#680)
             local residueOn     = mgr.settings.residueIncorporation
             local grassPreserve = mgr.settings.compactionEnabled and hookMgrRef:isDeepGrasslandTool(vehSelf)
-            if not residueOn and not grassPreserve then return end
+            -- SF-A3: a mulcher on stalks also cuts the pest carry-over (onMulching), so the
+            -- mulcher samples the stalks with the pest setting on, also with residue off.
+            local pestMulch     = className == "Mulcher" and mgr.settings.pestPressure
+            if not residueOn and not grassPreserve and not pestMulch then return end
 
             local node = vehSelf.rootNode
             if not node then return end
             local ok, x, _, z = pcall(getWorldTranslation, node)
             if not ok or x == nil then return end
 
-            if residueOn then
+            if residueOn or pestMulch then
                 vehSelf._sfCropBiomass = hookMgrRef:sampleCropBiomassAt(x, z)
             end
             -- Snapshot the sward BEFORE this deep grassland tool tills it, so the end hook
@@ -8387,10 +8390,12 @@ function HookManager:installMulcherHook()
         original,
         function(mulcherSelf, dt)
             if not mulcherSelf.isServer then return end
+            -- Residue incorporation (#674) or the pest carry-over (SF-A3) needs the pass.
             if not g_SoilFertilityManager or
                not g_SoilFertilityManager.soilSystem or
                not g_SoilFertilityManager.settings.enabled or
-               not g_SoilFertilityManager.settings.residueIncorporation then
+               not (g_SoilFertilityManager.settings.residueIncorporation
+                    or g_SoilFertilityManager.settings.pestPressure) then
                 return
             end
             local spec = mulcherSelf.spec_mulcher

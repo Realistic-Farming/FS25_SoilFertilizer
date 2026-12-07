@@ -1576,6 +1576,17 @@
     <e k="sf_inoc_class_R" v="작물 잔재에서 살아남습니다. 쟁기질은 대부분을 묻습니다." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="토양에서 수년간 살아남습니다. 쟁기질은 도움이 되지 않습니다." eh="f04ac623" />
     <e k="sf_treat_no_host" v="이 밭에는 작물이 없습니다. 살균제는 전염원을 줄이지 않습니다." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="밭에서 월동하는 해충: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="밭에서 월동하는 해충: 없음" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="옥수수 해충" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="감자 해충" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="비트 해충" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="곡류 해충" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="해바라기 해충" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="수수 해충" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="유채 및 겨자 해충" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="콩류 해충" eh="43949500" />
+    <e k="sf_pestgroup_other" v="기타 작물 해충" eh="d20e31f6" />
 </elements>
 
 

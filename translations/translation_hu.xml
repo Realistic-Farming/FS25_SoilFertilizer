@@ -1568,6 +1568,17 @@
     <e k="sf_inoc_class_R" v="A tarlómaradványokon él túl; a szántás a nagy részét bedolgozza." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Évekig túlél a talajban; a szántás nem segít." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Ezen a táblán nincs növény. A gombaölő szer nem csökkenti az inokulumot." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="A táblán áttelelő kártevők: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="A táblán áttelelő kártevők: nincs" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="kukorica kártevői" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="burgonya kártevői" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="répa kártevői" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="gabona kártevői" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="napraforgó kártevői" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="cirok kártevői" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="repce és mustár kártevői" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="hüvelyesek kártevői" eh="43949500" />
+    <e k="sf_pestgroup_other" v="más kultúrák kártevői" eh="d20e31f6" />
 </elements>
 
 

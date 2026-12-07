@@ -530,7 +530,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 ## 2026-12-02: a harvest past midnight shifts the crop history one time (#1188)
 
 - [x] A harvest that continues past midnight, or after a short pause, no longer shifts the crop history again, so one crop no longer shows "Fatigue". Regrowth and a newly sown crop still shift.
-- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (108 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
+- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (111 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
 - [~] Not proved: any in-game run. A long enough pause inside one harvest still shifts again (more than 1 period in a forage cut, 2 after a same-crop sowing during the harvest, 6 otherwise), and the 2-period window after sowing rests on crop growth times that were not checked against the base maps' foliage.
 
 ## 2026-12-02: the sprayer remap restores FillType and SprayType when the call fails (#1189)
@@ -569,3 +569,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] An inoculum line in the field dialog and the scout report; the rotation planner shows more disease where a record waits. Saved, loaded (XML and StateLedger) and synced.
 - [x] Bars: `SF-A3-host_step_spec_test.lua` and `SF-A3-disease_carry_spec_test.lua` on the world `SF-A3-host_world.lua`; batteries `mutate_sf_a3_host_step.py` and `mutate_sf_a3_disease_carry.py` (counts in the PR).
 - [~] Not proved: multiplayer, a dedicated server, a real new career, contract fields in game.
+## 2026-12-06: pests fall without a host crop; part of them carries over to the next crop (SF-A3 pest carry-over, stacks on #1210)
+
+- [x] Pest pressure grows only under a living host crop. On a field with no crop it is 0 and does not grow. A harvest no longer wipes it: the 0.60 reset ran once for each combine cut.
+- [x] When a crop ends, a share that depends on its group (maize and potato 0.5, beet 0.4, cereals, sunflower and sorghum 0.3, oilseed rape and mustard 0.2, pulses 0.1, other crops 0.2) stays as a carry-over. It halves in 12 months. Ploughing, cultivating, subsoiling and mulching stalks lower it (strip-till too, once a hook calls it). The next crop of the same group starts at it; a crop of another group starts at one fifth.
+- [x] Insecticide on a field with no crop does nothing. The base-game oat gets its 0.7 multiplier. The field dialog shows the carry-over under the pest row.
+- [x] Bar: `SF-A3-pest_carryover_spec_test.lua` (111 assertions) and the B16 rows of the two stream round-trip bars. Mutants: `mutate_sf_a3_pest_carryover.py`, 38 of 38 killed.
+- [~] Not proved: multiplayer on two machines. No rotation reaches the first pest yield tier until the pest growth change.

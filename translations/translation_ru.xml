@@ -1537,6 +1537,17 @@
     <e k="sf_inoc_class_R" v="Сохраняется на растительных остатках; вспашка заделывает большую часть." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Сохраняется в почве годами; вспашка не помогает." eh="f04ac623" />
     <e k="sf_treat_no_host" v="На этом поле нет культуры. Фунгицид не уменьшает инокулюм." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Вредители, зимующие на поле: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Вредители, зимующие на поле: нет" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="вредители кукурузы" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="вредители картофеля" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="вредители свёклы" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="вредители зерновых" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="вредители подсолнечника" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="вредители сорго" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="вредители рапса и горчицы" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="вредители бобовых" eh="43949500" />
+    <e k="sf_pestgroup_other" v="вредители других культур" eh="d20e31f6" />
 </elements>
 
 

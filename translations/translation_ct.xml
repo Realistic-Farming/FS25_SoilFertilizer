@@ -1608,5 +1608,16 @@
     <e k="sf_inoc_class_R" v="在作物殘體上存活；翻耕可掩埋大部分。" eh="baffd42f" />
     <e k="sf_inoc_class_S" v="在土壤中存活多年；翻耕無效。" eh="f04ac623" />
     <e k="sf_treat_no_host" v="此田地沒有作物。殺菌劑不會減少病原接種源。" eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="田間越冬害蟲：%s，%s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="田間越冬害蟲：無" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="玉米害蟲" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="馬鈴薯害蟲" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="甜菜害蟲" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="穀物害蟲" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="向日葵害蟲" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="高粱害蟲" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="油菜和芥菜害蟲" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="豆類作物害蟲" eh="43949500" />
+    <e k="sf_pestgroup_other" v="其他作物害蟲" eh="d20e31f6" />
 </elements>
 </l10n>
