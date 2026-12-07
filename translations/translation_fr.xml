@@ -1553,5 +1553,13 @@
     <e k="sf_tgt_pda_scope" v="Une empreinte, pas tout le champ" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Plus dépasserait %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Cibles du plan manuel" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inoculum : %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="pathogène non identifié" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="faible" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="modéré" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="élevé" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Survit sur les résidus ; le labour en enfouit la majeure partie." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Survit dans le sol pendant des années ; le labour n'aide pas." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Aucune culture sur ce champ. Un fongicide ne réduit pas l'inoculum." eh="8771c1ad" />
 </elements>
 </l10n>

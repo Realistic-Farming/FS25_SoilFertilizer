@@ -1558,6 +1558,14 @@
     <e k="sf_tgt_pda_scope" v="Eine Arbeitsfläche, nicht das Feld" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Mehr würde %s überschreiten" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Ziele des manuellen Plans" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="nicht gescouteter Erreger" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="gering" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="mittel" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="hoch" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Überdauert auf Ernteresten; Pflügen vergräbt den Großteil." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Überdauert jahrelang im Boden; Pflügen hilft nicht." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Keine Kultur auf diesem Feld. Ein Fungizid verringert das Inokulum nicht." eh="8771c1ad" />
 </elements>
 
 

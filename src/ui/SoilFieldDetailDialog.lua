@@ -182,6 +182,7 @@ function SoilFieldDetailDialog:onGuiSetupFinished()
     self.detailPestStatus    = self:getDescendantById("detailPestStatus")
     self.detailDisease       = self:getDescendantById("detailDisease")
     self.detailDiseaseStatus = self:getDescendantById("detailDiseaseStatus")
+    self.detailInoculum      = self:getDescendantById("detailInoculum")   -- #1210
     self.detailLastCrop         = self:getDescendantById("detailLastCrop")
     self.detailRotation         = self:getDescendantById("detailRotation")
     self.detailYieldEff         = self:getDescendantById("detailYieldEff")
@@ -363,6 +364,11 @@ function SoilFieldDetailDialog:_populateData()
     self:_setPressure(self.detailPest,    self.detailPestStatus,    info.pestPressure    or 0, info.insecticideActive)
     -- Disease uses the scouting-gated value: nil (unscouted) renders "Unscouted".
     self:_setPressure(self.detailDisease, self.detailDiseaseStatus, info.shownDiseasePressure, info.fungicideActive)
+    -- #1210: the inoculum line (built here from the synced field), empty when none waits.
+    if self.detailInoculum then
+        local line = sfm.soilSystem.diseaseCarryLine and sfm.soilSystem:diseaseCarryLine(info) or nil
+        self.detailInoculum:setText(line or "")
+    end
 
     -- History
     if self.detailLastCrop then
@@ -628,6 +634,7 @@ function SoilFieldDetailDialog:_showNoData()
     clear(self.detailWeed,    self.detailWeedStatus)
     clear(self.detailPest,    self.detailPestStatus)
     clear(self.detailDisease, self.detailDiseaseStatus)
+    if self.detailInoculum then self.detailInoculum:setText("") end   -- #1210
     if self.detailLastCrop then self.detailLastCrop:setText("--") end
     if self.detailRotation  then self.detailRotation:setText("--") end
     clear(self.detailYieldEff, self.detailYieldEffStatus)

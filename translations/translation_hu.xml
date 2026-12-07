@@ -1560,6 +1560,14 @@
     <e k="sf_tgt_pda_scope" v="Egy munkasáv, nem az egész tábla" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Több túllépné ezt: %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Kézi terv céljai" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="nem felderített kórokozó" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="alacsony" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="közepes" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="magas" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="A tarlómaradványokon él túl; a szántás a nagy részét bedolgozza." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Évekig túlél a talajban; a szántás nem segít." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Ezen a táblán nincs növény. A gombaölő szer nem csökkenti az inokulumot." eh="8771c1ad" />
 </elements>
 
 

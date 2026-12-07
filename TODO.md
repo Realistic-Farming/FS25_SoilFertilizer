@@ -571,3 +571,10 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Disease carry-over (#1210) (2026-12-06)
+
+- [x] `src/carry/HostStep.lua`: the host read, `_hostStep` (start at half living, end at a quarter, deferred by a cut since the last pass), the shared month clock, the worked share per tillage class (the hooks pass the class; the weeder adds nothing), save and load.
+- [x] `src/carry/DiseaseCarry.lua`: records, decay, burial, the inoculum term, naming, the level rule, the fungicide gate, the planner, the dialog line; `SoilConstants.DISEASE_CARRY`; eight keys in every language file.
+- [~] In game (owed where the PR says so): the TESTING row for this PR.
+- [ ] Open: CD-15 step 2 adopts the host step and the records (maintainer decision D2); the farmland pixel filter on the host read; a client sees only the largest scouted record in the planner.

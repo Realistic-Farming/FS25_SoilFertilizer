@@ -53,7 +53,7 @@
 --
 -- Groups: T traffic strip laying, R tool relief, D decay/map-fade, L load, P readers.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/maps/SoilValueMaps.lua, src/SoilCompactionModel.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/SoilFertilityManager.lua, src/hooks/HookManager.lua, src/SpatialPressures.lua, src/EstablishmentFailure.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/maps/SoilValueMaps.lua, src/SoilCompactionModel.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/PositionalPH.lua, src/SoilFertilityManager.lua, src/hooks/HookManager.lua, src/SpatialPressures.lua, src/EstablishmentFailure.lua
 
 local function group(name, fn)
   local ok, err = pcall(fn)
@@ -1065,6 +1065,7 @@ group("P1 SpatialPressures reads the map mean, not cell.compaction", function()
   local field = {
     zoneData = { ["0,0"] = { gx = 0, gz = 0, pH = 6.5, N = 50, OM = 3.5, compaction = 0 } },
     pestPressure = 0, diseasePressure = 40, _prevPest = 0, _prevDisease = 0,
+    hostLive = true,   -- #1210: disease origins need a living host crop
   }
   local capturedComp, capturedW
   local realMult = P.cellSoilMult

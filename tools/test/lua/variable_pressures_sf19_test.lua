@@ -90,6 +90,7 @@ do
         zoneData = {},
         pestPressure = 0,
         diseasePressure = 0,
+        hostLive = true,   -- #1210: disease origins and spread need a living host crop
     }
     for cx = 0, 9 do
         for cz = 0, 9 do
@@ -116,7 +117,8 @@ end
 
 -- ── Spread: seeds grow, and anti-saturation is an EXCLUSION ─────────────────
 do
-    local field = { zoneData = {}, pestPressure = 5, diseasePressure = 5, _prevPest = 5, _prevDisease = 5 }
+    local field = { zoneData = {}, pestPressure = 5, diseasePressure = 5, _prevPest = 5, _prevDisease = 5,
+                    hostLive = true }   -- #1210: disease spread needs a living host crop
     -- Pressure is NOT rising (prev == current), so no origins fire; only the
     -- pre-seeded centre spreads. A 7x7 grid, centre cell is a disease seed.
     local center = nil
