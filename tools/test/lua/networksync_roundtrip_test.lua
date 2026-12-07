@@ -24,7 +24,9 @@ do
       -- CD-11: the discovery flag (previously dropped by this bridge) and the bands whose
       -- gate reads it. M2 is natural, so 3.5 of ITS ceiling (5) is SLIPPING, not WORKING.
       diseaseDiscovered = true,
-      fieldEverScouted = true,   -- CD-11: the durable scout bit gates the bands and rides last
+      fieldEverScouted = true,   -- CD-11: the durable scout bit gates the bands
+      -- SF-A3 (B16): the pest carry-over rides after the scout bit (10 x 0.6 = 6).
+      pestCarryAmount = 10, pestCarryTill = 0.6, pestCarryGroup = "maize",
       resistance = { ["3"] = 10, ["M2"] = 3.5 },
       -- zoneData present on the server but deliberately not serialized:
       zoneData = { ["3_4"] = { N = 50 } },
@@ -65,6 +67,8 @@ do
        b.resistanceBands and b.resistanceBands["M2"], SoilConstants.RESISTANCE.BANDS.SLIPPING)
   T.ok("roundtrip: no raw resistance score crossed the bridge", b.resistance == nil)
   T.eq("roundtrip: CD-11 fieldEverScouted survives the bridge after the bands", b.fieldEverScouted, true)
+  T.near("roundtrip: SF-A3 B16 pestCarry survives the bridge as amount x till", b.pestCarry, 6, 1e-6)
+  T.eq("roundtrip: SF-A3 B16 pestCarryGroup survives the bridge", b.pestCarryGroup, "maize")
   T.ok("roundtrip: CD-11 receipt is stamped on the delivered table", b.resistanceBandsReceived == true)
   T.eq("roundtrip: dryDayCount", b.dryDayCount, 6)
   T.eq("roundtrip: burnDaysLeft", b.burnDaysLeft, 2)

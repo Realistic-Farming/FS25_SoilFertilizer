@@ -175,7 +175,8 @@ function SoilScoutDialog:_populate()
     else
         setText(self.scoutDisease, tr("sf_scout_clean_title", "No active disease"))
         setText(self.scoutSci, "")
-        setText(self.scoutReco, "")
+        -- #1210: the inoculum on the field (a bare field shows it here), else nothing.
+        setText(self.scoutReco, rep.inoculumLine or "")
         setText(self.scoutHint, tr("sf_scout_clean_hint", "Field looks healthy. You can still apply a preventative."))
     end
 
@@ -253,6 +254,8 @@ function SoilScoutDialog:onClickApply()
     if not ok then
         if msgKey == "sf_treat_no_standing" then
             setText(self.scoutHint, tr("sf_treat_no_standing", "Your farm neither owns nor contracts this land. Nothing was treated."))
+        elseif msgKey == "sf_treat_no_host" then   -- #1210
+            setText(self.scoutHint, tr("sf_treat_no_host", "No crop on this field. A fungicide does not reduce the inoculum."))
         end
         return
     end

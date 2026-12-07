@@ -30,7 +30,7 @@
 -- `(not isFertilizer) or (_hasCropProt ~= nil)` (only I fails: the dual-purpose half is
 -- pinned on its own); make it false (P fails).
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/hooks/HookManager.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
 
 local group = PSW.group
 local function near(a, b) return math.abs(a - b) < 1e-9 end
@@ -49,8 +49,14 @@ group("F fertilizer", function()
 end)
 
 group("I dual-purpose", function()
-  local w, f = oneTick("INSECTICIDE")
-  T.ok("I0 [reached: SF's INSECTICIDE took applyFertilizer's pest branch]", w.sys.insecticideDailyApplied ~= nil and w.sys.insecticideDailyApplied[7] ~= nil)
+  -- SF-A3: the pest branch has no daily cap table any more; its one call per tick is
+  -- _pestCoverageDelta (the kill follows the tracked coverage).
+  local reached = 0
+  local w, f = oneTick("INSECTICIDE", { before = function(w0)
+    local real = w0.sys._pestCoverageDelta
+    w0.sys._pestCoverageDelta = function(...) reached = reached + 1; return real(...) end
+  end })
+  T.ok("I0 [reached: SF's INSECTICIDE took applyFertilizer's pest branch]", reached == 1)
   T.ok("I1 NAMED: one SF INSECTICIDE tick counts 10 L / 100 L/ha once", near(f.sessionCoverageHa or 0, 10 / PSW.ratePerHa("INSECTICIDE")))
 end)
 

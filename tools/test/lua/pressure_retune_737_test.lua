@@ -12,44 +12,39 @@
 -- separately by a plough reset worth ~6 years and by a dry branch that REPLACED
 -- growth instead of damping it.
 --
--- This test locks the three constants that were changed and the arithmetic that
+-- This test locks the constants that were changed and the arithmetic that
 -- justifies them, so a future tuning drift fails a line rather than silently
--- re-breaking the feature.
+-- re-breaking the feature. The pest growth arithmetic of section 1 was replaced by the
+-- in-season pest model (SF-A3 pest growth); the pest harvest reset of option D is
+-- removed by the SF-A3 pest carry-over (section 2).
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua
 
 local pp = SoilConstants.PEST_PRESSURE
 local dp = SoilConstants.DISEASE_PRESSURE
 
--- The seasonal sum that sets A for pest at the low tier: 0.8/day base, three
--- months per season, spring 1.1 + summer 1.8 + autumn 0.6 + winter 0.05.
-local function pestYearlyGain()
-  local seasonSum = 3 * (pp.SEASONAL_SPRING + pp.SEASONAL_SUMMER
-                       + pp.SEASONAL_FALL   + pp.SEASONAL_WINTER)
-  return pp.GROWTH_RATE_LOW * seasonSum
-end
+-- ── 1. Pest: the #737 growth arithmetic is replaced (SF-A3 pest growth) ─────────
+-- The tier rates and season multipliers that gave A = 8.52 points a year are gone. Pest
+-- growth is now an in-season model under a living host (SoilConstants.PEST_GROWTH); its
+-- rows are SF-A3-pest_growth_model_spec_test.lua (G1 to G5) and the six-year runs of
+-- SF-A3-pest_growth_longrun_spec_test.lua (G12).
+T.ok("the #737 pest tier growth constants are gone", pp.GROWTH_RATE_LOW == nil and pp.SEASONAL_SPRING == nil
+     and pp.RAIN_BONUS == nil and pp.YIELD_PENALTY_MID == nil)
+T.ok("the in-season pest model replaced them (20 is the economic threshold)",
+     SoilConstants.PEST_GROWTH ~= nil and SoilConstants.PEST_GROWTH.ET == pp.LOW)
 
--- Pre-harvest steady state under an annual harvest.
-local function steadyState(gain, resetFraction)
-  return gain / (1.0 - resetFraction)
-end
-
--- ── 1. The arithmetic that defined the bug is reproduced ─────────────────────
-local A = pestYearlyGain()
-T.near("pest gains ~8.52 pts/year at the low tier", A, 8.52, 0.01)
-T.near("the OLD reset of 0.30 converged to ~12.2, below the tier", steadyState(A, 0.30), 12.17, 0.05)
-T.ok("...which is below the first costing tier", steadyState(A, 0.30) < pp.LOW)
-
--- ── 2. The retuned reset crosses the tier ────────────────────────────────────
-T.near("pest harvest reset is now 0.60", pp.HARVEST_RESET_FRACTION, 0.60, 0.0001)
-local P = steadyState(A, pp.HARVEST_RESET_FRACTION)
-T.near("steady peak is now ~21.3", P, 21.3, 0.1)
-T.ok("neglect now crosses the first costing tier", P > pp.LOW)
--- ...but stays gentle: it must not run away into the mid tier on its own.
-T.ok("and stays in the low band rather than running to the mid tier", P < pp.MEDIUM)
-
--- A harvest must remain a meaningful dispersal, not a no-op.
-T.ok("a harvest still disperses at least a third", (1.0 - pp.HARVEST_RESET_FRACTION) >= 0.33)
+-- ── 2. The harvest reset is gone (SF-A3 pest carry-over) ─────────────────────
+-- The 0.60 reset ran in onHarvest, which runs once for each combine cut (2,970 calls
+-- on one 0.96 ha field in game), so it took pest pressure to about 0 at every harvest
+-- instead of once. SF-A3 removes it: the host end in the daily pass turns the
+-- pressure into a crop-group carry-over. B2 and B3 run that through the real
+-- functions in SF-A3-pest_carryover_spec_test.lua; here the constants.
+T.ok("the per-cut harvest reset fraction is removed", pp.HARVEST_RESET_FRACTION == nil)
+local pc = SoilConstants.PEST_CARRY
+T.near("B3 arithmetic: a maize host end at 20 leaves a carry-over of 10",
+  20 * pc.SHARE[pc.GROUP_OF.maize], 10, 0.0001)
+T.near("B3 arithmetic: soybean after it starts at 2 (one fifth, another group)",
+  20 * pc.SHARE[pc.GROUP_OF.maize] * pc.OTHER_GROUP_FRACTION, 2, 0.0001)
 
 -- ── 3. Plough disease relief is a reset, not an erase ────────────────────────
 -- Disease accrues ~6.8 pts/year, so 40 cleared roughly six years in one pass.

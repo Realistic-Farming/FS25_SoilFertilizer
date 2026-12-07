@@ -166,13 +166,12 @@ SoilConstants.RELIEF = {
 -- Thresholds for plowing operations
 SoilConstants.PLOWING = {
     MIN_DEPTH_FOR_PLOWING = 0.15,  -- Minimum working depth (meters) to qualify as deep plowing
-    PEST_PRESSURE_REDUCTION    = 30,  -- Points removed from pest pressure on plowing
-    -- #737 option D: was 40, which cleared roughly six years of disease accumulation
-    -- (~6.8 pts/year) in a single pass and pinned the pressure near zero for anyone
-    -- who ploughs at all. 18 clears about 2.6 years: a real reset, not an erase.
-    -- Holds the STRICT physical ordering the constants file documents, by how much
-    -- infected residue each implement buries:
-    --     plough 18  >  cultivator 15  >  strip-till 10 (residue left on the surface)
+    -- Pests: no flat reduction. A plough pass reduces the pest carry-over by tool class
+    -- (PEST_CARRY.TILL_FACTOR), because there is no pest pressure on a field with no crop.
+    -- #1210: no code reads the three DISEASE_PRESSURE_REDUCTION values any more. Tillage
+    -- now buries residue-borne disease records through the worked share of each tool
+    -- class (SoilConstants.HOST_STEP.TILL_SURFACE); a flat cut per pass is gone. The
+    -- values stay as the #737 record (pressure_retune_737_test.lua pins them).
     DISEASE_PRESSURE_REDUCTION = 18,
 }
 
@@ -185,8 +184,8 @@ SoilConstants.PLOWING = {
 -- only perennial roots survive, which the game does not distinguish.
 SoilConstants.CULTIVATION = {
     WEED_PRESSURE_REDUCTION    = 100, -- Full reset (was 20 - insufficient for clearing all weeds)
-    PEST_PRESSURE_REDUCTION    = 10,
-    DISEASE_PRESSURE_REDUCTION = 15,
+    -- Pests: see PEST_CARRY.TILL_FACTOR (chisel, disc, subsoiler classes).
+    DISEASE_PRESSURE_REDUCTION = 15,  -- #1210: not read (see PLOWING)
 }
 
 -- ========================================
@@ -195,7 +194,7 @@ SoilConstants.CULTIVATION = {
 -- Strip-till (e.g. Orthman) tills narrow 6-8" deep knife-bands (~30% of
 -- field surface).  Surface residue stays in the untilled zones, so:
 --   • Weeds: LESS effective than full cultivator (partial coverage)
---   • Pests: MORE effective than cultivator (deep knife disrupts soil larvae)
+--   • Pests: a narrow band only, so a small cut of the pest carry-over (PEST_CARRY)
 --   • Disease: LESS than cultivator (residue left on surface → spore habitat)
 --   • No pH normalization (no soil layer inversion)
 --   • OM: modest net gain per pass - its residue incorporation (below) less its
@@ -208,8 +207,8 @@ SoilConstants.CULTIVATION = {
 -- hook is required.
 SoilConstants.STRIP_TILL = {
     WEED_PRESSURE_REDUCTION    = 15,  -- pts; less than cultivator (partial surface coverage)
-    PEST_PRESSURE_REDUCTION    = 12,  -- pts; more than cultivator (deep knife action)
-    DISEASE_PRESSURE_REDUCTION = 10,  -- pts; less than cultivator (residue left in place)
+    -- Pests: see PEST_CARRY.TILL_FACTOR (strip class; onStripTill has no caller today).
+    DISEASE_PRESSURE_REDUCTION = 10,  -- #1210: not read (see PLOWING)
     -- OM_BOOST retired into the residue+oxidation gradient (#738). No pH normalization.
 }
 
@@ -1327,73 +1326,179 @@ SoilConstants.WEED_PRESSURE = {
 -- ========================================
 -- PEST PRESSURE
 -- ========================================
--- Per-field 0-100 insect/pest infestation score.
--- Grows daily, peaks in summer, rain accelerates it.
--- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- Per-field 0-100 insect/pest score. 20 is the economic threshold of the crop's key
+-- pest, about 50 the economic injury level, 100 five times the threshold.
+-- It grows only under a living host crop (PEST_GROWTH below: growth, yield loss and
+-- the insecticide effect). When the host crop ends, a crop-group share stays in the
+-- field as a carry-over (PEST_CARRY below) and the pressure goes to 0.
 SoilConstants.PEST_PRESSURE = {
-    -- Daily base growth rate (points/day) by current pressure tier
-    GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
-    GROWTH_RATE_MID    = 1.5,   -- 20-50: active infestation
-    GROWTH_RATE_HIGH   = 1.0,   -- 50-75: density self-limiting
-    GROWTH_RATE_PEAK   = 0.3,   -- 75-100: near carrying capacity
-
-    -- Seasonal growth multipliers (season index: 1=Spring 2=Summer 3=Fall 4=Winter)
-    SEASONAL_SPRING = 1.1,
-    SEASONAL_SUMMER = 1.8,   -- peak insect activity
-    SEASONAL_FALL   = 0.6,
-    SEASONAL_WINTER = 0.05,  -- near dormancy
-
-    -- Rain bonus added to base daily rate when raining
-    RAIN_BONUS = 0.3,
-
-    -- Crop susceptibility multipliers (lowercased fruitDesc.name → multiplier)
-    -- Any crop NOT listed here defaults to 1.0
-    CROP_SUSCEPTIBILITY = {
-        potato    = 1.4,
-        sugarbeet = 1.4,
-        canola    = 1.4,
-        soybean   = 1.3,
-        maize     = 1.2,
-        sunflower = 1.2,
-        wheat     = 0.8,
-        barley    = 0.7,
-        oats      = 0.7,
-        rye       = 0.7,
-        sorghum   = 0.7,
-    },
-
     -- Insecticide fill type names → effectiveness multiplier (0.0-1.0)
     INSECTICIDE_TYPES = {
         INSECTICIDE = 1.0,  -- SF custom fill type
         PESTICIDE   = 1.0,  -- compatibility slot for a mod fill type named PESTICIDE; none in the base game, PF or any known mod
     },
-    -- Pressure points removed on a single full-field insecticide application.
-    -- 100 = one full pass at reference rate fully clears any pressure tier.
-    INSECTICIDE_PRESSURE_REDUCTION = 100,
-    -- Days insecticide suppresses pest growth after application
-    INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
-    -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
-    -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
-    -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing
-    -- tier at 20. At f = 0.60 the steady peak is 21.3, so a neglected field crosses
-    -- 20 over a couple of years and holds in the low band, while a harvest still
-    -- disperses well over a third: a real reset, not a no-op.
-    HARVEST_RESET_FRACTION = 0.60,
+    -- No harvest reset. onHarvest runs once for each combine cut (thousands of times
+    -- on one field), so a per-call reset took the pressure to about 0 at every
+    -- harvest. The crop end is now a daily-pass event (PEST_CARRY below).
 
-    -- Harvest yield penalty at each pressure tier
-    YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
-    YIELD_PENALTY_MID    = 0.05,  -- 20-50: -5%
-    YIELD_PENALTY_HIGH   = 0.12,  -- 50-75: -12%
-    YIELD_PENALTY_PEAK   = 0.20,  -- 75-100: -20%
-
-    -- HUD tier thresholds (mirrors WEED_PRESSURE)
+    -- HUD tiers: the spray threshold, the injury level, an outbreak.
     LOW    = 20,
     MEDIUM = 50,
     HIGH   = 75,
+}
+
+-- ========================================
+-- PEST CARRY-OVER (between host crops)
+-- ========================================
+-- When the host crop ends, a share of the pest pressure stays in the field as a
+-- carry-over: the pests that overwinter in the soil or the stubble of that crop.
+-- The share depends on the crop group. The next crop of the same group starts at
+-- the carry-over and uses it up; a crop of another group starts at OTHER_GROUP_FRACTION
+-- of it (soil generalists such as wireworms) and the carry-over stays for a later
+-- host. The carry-over halves every HALF_LIFE_MONTHS months (also under a host of
+-- another group, which leaves it in place). Tillage between the harvest and the next host
+-- start reduces it by tool class.
+-- The shares rank the groups as the extension sources rank them (no source gives
+-- the in-field share as a number).
+SoilConstants.PEST_CARRY = {
+    -- Lowercase engine fruit name -> host group. A crop that is not listed is its
+    -- own group (the group id is its name) with DEFAULT_SHARE.
+    GROUP_OF = {
+        maize = "maize",
+        potato = "potato",
+        sugarbeet = "beet", beetroot = "beet", spinach = "beet",
+        wheat = "cereal", barley = "cereal", oat = "cereal", oats = "cereal",
+        rye = "cereal", triticale = "cereal", spelt = "cereal",
+        sunflower = "sunflower",
+        sorghum = "sorghum",
+        canola = "brassica", mustard = "brassica",
+        soybean = "pulse", pea = "pulse", peas = "pulse", greenbean = "pulse",
+        beans = "pulse", lentil = "pulse", lentils = "pulse", chickpea = "pulse",
+        chickpeas = "pulse",
+    },
+    -- Group -> share of the pest pressure that stays at host end.
+    SHARE = {
+        maize = 0.5, potato = 0.5, beet = 0.4, cereal = 0.3, sunflower = 0.3,
+        sorghum = 0.3, brassica = 0.2, pulse = 0.1,
+    },
+    DEFAULT_SHARE = 0.2,
+    -- A host of another group takes this fraction of the carry-over and leaves it.
+    OTHER_GROUP_FRACTION = 0.2,
+    -- Decay by elapsed game days / days per month.
+    HALF_LIFE_MONTHS = 12,
+    -- A carry-over below this many points is removed (at decay and at host end). Small:
+    -- a crop that ends at a low pressure leaves a carry-over of a few tenths of a point,
+    -- and that still counts for the next crop of its group.
+    DROP_BELOW = 0.05,
+    -- Tillage factor F per tool class: a full pass of the class leaves F of the
+    -- carry-over. A worked share w of the field gives 1 - w x (1 - F); the classes
+    -- multiply. A second pass of the same class adds nothing (w is capped at 1).
+    TILL_FACTOR = {
+        -- strip: for onStripTill, which no hook calls today (a strip-till tool built on
+        -- the Cultivator spec counts as chisel or disc).
+        plough = 0.6, chisel = 0.8, disc = 0.8, subsoiler = 0.9, strip = 0.9, mulch = 0.7,
+    },
+    -- The mulcher shreds stalks (corn borer and stem weevil larvae) only on these groups.
+    MULCH_GROUPS = { maize = true, sorghum = true, sunflower = true, cotton = true },
+}
+
+-- ========================================
+-- PEST GROWTH (in-season model, SF-A3)
+-- ========================================
+-- Under a living host crop the pest pressure grows by a logistic step with
+-- immigration, driven by the day's mean air temperature, the crop stage, natural
+-- enemies, rain and a regional pest year. The yield loss is the season's injury
+-- (threshold-months above a damage boundary), not the pressure on the harvest day.
+-- Time is in game months (one game month stands for one real month); a pass runs in
+-- sub-steps of at most one real day, so the result does not depend on the month length.
+--
+-- Sources (temperature limits, damage boundaries, kills, residual): soybean aphid
+-- (UMN, ISU, SDSU, Iowa State CARD), wheat aphids and BYDV (UNL G1823, AHDB), corn
+-- rootworm and corn borer (Illinois, UMN, Kentucky EF141), canola flea and pollen
+-- beetles (Canola Council, AHDB), Colorado potato beetle (Idaho, Wisconsin), degree-day
+-- cutoffs (UC IPM). R, I and k are calibrated, not measured: normal years peak below 20,
+-- bad years give the published loss ranges, and spraying at 20 is the best or near-best
+-- threshold. They are calibrated on the base maps' own climate (one table for the three
+-- base maps: spring about 12.5, summer 23, autumn 16, winter -0.5 C) and on the
+-- engine's growth-state ladder of each crop.
+SoilConstants.PEST_GROWTH = {
+    K  = 100,            -- carrying capacity (points)
+    ET = 20,             -- the economic threshold on the pressure scale
+    SUBSTEPS_PER_MONTH = 30,   -- a sub-step is at most one real day
+    RAIN_MULT       = 0.7,     -- growth on a rain day (rain knocks small insects down)
+    ENEMY_CUT       = 0.33,    -- natural enemies at full strength cut net growth by a third
+    ENEMY_START     = 0.5,     -- natural enemies at host start (0 to 1)
+    ENEMY_TAU       = 1.0,     -- months to recover 63% of the gap to full strength
+    SPRAY_ENEMY_CUT = 0.8,     -- a full pass leaves 20% of the natural enemies
+    PROTECT_MONTHS  = 10 / 30, -- foliar residual: 10 real days (labels give 7 to 14)
+    GENERALIST_HALF_MONTHS = 1.0,  -- another group's carry-over halves each month of the crop
+
+    -- Regional pest year per group, drawn once a year from the saved seed.
+    -- Band 0 low, 1 normal, 2 bad: share of years and immigration factor Y.
+    YEAR_BANDS = {
+        { band = 0, share = 0.25, Y = 0.5 },
+        { band = 1, share = 0.50, Y = 1.0 },
+        { band = 2, share = 0.25, Y = 10.0 },
+    },
+
+    -- Day mean temperature when neither the weather nor WeatherGuard answers
+    -- (season 1 spring .. 4 winter; WeatherGuard's own season table).
+    TEMP_FALLBACK = { 12, 22, 10, 2 },
+
+    -- Carry-over group (PEST_CARRY.GROUP_OF, or the crop's own name) -> model group.
+    -- A group not listed uses DEFAULT_GROUP.
+    MODEL_GROUP_OF = {
+        cereal = "cereal",
+        maize = "maize", sorghum = "maize", sunflower = "maize",
+        pulse = "pulse",
+        brassica = "brassica",
+        potato = "potato", beet = "potato",
+    },
+    DEFAULT_GROUP = "potato",
+    -- The groups the regional year rolls, in a fixed order (the order feeds the hash).
+    YEAR_GROUPS = { "cereal", "maize", "pulse", "brassica", "potato" },
+
+    -- Per model group:
+    --   R    net growth per month at the optimum with natural enemies at full strength
+    --   I    immigration, points per month at full stage and temperature, normal year
+    --   Tb, To, Tx  base, optimum and upper temperature (C); cutoff = true: the rate
+    --        stays at 1 above To (horizontal cutoff), else it falls to 0 at Tx
+    --   D    damage boundary (points; no injury below it)
+    --   k    yield loss, % per weighted threshold-month above D
+    --   L    yield loss cap (%)
+    --   kill share of the population a full-rate pass kills
+    --   stages  bands on u = growth state / minHarvestingGrowthState (u below the
+    --        band's upper bound): { u upper, s growth and immigration, w injury
+    --        weight, m ripening decline per month }. The last band is the ripe crop.
+    GROUPS = {
+        -- wheat aphids and BYDV: autumn aphids to winter, stem extension, heading
+        cereal = { R = 0.864, I = 0.48,  Tb = 3,  To = 22, Tx = 30, cutoff = false,
+                   D = 5,  k = 1.4, L = 30, kill = 0.9,
+                   stages = { { 0.45, 1.0, 1.0, 0 }, { 0.70, 0.4, 0.3, 0 },
+                              { 1.0, 1.0, 0.8, 0 }, { 9, 0.0, 0.0, 3.0 } } },
+        -- corn rootworm and corn borer (also sorghum and sunflower, by analogy)
+        maize  = { R = 0.70,  I = 0.375, Tb = 10, To = 27, Tx = 34, cutoff = true,
+                   D = 10, k = 3.0, L = 30, kill = 0.6,
+                   stages = { { 0.35, 0.5, 0.3, 0 }, { 0.65, 1.0, 1.0, 0 },
+                              { 1.0, 0.6, 0.4, 0 }, { 9, 0.3, 0.0, 0 } } },
+        -- soybean aphid: flowering to R5 (other pulses by analogy)
+        pulse  = { R = 1.575, I = 0.56,  Tb = 9,  To = 27, Tx = 34, cutoff = false,
+                   D = 20, k = 7.3, L = 40, kill = 0.9,
+                   stages = { { 0.50, 0.4, 0.3, 0 }, { 1.0, 1.0, 1.0, 0 },
+                              { 9, 0.0, 0.2, 3.0 } } },
+        -- canola: seedling flea beetle, winter, buds (pollen beetle), pods
+        brassica = { R = 0.88, I = 0.625, Tb = 7, To = 24, Tx = 32, cutoff = true,
+                   D = 5,  k = 1.6, L = 50, kill = 0.7,
+                   stages = { { 0.40, 1.0, 1.5, 0 }, { 0.50, 0.3, 0.5, 0 },
+                              { 0.70, 1.0, 1.0, 0 }, { 1.0, 0.6, 0.5, 0 },
+                              { 9, 0.0, 0.0, 3.0 } } },
+        -- Colorado potato beetle (also beet and each other crop, by analogy)
+        potato = { R = 1.5,   I = 0.16,  Tb = 11, To = 25, Tx = 30, cutoff = true,
+                   D = 10, k = 5.0, L = 50, kill = 0.8,
+                   stages = { { 0.40, 0.5, 0.3, 0 }, { 1.0, 1.0, 1.0, 0 },
+                              { 9, 0.3, 0.3, 1.0 } } },
+    },
 }
 
 -- ========================================
@@ -1710,6 +1815,88 @@ SoilConstants.DISEASE_REGISTRY = {
     peanuts     = { "early_leaf_spot", "late_leaf_spot", "peanut_rust", "pod_rot" },
 }
 SoilConstants.DISEASE_REGISTRY_DEFAULT = { "leaf_spot", "rust", "powdery_mildew" }
+
+-- #1210 HOST STEP (src/carry/HostStep.lua): the host read and the tillage classes.
+SoilConstants.HOST_STEP = {
+    START_SHARE      = 0.5,   -- a host starts at this share of the polygon's pixels living
+    END_SHARE        = 0.25,  -- a stored host ends at or below this share living of that crop
+    READ_SLICE_M     = 30,    -- Z extent of one slice of a fruit's state read (the #1037 slice)
+    PRESENCE_PER_STEP = 4,    -- fruit presence checks a frame step makes
+    GRID_MAX_POINTS  = 200,   -- the point-grid fallback: at most this many points a polygon
+    GRID_MIN_STEP_M  = 8,     -- and at least this spacing
+    -- The share of the residue one full pass leaves on the surface, per tillage class
+    -- (Missouri Extension G1650; Purdue AY-269).
+    TILL_SURFACE = { plough = 0.05, chisel = 0.60, disc = 0.45, subsoiler = 0.85, strip = 0.70 },
+}
+
+-- #1210 DISEASE CARRY-OVER. Between crops a pathogen survives as inoculum on residue (R),
+-- as resting structures in the soil (S), or only on a living plant (L, no record). A host
+-- end turns the disease pressure into a record that decays with the half-life H (months),
+-- that burial reduces for R pathogens, and that infects a later crop that is a host.
+-- hosts: "listed" = every crop whose DISEASE_REGISTRY list has this id; "same" = the same
+-- crop only (CROP_ALIAS names count as one crop); "group" = any crop that lists an id of
+-- the same group. H leaves about 12 % after the extension advice's host-free interval
+-- (Purdue BP-56, BP-84; Ohio State PLPATH-CER-07; CPN; AHDB; Manitoba; spec SF-A3 sec. 2).
+SoilConstants.DISEASE_CARRY = {
+    S             = 0.09,  -- inoculum infection, points per month per point of effective record
+    MAX_RECORDS   = 3,
+    DROP_BELOW    = 0.5,   -- a record below this amount is dropped
+    NAME_MIN      = 5,     -- a record of at least this effective amount names the onset
+    BURIED_ACTIVE = 0.1,   -- the buried share of residue that still releases spores
+    BAND_LOW      = 10,    -- effective amount below this: low
+    BAND_HIGH     = 25,    -- above this: high; between: moderate
+    HYBRID        = { cls = "R", h = 8, hosts = "hybrid" },
+    PATHOGENS = {
+        septoria_tritici  = { cls = "R", h = 6,   hosts = "listed" },
+        fhb               = { cls = "R", h = 8,   hosts = "listed" },
+        ergot             = { cls = "R", h = 4,   hosts = "listed", buriedDead = true },
+        stripe_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_rust         = { cls = "L", h = 0.5, hosts = "same" },
+        powdery_mildew    = { cls = "L", h = 0.5, hosts = "same" },
+        tan_spot          = { cls = "R", h = 10,  hosts = "listed" },
+        net_blotch        = { cls = "R", h = 10,  hosts = "same" },
+        ramularia         = { cls = "R", h = 3,   hosts = "same" },
+        crown_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_blotch       = { cls = "R", h = 4,   hosts = "same" },
+        nclb              = { cls = "R", h = 8,   hosts = "same" },
+        common_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        gray_leaf_spot    = { cls = "R", h = 8,   hosts = "same" },
+        sclerotinia_stem  = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        white_mold        = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        pod_rot           = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        sunflower_rust    = { cls = "R", h = 4,   hosts = "same" },
+        downy_mildew      = { cls = "S", h = 36,  hosts = "same" },
+        late_blight       = { cls = "L", h = 0.5, hosts = "same" },
+        early_blight      = { cls = "R", h = 8,   hosts = "same" },
+        cercospora_leaf   = { cls = "R", h = 8,   hosts = "same" },
+        frogeye           = { cls = "R", h = 8,   hosts = "same" },
+        phytophthora_root = { cls = "S", h = 36,  hosts = "same" },
+        asian_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        ascochyta_blight  = { cls = "R", h = 10,  hosts = "same" },
+        bean_anthracnose  = { cls = "R", h = 8,   hosts = "same" },
+        root_rot          = { cls = "S", h = 60,  hosts = "listed" },
+        verticillium_wilt = { cls = "R", h = 4,   hosts = "same" },
+        leaf_spot         = { cls = "R", h = 6,   hosts = "same" },
+        alfalfa_rust      = { cls = "L", h = 0.5, hosts = "same" },
+        clover_anthracnose = { cls = "R", h = 6,  hosts = "same" },
+        pasmo             = { cls = "R", h = 8,   hosts = "same" },
+        anthracnose       = { cls = "R", h = 6,   hosts = "same" },
+        rust              = { cls = "L", h = 0.5, hosts = "same" },
+        taro_leaf_blight  = { cls = "L", h = 0.5, hosts = "same" },
+        corm_rot          = { cls = "S", h = 36,  hosts = "same" },
+        early_leaf_spot   = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        late_leaf_spot    = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        peanut_rust       = { cls = "L", h = 0.5, hosts = "same" },
+    },
+    -- Crop names that are one crop for "same" (the registry keys several spellings).
+    CROP_ALIAS = {
+        peas = "pea", driedpeas = "pea", beans = "bean", greenbean = "bean",
+        pintobean = "bean", pintobeans = "bean", chickpeas = "chickpea", lentils = "lentil",
+        peanuts = "peanut", luzerne = "alfalfa", flax = "linseed",
+    },
+    -- Maize and sorghum residue always carries Fusarium graminearum for a later wheat (CPN FHB).
+    FHB_SOURCES = { maize = true, sorghum = true },
+}
 
 -- Crop family for the CD-10 hybrid count ruling (2026-08-01): ONE resistant complex per
 -- crop family, the default kept for everything else. The family is the right unit because

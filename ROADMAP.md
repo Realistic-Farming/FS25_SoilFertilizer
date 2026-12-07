@@ -530,7 +530,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 ## 2026-12-02: a harvest past midnight shifts the crop history one time (#1188)
 
 - [x] A harvest that continues past midnight, or after a short pause, no longer shifts the crop history again, so one crop no longer shows "Fatigue". Regrowth and a newly sown crop still shift.
-- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (108 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
+- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (111 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
 - [~] Not proved: any in-game run. A long enough pause inside one harvest still shifts again (more than 1 period in a forage cut, 2 after a same-crop sowing during the harvest, 6 otherwise), and the 2-period window after sowing rests on crop growth times that were not checked against the base maps' foliage.
 
 ## 2026-12-02: the sprayer remap restores FillType and SprayType when the call fails (#1189)
@@ -559,3 +559,27 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-06: disease grows only under a living crop and carries to the next crop as inoculum (#1210)
+
+- [x] Disease pressure grows only under a living host crop. A host read over the field polygons (each fruit's growth states, sliced over frames) finds the crop; a harvest ends the host at the first daily pass with no combine cut.
+- [x] At the host end the crop's peak pressure becomes an inoculum record: residue-borne pathogens decay over months and ploughing buries most of them (0.145 left active after a full plough); soil-borne pathogens last years and tillage does not help; rusts, mildews and late blight leave nothing. Maize and sorghum leave Fusarium head blight for a later wheat.
+- [x] A record feeds only a later crop that is a host of the same pathogen, every day, with the season and the dry damping, also under fungicide protection; it names the onset. The crop rotation multiplier on disease is gone (the records model rotation).
+- [x] A fungicide on a field with no crop has no effect; a named treatment there is refused and costs nothing (a sprayer still uses its product). No flat disease cut per tillage pass; no spread or boundary seeding without a host.
+- [x] An inoculum line in the field dialog and the scout report; the rotation planner shows more disease where a record waits. Saved, loaded (XML and StateLedger) and synced.
+- [x] Bars: `SF-A3-host_step_spec_test.lua` and `SF-A3-disease_carry_spec_test.lua` on the world `SF-A3-host_world.lua`; batteries `mutate_sf_a3_host_step.py` and `mutate_sf_a3_disease_carry.py` (counts in the PR).
+- [~] Not proved: multiplayer, a dedicated server, a real new career, contract fields in game.
+## 2026-12-06: pests fall without a host crop; part of them carries over to the next crop (SF-A3 pest carry-over, stacks on #1210)
+
+- [x] Pest pressure grows only under a living host crop. On a field with no crop it is 0 and does not grow. A harvest no longer wipes it: the 0.60 reset ran once for each combine cut.
+- [x] When a crop ends, a share that depends on its group (maize and potato 0.5, beet 0.4, cereals, sunflower and sorghum 0.3, oilseed rape and mustard 0.2, pulses 0.1, other crops 0.2) stays as a carry-over. It halves in 12 months. Ploughing, cultivating, subsoiling and mulching stalks lower it (strip-till too, once a hook calls it). The next crop of the same group starts at it; a crop of another group starts at one fifth.
+- [x] Insecticide on a field with no crop does nothing. The base-game oat gets its 0.7 multiplier. The field dialog shows the carry-over under the pest row.
+- [x] Bar: `SF-A3-pest_carryover_spec_test.lua` (111 assertions) and the B16 rows of the two stream round-trip bars. Mutants: `mutate_sf_a3_pest_carryover.py`, 38 of 38 killed.
+- [~] Not proved: multiplayer on two machines. No rotation reaches the first pest yield tier until the pest growth change.
+## 2026-12-07: pests grow in season and cost yield by the season's damage (proposal #1216)
+
+- [x] Under a living crop, pest pressure grows with the day's temperature, the crop stage, natural enemies, rain (it slows growth) and a regional pest year (low, normal or bad per crop group, rolled once a year from a saved seed). 20 is the spray threshold of the crop's key pest. In a normal year most fields stay below 20. The crop multiplier table (oat 0.7 and the rest) is gone: the crop's group sets the model.
+- [x] The yield loss is the damage of the whole season, shown in the field detail dialog as "Pest damage this season: about -X%". It applies at the first cut on the spatial and the fallback harvest path; a contract field and a field with nutrient cycles off lose nothing to pests.
+- [x] An insecticide pass kills most of the pests at once (60 to 90% by crop) and protects the crop for one third of a game month at every month length. It also kills natural enemies, so spraying by the calendar costs more than spraying at the threshold. Damage already done stays.
+- [x] Bars: `SF-A3-pest_growth_model_spec_test.lua`, `_spray_`, `_cut_`, `_stream_`, `_carry_` and `_longrun_` (916 assertions; the long run checks six-year cases against the design simulator). `mutate_sf_a3_pest_growth.py`: counts in the PR.
+- [~] Not proved: No in-game run yet. Multiplayer on two machines.

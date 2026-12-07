@@ -53,6 +53,9 @@ local function sampleField()
     -- CD-11: the durable scout bit is the band gate now (diseaseDiscovered alone no longer
     -- reveals), and it must ride every field delivery after the bands.
     fieldEverScouted = true,
+    -- SF-A3 (B16): the pest carry-over rides after the scout bit as its effective value
+    -- (amount x tillage factor = 10 x 0.6) and its host group.
+    pestCarryAmount = 10, pestCarryTill = 0.6, pestCarryGroup = "maize",
     organic = { state = SoilConstants.ORGANIC.STATE_CERTIFIED, startDay = 100, certifiedDay = 220, breaches = 2 },
     -- CD-11: a saturated synthetic (10/10 -> FINISHED) and a natural at 70% of its own
     -- lower ceiling (3.5/5 -> SLIPPING). The natural is here on purpose: banded against
@@ -90,6 +93,8 @@ local function assertSampleField(name, b)
   T.eq(name .. ": activeDisease", b.activeDisease, "septoria")
   T.ok(name .. ": diseaseDiscovered", b.diseaseDiscovered == true)
   T.ok(name .. ": CD-11 fieldEverScouted survives after the bands", b.fieldEverScouted == true)
+  T.near(name .. ": SF-A3 B16 pestCarry arrives as amount x till", b.pestCarry, 6, 1e-6)
+  T.eq(name .. ": SF-A3 B16 pestCarryGroup arrives", b.pestCarryGroup, "maize")
   T.ok(name .. ": CD-11 receipt is stamped on the delivered table", b.resistanceBandsReceived == true)
   T.ok(name .. ": buffer present", b.nutrientBuffer ~= nil)
   T.near(name .. ": buffer[12]", b.nutrientBuffer[12], 4.5)

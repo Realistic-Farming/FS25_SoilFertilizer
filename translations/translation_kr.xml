@@ -553,7 +553,6 @@
     <e k="sf_treat_action_k_poor" v="칼리(칼륨)를 살포하세요." eh="bb2960f3" />
     <e k="sf_treat_action_k_fair" v="[EN] Top-up with Liquid Potash or Potash (K)." eh="1e12fc32" />
     <e k="sf_treat_action_weed" v="즉시 제초제를 살포하세요." eh="625551c5" />
-    <e k="sf_treat_action_pest" v="즉시 살충제를 살포하세요." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="즉시 살균제를 살포하세요." eh="9228323a" />
     <e k="sf_detail_rotation_ok" v="확인" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="[EN] Yield eff." eh="2aa6bf08" />
@@ -1568,6 +1567,33 @@
     <e k="sf_tgt_pda_scope" v="작업 흔적 하나, 필드 전체 아님" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="더 쓰면 %s 초과" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="수동 계획 목표" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="전염원: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="조사되지 않은 병원체" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="낮음" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="보통" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="높음" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="작물 잔재에서 살아남습니다. 쟁기질은 대부분을 묻습니다." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="토양에서 수년간 살아남습니다. 쟁기질은 도움이 되지 않습니다." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="이 밭에는 작물이 없습니다. 살균제는 전염원을 줄이지 않습니다." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="밭에서 월동하는 해충: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="밭에서 월동하는 해충: 없음" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="옥수수 해충" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="감자 해충" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="비트 해충" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="곡류 해충" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="해바라기 해충" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="수수 해충" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="유채 및 겨자 해충" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="콩류 해충" eh="43949500" />
+    <e k="sf_pestgroup_other" v="기타 작물 해충" eh="d20e31f6" />
+    <!-- SF-A3 pest growth -->
+    <e k="sf_pest_damage_line" v="Pest damage this season: about -%s%%" eh="9537c448" />
+    <e k="sf_pest_outlook_line" v="Local pest outlook this year: %s" eh="40be4801" />
+    <e k="sf_pest_outlook_low" v="low" eh="53cced8d" />
+    <e k="sf_pest_outlook_normal" v="normal" eh="fea08751" />
+    <e k="sf_pest_outlook_high" v="high" eh="8d966b22" />
+    <e k="sf_pest_threshold_tip" v="20 = spray threshold for this crop" eh="eec5c702" />
+    <e k="sf_treat_action_pest_threshold" v="At threshold: spray INSECTICIDE." eh="164c0f77" />
 </elements>
 
 

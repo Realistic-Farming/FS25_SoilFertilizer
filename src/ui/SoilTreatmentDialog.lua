@@ -300,7 +300,7 @@ function SoilTreatmentDialog.buildPrescription(fieldId)
     end
 
     if (info.pestPressure or 0) >= pThresh then
-        rx.pest = _action(tr("sf_treat_action_pest", "Apply INSECTICIDE immediately."), COLOR_POOR)
+        rx.pest = _action(tr("sf_treat_action_pest_threshold", "At threshold: spray INSECTICIDE."), COLOR_POOR)
     else
         rx.pest = _action(tr("sf_treat_action_ok", "OK"), COLOR_GOOD)
     end

@@ -1492,6 +1492,8 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
         else
             addRow(tr("sf_map_insecticide", "Insecticide"), tr("sf_map_not_needed", "Not needed"), NEU[1], NEU[2], NEU[3])
         end
+        -- SF-A3: what the number means (20 is the crop's economic threshold).
+        addRow(tr("sf_pest_threshold_tip", "20 = spray threshold for this crop"), "", DIM[1], DIM[2], DIM[3])
 
     elseif layerIdx == 9 then
         -- ── Disease Pressure ────────────────────────────────────

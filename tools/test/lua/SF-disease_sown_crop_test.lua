@@ -7,7 +7,7 @@
 --   applyNamedFungicide (preventative target) and debugSetDisease (test command).
 --   The hybrid door (HybridStrains.strainForPair) and the scout report label follow the
 --   same rule.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua
 
 local REG = SoilConstants.DISEASE_REGISTRY
 SoilLogger.debug = function() end
