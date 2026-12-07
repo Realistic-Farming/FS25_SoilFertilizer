@@ -7,6 +7,9 @@
 --   standing crop (biomass > 0) and the residueIncorporation setting is on.
 --   The contract this bench locks: the SOWING profile calibration, the stacked-release total,
 --   the bare-ground / stubble no-op, and the residue-only path when biomass is absent.
+--   #1211: the flat DIRECT_DRILL residue is gone. A drill pays the residue credit only for the
+--   stubble it worked (the residueHa argument from the hook's count): none on bare ground, and
+--   no N, P or K. The rows below that stacked the old flat residue now stack the counted one.
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
 
@@ -23,8 +26,8 @@ do
   T.near("778: SOWING K = 1.2",  CI.SOWING.K,  1.2)
   T.ok("778: SOWING is smaller than mulching (no soil inversion)",
        CI.SOWING.N < CI.MULCHER.N and CI.SOWING.OM < CI.MULCHER.OM)
-  T.ok("778: SOWING is larger than the flat DIRECT_DRILL residue (standing biomass)",
-       CI.SOWING.N > RI.DIRECT_DRILL.N and CI.SOWING.OM > RI.DIRECT_DRILL.OM)
+  T.ok("778: SOWING is larger than the stubble residue OM (standing biomass); residue pays no N (#1211)",
+       CI.SOWING.N > 0 and CI.SOWING.OM > RI.OM and RI.N == nil)
 end
 
 -- A soil system whose field already exists (no lazy-create / farmland lookup).
@@ -46,20 +49,17 @@ end
 do
   local field = newField()
   local sys = newSys(field)
-  sys:onSowing(1, 10.0, nil, 1.0)   -- 10 ha of 10 ha, full biomass
+  sys:onSowing(1, 10.0, nil, 1.0, 10.0)   -- 10 ha of 10 ha, full biomass, 10 ha of counted residue
 
-  -- residue OM cap applies first, then incorporation adds on top
-  local expOM = 5.0 + RI.DIRECT_DRILL.OM * 1.0 + CI.SOWING.OM * (1.0 * 1.0)
+  -- the counted residue OM first, then incorporation adds on top
+  local expOM = 5.0 + RI.OM * 1.0 + CI.SOWING.OM * (1.0 * 1.0)
   T.near("778: OM = residue + SOWING incorporation", field.organicMatter, expOM, 1e-6)
-  T.near("778: N = residue + SOWING incorporation", field.nitrogen,
-         50 + RI.DIRECT_DRILL.N + CI.SOWING.N, 1e-6)
-  T.near("778: P = residue + SOWING incorporation", field.phosphorus,
-         50 + RI.DIRECT_DRILL.P + CI.SOWING.P, 1e-6)
-  T.near("778: K = residue + SOWING incorporation", field.potassium,
-         50 + RI.DIRECT_DRILL.K + CI.SOWING.K, 1e-6)
-  -- calibration rationale: total N ≈ 2.6 per full field -> +8 ppm on the integer HUD (ppm.N=3)
-  T.ok("778: total N release is clearly visible vs the bare-residue +2 ppm",
-       (RI.DIRECT_DRILL.N + CI.SOWING.N) >= 2.5)
+  T.near("778: N = SOWING incorporation (the residue pays no N, #1211)", field.nitrogen,
+         50 + CI.SOWING.N, 1e-6)
+  T.near("778: P = SOWING incorporation", field.phosphorus, 50 + CI.SOWING.P, 1e-6)
+  T.near("778: K = SOWING incorporation", field.potassium, 50 + CI.SOWING.K, 1e-6)
+  -- calibration rationale: N 2.0 per full field -> +6 ppm on the integer HUD (ppm.N=3)
+  T.ok("778: total N release is clearly visible (+6 ppm)", CI.SOWING.N >= 2.0)
 end
 
 -- ── Biomass scales the incorporation (a sparse crop releases less) ──
@@ -68,29 +68,34 @@ do
   local sys = newSys(field)
   sys:onSowing(1, 10.0, nil, 0.5)
   T.near("778: incorporation scales by biomass (0.5)", field.nitrogen,
-         50 + RI.DIRECT_DRILL.N + CI.SOWING.N * 0.5, 1e-6)
+         50 + CI.SOWING.N * 0.5, 1e-6)
 end
 
--- ── No standing biomass (bare ground / post-harvest stubble): residue only, no incorporation ──
+-- ── No standing biomass, bare ground (no counted residue): nothing (#1211) ──
 do
   local field = newField()
   local sys = newSys(field)
-  sys:onSowing(1, 10.0, nil, 0)     -- probe sampled UNKNOWN -> 0
-  T.near("778: bare-ground drill stays residue-only (OM)", field.organicMatter,
-         5.0 + RI.DIRECT_DRILL.OM, 1e-6)
-  T.near("778: bare-ground drill stays residue-only (N)", field.nitrogen,
-         50 + RI.DIRECT_DRILL.N, 1e-6)
+  sys:onSowing(1, 10.0, nil, 0, 0)  -- probe sampled UNKNOWN -> 0; the count found no stubble
+  T.near("778: bare-ground drill adds no OM", field.organicMatter, 5.0, 1e-6)
+  T.near("778: bare-ground drill adds no N", field.nitrogen, 50, 1e-6)
 end
 
--- ── No cropBiomass argument (legacy callers): identical to pre-#778 behaviour ──
+-- ── Post-harvest stubble, no standing biomass: the counted residue OM only ──
 do
   local field = newField()
   local sys = newSys(field)
-  sys:onSowing(1, 10.0, nil)        -- old signature, biomass nil
-  T.near("778: nil cropBiomass keeps the old residue-only path (OM)", field.organicMatter,
-         5.0 + RI.DIRECT_DRILL.OM, 1e-6)
-  T.near("778: nil cropBiomass keeps the old residue-only path (N)", field.nitrogen,
-         50 + RI.DIRECT_DRILL.N, 1e-6)
+  sys:onSowing(1, 10.0, nil, 0, 10.0)
+  T.near("778: stubble drill adds the residue OM", field.organicMatter, 5.0 + RI.OM, 1e-6)
+  T.near("778: stubble drill adds no N", field.nitrogen, 50, 1e-6)
+end
+
+-- ── No cropBiomass or residue argument (legacy callers): nothing ──
+do
+  local field = newField()
+  local sys = newSys(field)
+  sys:onSowing(1, 10.0, nil)        -- old signature, biomass and residue nil
+  T.near("778: nil cropBiomass and residue add no OM", field.organicMatter, 5.0, 1e-6)
+  T.near("778: nil cropBiomass and residue add no N", field.nitrogen, 50, 1e-6)
 end
 
 -- ── residueIncorporation OFF disables both residue and incorporation ──
@@ -98,7 +103,7 @@ do
   local field = newField()
   local sys = newSys(field)
   sys.settings.residueIncorporation = false
-  sys:onSowing(1, 10.0, nil, 1.0)
+  sys:onSowing(1, 10.0, nil, 1.0, 10.0)
   T.near("778: residueIncorporation off applies nothing", field.nitrogen, 50, 1e-6)
   T.near("778: residueIncorporation off leaves OM untouched", field.organicMatter, 5.0, 1e-6)
 end

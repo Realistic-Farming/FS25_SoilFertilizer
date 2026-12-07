@@ -652,6 +652,11 @@ function HookManager:installAll(soilSystem)
     -- standing or dead crop (e.g. an over-wintered oilseed radish) works the biomass through the
     -- opener slot. Sample it pre-clear here and consume it in onSowing, exactly like the tillage path.
     if self:installCropBiomassProbe(SowingMachine, "SowingMachine") then successCount = successCount + 1 else failCount = failCount + 1 end
+    -- #1211: residue count - the harvest stubble in the active work areas at the start of
+    -- each tool tick, counted again at the end; the end hooks pay the difference, once.
+    if self:installResidueCountHook(Cultivator, "Cultivator") then successCount = successCount + 1 else failCount = failCount + 1 end
+    if self:installResidueCountHook(Plow, "Plow") then successCount = successCount + 1 else failCount = failCount + 1 end
+    if self:installResidueCountHook(SowingMachine, "SowingMachine") then successCount = successCount + 1 else failCount = failCount + 1 end
 
     -- #674: mulcher hook - chopping crop/stubble returns surface biomass to the soil as OM
     local mulcherOk = self:installMulcherHook()
@@ -8016,6 +8021,10 @@ function HookManager:installPlowingHook()
             end
             if not cultivatorSelf.isServer then return end
 
+            -- #1211: the harvest residue this tick cleared (start minus end count, once
+            -- per vehicle and tick). It pays even when the ground type did not change.
+            local residueHa = hookMgrRef:_takeResidueHa(cultivatorSelf)
+
             -- Confirm cultivator ACTUALLY changed terrain this tick (not just lifted/scanning).
             -- lastChangedArea = pixels that flipped to the cultivated state this tick.
             -- lastStatsArea   = pixels scanned by the work-area raycaster (non-zero even
@@ -8023,8 +8032,8 @@ function HookManager:installPlowingHook()
             -- Using lastStatsArea as the guard caused the daily cap to drain during turns.
             local spec = cultivatorSelf.spec_cultivator
             if not spec or not spec.workAreaParameters then return end
-            local statsArea = spec.workAreaParameters.lastChangedArea
-            if not statsArea or statsArea <= 0 then return end
+            local statsArea = spec.workAreaParameters.lastChangedArea or 0
+            if statsArea <= 0 and residueHa <= 0 then return end
 
             local isPlowSpec = cultivatorSelf.spec_plow ~= nil or cultivatorSelf.spec_subsoiler ~= nil
 
@@ -8032,19 +8041,20 @@ function HookManager:installPlowingHook()
             -- "changed" area (lastChangedArea) barely moves, so incorporation scaled by it
             -- rounds to ~nothing even though the tines worked a full strip. (Compaction relief
             -- is position-based, so it looked fine and masked the gap.) Use the total processed
-            -- footprint (lastTotalArea) for the incorporation magnitude instead. lastChangedArea
-            -- > 0 above already proved this is genuine work, not a lifted headland pass, so this
+            -- footprint (lastTotalArea) for the incorporation magnitude instead, only when
+            -- lastChangedArea > 0 proves this is genuine work, not a lifted headland pass, so this
             -- can't reintroduce the turn-time cap drain the lastChangedArea guard was added for.
+            -- (#1211: a residue-only tick, with no changed area, keeps the changed area of 0.)
             local areaPixels = statsArea
-            if spec.isSubsoiler then
+            if spec.isSubsoiler and statsArea > 0 then
                 local total = spec.workAreaParameters.lastTotalArea
                 if total and total > areaPixels then areaPixels = total end
             end
 
             -- Convert density-map pixels → hectares (same as mower hook).
             if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then return end
-            local areaHa = MathUtil.areaToHa(areaPixels, g_currentMission:getFruitPixelsToSqm())
-            if areaHa <= 0 then return end
+            local areaHa = math.max(0, MathUtil.areaToHa(areaPixels, g_currentMission:getFruitPixelsToSqm()))
+            if areaHa <= 0 and residueHa <= 0 then return end
 
             SoilLogger.debug("[PlowHook] onEndWorkAreaProcessing fired - isPlow=%s subsoiler=%s area=%.1f px (%.5f ha)",
                 tostring(isPlowSpec), tostring(spec.isSubsoiler), areaPixels, areaHa)
@@ -8072,11 +8082,11 @@ function HookManager:installPlowingHook()
 
                     if isPlowingTool then
                         hookMgrRef:_recordTillagePoint(cultivatorSelf, x, z, farmlandId)
-                        g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, isAlsoSprayer, cropBiomass)
+                        g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, isAlsoSprayer, cropBiomass, residueHa)
                         g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, true)
                     else
                         hookMgrRef:_recordTillagePoint(cultivatorSelf, x, z, farmlandId)
-                        g_SoilFertilityManager.soilSystem:onCultivation(farmlandId, areaHa, isAlsoSprayer, cropBiomass)
+                        g_SoilFertilityManager.soilSystem:onCultivation(farmlandId, areaHa, isAlsoSprayer, cropBiomass, residueHa)
                         g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, false)
                     end
 
@@ -8151,17 +8161,20 @@ function HookManager:installDedicatedPlowHook()
             end
             if not plowSelf.isServer then return end
 
+            -- #1211: the harvest residue this tick cleared (see the cultivator hook).
+            local residueHa = hookMgrRef:_takeResidueHa(plowSelf)
+
             -- Confirm plow ACTUALLY changed terrain (lastChangedArea, not lastStatsArea).
             -- lastStatsArea is non-zero during headland turns with the plow lifted.
             local spec = plowSelf.spec_plow
             if not spec or not spec.workAreaParameters then return end
-            local statsArea = spec.workAreaParameters.lastChangedArea
-            if not statsArea or statsArea <= 0 then return end
+            local statsArea = spec.workAreaParameters.lastChangedArea or 0
+            if statsArea <= 0 and residueHa <= 0 then return end
 
             -- Convert density-map pixels → hectares.
             if not g_currentMission or type(g_currentMission.getFruitPixelsToSqm) ~= "function" then return end
-            local areaHa = MathUtil.areaToHa(statsArea, g_currentMission:getFruitPixelsToSqm())
-            if areaHa <= 0 then return end
+            local areaHa = math.max(0, MathUtil.areaToHa(statsArea, g_currentMission:getFruitPixelsToSqm()))
+            if areaHa <= 0 and residueHa <= 0 then return end
 
             SoilLogger.debug("[DedicatedPlowHook] onEndWorkAreaProcessing fired - area=%.1f px (%.5f ha)", statsArea, areaHa)
 
@@ -8175,7 +8188,7 @@ function HookManager:installDedicatedPlowHook()
                     -- #674: green-manure biomass sampled (pre-clear) by the crop-biomass probe.
                     local cropBiomass = plowSelf._sfCropBiomass or 0
                     hookMgrRef:_recordTillagePoint(plowSelf, x, z, farmlandId)
-                    g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, false, cropBiomass)
+                    g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, false, cropBiomass, residueHa)
                     g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, true)
 
                     -- Compaction: a plow pass clears every 2 m pixel under its work areas (2026-10-15).
@@ -8205,8 +8218,9 @@ end
 -- =========================================================
 --- Sample how much incorporable crop biomass stands at a world position, as a 0..1
 --- factor derived from the live FieldState growth state. Returns 0 for bare/plowed
---- ground or a just-emerged seedling; ~1 for a mature, withered, or cut crop (all of
---- which are full biomass to work in). Mirrors the proven FieldState query used
+--- ground, a just-emerged seedling, or harvest stubble (#1211: a residue crop's cut or
+--- mulched state on harvested ground is residue, not green manure); ~1 for a mature or
+--- withered crop, or a mown forage sward. Mirrors the proven FieldState query used
 --- elsewhere in this mod and is fully pcall-guarded.
 ---@param worldX number
 ---@param worldZ number
@@ -8230,6 +8244,20 @@ function HookManager:sampleCropBiomassAt(worldX, worldZ)
 
     local ci = SoilConstants.CROP_INCORPORATION
     local gs = fs.growthState or 0
+    -- #1211 (D3): harvest stubble (a residue crop's cut state, or its mulched state, on
+    -- harvested ground) is residue, never green manure. The residue count pays cut stubble
+    -- once to the plough, cultivator or drill that works it; a biomass factor here would pay
+    -- the same straw a second time, or pay mulched stubble as a cover crop. The mulcher gets
+    -- no biomass from stubble either (its stubble credit is held, #1211). A wheel track in a growing crop has the cut state on SOWN
+    -- ground: it is not stubble and keeps its biomass, as before.
+    if FieldGroundType ~= nil
+       and (fs.groundType == FieldGroundType.HARVEST_READY or fs.groundType == FieldGroundType.HARVEST_READY_OTHER) then
+        local mulched = (fruitDesc.mulchedState or 0) > 0 and gs == fruitDesc.mulchedState
+        if HookManager.isResidueCutState(fruitDesc, gs)
+           or (mulched and HookManager.isResidueCutState(fruitDesc, fruitDesc.cutState)) then
+            return 0
+        end
+    end
     local seedling = (ci and ci.SEEDLING_GROWTH_STATE) or 1
     if gs <= seedling then return 0 end   -- negligible biomass while just emerged
 
@@ -8346,8 +8374,345 @@ function HookManager:installCropBiomassProbe(class, className)
     return true
 end
 
---- Hooks the Mulcher specialization. When a mulcher is actively chopping crop/stubble,
---- the surface biomass is returned to the soil as organic matter. The Mulcher spec does
+-- =========================================================
+-- HOOK 5b-iii: Residue count (#1211)
+-- =========================================================
+-- A tillage or sowing pass pays the residue credit only for the harvest residue it works
+-- in a tick, one time. Residue on a pixel: a fruit in one of its cut states (the stubble
+-- a harvest leaves) on a harvested ground type (HARVEST_READY or HARVEST_READY_OTHER).
+-- The ground check removes wheel tracks in a growing crop: a wheel sets growing wheat to
+-- state 10, the wheat cut state, but on SOWN ground. Mulched stubble is not counted: the
+-- mulcher removes the fruit, or leaves it in the crop's mulched state, which is not a cut
+-- state (held, #1211).
+-- The count runs at onStartWorkAreaProcessing, before the work areas clear the stubble,
+-- and again at the end of the same tick over the same parallelograms (WorkArea:
+-- onUpdateTick raises start, runs every work area, then raises end). The residue of the
+-- tick is start minus end: a tool that clears what it works gives the stubble it worked;
+-- a tool that clears nothing gives 0, however many ticks it stands on stubble. A worked
+-- pixel holds no stubble, so the next pass, day, tool or reload pays nothing for it.
+-- The work areas of one tool can overlap (a combination drill's cultivator and seeding
+-- areas): the count reads the UNION of the areas, so a pixel under two areas counts once.
+-- The end hooks (installPlowingHook, installDedicatedPlowHook, installSowingHook) take
+-- the result with _takeResidueHa.
+
+-- A failed reader build is retried after this many ms of engine time (g_time).
+HookManager.RESIDUE_READER_RETRY_MS = 30000
+
+--- Is growth state `state` of this fruit a cut state of a crop that leaves straw or
+--- stover (not a PERENNIAL_FORAGE_NAMES crop, which includes grass, and not a
+--- SoilConstants.RESIDUE_INCORPORATION.SKIP_CROPS crop)? The ground type is the caller's
+--- check.
+---@param fruitDesc table
+---@param state number
+---@return boolean
+function HookManager.isResidueCutState(fruitDesc, state)
+    if not fruitDesc or not state or not fruitDesc.cutStates or not fruitDesc.cutStates[state] then return false end
+    local name = string.lower(fruitDesc.name or "")
+    local ri = SoilConstants.RESIDUE_INCORPORATION or {}
+    local pf = SoilConstants.PERENNIAL_FORAGE_NAMES or {}
+    return not (ri.SKIP_CROPS and ri.SKIP_CROPS[name]) and not pf[name]
+end
+
+--- The map reads for the count, built once: one modifier on each residue crop's data
+--- plane (its type filter and a cut-state filter), and a filter on the ground-type map
+--- with the harvested values. The ground map holds raw values, not FieldGroundType
+--- numbers, so the values come from fieldGroundSystem:getFieldGroundValue. nil if the
+--- engine parts are missing; a failed build is retried after RESIDUE_READER_RETRY_MS.
+---@return table|nil reader
+function HookManager:_residueReader()
+    if self._residueReaderState then return self._residueReaderState end
+    local now = g_time or 0
+    if self._residueReaderRetryAt ~= nil and now < self._residueReaderRetryAt then return nil end
+
+    local reader = nil
+    local ok, err = pcall(function()
+        local fgs = g_currentMission and g_currentMission.fieldGroundSystem
+        if fgs == nil or g_fruitTypeManager == nil or FieldGroundType == nil or FieldDensityMap == nil then return end
+        local grounds = {}
+        for _, t in ipairs({ FieldGroundType.HARVEST_READY, FieldGroundType.HARVEST_READY_OTHER }) do
+            local v = fgs:getFieldGroundValue(t)
+            if type(v) == "number" then grounds[#grounds + 1] = v end
+        end
+        if #grounds == 0 then return end
+        local gMap, gFirst, gNum = fgs:getDensityMapData(FieldDensityMap.GROUND_TYPE)
+        if gMap == nil then return end
+        local groundMod = DensityMapModifier.new(gMap, gFirst, gNum, g_terrainNode)
+
+        local crops = {}
+        for _, desc in pairs(g_fruitTypeManager:getFruitTypes() or {}) do
+            local cuts = {}
+            for state, isCut in pairs(desc.cutStates or {}) do
+                if isCut then cuts[#cuts + 1] = state end
+            end
+            table.sort(cuts)
+            if #cuts > 0 and desc.terrainDataPlaneId ~= nil and HookManager.isResidueCutState(desc, cuts[1]) then
+                -- One crop whose reads cannot be built (a modded fruit) is skipped; the others count.
+                local okC, errC = pcall(function()
+                    local mod = DensityMapModifier.new(desc.terrainDataPlaneId, desc.startStateChannel or 0,
+                        desc.numStateChannels or 4, g_terrainNode)
+                    crops[#crops + 1] = {
+                        name = string.lower(desc.name or ""), mod = mod, cuts = cuts,
+                        typeFilter  = type(desc.getFilter) == "function" and desc:getFilter() or nil,
+                        stateFilter = DensityMapFilter.new(mod),
+                    }
+                end)
+                if not okC then
+                    SoilLogger.warning("[#1211] residue count skips %s: %s", tostring(desc.name), tostring(errC))
+                end
+            end
+        end
+        if #crops == 0 then return end
+        reader = {
+            crops = crops, grounds = grounds, groundMod = groundMod,
+            groundFilter = DensityMapFilter.new(groundMod),
+        }
+    end)
+    if reader == nil then
+        self._residueReaderRetryAt = now + HookManager.RESIDUE_READER_RETRY_MS
+        if not self._residueReaderWarned then
+            self._residueReaderWarned = true
+            SoilLogger.warning("[#1211] residue count unavailable (retrying): %s",
+                ok and "no residue crops or no ground map" or tostring(err))
+        end
+        return nil
+    end
+    self._residueReaderState = reader
+    return reader
+end
+
+--- Disjoint parallelograms that cover the union of the given ones, so a pixel under two
+--- work areas is counted once. The work areas of one tool are parallel: in the frame of
+--- the first area each is a box; the boxes are cut into slabs across the first area's
+--- width direction and the length intervals in each slab are merged. An area that is not
+--- parallel to the first is kept as it is. Each parallelogram is { sx, sz, wx, wz, hx, hz }.
+---@param paras table
+---@return table
+function HookManager.residueUnionParas(paras)
+    if #paras <= 1 then return paras end
+    local p0 = paras[1]
+    local ax, az = p0[3] - p0[1], p0[4] - p0[2]
+    local bx, bz = p0[5] - p0[1], p0[6] - p0[2]
+    local la, lb = math.sqrt(ax * ax + az * az), math.sqrt(bx * bx + bz * bz)
+    if la < 1e-6 or lb < 1e-6 then return paras end
+    local ux, uz, vx, vz = ax / la, az / la, bx / lb, bz / lb
+    local det = ux * vz - uz * vx
+    if math.abs(det) < 1e-6 then return paras end
+    local ox, oz = p0[1], p0[2]
+    local function toUV(x, z)
+        local dx, dz = x - ox, z - oz
+        return (dx * vz - dz * vx) / det, (ux * dz - uz * dx) / det
+    end
+    local function parallel(x1, z1, x2, z2)
+        local l1 = math.sqrt(x1 * x1 + z1 * z1)
+        return l1 > 1e-6 and math.abs(x1 * z2 - z1 * x2) / l1 < 1e-2   -- within about 0.6 degrees
+    end
+
+    local boxes, out = {}, {}
+    for _, p in ipairs(paras) do
+        local px, pz, qx, qz = p[3] - p[1], p[4] - p[2], p[5] - p[1], p[6] - p[2]
+        if (parallel(px, pz, ux, uz) and parallel(qx, qz, vx, vz))
+           or (parallel(px, pz, vx, vz) and parallel(qx, qz, ux, uz)) then
+            local u0, u1, v0, v1 = math.huge, -math.huge, math.huge, -math.huge
+            for _, c in ipairs({ { p[1], p[2] }, { p[3], p[4] }, { p[5], p[6] }, { p[3] + p[5] - p[1], p[4] + p[6] - p[2] } }) do
+                local u, v = toUV(c[1], c[2])
+                if u < u0 then u0 = u end
+                if u > u1 then u1 = u end
+                if v < v0 then v0 = v end
+                if v > v1 then v1 = v end
+            end
+            boxes[#boxes + 1] = { u0, u1, v0, v1 }
+        else
+            out[#out + 1] = p
+        end
+    end
+
+    local us = {}
+    for _, b in ipairs(boxes) do us[#us + 1] = b[1]; us[#us + 1] = b[2] end
+    table.sort(us)
+    local function world(u, v) return ox + u * ux + v * vx, oz + u * uz + v * vz end
+    local prevKey, prevRects = nil, nil
+    for i = 1, #us - 1 do
+        local ua, ub = us[i], us[i + 1]
+        if ub - ua > 1e-6 then
+            local iv = {}
+            for _, b in ipairs(boxes) do
+                if b[1] <= ua + 1e-6 and b[2] >= ub - 1e-6 then iv[#iv + 1] = { b[3], b[4] } end
+            end
+            table.sort(iv, function(a, b) return a[1] < b[1] end)
+            local merged = {}
+            for _, it in ipairs(iv) do
+                local last = merged[#merged]
+                if last ~= nil and it[1] <= last[2] + 1e-6 then
+                    if it[2] > last[2] then last[2] = it[2] end
+                else
+                    merged[#merged + 1] = { it[1], it[2] }
+                end
+            end
+            local parts = {}
+            for _, m in ipairs(merged) do parts[#parts + 1] = string.format("%.6f:%.6f", m[1], m[2]) end
+            local key = table.concat(parts, ",")
+            if key ~= "" and key == prevKey and prevRects ~= nil then
+                -- the same length intervals as the slab before: widen those rectangles
+                for k, m in ipairs(merged) do
+                    local r = prevRects[k]
+                    r[3], r[4] = world(ub, m[1])
+                end
+            else
+                prevRects = {}
+                for _, m in ipairs(merged) do
+                    local sx, sz = world(ua, m[1])
+                    local wx, wz = world(ub, m[1])
+                    local hx, hz = world(ua, m[2])
+                    local r = { sx, sz, wx, wz, hx, hz }
+                    out[#out + 1] = r
+                    prevRects[#prevRects + 1] = r
+                end
+                prevKey = key ~= "" and key or nil
+            end
+        end
+    end
+    return out
+end
+
+--- Count the residue pixels (rule above) inside the parallelograms. Each parallelogram is
+--- { sx, sz, wx, wz, hx, hz } in world coordinates; they must not overlap (see
+--- residueUnionParas). nil if the count cannot run.
+---@param paras table
+---@return number|nil pixels
+function HookManager:_countResiduePixels(paras)
+    local reader = self:_residueReader()
+    if reader == nil then return nil end
+    local ok, result = pcall(function()
+        local total = 0
+        local gf = reader.groundFilter
+        for _, p in ipairs(paras) do
+            -- Bare and worked ground (most passes) holds no harvested ground: one read
+            -- per harvested value on the ground map, and no fruit reads.
+            reader.groundMod:setParallelogramWorldCoords(p[1], p[2], p[3], p[4], p[5], p[6], DensityCoordType.POINT_POINT_POINT)
+            local harvested = 0
+            for _, g in ipairs(reader.grounds) do
+                gf:setValueCompareParams(DensityValueCompareType.EQUAL, g)
+                local _, n = reader.groundMod:executeGet(gf)
+                harvested = harvested + (n or 0)
+            end
+            if harvested > 0 then
+                for _, c in ipairs(reader.crops) do
+                    c.mod:setParallelogramWorldCoords(p[1], p[2], p[3], p[4], p[5], p[6], DensityCoordType.POINT_POINT_POINT)
+                    -- Only the crops that are in the area: one read of the crop's pixels first.
+                    local present = 1
+                    if c.typeFilter ~= nil then
+                        c.stateFilter:setValueCompareParams(DensityValueCompareType.GREATER, 0)
+                        local _, n = c.mod:executeGet(c.typeFilter, c.stateFilter)
+                        present = n or 0
+                    end
+                    if present > 0 then
+                        for _, state in ipairs(c.cuts) do
+                            c.stateFilter:setValueCompareParams(DensityValueCompareType.EQUAL, state)
+                            for _, g in ipairs(reader.grounds) do
+                                gf:setValueCompareParams(DensityValueCompareType.EQUAL, g)
+                                local _, n
+                                if c.typeFilter ~= nil then
+                                    _, n = c.mod:executeGet(c.typeFilter, c.stateFilter, gf)
+                                else
+                                    _, n = c.mod:executeGet(c.stateFilter, gf)
+                                end
+                                total = total + (n or 0)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        return total
+    end)
+    if not ok then
+        if not self._residueCountErrorLogged then
+            self._residueCountErrorLogged = true
+            SoilLogger.error("[#1211] residue count failed: %s", tostring(result))
+        end
+        return nil
+    end
+    return result
+end
+
+--- Start of a tool tick: save the union of the active work areas and count the residue in
+--- it. Runs once per vehicle and tick (a combination tool raises the start event once per
+--- spec).
+---@param vehicle table
+function HookManager:_residueTickStart(vehicle)
+    local now = g_time
+    local st = vehicle._sfResidue
+    if st ~= nil and st.stamp == now then return end
+    st = { stamp = now, paras = nil, startPx = 0, ha = 0, ended = false }
+    vehicle._sfResidue = st
+
+    local mgr = g_SoilFertilityManager
+    if not mgr or not mgr.settings or not mgr.settings.enabled or not mgr.settings.residueIncorporation then return end
+    local paras = {}
+    for _, q in ipairs(self:_activeWorkAreaQuads(vehicle)) do
+        paras[#paras + 1] = { q[1].x, q[1].z, q[2].x, q[2].z, q[4].x, q[4].z }
+    end
+    if #paras == 0 then return end
+    paras = HookManager.residueUnionParas(paras)
+    local n = self:_countResiduePixels(paras)
+    if n == nil or n <= 0 then return end
+    st.paras, st.startPx = paras, n
+end
+
+--- End of a tool tick: the residue area (ha) the tool cleared this tick, given once. The
+--- first call of the tick counts again over the parallelograms saved at the start; every
+--- later call of the same tick (a second spec's end hook) gets 0.
+---@param vehicle table
+---@return number residueHa
+function HookManager:_takeResidueHa(vehicle)
+    local st = vehicle and vehicle._sfResidue
+    if st == nil or st.stamp ~= g_time then return 0 end
+    if not st.ended then
+        st.ended = true
+        if st.paras ~= nil and st.startPx > 0 then
+            local endPx = self:_countResiduePixels(st.paras)
+            local cleared = endPx ~= nil and math.max(0, st.startPx - endPx) or 0
+            if cleared > 0 and g_currentMission and type(g_currentMission.getFruitPixelsToSqm) == "function" then
+                st.ha = MathUtil.areaToHa(cleared, g_currentMission:getFruitPixelsToSqm())
+            end
+        end
+        st.paras = nil
+    end
+    local ha = st.ha or 0
+    st.ha = 0
+    return ha
+end
+
+--- Install the residue count on a tool spec's onStartWorkAreaProcessing. The end hooks of
+--- the Cultivator, Plow and SowingMachine specs take the result.
+---@param class table The specialization table
+---@param className string
+---@return boolean success
+function HookManager:installResidueCountHook(class, className)
+    if not class or type(class.onStartWorkAreaProcessing) ~= "function" then
+        SoilLogger.warning("Could not install residue count - %s.onStartWorkAreaProcessing not available",
+            tostring(className))
+        return false
+    end
+    local hookMgrRef = self
+    local original = class.onStartWorkAreaProcessing
+    class.onStartWorkAreaProcessing = Utils.appendedFunction(
+        original,
+        function(vehSelf, dt)
+            if not vehSelf.isServer then return end
+            local ok, err = pcall(hookMgrRef._residueTickStart, hookMgrRef, vehSelf)
+            if not ok then SoilLogger.error("Residue count hook failed: %s", tostring(err)) end
+        end
+    )
+    self:register(class, "onStartWorkAreaProcessing", original, className .. ".onStartWorkAreaProcessing (residue)")
+    SoilLogger.info("[OK] Residue count installed on %s (#1211)", tostring(className))
+    return true
+end
+
+--- Hooks the Mulcher specialization. When a mulcher is actively chopping a standing or
+--- dead crop, the surface biomass is returned to the soil as organic matter. Harvest
+--- stubble gives no biomass (#1211, D3: stubble is residue, not green manure), so a
+--- mulcher on stubble pays nothing; the residue credit is held for mulched stubble. The Mulcher spec does
 --- not expose a processed-area accumulator (unlike Cultivator/Mower), so the area is
 --- estimated from forward speed × implement width and bounded by onMulching's per-day
 --- cap. Crop biomass is read from the `_sfCropBiomass` stash set by the probe above.
@@ -8400,7 +8765,7 @@ function HookManager:installMulcherHook()
         end
     )
     self:register(Mulcher, "onEndWorkAreaProcessing", original, "Mulcher.onEndWorkAreaProcessing")
-    SoilLogger.info("[OK] Mulcher hook installed (#674) - crop/stubble OM incorporation active")
+    SoilLogger.info("[OK] Mulcher hook installed (#674) - crop OM incorporation active")
     return true
 end
 
@@ -8610,7 +8975,10 @@ function HookManager:installSowingHook()
                 if areaHa <= 0 then return end
                 hookMgrRef:_recordTillagePoint(sowingSelf, x, z, fieldId)
                 local cropBiomass = sowingSelf._sfCropBiomass or 0
-                g_SoilFertilityManager.soilSystem:onSowing(fieldId, areaHa, spec.workAreaParameters.seedsFruitType, cropBiomass)
+                -- #1211: the residue this tick cleared, taken only when seed went in (a
+                -- combination tool's cultivator end hook takes it otherwise; once per tick).
+                local residueHa = hookMgrRef:_takeResidueHa(sowingSelf)
+                g_SoilFertilityManager.soilSystem:onSowing(fieldId, areaHa, spec.workAreaParameters.seedsFruitType, cropBiomass, residueHa)
 
                 -- [SF-14 One Ground] Clear only the matching polygon-fruit
                 -- receipts at the exact sowing work-area coordinates. A machine

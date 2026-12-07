@@ -559,3 +559,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-06: tillage pays the residue credit once, only for the stubble it works (#1211)
+
+- [x] A plough, cultivator or direct drill pays the residue credit only for the harvest stubble it clears: cut-state fruit on harvested ground, counted in the tool's work areas at the start and at the end of each tick. Bare or worked ground pays nothing. A repeat pass, a later day, a second tool or a save and reload finds no stubble there and pays nothing.
+- [x] The credit is organic matter only, 0.15 per full field of stubble, whatever the tool. No N, P or K at tillage (a balance decision, #1211).
+- [x] The per-day area cap no longer limits the residue; the weed, pest and disease reductions and the cultivator OM oxidation stay on the changed area and the cap, and now also run on bare ground.
+- [x] Harvest stubble (cut or mulched) is not green manure (#674, #778); a mulcher on stubble pays nothing. Mulched stubble pays nothing at the next pass either.
+- [x] Bar: `SF-1211-residue_once_spec_test.lua` (108 assertions; on `development` 41 of the 60 that run fail). `mutate_1211_residue_once.py`: 35 of 35 mutants killed. The #738 and #778 benches follow the new rule.
+- [~] Not proved: multiplayer, contract fields, a combination drill in game, barley, oat and soybean stubble, a second plough model.

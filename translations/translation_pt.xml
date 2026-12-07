@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bónus de Lavoura" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Ativar/desativar benefícios da lavoura para a fertilidade do solo (melhoria de nitrogénio e matéria orgânica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporação de Resíduos" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Ativar/desativar a libertação de nutrientes de resíduos de culturas incorporados no solo por ferramentas de preparo (cultivadores, arados, strip-till, semeadores diretos)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Ativar/desativar a matéria orgânica dos resíduos de culturas que as alfaias de mobilização e os semeadores diretos incorporam no solo. O restolho adiciona-a uma única vez, na primeira passagem, sem N, P nem K. Uma cultura de cobertura ou adubo verde incorporado também adiciona N, P e K. Desativado, os cultivadores também não causam perda de matéria orgânica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pressão de Ervas Daninhas" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Ativar/desativar o crescimento dinâmico de ervas daninhas e o impacto no rendimento" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pressão de Pragas" eh="18a7c2be" />
@@ -675,7 +675,7 @@
     <e k="sf_desc_seasonalEffects" v="Mudanças de solo impulsionadas pela estação" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="A chuva causa lixiviação de nutrientes" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bónus de arado para recuperação do solo" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="O preparo liberta nutrientes dos resíduos" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="A mobilização incorpora o restolho como matéria orgânica, uma única vez" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Monitorizar e penalizar propagação de ervas daninhas" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Monitorizar infestação de pragas de insetos" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Monitorizar doenças fúngicas das culturas" eh="0858395f" />

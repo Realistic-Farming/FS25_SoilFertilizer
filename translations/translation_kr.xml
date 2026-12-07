@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="쟁기질 보너스" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="토양 비옥도에 대한 쟁기질 혜택 활성화/비활성화 (질소 및 유기물 개선)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="잔사 혼입" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="경운 도구(경운기, 쟁기 등)에 의해 토양에 혼입된 작물 잔사의 영양분 방출 활성화/비활성화" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="경운 도구와 직파기가 토양에 혼입하는 작물 잔사의 유기물 활성화/비활성화. 그루터기는 첫 작업에서 한 번만, N, P, K 없이 유기물을 추가합니다. 혼입된 피복작물이나 녹비 작물은 N, P, K도 추가합니다. 끄면 경운기도 유기물 손실을 일으키지 않습니다." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="잡초 발생 정도" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="동적 잡초 성장 및 수확량 영향 활성화/비활성화" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="해충 발생 정도" eh="18a7c2be" />
@@ -661,7 +661,7 @@
     <e k="sf_desc_seasonalEffects" v="계절에 따른 토양 변화" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="비로 인한 영양분 용탈 발생" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="토양 회복을 위한 쟁기질 보너스" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="경운 작업 시 잔사 영양분 방출" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="경운 시 그루터기를 유기물로 한 번 혼입" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="잡초 확산 추적 및 불이익 부여" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="곤충 해충 발생 추적" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="균류 작물 병해 추적" eh="0858395f" />

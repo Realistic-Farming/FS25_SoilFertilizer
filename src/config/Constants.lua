@@ -198,11 +198,12 @@ SoilConstants.CULTIVATION = {
 --   • Pests: MORE effective than cultivator (deep knife disrupts soil larvae)
 --   • Disease: LESS than cultivator (residue left on surface → spore habitat)
 --   • No pH normalization (no soil layer inversion)
---   • OM: modest net gain per pass - its residue incorporation (below) less its
---     light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL). The old separate OM_BOOST
---     (+0.10/pass) was RETIRED into this single residue+oxidation gradient (#738), so
---     strip-till has one gain term and one loss term like every other tillage type.
---     Its generosity is preserved by its LOW oxidation (0.02), not a bloated gain.
+--   • OM: its light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL) on each pass, and
+--     the residue credit (below) once, for the stubble a pass works, whatever the tool
+--     (#1211). Note: onStripTill has no caller in FS25 (the RidgeTiller hook is skipped);
+--     a strip-till tool works through the Cultivator spec and takes the cultivator path. The old separate OM_BOOST (+0.10/pass) was RETIRED (#738), so strip-till
+--     has one gain term and one loss term like every other tillage type. Its
+--     generosity is its LOW oxidation (0.02), not a bloated gain.
 -- The RidgeTiller FS25 spec (processRidgeTillerArea / RIDGEFORMER work area)
 -- is completely separate from Cultivator.processCultivatorArea, so a dedicated
 -- hook is required.
@@ -214,56 +215,34 @@ SoilConstants.STRIP_TILL = {
 }
 
 -- ========================================
--- RESIDUE INCORPORATION (Issue #338)
+-- RESIDUE INCORPORATION (Issue #338, #1211)
 -- ========================================
--- When post-harvest tillage works stubble and straw residue back into
--- the soil, it decomposes and releases a small amount of organic matter
--- and nutrients (especially N and K from cereal straw, P is minimal).
--- Each tillage type has its own incorporation efficiency:
---   Plow      : deepest incorporation - highest OM and N release
---   Cultivator: shallow mixing - moderate OM release, small NPK
---   Strip-till: partial surface coverage - lowest incorporation
---   Sowing    : direct-drill openers disturb minimal residue
+-- Harvest residue (straw, stover) that a tillage pass works into the soil adds
+-- organic matter. Gated by the residueIncorporation setting.
 --
--- All values are per-pass additive boosts (on the 0-100 scale for N/P/K,
--- and on the 0-10 OM scale). They are small by design - straw residue
--- decomposes over weeks/months, so a single tillage pass incorporates
--- only a fraction. The plowingBonus setting gates the plow path; all
--- other paths are gated by the new residueIncorporation setting.
---
--- Agronomic reference (Midwestern US extension, kg/ha per tonne of straw):
---   Cereal straw typically contains: N=6, P=0.8, K=12, C=430 (kg/tonne)
---   OM contribution ≈ 40-50% of straw C converted to stable humus over 1+ yr
---   A single tillage pass incorporates ~30-60% of surface residue.
---   At 4-6 t/ha straw (wheat/maize at game scale), that translates to:
---   Plow:      OM+0.12, N+0.8, P+0.1, K+0.6  (60% incorporation efficiency)
---   Cultivator:OM+0.06, N+0.4, P+0.05,K+0.3  (30% incorporation)
---   Strip-till: OM+0.03, N+0.2, P+0.02,K+0.15 (15% - only tilled strips)
---   Direct-drill: OM+0.02, N+0.1, P+0.01,K+0.08 (10% - opener disturbance only)
+-- #1211: a pass pays only for the residue it works, one time. HookManager counts the
+-- stubble pixels (a fruit in a cut state on harvested ground) that each tool tick
+-- clears; a later pass, day, tool or reload finds no stubble there and pays nothing.
+-- Bare or worked ground pays nothing. The count is the limit, not the per-day cap.
+--   * OM: one amount per full field of residue, paid by the first working pass,
+--     whatever the tool (plough, cultivator, strip-till or direct drill). The tool
+--     changes how fast residue breaks down, not how much there is. 0.15 is the old
+--     plough value (#338 had per-tool fractions: plough 0.15, cultivator 0.08,
+--     strip-till 0.05, direct drill 0.03).
+--   * No N, P or K at tillage (#338 paid plough N 5.0, P 1.5, K 3.5). The harvest
+--     removal (CROP_EXTRACTION) is sized on grain, so the straw P and K never left
+--     the field; cereal straw holds soil N for 2 to 3 months rather than releasing
+--     it (AHDB RR81); the N after a legume is its own credit. A balance decision.
+--   * SKIP_CROPS: crops whose cut state is not straw or stover residue (root and bulb
+--     crops, spinach, and the permanent crops poplar, grape and olive). Forage and grass
+--     (PERENNIAL_FORAGE_NAMES) are skipped as well.
+--     Lowercase fruit names.
 SoilConstants.RESIDUE_INCORPORATION = {
-    PLOW = {
-        OM = 0.15,   -- increased from 0.12
-        N  = 5.0,    -- increased from 0.8 for game visibility
-        P  = 1.5,    -- increased from 0.1
-        K  = 3.5,    -- increased from 0.6
-    },
-    CULTIVATOR = {
-        OM = 0.08,   -- increased from 0.06
-        N  = 2.5,    -- increased from 0.4
-        P  = 0.8,    -- increased from 0.05
-        K  = 1.8,    -- increased from 0.3
-    },
-    STRIP_TILL = {
-        OM = 0.05,   -- increased from 0.03 for game visibility
-        N  = 1.2,    -- increased from 0.2
-        P  = 0.4,    -- increased from 0.02
-        K  = 0.8,    -- increased from 0.15
-    },
-    DIRECT_DRILL = {
-        OM = 0.03,   -- increased from 0.02 for game visibility
-        N  = 0.6,    -- increased from 0.1
-        P  = 0.2,    -- increased from 0.01
-        K  = 0.4,    -- increased from 0.08
+    OM = 0.15,
+    SKIP_CROPS = {
+        potato = true, sugarbeet = true, carrot = true, parsnip = true,
+        beetroot = true, redbeet = true, onion = true, spinach = true,
+        poplar = true, grape = true, olive = true,
     },
 }
 
@@ -271,9 +250,10 @@ SoilConstants.RESIDUE_INCORPORATION = {
 -- CROP INCORPORATION (Issue #674 - green manure / cover-crop / failed-crop tillage)
 -- ========================================
 -- Working a STANDING or dead crop into the soil - green manure, an over-wintered
--- cover crop, a failed/burned crop, or a tall stubble - releases far more organic
--- matter and nitrogen than tilling bare soil. This is applied ON TOP of residue
--- incorporation, and ONLY when a crop is actually detected at the work position
+-- cover crop, a failed/burned crop - releases far more organic matter and nitrogen
+-- than tilling bare soil. Harvest stubble (cut or mulched, on harvested ground) is not
+-- green manure: it is residue, paid once by RESIDUE_INCORPORATION (#1211). This is
+-- applied ONLY when a crop is actually detected at the work position
 -- (via a FieldState query in the onStartWorkAreaProcessing probe, before the tool
 -- clears the fruit). Values below are the maximum per full-field pass at full crop
 -- biomass; they are scaled by the crop's biomass factor (0..1, from growth state)
@@ -334,11 +314,14 @@ SoilConstants.OM_DYNAMICS = {
     -- disturbing/aerating buried humus. Monotone with soil disturbance:
     --   plough (deep inversion) > cultivator (topsoil mix) > strip-till (knife bands)
     --   > direct-drill (opener slot, none).
-    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches its own
-    -- residue burst (0.15), so a ploughed field nets near-flat and slowly mines OM
-    -- against daily decay, while a no-till field builds it. Together with the residue
-    -- incorporation gains and the no-till daily credit below, the SEASON OM trajectory
-    -- ranks direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
+    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches the residue
+    -- credit (0.15), so the first plough pass over stubble nets near-flat (about -0.03
+    -- per full field in game: the residue count reaches about 75 % of the stubble the
+    -- plough clears), every later
+    -- pass on bare ground loses 0.14 (#1211: the residue is paid once, for the stubble a
+    -- pass works), and a no-till field builds OM. Together with the residue credit and
+    -- the no-till daily credit below, the SEASON OM trajectory ranks
+    -- direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
     -- Magnitudes are XML-configurable and Agronomy-dial-scalable (open to tuning).
     OXIDATION = {
         PLOW         = 0.14,  -- was the lone PLOW_OXIDATION_LOSS 0.10; steepened for the gradient
