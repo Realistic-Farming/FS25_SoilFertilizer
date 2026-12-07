@@ -259,6 +259,8 @@ source(modDirectory .. "src/SoilFertilitySystem.lua")
 -- #1210: the shared host step (host read, host start and end, the carry month clock and
 -- the tillage worked shares). Hangs methods on SoilFertilitySystem, so it loads after it.
 source(modDirectory .. "src/carry/HostStep.lua")
+-- #1210: the disease carry-over records (inoculum between crops).
+source(modDirectory .. "src/carry/DiseaseCarry.lua")
 -- SF-79 POSITIONAL PH: the chemical-soil authority is the pH value map; the field
 -- number is a report derived from its written pixels. Hangs the private writer
 -- (`_applyPHFootprint`) and report/cache routines on SoilFertilitySystem, so it

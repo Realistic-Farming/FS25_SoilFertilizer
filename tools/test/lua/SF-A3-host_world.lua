@@ -382,7 +382,7 @@ function HW.newField(extra)
 end
 
 function HW.system(fields, settings)
-  g_server = {}
+  g_server = { broadcastEvent = function() end }
   local active = {}
   for id in pairs(fields) do active[id] = true end
   local st = { enabled = true, nutrientCycles = true, diseasePressure = true, pestPressure = true,

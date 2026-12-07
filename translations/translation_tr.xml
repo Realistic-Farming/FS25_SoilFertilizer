@@ -1541,6 +1541,14 @@
     <e k="sf_tgt_pda_scope" v="Tek iz, tüm tarla değil" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Fazlası %s değerini aşar" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Manuel plan hedefleri" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="İnokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="incelenmemiş patojen" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="düşük" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="orta" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="yüksek" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Bitki artıklarında yaşar; sürüm çoğunu toprağa gömer." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Toprakta yıllarca yaşar; sürüm yardımcı olmaz." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Bu tarlada ürün yok. Fungisit inokulumu azaltmaz." eh="8771c1ad" />
 </elements>
 
 

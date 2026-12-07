@@ -1540,6 +1540,14 @@
     <e k="sf_tgt_pda_scope" v="Una huella, no todo el campo" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Más superaría %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Objetivos del plan manual" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inóculo: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="patógeno sin inspeccionar" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="bajo" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="moderado" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="alto" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Sobrevive en los rastrojos; el arado entierra la mayor parte." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Sobrevive en el suelo durante años; el arado no ayuda." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="No hay cultivo en este campo. Un fungicida no reduce el inóculo." eh="8771c1ad" />
 </elements>
 
 

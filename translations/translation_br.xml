@@ -1588,6 +1588,14 @@
     <e k="sf_tgt_pda_scope" v="Uma pegada, não o campo todo" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Mais passaria de %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Alvos do plano manual" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inóculo: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="patógeno não inspecionado" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="baixo" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="moderado" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="alto" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Sobrevive na palhada; a aração enterra a maior parte." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Sobrevive no solo por anos; a aração não ajuda." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Não há cultura neste campo. Um fungicida não reduz o inóculo." eh="8771c1ad" />
 </elements>
 
 

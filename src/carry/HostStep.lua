@@ -24,41 +24,39 @@
 -- its read runs, and a pass uses only the read taken for its own day; with none (the read
 -- could not start or failed), a point grid of FieldState reads (field points only).
 --
--- Hysteresis: a host starts when at least half of the polygon's pixels are living; a
--- stored host ends when at most a quarter are living of that crop, and only if no
--- combine cut the field since the previous pass (cutSincePass, set in onHarvest, which
--- runs once per frame of cutting).
+-- Hysteresis: a host starts when at least half of the polygon's pixels are living and
+-- the chosen crop itself is above a quarter; a stored host ends when at most a quarter
+-- are living of that crop, and only if no combine cut the field since the previous pass
+-- (cutSincePass, set in onHarvest, which runs once per frame of cutting). Rule 2b: a
+-- crop sown after a cut of the host crop (sownAfterCut) is a new crop, also the same
+-- fruit: the first pass with no cut ends the host and starts the read's crop at once.
 --
 -- Also here: the shared month clock for the carry records (_carryElapsedMonths) and the
 -- worked share per tillage class (_tillShare), kept from one host start to the next.
 -- =========================================================
 
--- Host start and end thresholds (share of the polygon's pixels).
-SoilFertilitySystem.HOST_START_SHARE = 0.5
-SoilFertilitySystem.HOST_END_SHARE   = 0.25
-
--- Z extent of one slice of a fruit's state read, metres (the #1037 weed read's slice).
--- No file-level locals in this file: some bars load many sources as one chunk, and Lua
--- 5.1 allows 200 locals in a chunk's main function.
-SoilFertilitySystem.HOST_READ_SLICE_M = 30
--- The point-grid fallback: at most this many points per field polygon, at least this step.
-SoilFertilitySystem.HOST_GRID_MAX_POINTS = 200
--- Fruit presence checks a step makes (one executeGet each on one field polygon).
-SoilFertilitySystem.HOST_PRESENCE_PER_STEP = 4
-SoilFertilitySystem.HOST_GRID_MIN_STEP_M = 8
+-- The values live in SoilConstants.HOST_STEP (Constants.lua); these names keep the
+-- shared host step's API. No file-level locals in this file: some bars load many sources
+-- as one chunk, and Lua 5.1 allows 200 locals in a chunk's main function.
+SoilFertilitySystem.HOST_START_SHARE       = SoilConstants.HOST_STEP.START_SHARE
+SoilFertilitySystem.HOST_END_SHARE         = SoilConstants.HOST_STEP.END_SHARE
+SoilFertilitySystem.HOST_READ_SLICE_M      = SoilConstants.HOST_STEP.READ_SLICE_M
+SoilFertilitySystem.HOST_GRID_MAX_POINTS   = SoilConstants.HOST_STEP.GRID_MAX_POINTS
+SoilFertilitySystem.HOST_PRESENCE_PER_STEP = SoilConstants.HOST_STEP.PRESENCE_PER_STEP
+SoilFertilitySystem.HOST_GRID_MIN_STEP_M   = SoilConstants.HOST_STEP.GRID_MIN_STEP_M
 
 --- Tillage classes. `key` is the field attribute that holds the class's worked share
 --- (0 to 1, the share of the field area this class worked since the last host start).
 --- `surface` is the share of the residue a full pass of the class leaves on the surface
---- (Missouri G1650, Purdue AY-269). A class not in this table (the weeder, an unknown
+--- (SoilConstants.HOST_STEP.TILL_SURFACE; Missouri G1650, Purdue AY-269). A class not in this table (the weeder, an unknown
 --- class) adds nothing. The table is open: another carry rule can add a class (its share
 --- is saved and loaded with the others, by its key).
 SoilFertilitySystem.TILL_CLASSES = {
-    plough    = { key = "tillPlough",  surface = 0.05 },
-    chisel    = { key = "tillChisel",  surface = 0.60 },
-    disc      = { key = "tillDisc",    surface = 0.45 },
-    subsoiler = { key = "tillSubsoil", surface = 0.85 },
-    strip     = { key = "tillStrip",   surface = 0.70 },
+    plough    = { key = "tillPlough",  surface = SoilConstants.HOST_STEP.TILL_SURFACE.plough },
+    chisel    = { key = "tillChisel",  surface = SoilConstants.HOST_STEP.TILL_SURFACE.chisel },
+    disc      = { key = "tillDisc",    surface = SoilConstants.HOST_STEP.TILL_SURFACE.disc },
+    subsoiler = { key = "tillSubsoil", surface = SoilConstants.HOST_STEP.TILL_SURFACE.subsoiler },
+    strip     = { key = "tillStrip",   surface = SoilConstants.HOST_STEP.TILL_SURFACE.strip },
 }
 
 -- =========================================================
@@ -105,6 +103,8 @@ function SoilFertilitySystem:_tillShare(field, toolClass, share)
     if cls == nil then return false end
     if type(share) ~= "number" or share ~= share or share <= 0 then return false end
     field[cls.key] = math.min(1, (field[cls.key] or 0) + share)
+    -- After-tillage rules of the carry records.
+    self:_diseaseBurial(field)   -- #1210: residue-borne disease records
     return true
 end
 
@@ -134,6 +134,17 @@ end
 -- =========================================================
 -- The fruits a host read counts
 -- =========================================================
+
+--- True when a fruit can be a host (the host read counts it: a crop or a perennial
+--- forage, not MEADOW or another non-crop fruit).
+---@param fruitTypeIndex number
+---@return boolean
+function SoilFertilitySystem:_hostCanBe(fruitTypeIndex)
+    for _, e in ipairs(self:_hostReadFruits()) do
+        if e.desc.index == fruitTypeIndex then return true end
+    end
+    return false
+end
 
 --- One entry per fruit type with a data plane that can be a host: kind "crop" or
 --- "forage". MEADOW and the other non-crop fruits are not read (their pixels are bare).
@@ -572,8 +583,10 @@ end
 --- The host step, once per field per daily pass, after the FieldSentry gate and the
 --- meadow return and before the pest and disease blocks, outside both setting gates.
 --- Updates hostCrop, hostLive, hostGrowthState and hostMinHarvestState; clears
---- cutSincePass. A host start resets the worked shares and hostPeak; a host end clears
---- sownAfterEnd.
+--- cutSincePass. A host start resets the worked shares and hostPeak. A host end keeps
+--- sownAfterEnd only for a crop sown after this crop's cut (sownAfterCut), else clears it.
+--- A crop sown after a cut also ends the host at the next pass with no cut, even when it
+--- is the same crop (wheat drilled into wheat stubble is a new crop: a new host).
 ---@param fieldId number
 ---@param field table
 ---@return table ev  { ended = crop|nil, started = crop|nil, pendingEnd = true|nil }
@@ -593,6 +606,12 @@ function SoilFertilitySystem:_hostStep(fieldId, field)
 
     local read = self:_livingHostAt(fieldId)
     if read == nil or (read.total or 0) <= 0 then
+        -- No read: a cut since the last pass still defers (and keeps its flag for the next
+        -- pass that can read the ground), so the harvested field grows nothing today.
+        if cutSince and field.hostLive == true and field.cutThisHost == true then
+            ev.pendingEnd = true
+            field.cutSincePass = true
+        end
         -- No read of the ground at all: a crop sown since the last host end is the host
         -- (a crop or a perennial forage, as the read classes them); otherwise yesterday's
         -- state stays. sownCrop alone never makes a host (it is nil on every field of a
@@ -608,10 +627,14 @@ function SoilFertilitySystem:_hostStep(fieldId, field)
     end
 
     local total = read.total
+    -- Rule 2b (spec): a crop sown after a cut of the host crop is a new crop, also when it is
+    -- the same fruit; the first pass with no cut gives an end and a start.
+    local resown = false
     if field.hostLive == true and field.hostCrop ~= nil then
         local fr = read.byFruit[field.hostCrop]
         local hostLiving = fr and fr.living or 0
-        if hostLiving <= total * SoilFertilitySystem.HOST_END_SHARE then
+        resown = field.sownAfterCut == true
+        if hostLiving <= total * SoilFertilitySystem.HOST_END_SHARE or resown then
             if cutSince then
                 ev.pendingEnd = true
             else
@@ -625,11 +648,29 @@ function SoilFertilitySystem:_hostStep(fieldId, field)
                 field.cutThisHost, field.sownAfterCut = false, false
                 field.hostGrowthState, field.hostMinHarvestState = nil, nil
             end
+        elseif not cutSince then
+            -- The host crop stands again (a regrowing crop, or a part of the field still
+            -- standing after a partial cut): the cut no longer marks this crop.
+            field.cutThisHost = false
         end
     end
 
+    -- A crop sown since the last host end but gone from the ground (ploughed in before it
+    -- became a host) no longer opens the fungicide gate.
+    if field.hostLive ~= true and field.sownAfterEnd == true and field.sownCrop ~= nil
+       and ev.ended == nil then
+        local sf = read.byFruit[string.lower(field.sownCrop)]
+        if sf == nil or (sf.living or 0) <= 0 then field.sownAfterEnd = false end
+    end
+
     if field.hostLive ~= true then
-        if read.crop ~= nil and read.living >= total * SoilFertilitySystem.HOST_START_SHARE then
+        -- A start needs half the pixels living and the chosen crop itself above the end
+        -- share, so a mixed farmland whose largest crop is at the end share cannot end and
+        -- start every pass. A resown crop starts at once (rule 2b).
+        local cropLiving = read.crop ~= nil and read.byFruit[read.crop] and read.byFruit[read.crop].living or 0
+        if read.crop ~= nil and ((ev.ended ~= nil and resown)
+           or (read.living >= total * SoilFertilitySystem.HOST_START_SHARE
+               and cropLiving > total * SoilFertilitySystem.HOST_END_SHARE)) then
             self:_hostStart(field, read.crop, ev)
         else
             field.hostLive = false

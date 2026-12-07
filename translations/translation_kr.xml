@@ -1568,6 +1568,14 @@
     <e k="sf_tgt_pda_scope" v="작업 흔적 하나, 필드 전체 아님" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="더 쓰면 %s 초과" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="수동 계획 목표" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="전염원: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="조사되지 않은 병원체" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="낮음" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="보통" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="높음" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="작물 잔재에서 살아남습니다. 쟁기질은 대부분을 묻습니다." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="토양에서 수년간 살아남습니다. 쟁기질은 도움이 되지 않습니다." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="이 밭에는 작물이 없습니다. 살균제는 전염원을 줄이지 않습니다." eh="8771c1ad" />
 </elements>
 
 

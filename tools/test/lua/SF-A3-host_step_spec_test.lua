@@ -16,7 +16,7 @@
 -- SF-A3-host_world.lua. Each row drives production's own entries: updateDailySoil and
 -- update() frames, the real _hostReadTick, onHarvest, onSowing and the tillage hooks.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
 
 getXMLBool = getXMLBool or function(handle, key) if handle then return handle[key] end end
 setXMLBool = setXMLBool or function(handle, key, value) if handle then handle[key] = value end end
@@ -272,7 +272,8 @@ group("H sow after harvest", function()
   HW.paint(1, "CANOLA", 1, 0.30)
   HW.runDay(sys, 302)                                    -- deferred
   HW.runDay(sys, 303)                                    -- wheat ends; canola below half
-  T.eq("H14 the wheat host ends", field.hostLive, false)
+  T.ok("H14 the wheat host ends and the crop drilled after the harvest starts at once (rule 2b)",
+       field._hostEvent.ended == "wheat" and field._hostEvent.started == "canola" and field.hostCrop == "canola")
   T.eq("H14b a crop drilled after the harvest keeps sownAfterEnd", field.sownAfterEnd, true)
   -- a crop ploughed in without a harvest
   oneField()
@@ -309,6 +310,62 @@ group("H drain", function()
   sys:_drainDailyBatchSync()                             -- the next day arrived first
   T.eq("H17 the one-frame drain of a late batch reads no point grid", grids, 0)
   T.eq("H17b and the field keeps its state (no read, no event)", f.hostLive, nil)
+end)
+
+
+group("H30 resow", function()
+  -- A30: harvest wheat and drill wheat on the same day (1 day per month)
+  oneField()
+  HW.paint(1, "WHEAT", 8, 1.0)
+  local f = HW.newField()
+  local sys = HW.system({ [1] = f })
+  HW.runDay(sys, 701)
+  for _ = 1, 20 do sys:onHarvest(1, 2, 13, 0.6, 13) end
+  sys:onSowing(1, 1.0, 2, 0)                             -- wheat drilled into the stubble
+  HW.paint(1, "WHEAT", 1, 1.0)
+  HW.runDay(sys, 702)
+  T.eq("H30 the pass with a cut since the last pass waits", f._hostEvent.pendingEnd, true)
+  HW.runDay(sys, 703)
+  T.ok("H30b the next pass ends the old wheat and starts the new wheat", f._hostEvent.ended == "wheat" and f._hostEvent.started == "wheat")
+  HW.runDay(sys, 704)
+  T.ok("H30c and only once", f._hostEvent.ended == nil and f._hostEvent.started == nil and f.hostLive == true)
+  -- a sowing with no cut in the cycle changes nothing
+  oneField()
+  HW.paint(1, "WHEAT", 3, 1.0)
+  local g = HW.newField()
+  local sys2 = HW.system({ [1] = g })
+  HW.runDay(sys2, 801)
+  sys2:onSowing(1, 0.2, 2, 0)                            -- re-drilling a gap, no harvest
+  HW.runDay(sys2, 802)
+  T.ok("H30d a sowing with no cut in the cycle makes no end", g._hostEvent.ended == nil and g.hostLive == true)
+end)
+
+group("H mixed farmland", function()
+  HW.reset()
+  HW.farmland(1, 0, 0, 200, 50)
+  HW.field(1, 0, 0, 50, 50); HW.field(1, 50, 0, 50, 50); HW.field(1, 100, 0, 40, 50); HW.field(1, 140, 0, 60, 50)
+  HW.paint(1, "WHEAT", 4, 1.0, { field = 1 })            -- 25 %
+  HW.paint(1, "BARLEY", 4, 1.0, { field = 2 })           -- 25 %
+  HW.paint(1, "OAT", 4, 1.0, { field = 3 })              -- 20 %, field 4 bare (30 %)
+  local f = HW.newField()
+  local sys = HW.system({ [1] = f })
+  HW.runDay(sys, 901)
+  HW.runDay(sys, 902)
+  T.eq("H31 a mixed farmland whose largest crop is at the end share does not start a host (no daily end and start)", f.hostLive, false)
+end)
+
+group("H regrowth", function()
+  oneField()
+  HW.paint(1, "WHEAT", 8, 1.0)
+  local f = HW.newField()
+  local sys = HW.system({ [1] = f })
+  HW.runDay(sys, 1001)
+  for _ = 1, 5 do sys:onHarvest(1, 2, 13, 0.6, 13) end   -- a strip cut, most still standing
+  HW.paint(1, "WHEAT", 10, 0.10)
+  HW.runDay(sys, 1002)
+  T.eq("H32 a partial cut marks the host as cut", f.cutThisHost, true)
+  HW.runDay(sys, 1003)
+  T.eq("H32b a pass with no cut that reads the crop standing clears the mark", f.cutThisHost, false)
 end)
 
 -- ══════════════════════════════════════════════════════════

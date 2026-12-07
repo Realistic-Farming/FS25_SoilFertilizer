@@ -1587,6 +1587,14 @@
     <e k="sf_tgt_pda_scope" v="Satu jejak, bukan seluruh ladang" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Lebih banyak akan melampaui %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Target rencana manual" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="patogen belum dipantau" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="rendah" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="sedang" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="tinggi" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Bertahan pada sisa tanaman; membajak mengubur sebagian besar." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Bertahan di tanah selama bertahun-tahun; membajak tidak membantu." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Tidak ada tanaman di lahan ini. Fungisida tidak mengurangi inokulum." eh="8771c1ad" />
 </elements>
 
 

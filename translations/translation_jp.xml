@@ -1567,6 +1567,14 @@
     <e k="sf_tgt_pda_scope" v="作業跡1つ、フィールド全体ではない" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="さらに使うと %s を超過" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="手動計画の目標" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="伝染源: %s、%s。%s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="未調査の病原体" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="低" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="中" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="高" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="作物残渣で生き残ります。耕起で大部分が埋まります。" eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="土壌中で何年も生き残ります。耕起は効果がありません。" eh="f04ac623" />
+    <e k="sf_treat_no_host" v="この畑には作物がありません。殺菌剤は伝染源を減らしません。" eh="8771c1ad" />
 </elements>
 
 

@@ -167,12 +167,10 @@ SoilConstants.RELIEF = {
 SoilConstants.PLOWING = {
     MIN_DEPTH_FOR_PLOWING = 0.15,  -- Minimum working depth (meters) to qualify as deep plowing
     PEST_PRESSURE_REDUCTION    = 30,  -- Points removed from pest pressure on plowing
-    -- #737 option D: was 40, which cleared roughly six years of disease accumulation
-    -- (~6.8 pts/year) in a single pass and pinned the pressure near zero for anyone
-    -- who ploughs at all. 18 clears about 2.6 years: a real reset, not an erase.
-    -- Holds the STRICT physical ordering the constants file documents, by how much
-    -- infected residue each implement buries:
-    --     plough 18  >  cultivator 15  >  strip-till 10 (residue left on the surface)
+    -- #1210: no code reads the three DISEASE_PRESSURE_REDUCTION values any more. Tillage
+    -- now buries residue-borne disease records through the worked share of each tool
+    -- class (SoilConstants.HOST_STEP.TILL_SURFACE); a flat cut per pass is gone. The
+    -- values stay as the #737 record (pressure_retune_737_test.lua pins them).
     DISEASE_PRESSURE_REDUCTION = 18,
 }
 
@@ -186,7 +184,7 @@ SoilConstants.PLOWING = {
 SoilConstants.CULTIVATION = {
     WEED_PRESSURE_REDUCTION    = 100, -- Full reset (was 20 - insufficient for clearing all weeds)
     PEST_PRESSURE_REDUCTION    = 10,
-    DISEASE_PRESSURE_REDUCTION = 15,
+    DISEASE_PRESSURE_REDUCTION = 15,  -- #1210: not read (see PLOWING)
 }
 
 -- ========================================
@@ -209,7 +207,7 @@ SoilConstants.CULTIVATION = {
 SoilConstants.STRIP_TILL = {
     WEED_PRESSURE_REDUCTION    = 15,  -- pts; less than cultivator (partial surface coverage)
     PEST_PRESSURE_REDUCTION    = 12,  -- pts; more than cultivator (deep knife action)
-    DISEASE_PRESSURE_REDUCTION = 10,  -- pts; less than cultivator (residue left in place)
+    DISEASE_PRESSURE_REDUCTION = 10,  -- #1210: not read (see PLOWING)
     -- OM_BOOST retired into the residue+oxidation gradient (#738). No pH normalization.
 }
 
@@ -1710,6 +1708,88 @@ SoilConstants.DISEASE_REGISTRY = {
     peanuts     = { "early_leaf_spot", "late_leaf_spot", "peanut_rust", "pod_rot" },
 }
 SoilConstants.DISEASE_REGISTRY_DEFAULT = { "leaf_spot", "rust", "powdery_mildew" }
+
+-- #1210 HOST STEP (src/carry/HostStep.lua): the host read and the tillage classes.
+SoilConstants.HOST_STEP = {
+    START_SHARE      = 0.5,   -- a host starts at this share of the polygon's pixels living
+    END_SHARE        = 0.25,  -- a stored host ends at or below this share living of that crop
+    READ_SLICE_M     = 30,    -- Z extent of one slice of a fruit's state read (the #1037 slice)
+    PRESENCE_PER_STEP = 4,    -- fruit presence checks a frame step makes
+    GRID_MAX_POINTS  = 200,   -- the point-grid fallback: at most this many points a polygon
+    GRID_MIN_STEP_M  = 8,     -- and at least this spacing
+    -- The share of the residue one full pass leaves on the surface, per tillage class
+    -- (Missouri Extension G1650; Purdue AY-269).
+    TILL_SURFACE = { plough = 0.05, chisel = 0.60, disc = 0.45, subsoiler = 0.85, strip = 0.70 },
+}
+
+-- #1210 DISEASE CARRY-OVER. Between crops a pathogen survives as inoculum on residue (R),
+-- as resting structures in the soil (S), or only on a living plant (L, no record). A host
+-- end turns the disease pressure into a record that decays with the half-life H (months),
+-- that burial reduces for R pathogens, and that infects a later crop that is a host.
+-- hosts: "listed" = every crop whose DISEASE_REGISTRY list has this id; "same" = the same
+-- crop only (CROP_ALIAS names count as one crop); "group" = any crop that lists an id of
+-- the same group. H leaves about 12 % after the extension advice's host-free interval
+-- (Purdue BP-56, BP-84; Ohio State PLPATH-CER-07; CPN; AHDB; Manitoba; spec SF-A3 sec. 2).
+SoilConstants.DISEASE_CARRY = {
+    S             = 0.09,  -- inoculum infection, points per month per point of effective record
+    MAX_RECORDS   = 3,
+    DROP_BELOW    = 0.5,   -- a record below this amount is dropped
+    NAME_MIN      = 5,     -- a record of at least this effective amount names the onset
+    BURIED_ACTIVE = 0.1,   -- the buried share of residue that still releases spores
+    BAND_LOW      = 10,    -- effective amount below this: low
+    BAND_HIGH     = 25,    -- above this: high; between: moderate
+    HYBRID        = { cls = "R", h = 8, hosts = "hybrid" },
+    PATHOGENS = {
+        septoria_tritici  = { cls = "R", h = 6,   hosts = "listed" },
+        fhb               = { cls = "R", h = 8,   hosts = "listed" },
+        ergot             = { cls = "R", h = 4,   hosts = "listed", buriedDead = true },
+        stripe_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_rust         = { cls = "L", h = 0.5, hosts = "same" },
+        powdery_mildew    = { cls = "L", h = 0.5, hosts = "same" },
+        tan_spot          = { cls = "R", h = 10,  hosts = "listed" },
+        net_blotch        = { cls = "R", h = 10,  hosts = "same" },
+        ramularia         = { cls = "R", h = 3,   hosts = "same" },
+        crown_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_blotch       = { cls = "R", h = 4,   hosts = "same" },
+        nclb              = { cls = "R", h = 8,   hosts = "same" },
+        common_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        gray_leaf_spot    = { cls = "R", h = 8,   hosts = "same" },
+        sclerotinia_stem  = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        white_mold        = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        pod_rot           = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        sunflower_rust    = { cls = "R", h = 4,   hosts = "same" },
+        downy_mildew      = { cls = "S", h = 36,  hosts = "same" },
+        late_blight       = { cls = "L", h = 0.5, hosts = "same" },
+        early_blight      = { cls = "R", h = 8,   hosts = "same" },
+        cercospora_leaf   = { cls = "R", h = 8,   hosts = "same" },
+        frogeye           = { cls = "R", h = 8,   hosts = "same" },
+        phytophthora_root = { cls = "S", h = 36,  hosts = "same" },
+        asian_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        ascochyta_blight  = { cls = "R", h = 10,  hosts = "same" },
+        bean_anthracnose  = { cls = "R", h = 8,   hosts = "same" },
+        root_rot          = { cls = "S", h = 60,  hosts = "listed" },
+        verticillium_wilt = { cls = "R", h = 4,   hosts = "same" },
+        leaf_spot         = { cls = "R", h = 6,   hosts = "same" },
+        alfalfa_rust      = { cls = "L", h = 0.5, hosts = "same" },
+        clover_anthracnose = { cls = "R", h = 6,  hosts = "same" },
+        pasmo             = { cls = "R", h = 8,   hosts = "same" },
+        anthracnose       = { cls = "R", h = 6,   hosts = "same" },
+        rust              = { cls = "L", h = 0.5, hosts = "same" },
+        taro_leaf_blight  = { cls = "L", h = 0.5, hosts = "same" },
+        corm_rot          = { cls = "S", h = 36,  hosts = "same" },
+        early_leaf_spot   = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        late_leaf_spot    = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        peanut_rust       = { cls = "L", h = 0.5, hosts = "same" },
+    },
+    -- Crop names that are one crop for "same" (the registry keys several spellings).
+    CROP_ALIAS = {
+        peas = "pea", driedpeas = "pea", beans = "bean", greenbean = "bean",
+        pintobean = "bean", pintobeans = "bean", chickpeas = "chickpea", lentils = "lentil",
+        peanuts = "peanut", luzerne = "alfalfa", flax = "linseed",
+    },
+    -- Maize and sorghum residue always carries Fusarium graminearum for a later wheat (CPN FHB).
+    FHB_SOURCES = { maize = true, sorghum = true },
+}
 
 -- Crop family for the CD-10 hybrid count ruling (2026-08-01): ONE resistant complex per
 -- crop family, the default kept for everything else. The family is the right unit because
