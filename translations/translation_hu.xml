@@ -1488,6 +1488,8 @@
     <e k="sf_report_rotation_na" v="Nincs adat" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Egy segítő leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="abf38208" />
+    <e k="sf_target_ai_n_fixing" v="[EN] %s stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="9a3938b8" />
+    <e k="sf_target_ai_n_fixing_host" v="[EN] A helper stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="8f193282" />
     <e k="sf_target_failed_title" v="Célzott trágyázás" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="%d. tábla: a termék elfogyott, de a helyi N/P/K eredmény nincs megerősítve. A célzott automatika leállt; a kézi kijuttatás továbbra is elérhető." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Utolsó AUTO menet" eh="831631b1" />
@@ -1512,10 +1514,14 @@
     <e k="sf_tgt_r_cultivation" v="AUTO szünetel: kultivátoron nincs cél" eh="5aeeefac" />
     <e k="sf_tgt_r_source_contract" v="AUTO szünetel: nem támogatott ellátási mód" eh="0655193b" />
     <e k="sf_tgt_r_doubled" v="AUTO szünetel: dupla adag bekapcsolva" eh="b5c9c45a" />
+    <e k="sf_tgt_r_n_fixing" v="[EN] AUTO paused: the crop fixes its own nitrogen" eh="2f3ea126" />
     <e k="sf_tgt_r_priming" v="AUTO: munkasáv előkészítése" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="Kézi kijuttatáshoz kapcsold ki az AUTO-t." eh="2c00e211" />
     <e k="sf_tgt_n_manual_key" v="Nyomd meg: %s, és kapcsold ki az AUTO-t a kézi kijuttatáshoz." eh="1f1a4b7f" />
     <e k="sf_tgt_n_manual_bind" v="Rendelj billentyűt ehhez: %s a Vezérlés menüben az AUTO kikapcsolásához." eh="97cdc551" />
+    <e k="sf_tgt_n_n_fixing" v="[EN] To apply anyway, turn AUTO off." eh="7b48f8d0" />
+    <e k="sf_tgt_n_n_fixing_key" v="[EN] To apply anyway, press %s to turn AUTO off." eh="a188cdce" />
+    <e k="sf_tgt_n_n_fixing_bind" v="[EN] To apply anyway, assign a key to %s in Controls and turn AUTO off." eh="b80d71c0" />
     <e k="sf_tgt_n_unknown_ground" v="Nincs talajmérés a keret alatt." eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="A keret túlnyúlik a térkép szélén." eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="Első keretvonal, nincs terhelés." eh="3624faad" />

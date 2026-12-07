@@ -982,6 +982,8 @@ local EXPECT = {
   SOURCE_CONTRACT_UNAVAILABLE = { "sf_tgt_r_source_contract" },
   DOUBLED_AMOUNT_ACTIVE       = { "sf_tgt_r_doubled" },
   FOOTPRINT_PRIMING           = { "sf_tgt_r_priming", "sf_tgt_n_priming" },
+  -- #1192: the AUTO-off note (the bench reads no key binding: the plain note)
+  N_FIXING_CROP               = { "sf_tgt_r_n_fixing", "sf_tgt_n_n_fixing" },
 }
 group(function()
   local seen, distinct, fallback = {}, true, false
@@ -998,8 +1000,9 @@ group(function()
     seen[rendered] = true
     if EN[v.line] == fallbackLine or EN[v.line] == nil then fallback = true end
   end
-  T.eq("T15c [reached] the core names fifteen reasons (BARE_GROUND, #1182)", #TargetNutrientCore.REASON_ORDER, 15)
-  T.ok("T16 NAMED: the fifteen rendered texts are pairwise distinct", distinct)
+  T.eq("T15c [reached] the core names sixteen reasons (BARE_GROUND, #1182; N_FIXING_CROP, #1192)",
+       #TargetNutrientCore.REASON_ORDER, 16)
+  T.ok("T16 NAMED: the sixteen rendered texts are pairwise distinct", distinct)
   T.eq("T17 NAMED: none falls to the generic unavailable line or a missing key", fallback, false)
   local notes, sameLine = {}, true
   for _, s in ipairs({ "SHORT_BINDING", "SHORT_HARDWARE", "SHORT_SUPPLY", "SHORT_QUANTIZED" }) do
@@ -1589,7 +1592,7 @@ end)
 -- =====================================================================
 group(function()
   local keys = hudKeys()
-  T.eq("X0 the block reads 50 keys (from the module's own tables)", #keys, 50)
+  T.eq("X0 the block reads 51 keys (from the module's own tables; #1192 added the N-fixing line)", #keys, 51)
   for _, l in ipairs(LANGS) do
     local missing = {}
     for _, k in ipairs(keys) do if LANG[l][k] == nil then missing[#missing + 1] = k end end

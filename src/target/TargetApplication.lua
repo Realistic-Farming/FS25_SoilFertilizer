@@ -41,6 +41,7 @@ TA.MIN_TRAVEL         = 0.05    -- metres of forward movement that count as a sw
 TA.WIDTH_TOLERANCE    = 0.05    -- a width change beyond 5 % re-primes
 TA.REMOVAL_TOLERANCE  = 1e-4    -- litres: a removal shorter than this is short
 TA.AI_MESSAGE_NAME    = "SOIL_TARGET_BOUNDARY"
+TA.AI_MESSAGE_N_FIXING_NAME = "SOIL_TARGET_N_FIXING"   -- #1192
 TA.CELL_CACHE_LIMIT   = 20000   -- classified cells kept per vehicle across closures
 
 -- Reasons that never count toward the helper's no-progress stop (section 3).
@@ -72,6 +73,7 @@ function TA.new(soilSystem)
     self.lastPauseByField = {}   -- fieldId -> { result, at, fieldCrop }: display only (PDA), never saved
     self.epochCounter = 0
     self.aiMessageClass = nil
+    self.aiNFixingMessageClass = nil
     return self
 end
 
@@ -598,6 +600,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
             return soilSystem.fieldData ~= nil and soilSystem.fieldData[farmlandId] ~= nil
         end,
         cropKeyFor = function(desc) return self:cropKeyForDesc(desc) end,
+        nExemptFor = TA.nExemptFor,
     })
     caches.cellCount = (caches.cellCount or 0) + (verdict.newCells or 0)
     local build = not verdict.accepted and TA.bareBuildEligible(verdict, profile)
@@ -605,6 +608,15 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         local fieldId, fruitIndex, cropKey = TA.refusalIdentity(verdict)
         return refusedPlan(fillTypeIndex, verdict.state, verdict.reasons, { clearAnchor = true, geometry = geometry,
             fieldId = fieldId, fruitIndex = fruitIndex, cropKey = cropKey })
+    end
+    -- [#1192] Soybean or pea stands under the width: a product that carries N and is not a
+    -- mineral P/K product pauses (TA.nFixingPauses), before the priming return, so every cycle
+    -- pauses and no anchor is kept.
+    local nExempt = verdict.accepted == true and verdict.nExempt == true
+    if nExempt and TA.nFixingPauses(profile) then
+        return refusedPlan(fillTypeIndex, C.STATE.INACTIVE, { C.REASON.N_FIXING_CROP }, { clearAnchor = true,
+            geometry = geometry, fieldId = verdict.farmlandId, fruitIndex = verdict.fruitIndex,
+            cropKey = verdict.cropKey })
     end
     if reprime then
         return refusedPlan(fillTypeIndex, C.STATE.INACTIVE, { C.REASON.FOOTPRINT_PRIMING },
@@ -634,7 +646,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         quadArea = quadArea, travel = travel, fieldId = fieldId,
         fruitIndex = (not build) and verdict.fruitIndex or nil,
         cropKey = (not build) and verdict.cropKey or nil, sourceMode = sourceMode, supply = supply, profile = profile,
-        build = build or nil,
+        build = build or nil, nExempt = nExempt or nil,
     }
 
     local predThis = 0
@@ -670,10 +682,11 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         needs[n] = math.max(0, wins[n].aim - readings[n])
         coefs[n] = profile[n] or 0
     end
-    -- Pre-plant build: no N need, and the product's N never binds the dose. The product's N
-    -- still lands in the soil (writeFootprint writes with coefs), only the dose ignores it.
+    -- Pre-plant build, or a mineral P/K product over standing soybean or pea (#1192): no N
+    -- need, and the product's N never binds the dose. The product's N still lands in the soil
+    -- (writeFootprint writes with coefs), only the dose ignores it.
     local bindCoefs = coefs
-    if build then
+    if build or nExempt then
         needs.N = 0
         bindCoefs = { N = 0, P = coefs.P, K = coefs.K }
     end
@@ -726,6 +739,30 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
 end
 
 TA.BUILD_REASONS = { BARE_GROUND = true, UNSUPPORTED_CROP = true }
+
+--- [#1192] The witness's standing test for one cell: soybean or pea from emergence to the last
+--- harvest-ready state (NExempt, the one read every Soil user shares).
+function TA.nExemptFor(desc, growthState)
+    return NExempt ~= nil and type(NExempt.isStanding) == "function" and NExempt.isStanding(desc, growthState) == true
+end
+
+--- [#1192] Over standing soybean or pea, the products AUTO pauses: every product that carries
+--- N and is not a mineral P/K product (urea, UAN, AN, AMS, anhydrous; the organic products; the
+--- products with N, P and K all three). A mineral P/K product, and a product with no N, doses
+--- to P and K only: N is not counted on that pass. The owner's decision 4 on #1192.
+function TA.nFixingPauses(profile)
+    if type(profile) ~= "table" or not (C.finite(profile.N) and profile.N > 0) then return false end
+    return not TA.isBuildProduct(profile)
+end
+
+--- [#1192] True when a result or plan carries the N-fixing reason.
+function TA.hasNFixingReason(r)
+    if type(r) ~= "table" then return false end
+    for _, x in ipairs(r.reasons or {}) do
+        if x == C.REASON.N_FIXING_CROP then return true end
+    end
+    return false
+end
 
 --- [#1182 pre-plant build] The player setting (preplantBuild, on by default). A settings
 --- table with no key (a save from before the setting) reads as on, the default; no settings
@@ -1154,9 +1191,12 @@ function TA:finishWithoutCredit(sprayer, cycle)
         self:advanceAnchor(st, plan)
     end
 
-    local stop = false
+    local stop, nFixing = false, false
     if isAIActive(sprayer) then
-        stop = self:updateGuard(st, sprayer, plan, primaryProgress(sprayer))
+        -- [#1192] a helper over standing soybean or pea with a product AUTO pauses there stops
+        -- at once, with its own message: every cycle on this ground would pause the same way
+        nFixing = plan.refused == true and TA.hasNFixingReason(plan)
+        stop = self:updateGuard(st, sprayer, plan, primaryProgress(sprayer)) or nFixing
     else
         st.guard.blocked = false
     end
@@ -1166,7 +1206,12 @@ function TA:finishWithoutCredit(sprayer, cycle)
     else
         self:setResult(st, plan, nil)
     end
-    if stop then self:stopHelper(sprayer, plan) end
+    if stop then
+        -- the N-fixing stop is not the guard's own two-cycle stop: clear the guard, so the
+        -- helper's next job starts with no refusal counted
+        if nFixing then st.guard = { key = nil, blocked = false } end
+        self:stopHelper(sprayer, plan, nFixing)
+    end
 end
 
 function TA:advanceAnchor(st, plan)
@@ -1201,8 +1246,9 @@ function TA:classify(plan, litres, perNutrient, zeroDose)
             knowledgeState = C.KNOWLEDGE.KNOWN,
             requestedDelta = rec.requested, usefulDelta = rec.useful,
         }
-        -- a pre-plant build has no N target: N is reported, never counted short
-        local counted = not (plan.build and n == "N")
+        -- a pre-plant build, and a pass over standing soybean or pea (#1192), has no N
+        -- target: N is reported, never counted short
+        local counted = not ((plan.build or plan.nExempt) and n == "N")
         if counted and post < win.lower then
             allReached = false
             if postRequested >= win.lower then
@@ -1229,6 +1275,8 @@ function TA:classify(plan, litres, perNutrient, zeroDose)
     for _, s in ipairs(C.PRECEDENCE) do
         if flags[s] and s ~= state then reasons[#reasons + 1] = s end
     end
+    -- [#1192] the outcome's marker: N was not a target (an outcome, so never a refusal shown)
+    if plan.nExempt then reasons[#reasons + 1] = C.REASON.N_FIXING_CROP end
     return { state = state, reasons = reasons, nutrients = nutrients, flags = flags }
 end
 
@@ -1356,41 +1404,73 @@ function SoilTargetBoundaryAIMessage:getI18NText()
     return g_i18n:getText("sf_target_ai_boundary")
 end
 
---- Register the Soil boundary message class on THIS peer. Called on every peer
---- after the mission's AIMessageManager:loadMapData, in the same place each time,
---- because AIJobStopEvent sends the class index (AIMessageManager.lua:76-107).
-function TA:registerAIMessage()
-    self.aiMessageClass = nil
-    local mgr = g_currentMission and g_currentMission.aiMessageManager
-    if mgr == nil or type(mgr.registerMessage) ~= "function" or boundaryMessageMt() == nil then return false end
-    if type(mgr.getMessageIndex) == "function" then
-        local okIdx, idx = pcall(mgr.getMessageIndex, mgr, SoilTargetBoundaryAIMessage.new())
-        if okIdx and idx ~= nil then
-            self.aiMessageClass = SoilTargetBoundaryAIMessage
-            return true
-        end
+-- [#1192] The helper's stop over standing soybean or pea: its own message, the same shape.
+-- Its helpers live on the class table, not in file locals (the test runner loads several
+-- source files into one chunk, which allows at most 200 locals).
+SoilTargetNFixingAIMessage = SoilTargetNFixingAIMessage or {}
+
+function SoilTargetNFixingAIMessage.classMt()
+    if SoilTargetNFixingAIMessage._mt == nil and AIMessage ~= nil then
+        SoilTargetNFixingAIMessage._mt = Class(SoilTargetNFixingAIMessage, AIMessage)
     end
-    local ok, entry = pcall(mgr.registerMessage, mgr, TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage)
-    if ok and entry ~= nil then
-        self.aiMessageClass = SoilTargetBoundaryAIMessage
-        return true
-    end
-    return false
+    return SoilTargetNFixingAIMessage._mt
 end
 
-function TA:stopHelper(sprayer, plan)
+function SoilTargetNFixingAIMessage.new(customMt)
+    local mt = customMt or SoilTargetNFixingAIMessage.classMt()
+    if AIMessage == nil or mt == nil then return nil end
+    return AIMessage.new(mt)
+end
+
+function SoilTargetNFixingAIMessage:getI18NText()
+    return g_i18n:getText("sf_target_ai_n_fixing")
+end
+
+--- Register one message class on this peer: already known (a second call), or new.
+function TA.registerMessageClass(mgr, name, class)
+    if type(mgr.getMessageIndex) == "function" then
+        local okIdx, idx = pcall(mgr.getMessageIndex, mgr, class.new())
+        if okIdx and idx ~= nil then return true end
+    end
+    local ok, entry = pcall(mgr.registerMessage, mgr, name, class)
+    return ok and entry ~= nil
+end
+
+--- Register the Soil message classes on THIS peer: the boundary message, then the N-fixing
+--- message (#1192), always in this order. Called on every peer after the mission's
+--- AIMessageManager:loadMapData, in the same place each time, because AIJobStopEvent sends
+--- the class index (AIMessageManager.lua:76-107). Returns the boundary class's result.
+function TA:registerAIMessage()
+    self.aiMessageClass = nil
+    self.aiNFixingMessageClass = nil
+    local mgr = g_currentMission and g_currentMission.aiMessageManager
+    if mgr == nil or type(mgr.registerMessage) ~= "function" or boundaryMessageMt() == nil then return false end
+    local boundary = TA.registerMessageClass(mgr, TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage)
+    if boundary then self.aiMessageClass = SoilTargetBoundaryAIMessage end
+    if SoilTargetNFixingAIMessage.classMt() ~= nil
+       and TA.registerMessageClass(mgr, TA.AI_MESSAGE_N_FIXING_NAME, SoilTargetNFixingAIMessage) then
+        self.aiNFixingMessageClass = SoilTargetNFixingAIMessage
+    end
+    return boundary
+end
+
+--- Stop the helper's job. `nFixing` (#1192) picks the N-fixing message over the boundary one.
+function TA:stopHelper(sprayer, plan, nFixing)
     local root = sprayer.rootVehicle or sprayer
     if root == nil or type(root.stopCurrentAIJob) ~= "function" then return end
     local message
-    if self.aiMessageClass ~= nil then
-        message = self.aiMessageClass.new()
+    local class = self.aiMessageClass
+    local hostKey = "sf_target_ai_boundary_host"
+    if nFixing then class, hostKey = self.aiNFixingMessageClass, "sf_target_ai_n_fixing_host" end
+    if class ~= nil then
+        message = class.new()
     elseif AIMessageErrorUnknown ~= nil then
         -- registration failed: the native registered class, and the host reason shown
         message = AIMessageErrorUnknown.new()
         local ss = self.soilSystem
         if ss ~= nil and type(ss.showNotification) == "function" then
             pcall(function()
-                ss:showNotification(g_i18n:getText("sf_target_failed_title"), g_i18n:getText("sf_target_ai_boundary_host"))
+                ss:showNotification(g_i18n:getText("sf_target_failed_title"), g_i18n:getText(hostKey))
             end)
         end
     end

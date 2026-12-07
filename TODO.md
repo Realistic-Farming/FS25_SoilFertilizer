@@ -571,3 +571,15 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## AUTO over standing soybean and pea (#1192) (2026-12-06)
+
+- [x] `TargetFootprint.witness` marks the width when one accepted, living cell is soybean or pea that stands (`NExempt.isStanding`, option `nExemptFor`).
+- [x] `TargetApplication.buildPlan`: before the priming return, a product that `TA.nFixingPauses` names is refused with the new reason `N_FIXING_CROP` (INACTIVE, the anchor cleared). A mineral P/K product (`TA.isBuildProduct`) runs with N need 0 and no N in the binding coefficients; `classify` does not count N, and the outcome carries `N_FIXING_CROP` as a marker.
+- [x] `SoilTargetNFixingAIMessage`, registered after the boundary message on every peer. `finishWithoutCredit` stops an AI helper at once on the pause and clears the no-progress guard.
+- [x] `SoilHUD`: the line, the AUTO-off note (live key, unbound action, plain), no N row on an exempt outcome. Six new strings; English in `translation_en.xml`, `[EN] ...` placeholders in the 26 other files until the translations are written.
+- [x] `src/NExempt.lua`, `SoilConstants.N_EXEMPT_CROPS` and its `source` line are byte-identical to #1192's core change, so both merge with no conflict.
+- [x] In game (automated, single player, 2026-12-07): the urea pauses on soybean state 4 and 2 and pea state 3, the MAP dose, the two controls and the HUD fit. Development fails the pause cases.
+- [~] Owed: multiplayer on two machines (the reason travels as a string in the existing result event; the message index is the engine's).
+- [~] Owed: the helper stop and a contract field in game. The helper in the test was stopped at the field edge by the existing boundary stop on both builds, before it reached the crop; the save generated no fertilizing mission.
+- [ ] Open, out of this change: Smart Sensor, variable rate, See and Spray and the FarmTablet follow in their own changes. `TargetApplication.lua` (1689 lines) and `SoilHUD.lua` (3271 lines) were over the 1500-line rule before this change; this change adds about 80 and 30 lines to them.

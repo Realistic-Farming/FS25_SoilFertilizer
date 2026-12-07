@@ -559,3 +559,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-06: AUTO over standing soybean and pea: N products pause, MAP and DAP dose to P and K (#1192)
+
+- [x] Over ground where soybean or pea stands (emergence, growth state 2, to the last harvest-ready state), AUTO pauses every product that carries N and is not a mineral P or K product: urea, UAN, AN, AMS, anhydrous, the base-game fertilizers, polifoska, manure, slurry, digestate and the other organic products. The HUD says "AUTO paused: the crop fixes its own nitrogen" and names only the key that turns AUTO off. Nothing is bought, drawn or painted.
+- [x] MAP, DAP, their liquid forms, starter and potash dose to the P and K need only. N is not a target there and never sets the dose; the N the product carries still goes into the soil. The last-pass rows in the HUD show no N row for that pass.
+- [x] A helper (AI worker) with a paused product stops at once with its own message. With MAP or DAP it drives on and doses.
+- [x] A sown soybean or pea that is not up yet (state 1), green beans, every other crop, bare ground and stubble: AUTO works as before.
+- [x] Bar: `SF-1192-legume_auto_test.lua` (146 assertions; development with the shared crop test fails 64 of them; full suite 11378 assertions, 0 failed). `mutate_sf1192_auto.py` killed 24 of 24 mutants.
+- [x] In game, single player, automated, build `c1b48c59` against `development` `c03fc5eb` (2026-12-07): urea over soybean at state 4 and at state 2 and over pea at state 3 pauses with the new line and note, tank, N map and spray level unchanged (development doses N on all three); liquid MAP doses to P with the N it carries (N/P delta 0.02697), the marker and no N row; soybean at state 1 and wheat dose N as before. The new line and notes fit the HUD panel at all three font sizes with no shrink.
+- [~] Not proved: multiplayer between two machines; the helper stop in game (the test's helper was stopped at the field edge by the existing boundary stop on both builds before it reached the crop); a contract field in game (the save generated no fertilizing mission).

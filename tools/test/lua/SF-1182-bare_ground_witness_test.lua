@@ -214,8 +214,9 @@ T.eq("O6 bare ground comes before overlap", primary({ "CELL_OVERLAP", "BARE_GROU
 local inOrder, inDisplay = 0, 0
 for _, r in ipairs(C.REASON_ORDER) do if r == "BARE_GROUND" then inOrder = inOrder + 1 end end
 for _, r in ipairs(C.REASON_DISPLAY_ORDER) do if r == "BARE_GROUND" then inDisplay = inDisplay + 1 end end
+-- #1192 appended N_FIXING_CROP after it: BARE_GROUND keeps its place, fifteenth
 T.eq("O7 BARE_GROUND is in the wire order once, and appended (older entries keep their place)",
-     inOrder .. "/" .. tostring(C.REASON_ORDER[#C.REASON_ORDER]), "1/BARE_GROUND")
+     inOrder .. "/" .. tostring(C.REASON_ORDER[15]), "1/BARE_GROUND")
 T.eq("O8 and in the display order once", inDisplay, 1)
 T.eq("O9 the two orders name the same reasons", #C.REASON_ORDER, #C.REASON_DISPLAY_ORDER)
 

@@ -2553,6 +2553,8 @@ SoilHUD.TARGET_REASON_COPY = {
     CULTIVATION_NO_TARGET       = { line = "sf_tgt_r_cultivation", tone = "paused" },
     SOURCE_CONTRACT_UNAVAILABLE = { line = "sf_tgt_r_source_contract", tone = "paused" },
     DOUBLED_AMOUNT_ACTIVE       = { line = "sf_tgt_r_doubled", tone = "paused" },
+    -- #1192: soybean or pea stands; the note (the AUTO-off key) is chosen per frame
+    N_FIXING_CROP               = { line = "sf_tgt_r_n_fixing", tone = "paused" },
     -- the first boom line is observed, not a paid pass, and not a refusal (no notice)
     FOOTPRINT_PRIMING           = { line = "sf_tgt_r_priming", note = "sf_tgt_n_priming", tone = "neutral", notRefusal = true },
 }
@@ -2565,6 +2567,11 @@ SoilHUD.TARGET_MANUAL_HINT = "sf_tgt_n_manual"
 SoilHUD.TARGET_MANUAL_HINT_KEY  = "sf_tgt_n_manual_key"
 SoilHUD.TARGET_MANUAL_HINT_BIND = "sf_tgt_n_manual_bind"
 SoilHUD.TARGET_NO_CROP = { UNSUPPORTED_CROP = true, BARE_GROUND = true }
+-- #1192: the N-fixing pause's note names only the way to turn AUTO off, never manual
+-- application: the same three-way choice as the manual hint.
+SoilHUD.TARGET_N_FIXING_HINT      = "sf_tgt_n_n_fixing"
+SoilHUD.TARGET_N_FIXING_HINT_KEY  = "sf_tgt_n_n_fixing_key"
+SoilHUD.TARGET_N_FIXING_HINT_BIND = "sf_tgt_n_n_fixing_bind"
 
 --- True when every reason the result carries is a no-crop reason (and it carries one).
 function SoilHUD.isNoCropOnly(r)
@@ -2576,24 +2583,43 @@ function SoilHUD.isNoCropOnly(r)
     return true
 end
 
---- The manual hint's key and argument: the live key when there is one, the Controls entry
+--- An AUTO-off hint's key and argument: the live key when there is one, the Controls entry
 --- when the action is unbound, the plain hint when the binding cannot be read.
 ---@return string key, string|nil arg
-function SoilHUD.manualHint()
+function SoilHUD.autoOffHint(plain, withKey, withBind)
     if SoilLiveHint == nil or type(SoilLiveHint.chordKind) ~= "function" then
-        return SoilHUD.TARGET_MANUAL_HINT, nil
+        return plain, nil
     end
     local ok, chord, kind = pcall(SoilLiveHint.chordKind, "SF_TOGGLE_AUTO")
     if ok and kind == "live" and type(chord) == "string" and chord ~= "" then
-        return SoilHUD.TARGET_MANUAL_HINT_KEY, chord
+        return withKey, chord
     end
     if ok and kind == "unassigned" and g_i18n ~= nil then
         local okName, name = pcall(g_i18n.getText, g_i18n, "input_SF_TOGGLE_AUTO")
         if okName and type(name) == "string" and name ~= "" then
-            return SoilHUD.TARGET_MANUAL_HINT_BIND, name
+            return withBind, name
         end
     end
-    return SoilHUD.TARGET_MANUAL_HINT, nil
+    return plain, nil
+end
+
+--- The manual hint (no growing crop).
+function SoilHUD.manualHint()
+    return SoilHUD.autoOffHint(SoilHUD.TARGET_MANUAL_HINT, SoilHUD.TARGET_MANUAL_HINT_KEY, SoilHUD.TARGET_MANUAL_HINT_BIND)
+end
+
+--- [#1192] The N-fixing pause's note: how to turn AUTO off, and nothing about manual work.
+function SoilHUD.nFixingHint()
+    return SoilHUD.autoOffHint(SoilHUD.TARGET_N_FIXING_HINT, SoilHUD.TARGET_N_FIXING_HINT_KEY,
+        SoilHUD.TARGET_N_FIXING_HINT_BIND)
+end
+
+--- [#1192] True when the result carries the N-fixing reason (on an outcome: N was not a target).
+function SoilHUD.hasNFixingReason(r)
+    for _, x in ipairs(type(r) == "table" and r.reasons or {}) do
+        if x == "N_FIXING_CROP" then return true end
+    end
+    return false
 end
 
 -- A closed footprint's outcome. The four shortfalls share a line and name their kind
@@ -2680,6 +2706,8 @@ function SoilHUD.targetViewForResult(r, confirmed)
         view.line, view.note, view.tone, view.reason = c.line, c.note, c.tone, reason
         if SoilHUD.isNoCropOnly(shown) and not final then
             view.note, view.noteArg = SoilHUD.manualHint()
+        elseif reason == "N_FIXING_CROP" and not final then
+            view.note, view.noteArg = SoilHUD.nFixingHint()
         end
         return view
     end
@@ -2747,6 +2775,8 @@ function SoilHUD.formatTargetRows(view)
     -- row (the build has no N target, so an N window and relationship would mislead)
     local build = TargetApplication ~= nil and TargetApplication.isBuildOutcome ~= nil
         and TargetApplication.isBuildOutcome(r)
+    -- #1192: a pass over standing soybean or pea has no N target either: no N row
+    local noNRow = build or SoilHUD.hasNFixingReason(r)
     if build then
         rows[#rows + 1] = { text = string.format(tgt.text(K.passBuild), tgt.productTitle(r),
             tostring(r.fieldId or "?")), tone = "detail" }
@@ -2762,7 +2792,7 @@ function SoilHUD.formatTargetRows(view)
         local ppmTable = SoilConstants.PPM_DISPLAY or {}
         for _, n in ipairs(tgt.NUTRIENTS) do
             local x = r.nutrients and r.nutrients[n]
-            if x ~= nil and not (build and n == "N") then
+            if x ~= nil and not (noNRow and n == "N") then
                 local ppm = ppmTable[n] or 1
                 local value = tgt.finite(x.after) and x.after or x.reading
                 local relKey = SoilHUD.TARGET_REL_COPY[x.relationship] or SoilHUD.TARGET_REL_COPY.UNDETERMINED

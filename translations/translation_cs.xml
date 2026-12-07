@@ -1495,6 +1495,8 @@
     <e k="sf_sensor_state_on" v="开" eh="90651ebe" />
     <e k="sf_target_ai_boundary" v="%s 已停止：在混合、禁止或未知的地块上，目标施肥已暂停。仍可手动施用。" eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="一名帮工已停止：在混合、禁止或未知的地块上，目标施肥已暂停。仍可手动施用。" eh="abf38208" />
+    <e k="sf_target_ai_n_fixing" v="[EN] %s stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="9a3938b8" />
+    <e k="sf_target_ai_n_fixing_host" v="[EN] A helper stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="8f193282" />
     <e k="sf_target_failed_title" v="目标施肥" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="%d号田地：产品已消耗，但本地 N/P/K 结果未确认。目标自动已停止；仍可手动施用。" eh="29d18403" />
     <e k="sf_tgt_title_last" v="上次自动作业" eh="831631b1" />
@@ -1519,10 +1521,14 @@
     <e k="sf_tgt_r_cultivation" v="自动已暂停：中耕机没有目标" eh="5aeeefac" />
     <e k="sf_tgt_r_source_contract" v="自动已暂停：不支持的供给方式" eh="0655193b" />
     <e k="sf_tgt_r_doubled" v="自动已暂停：双倍用量已开启" eh="b5c9c45a" />
+    <e k="sf_tgt_r_n_fixing" v="[EN] AUTO paused: the crop fixes its own nitrogen" eh="2f3ea126" />
     <e k="sf_tgt_r_priming" v="自动：正在准备作业轨迹" eh="bfe46686" />
     <e k="sf_tgt_n_manual" v="关闭自动即可手动施用。" eh="2c00e211" />
     <e k="sf_tgt_n_manual_key" v="按 %s 关闭自动即可手动施用。" eh="1f1a4b7f" />
     <e k="sf_tgt_n_manual_bind" v="在控制设置中为 %s 分配按键以关闭自动。" eh="97cdc551" />
+    <e k="sf_tgt_n_n_fixing" v="[EN] To apply anyway, turn AUTO off." eh="7b48f8d0" />
+    <e k="sf_tgt_n_n_fixing_key" v="[EN] To apply anyway, press %s to turn AUTO off." eh="a188cdce" />
+    <e k="sf_tgt_n_n_fixing_bind" v="[EN] To apply anyway, assign a key to %s in Controls and turn AUTO off." eh="b80d71c0" />
     <e k="sf_tgt_n_unknown_ground" v="喷杆下没有土壤读数。" eh="9d8939c7" />
     <e k="sf_tgt_n_outside_map" v="喷杆超出了地图边缘。" eh="f31aa300" />
     <e k="sf_tgt_n_priming" v="第一条喷杆线，未计费。" eh="3624faad" />
