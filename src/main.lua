@@ -122,6 +122,9 @@ source(modDirectory .. "src/config/Constants.lua")
 -- module (HookManager's spray lists, the fungicide path) sees a complete picture.
 source(modDirectory .. "src/config/SoilBlends.lua")
 source(modDirectory .. "src/utils/DurationScaling.lua")
+-- [#1192] The one read of "soybean or pea": the yield rule, the field flag and the machines read it.
+-- After Constants (it reads SoilConstants.N_EXEMPT_CROPS at call time), before every user.
+source(modDirectory .. "src/NExempt.lua")
 source(modDirectory .. "src/config/SoilCropTuning.lua")
 source(modDirectory .. "src/config/SettingsSchema.lua")
 source(modDirectory .. "src/integrations/OptionScalingResolver.lua")
