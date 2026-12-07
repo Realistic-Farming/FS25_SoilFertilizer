@@ -571,3 +571,10 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Player tools follow standing soybean and pea (#1192) (2026-12-06)
+
+- [x] `HookManager.nExemptAtWorld(x, z)`: `NExempt.isStanding` on the fruit and growth state at a world point. Smart Sensor and variable rate call it at the section centre; See and Spray pass 3 calls it at the read point, through `SFNozzleEffects.nExemptAt`, after every other criterion.
+- [x] `calculateAutoRateIndex` reads `fieldData.nitrogenExempt`: N leaves the weights; an N-only product returns nil, so `updateAutoRates` holds the index.
+- [~] Owed: multiplayer and a dedicated server.
+- [ ] Known gaps: a wheel track inside the crop reads as cut (state 9), so a See and Spray nozzle in line with a track can open; on a half-cut field the screens (field-centre flag) and the tools (per point) can disagree; variable rate weights are stored under the root vehicle id and read under the sprayer id, so a trailed or mounted sprayer does not use them (not part of this change).
