@@ -576,3 +576,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Insecticide on a field with no crop does nothing. The base-game oat gets its 0.7 multiplier. The field dialog shows the carry-over under the pest row.
 - [x] Bar: `SF-A3-pest_carryover_spec_test.lua` (111 assertions) and the B16 rows of the two stream round-trip bars. Mutants: `mutate_sf_a3_pest_carryover.py`, 38 of 38 killed.
 - [~] Not proved: multiplayer on two machines. No rotation reaches the first pest yield tier until the pest growth change.
+## 2026-12-07: pests grow in season and cost yield by the season's damage (proposal #1216)
+
+- [x] Under a living crop, pest pressure grows with the day's temperature, the crop stage, natural enemies, rain (it slows growth) and a regional pest year (low, normal or bad per crop group, rolled once a year from a saved seed). 20 is the spray threshold of the crop's key pest. In a normal year most fields stay below 20. The crop multiplier table (oat 0.7 and the rest) is gone: the crop's group sets the model.
+- [x] The yield loss is the damage of the whole season, shown in the field detail dialog as "Pest damage this season: about -X%". It applies at the first cut on the spatial and the fallback harvest path; a contract field and a field with nutrient cycles off lose nothing to pests.
+- [x] An insecticide pass kills most of the pests at once (60 to 90% by crop) and protects the crop for one third of a game month at every month length. It also kills natural enemies, so spraying by the calendar costs more than spraying at the threshold. Damage already done stays.
+- [x] Bars: `SF-A3-pest_growth_model_spec_test.lua`, `_spray_`, `_cut_`, `_stream_`, `_carry_` and `_longrun_` (916 assertions; the long run checks six-year cases against the design simulator). `mutate_sf_a3_pest_growth.py`: counts in the PR.
+- [~] Not proved: No in-game run yet. Multiplayer on two machines.

@@ -92,15 +92,19 @@ local function newField(s, fid, over)
   return f
 end
 
--- The crop multipliers the spec names (oat 0.7 is B14; the others are today's table).
-SPEC_MULT = { maize = 1.2, soybean = 1.3, oat = 0.7, wheat = 0.8 }
-
---- One day of pest growth under a host at the given pressure (no rain).
-local function growth(crop, pressure, season)
-  local rate = (pressure < pp.LOW and pp.GROWTH_RATE_LOW) or (pressure < pp.MEDIUM and pp.GROWTH_RATE_MID)
-    or (pressure < pp.HIGH and pp.GROWTH_RATE_HIGH) or pp.GROWTH_RATE_PEAK
-  local sm = ({ pp.SEASONAL_SPRING, pp.SEASONAL_SUMMER, pp.SEASONAL_FALL, pp.SEASONAL_WINTER })[season or 2]
-  return rate * sm * SPEC_MULT[crop] / ENV.daysPerPeriod
+--- The pressure after one pass of the in-season pest model (SF-A3 pest growth), on a
+--- scratch copy of the growth state, with the sys's own batch temperature and rain.
+--- st: own (the field's own population), gen (pestGeneralist), E (natural enemies,
+--- 0.5 at a host start), field (for the crop stage the host read left on it).
+--- The rows that use it prove where the pass started (the carry-over picked up or not);
+--- the growth itself is pinned by the SF-A3-pest_growth_* bars.
+local function modelPass(s, crop, st)
+  local c = { pestPressure = (st.own or 0) + (st.gen or 0), pestGeneralist = st.gen or 0,
+              pestEnemies = st.E or 0.5, pestInjury = 0, pestInjuryFruit = string.lower(crop),
+              insecticideMonthsLeft = 0, pestHostMonths = 0,
+              hostGrowthState = st.field and st.field.hostGrowthState, hostMinHarvestState = st.field and st.field.hostMinHarvestState }
+  s:_pestGrow(c, string.lower(crop), 1 / ENV.daysPerPeriod, s:_pestStageU(c, string.lower(crop)))
+  return c.pestPressure, c.pestGeneralist
 end
 
 --- A field with a living host of `crop` read on one pass (host start), at `pressure`.
@@ -160,7 +164,8 @@ do
   W.paint(3, "MAIZE", 1.0, 0)
   W.day(s, 3, f)
   T.near("B3: maize after it starts at 10 (one day of decay), plus one day of maize growth",
-         f.pestPressure, 10 * decay + growth("maize", 10 * decay), 1e-6)
+         f.pestPressure, (modelPass(s, "MAIZE", { own = 10 * decay, field = f })), 1e-6)
+  T.ok("B3: ...it grew from the carry-over, not from 0 (above 10 x decay)", f.pestPressure > 10 * decay)
   T.eq("B3: ...and the carry-over is used up", f.pestCarryAmount, nil)
 
   local s2 = newSys()
@@ -169,8 +174,11 @@ do
   W.day(s2, 4, g); W.day(s2, 4, g)
   W.paint(4, "SOYBEAN", 1.0, 0)
   W.day(s2, 4, g)
-  T.near("B3: soybean after it starts at 2 (a fifth, one day of decay), plus soybean growth",
-         g.pestPressure, 2 * decay + growth("soybean", 2 * decay), 1e-6)
+  -- SF-A3 pest growth: another group's fifth is the generalist part (it does not multiply)
+  local wantP, wantGen = modelPass(s2, "SOYBEAN", { gen = 2 * decay, field = g })
+  T.near("B3: soybean after it starts at 2 (a fifth, one day of decay) in pestGeneralist, plus soybean growth",
+         g.pestPressure, wantP, 1e-6)
+  T.near("B3: ...the fifth is the generalist part, halving each month", g.pestGeneralist, wantGen, 1e-9)
   T.near("B3: ...and the carry-over stays at 10 (minus one day of decay)",
          CARRY(s2, g), 10 * decay, 1e-6)
   T.eq("B3: ...still of the maize group", g.pestCarryGroup, "maize")
@@ -345,8 +353,10 @@ do
   W.day(s, 23, f)                -- maize ends and wheat starts in this pass
   T.eq("B8b: the maize end and the wheat start are one pass", f.hostCrop, "wheat")
   T.near("B8b: the maize carry-over is 20 x 0.5 x 0.6 = 6 (the plough counts)", CARRY(s, f), 6, 1e-6)
-  T.near("B8b: ...and the wheat starts at a fifth of it plus a day of wheat growth",
-         f.pestPressure, 1.2 + growth("wheat", 1.2), 1e-6)
+  -- SF-A3 pest growth: another group's fifth is the generalist part (it does not multiply)
+  local wantP = modelPass(s, "WHEAT", { gen = 1.2, field = f })
+  T.near("B8b: ...and the wheat starts at a fifth of it (in pestGeneralist) plus a day of wheat growth",
+         f.pestPressure, wantP, 1e-6)
 end
 
 -- ── B9: a catch crop makes no pest events and does not use the carry-over ────
@@ -366,7 +376,7 @@ do
   W.day(s, 21, f)
   local decay = 0.5 ^ ((1 / ENV.daysPerPeriod) / 12)
   T.near("B9: the second maize starts at the decayed carry-over",
-         f.pestPressure, carry * decay + growth("maize", carry * decay), 1e-6)
+         f.pestPressure, (modelPass(s, "MAIZE", { own = carry * decay, field = f })), 1e-6)
 end
 
 -- B9b: grass is read as a living host (perennial forage), but grass makes no pest events
@@ -453,8 +463,8 @@ do
   f.sessionCoverageFraction = 1.0
   local before = { p = f.pestPressure, d = f.insecticideDaysLeft or 0 }
   s:onInsecticideApplied(40, 1.0)
-  s:onInsecticideAppliedIncremental(40, 50)
-  s.insecticideDailyApplied = nil
+  -- (SF-A3 pest growth removed onInsecticideAppliedIncremental and the daily cap: the
+  -- three routes left are the whole-field API, the direct route and applyFertilizer.)
   s:onInsecticideAppliedDirect(40, 1.0, 1000, "PESTICIDE")
   -- the sprayer's route for the mod's own INSECTICIDE fill type
   local savedFTM = g_fillTypeManager
@@ -473,7 +483,7 @@ do
   T.ok("B13: the applyFertilizer pest branch uses none of the day's insecticide cap",
        capUsed == nil or (capUsed.applied or 0) == 0)
   local granted = s:_grantCropProtection(40, f, "insecticide")
-  T.near("B13: the applyFertilizer branch and the three insecticide functions leave the pressure", f.pestPressure, before.p, 1e-9)
+  T.near("B13: the applyFertilizer branch and the two insecticide functions leave the pressure", f.pestPressure, before.p, 1e-9)
   T.eq("B13: no protection days", f.insecticideDaysLeft or 0, before.d)
   T.eq("B13: _grantCropProtection grants nothing", granted, false)
 
@@ -493,7 +503,11 @@ end
 
 -- B13b: a crop drilled after the harvest and sprayed while the old crop's end still
 -- waits for the combine keeps its protection through the old crop's end.
+-- (SF-A3 pest growth: the residual is one third of a game month, so the row runs at 28 days
+-- per month, where two passes use 2/28 of a month and leave the rest.)
 do
+  local dpm0 = ENV.daysPerPeriod
+  ENV.daysPerPeriod = 28
   local s = newSys()
   local f = hostField(s, 47, "MAIZE", 20)
   harvest(s, 47, "MAIZE")
@@ -501,13 +515,14 @@ do
   f.sessionCoverageFraction = 1.0
   s.insecticideAppliedDay = {}
   s:onInsecticideApplied(47, 1.0)
-  local days = f.insecticideDaysLeft or 0
+  local months = f.insecticideMonthsLeft or 0
   W.paint(47, "WHEAT", 1.0, 0)
   W.day(s, 47, f)   -- the maize end waits (cut since the last pass)
   W.day(s, 47, f)   -- the maize ends and the wheat starts
   T.eq("B13b: the old crop's end and the new crop's start", f.hostCrop, "wheat")
-  T.ok("B13b: the wheat keeps the protection it got (" .. tostring(days) .. " -> " .. tostring(f.insecticideDaysLeft) .. ")",
-       days > 0 and f.insecticideDaysLeft == days - 2)
+  T.ok("B13b: the wheat keeps the protection it got (" .. tostring(months) .. " -> " .. tostring(f.insecticideMonthsLeft) .. " months)",
+       months > 0 and math.abs((f.insecticideMonthsLeft or 0) - (months - 2 / 28)) < 1e-9)
+  ENV.daysPerPeriod = dpm0
 end
 
 -- B13c: a spray on the old crop does not protect the next crop.
@@ -608,13 +623,17 @@ do
   T.eq("B15b: ...with no carry-over", f.pestCarryAmount, nil)
 end
 
--- ── B14: oat uses the oat multiplier ─────────────────────────────────────────
+-- ── B14: oat (the engine name) is a cereal ───────────────────────────────────
+-- SF-A3 pest growth replaced the crop multiplier table: the crop's group sets the model.
 do
-  T.near("B14: oat (the engine name) has the multiplier 0.7", pp.CROP_SUSCEPTIBILITY.oat, 0.7, 1e-9)
+  T.eq("B14: oat (the engine name) is in the cereal group", SoilConstants.PEST_CARRY.GROUP_OF.oat, "cereal")
   local s = newSys()
   local f = hostField(s, 41, "OAT", 5)
+  T.eq("B14: ...and grows with the cereal parameters", s:_pestModelGroup("oat"), "cereal")
+  local E0 = f.pestEnemies
   W.day(s, 41, f)
-  T.near("B14: a day of growth under oat uses 0.7", f.pestPressure, 5 + growth("oat", 5), 1e-9)
+  T.near("B14: a day of growth under oat is one pass of the cereal model", f.pestPressure,
+         (modelPass(s, "OAT", { own = 5, E = E0, field = f })), 1e-9)
 end
 
 -- ── B15: save and load (XML and StateLedger); old save ───────────────────────

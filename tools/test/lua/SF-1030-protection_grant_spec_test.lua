@@ -52,9 +52,11 @@ end
 
 local ROUTES = {
   { key = "H", product = "HERBICIDE",     daily = "herbicideDailyApplied",   days = "herbicideDaysLeft",   what = "herbicide direct" },
-  { key = "P", product = "PESTICIDE",     daily = "insecticideDailyApplied", days = "insecticideDaysLeft", what = "insecticide direct" },
+  -- SF-A3: insecticide has no daily cap (the kill follows the covered share), so its
+  -- routes have no cap rows; the grant rows still hold.
+  { key = "P", product = "PESTICIDE",     daily = nil,                       days = "insecticideDaysLeft", what = "insecticide direct" },
   { key = "Z", product = "PROPICONAZOLE", daily = "fungicideDailyApplied",   days = "fungicideDaysLeft",   what = "fungicide direct" },
-  { key = "I", product = "INSECTICIDE",   daily = "insecticideDailyApplied", days = "insecticideDaysLeft", what = "applyFertilizer insecticide" },
+  { key = "I", product = "INSECTICIDE",   daily = nil,                       days = "insecticideDaysLeft", what = "applyFertilizer insecticide" },
   { key = "F", product = "FUNGICIDE",     daily = "fungicideDailyApplied",   days = "fungicideDaysLeft",   what = "applyFertilizer fungicide" },
 }
 
@@ -78,17 +80,23 @@ for _, r in ipairs(ROUTES) do
     local sys = w.sys
     w:tick(0.01, w:cells(1, 1))
     local f = w:field()
-    T.eq(K .. "1 [reached: the " .. r.what .. " route ran through the hook]", sys[r.daily] ~= nil and sys[r.daily][7] ~= nil, true)
+    if r.daily then
+      T.eq(K .. "1 [reached: the " .. r.what .. " route ran through the hook]", sys[r.daily] ~= nil and sys[r.daily][7] ~= nil, true)
+    else
+      T.ok(K .. "1 [reached: the " .. r.what .. " route ran through the hook]", (f.sessionCoverageFraction or 0) > 0)
+    end
     w:tick(20, w:cells(2, 2))
-    local spent = sys[r.daily][7].applied
+    local spent = r.daily and sys[r.daily][7].applied
     w:tick(0.2, w:cells(3, 3))
-    T.eq(K .. "2 [reached: the day's cap is spent on pass 2: pass 3 adds no reduction]", sys[r.daily][7].applied, spent)
+    if r.daily then
+      T.eq(K .. "2 [reached: the day's cap is spent on pass 2: pass 3 adds no reduction]", sys[r.daily][7].applied, spent)
+    end
     T.ok(K .. "3 [reached: at about 15% coverage]", (f.sessionCoverageFraction or 0) < 0.80)
     T.eq(K .. "4 below 80% there is no protection", f[r.days] or 0, 0)
     local e3 = #w.events
     for i = 4, 16 do w:tick(0.2, w:cells(i, i)) end
     T.ok(K .. "5 [reached: the passes' own coverage is past 80%]", (f.sessionCoverageFraction or 0) >= 0.80)
-    T.eq(K .. "6 [reached: the cap is still spent]", sys[r.daily][7].applied, spent)
+    if r.daily then T.eq(K .. "6 [reached: the cap is still spent]", sys[r.daily][7].applied, spent) end
     T.eq(K .. "7 passes 4-16 send nothing (no reduction, no grant)", (sendsSince(w, e3)), 0)
     local e16 = #w.events
     w:tick(0.2, w:cells(17, 17))

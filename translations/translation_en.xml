@@ -311,9 +311,9 @@
 
     <e k="helpLine_sf_hu_p2_title" v="Field Health Pressures" eh="b4d35b30" />
     <e k="helpLine_sf_hu_p2_press_title" v="Weed, Pest and Disease" eh="0a3fae00" />
-    <e k="helpLine_sf_hu_p2_press_text" v="Three pressure scores (0 to 100) track biological threats per field. Left unchecked they reduce yield at harvest: Weed up to -30%, Pest -20%, Disease -25%. HUD rows W, I, and D show color-coded severity: green (low), yellow (moderate), red (high)." eh="3fc3c400" />
+    <e k="helpLine_sf_hu_p2_press_text" v="Three pressure scores (0 to 100) track biological threats per field. Left unchecked they reduce yield at harvest: Weed up to -30%, Pest by the damage of the season (up to -30 to -50% by crop), Disease -25%. HUD rows W, I, and D show color-coded severity: green (low), yellow (moderate), red (high)." eh="93036794" />
     <e k="helpLine_sf_hu_p2_treat_title" v="Treating Pressure" eh="cb24bf50" />
-    <e k="helpLine_sf_hu_p2_treat_text" v="Herbicide reduces weed pressure - any tillage also resets it to zero. Insecticide reduces pest pressure by 25 pts and suppresses regrowth for 10 days. Fungicide reduces disease by 20 pts and suppresses for 12 days. Each system can be toggled off in Settings." eh="4d65bdec" />
+    <e k="helpLine_sf_hu_p2_treat_text" v="Herbicide reduces weed pressure - any tillage also resets it to zero. Insecticide kills most pests at once and stops their growth for one third of a month; damage already done stays. Fungicide reduces disease by 20 pts and suppresses for 12 days. Each system can be toggled off in Settings." eh="21b8363c" />
 
     <e k="helpLine_sf_hu_p3_title" v="The Soil Report" eh="35fcce6c" />
     <e k="helpLine_sf_hu_p3_open_title" v="Opening the Report (K key)" eh="62e3f629" />
@@ -554,7 +554,6 @@
     <e k="sf_treat_action_k_poor" v="Apply POTASH (Potassium)." eh="bb2960f3" />
     <e k="sf_treat_action_k_fair" v="Top-up with Liquid Potash or Potash (K)." eh="1e12fc32" />
     <e k="sf_treat_action_weed" v="Apply HERBICIDE immediately." eh="625551c5" />
-    <e k="sf_treat_action_pest" v="Apply INSECTICIDE immediately." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Apply FUNGICIDE immediately." eh="9228323a" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="Yield eff." eh="2aa6bf08" />
@@ -1624,5 +1623,13 @@
     <e k="sf_pestgroup_brassica" v="oilseed rape and mustard pests" eh="54db9ce7" />
     <e k="sf_pestgroup_pulse" v="pulse crop pests" eh="43949500" />
     <e k="sf_pestgroup_other" v="other crop pests" eh="d20e31f6" />
+    <!-- SF-A3 pest growth -->
+    <e k="sf_pest_damage_line" v="Pest damage this season: about -%s%%" eh="9537c448" />
+    <e k="sf_pest_outlook_line" v="Local pest outlook this year: %s" eh="40be4801" />
+    <e k="sf_pest_outlook_low" v="low" eh="53cced8d" />
+    <e k="sf_pest_outlook_normal" v="normal" eh="fea08751" />
+    <e k="sf_pest_outlook_high" v="high" eh="8d966b22" />
+    <e k="sf_pest_threshold_tip" v="20 = spray threshold for this crop" eh="eec5c702" />
+    <e k="sf_treat_action_pest_threshold" v="At threshold: spray INSECTICIDE." eh="164c0f77" />
 </elements>
 </l10n>

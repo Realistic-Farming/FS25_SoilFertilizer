@@ -1326,66 +1326,23 @@ SoilConstants.WEED_PRESSURE = {
 -- ========================================
 -- PEST PRESSURE
 -- ========================================
--- Per-field 0-100 insect/pest infestation score.
--- Grows daily only under a living host crop, peaks in summer, rain accelerates it.
--- Insecticide spray reduces pressure and suppresses regrowth.
--- When the host crop ends, a crop-group share stays in the field as a carry-over
--- (PEST_CARRY below) and the pressure goes to 0.
+-- Per-field 0-100 insect/pest score. 20 is the economic threshold of the crop's key
+-- pest, about 50 the economic injury level, 100 five times the threshold.
+-- It grows only under a living host crop (PEST_GROWTH below: growth, yield loss and
+-- the insecticide effect). When the host crop ends, a crop-group share stays in the
+-- field as a carry-over (PEST_CARRY below) and the pressure goes to 0.
 SoilConstants.PEST_PRESSURE = {
-    -- Daily base growth rate (points/day) by current pressure tier
-    GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
-    GROWTH_RATE_MID    = 1.5,   -- 20-50: active infestation
-    GROWTH_RATE_HIGH   = 1.0,   -- 50-75: density self-limiting
-    GROWTH_RATE_PEAK   = 0.3,   -- 75-100: near carrying capacity
-
-    -- Seasonal growth multipliers (season index: 1=Spring 2=Summer 3=Fall 4=Winter)
-    SEASONAL_SPRING = 1.1,
-    SEASONAL_SUMMER = 1.8,   -- peak insect activity
-    SEASONAL_FALL   = 0.6,
-    SEASONAL_WINTER = 0.05,  -- near dormancy
-
-    -- Rain bonus added to base daily rate when raining
-    RAIN_BONUS = 0.3,
-
-    -- Crop susceptibility multipliers (lowercased fruitDesc.name → multiplier)
-    -- Any crop NOT listed here defaults to 1.0
-    CROP_SUSCEPTIBILITY = {
-        potato    = 1.4,
-        sugarbeet = 1.4,
-        canola    = 1.4,
-        soybean   = 1.3,
-        maize     = 1.2,
-        sunflower = 1.2,
-        wheat     = 0.8,
-        barley    = 0.7,
-        oat       = 0.7,   -- the base-game fruit name
-        oats      = 0.7,   -- kept for mods that name the fruit oats
-        rye       = 0.7,
-        sorghum   = 0.7,
-    },
-
     -- Insecticide fill type names → effectiveness multiplier (0.0-1.0)
     INSECTICIDE_TYPES = {
         INSECTICIDE = 1.0,  -- SF custom fill type
         PESTICIDE   = 1.0,  -- compatibility slot for a mod fill type named PESTICIDE; none in the base game, PF or any known mod
     },
-    -- Pressure points removed on a single full-field insecticide application.
-    -- 100 = one full pass at reference rate fully clears any pressure tier.
-    INSECTICIDE_PRESSURE_REDUCTION = 100,
-    -- Days insecticide suppresses pest growth after application
-    INSECTICIDE_DURATION_DAYS = 30,
 
     -- No harvest reset. onHarvest runs once for each combine cut (thousands of times
     -- on one field), so a per-call reset took the pressure to about 0 at every
     -- harvest. The crop end is now a daily-pass event (PEST_CARRY below).
 
-    -- Harvest yield penalty at each pressure tier
-    YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
-    YIELD_PENALTY_MID    = 0.05,  -- 20-50: -5%
-    YIELD_PENALTY_HIGH   = 0.12,  -- 50-75: -12%
-    YIELD_PENALTY_PEAK   = 0.20,  -- 75-100: -20%
-
-    -- HUD tier thresholds (mirrors WEED_PRESSURE)
+    -- HUD tiers: the spray threshold, the injury level, an outbreak.
     LOW    = 20,
     MEDIUM = 50,
     HIGH   = 75,
@@ -1444,6 +1401,104 @@ SoilConstants.PEST_CARRY = {
     },
     -- The mulcher shreds stalks (corn borer and stem weevil larvae) only on these groups.
     MULCH_GROUPS = { maize = true, sorghum = true, sunflower = true, cotton = true },
+}
+
+-- ========================================
+-- PEST GROWTH (in-season model, SF-A3)
+-- ========================================
+-- Under a living host crop the pest pressure grows by a logistic step with
+-- immigration, driven by the day's mean air temperature, the crop stage, natural
+-- enemies, rain and a regional pest year. The yield loss is the season's injury
+-- (threshold-months above a damage boundary), not the pressure on the harvest day.
+-- Time is in game months (one game month stands for one real month); a pass runs in
+-- sub-steps of at most one real day, so the result does not depend on the month length.
+--
+-- Sources (temperature limits, damage boundaries, kills, residual): soybean aphid
+-- (UMN, ISU, SDSU, Iowa State CARD), wheat aphids and BYDV (UNL G1823, AHDB), corn
+-- rootworm and corn borer (Illinois, UMN, Kentucky EF141), canola flea and pollen
+-- beetles (Canola Council, AHDB), Colorado potato beetle (Idaho, Wisconsin), degree-day
+-- cutoffs (UC IPM). R, I and k are calibrated, not measured: normal years peak below 20,
+-- bad years give the published loss ranges, and spraying at 20 is the best or near-best
+-- threshold. They are calibrated on the base maps' own climate (one table for the three
+-- base maps: spring about 12.5, summer 23, autumn 16, winter -0.5 C) and on the
+-- engine's growth-state ladder of each crop.
+SoilConstants.PEST_GROWTH = {
+    K  = 100,            -- carrying capacity (points)
+    ET = 20,             -- the economic threshold on the pressure scale
+    SUBSTEPS_PER_MONTH = 30,   -- a sub-step is at most one real day
+    RAIN_MULT       = 0.7,     -- growth on a rain day (rain knocks small insects down)
+    ENEMY_CUT       = 0.33,    -- natural enemies at full strength cut net growth by a third
+    ENEMY_START     = 0.5,     -- natural enemies at host start (0 to 1)
+    ENEMY_TAU       = 1.0,     -- months to recover 63% of the gap to full strength
+    SPRAY_ENEMY_CUT = 0.8,     -- a full pass leaves 20% of the natural enemies
+    PROTECT_MONTHS  = 10 / 30, -- foliar residual: 10 real days (labels give 7 to 14)
+    GENERALIST_HALF_MONTHS = 1.0,  -- another group's carry-over halves each month of the crop
+
+    -- Regional pest year per group, drawn once a year from the saved seed.
+    -- Band 0 low, 1 normal, 2 bad: share of years and immigration factor Y.
+    YEAR_BANDS = {
+        { band = 0, share = 0.25, Y = 0.5 },
+        { band = 1, share = 0.50, Y = 1.0 },
+        { band = 2, share = 0.25, Y = 10.0 },
+    },
+
+    -- Day mean temperature when neither the weather nor WeatherGuard answers
+    -- (season 1 spring .. 4 winter; WeatherGuard's own season table).
+    TEMP_FALLBACK = { 12, 22, 10, 2 },
+
+    -- Carry-over group (PEST_CARRY.GROUP_OF, or the crop's own name) -> model group.
+    -- A group not listed uses DEFAULT_GROUP.
+    MODEL_GROUP_OF = {
+        cereal = "cereal",
+        maize = "maize", sorghum = "maize", sunflower = "maize",
+        pulse = "pulse",
+        brassica = "brassica",
+        potato = "potato", beet = "potato",
+    },
+    DEFAULT_GROUP = "potato",
+    -- The groups the regional year rolls, in a fixed order (the order feeds the hash).
+    YEAR_GROUPS = { "cereal", "maize", "pulse", "brassica", "potato" },
+
+    -- Per model group:
+    --   R    net growth per month at the optimum with natural enemies at full strength
+    --   I    immigration, points per month at full stage and temperature, normal year
+    --   Tb, To, Tx  base, optimum and upper temperature (C); cutoff = true: the rate
+    --        stays at 1 above To (horizontal cutoff), else it falls to 0 at Tx
+    --   D    damage boundary (points; no injury below it)
+    --   k    yield loss, % per weighted threshold-month above D
+    --   L    yield loss cap (%)
+    --   kill share of the population a full-rate pass kills
+    --   stages  bands on u = growth state / minHarvestingGrowthState (u below the
+    --        band's upper bound): { u upper, s growth and immigration, w injury
+    --        weight, m ripening decline per month }. The last band is the ripe crop.
+    GROUPS = {
+        -- wheat aphids and BYDV: autumn aphids to winter, stem extension, heading
+        cereal = { R = 0.864, I = 0.48,  Tb = 3,  To = 22, Tx = 30, cutoff = false,
+                   D = 5,  k = 1.4, L = 30, kill = 0.9,
+                   stages = { { 0.45, 1.0, 1.0, 0 }, { 0.70, 0.4, 0.3, 0 },
+                              { 1.0, 1.0, 0.8, 0 }, { 9, 0.0, 0.0, 3.0 } } },
+        -- corn rootworm and corn borer (also sorghum and sunflower, by analogy)
+        maize  = { R = 0.70,  I = 0.375, Tb = 10, To = 27, Tx = 34, cutoff = true,
+                   D = 10, k = 3.0, L = 30, kill = 0.6,
+                   stages = { { 0.35, 0.5, 0.3, 0 }, { 0.65, 1.0, 1.0, 0 },
+                              { 1.0, 0.6, 0.4, 0 }, { 9, 0.3, 0.0, 0 } } },
+        -- soybean aphid: flowering to R5 (other pulses by analogy)
+        pulse  = { R = 1.575, I = 0.56,  Tb = 9,  To = 27, Tx = 34, cutoff = false,
+                   D = 20, k = 7.3, L = 40, kill = 0.9,
+                   stages = { { 0.50, 0.4, 0.3, 0 }, { 1.0, 1.0, 1.0, 0 },
+                              { 9, 0.0, 0.2, 3.0 } } },
+        -- canola: seedling flea beetle, winter, buds (pollen beetle), pods
+        brassica = { R = 0.88, I = 0.625, Tb = 7, To = 24, Tx = 32, cutoff = true,
+                   D = 5,  k = 1.6, L = 50, kill = 0.7,
+                   stages = { { 0.40, 1.0, 1.5, 0 }, { 0.50, 0.3, 0.5, 0 },
+                              { 0.70, 1.0, 1.0, 0 }, { 1.0, 0.6, 0.5, 0 },
+                              { 9, 0.0, 0.0, 3.0 } } },
+        -- Colorado potato beetle (also beet and each other crop, by analogy)
+        potato = { R = 1.5,   I = 0.16,  Tb = 11, To = 25, Tx = 30, cutoff = true,
+                   D = 10, k = 5.0, L = 50, kill = 0.8,
+                   stages = { { 0.40, 0.5, 0.3, 0 }, { 1.0, 1.0, 1.0, 0 },
+                              { 9, 0.3, 0.3, 1.0 } } },
+    },
 }
 
 -- ========================================

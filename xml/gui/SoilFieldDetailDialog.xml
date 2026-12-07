@@ -43,7 +43,7 @@
       <Text profile="sfDetail_status" id="detailOMStatus" text=""      position="90px -228px"/>
 
       <!-- ─── CROP PRESSURE ─── -->
-      <Bitmap profile="sfDetail_sectionBg4alt"  position="0px -270px"/>
+      <Bitmap profile="sfDetail_sectionBg6alt"  position="0px -270px"/>
       <Text   profile="sfDetail_sectionHeader"  text="$l10n_sf_detail_section_pressure" position="0px -275px"/>
 
       <Text profile="sfDetail_label"  text="$l10n_sf_detail_weed_label"    position="-240px -303px"/>
@@ -56,45 +56,48 @@
 
       <!-- SF-A3: the pest carry-over, under the pest row -->
       <Text profile="sfDetail_carryLine" id="detailPestCarry"    text=""    position="0px -353px"/>
+      <!-- SF-A3: the season's pest damage and the local pest outlook, under the carry-over line -->
+      <Text profile="sfDetail_carryLine" id="detailPestDamage"   text=""    position="0px -378px"/>
+      <Text profile="sfDetail_carryLine" id="detailPestOutlook"  text=""    position="0px -403px"/>
 
-      <Text profile="sfDetail_label"  text="$l10n_sf_detail_disease_label" position="-240px -378px"/>
-      <Text profile="sfDetail_value"  id="detailDisease"       text="--"  position="-80px -378px"/>
-      <Text profile="sfDetail_status" id="detailDiseaseStatus" text=""    position="90px -378px"/>
-      <Text profile="sfDetail_note"   id="detailInoculum"      text=""    position="0px -400px"/>
+      <Text profile="sfDetail_label"  text="$l10n_sf_detail_disease_label" position="-240px -428px"/>
+      <Text profile="sfDetail_value"  id="detailDisease"       text="--"  position="-80px -428px"/>
+      <Text profile="sfDetail_status" id="detailDiseaseStatus" text=""    position="90px -428px"/>
+      <Text profile="sfDetail_note"   id="detailInoculum"      text=""    position="0px -450px"/>
 
       <!-- ─── HISTORY ─── -->
-      <Bitmap profile="sfDetail_sectionBg3history" position="0px -429px"/>
-      <Text   profile="sfDetail_sectionHeader"     text="$l10n_sf_detail_section_history" position="0px -434px"/>
+      <Bitmap profile="sfDetail_sectionBg3history" position="0px -479px"/>
+      <Text   profile="sfDetail_sectionHeader"     text="$l10n_sf_detail_section_history" position="0px -484px"/>
 
-      <Text profile="sfDetail_label"     text="$l10n_sf_detail_last_crop_label" position="-240px -462px"/>
-      <Text profile="sfDetail_valueWide" id="detailLastCrop"   text="--"         position="80px -462px"/>
+      <Text profile="sfDetail_label"     text="$l10n_sf_detail_last_crop_label" position="-240px -512px"/>
+      <Text profile="sfDetail_valueWide" id="detailLastCrop"   text="--"         position="80px -512px"/>
 
-      <Text profile="sfDetail_label"     text="$l10n_sf_detail_rotation_label"  position="-240px -487px"/>
-      <Text profile="sfDetail_valueWide" id="detailRotation"   text="--"         position="80px -487px"/>
+      <Text profile="sfDetail_label"     text="$l10n_sf_detail_rotation_label"  position="-240px -537px"/>
+      <Text profile="sfDetail_valueWide" id="detailRotation"   text="--"         position="80px -537px"/>
 
-      <Text profile="sfDetail_label"  text="$l10n_sf_detail_yield_eff_label" position="-240px -512px"/>
-      <Text profile="sfDetail_value"  id="detailYieldEff"       text="--"     position="-80px -512px"/>
-      <Text profile="sfDetail_status" id="detailYieldEffStatus" text=""       position="90px -512px"/>
+      <Text profile="sfDetail_label"  text="$l10n_sf_detail_yield_eff_label" position="-240px -562px"/>
+      <Text profile="sfDetail_value"  id="detailYieldEff"       text="--"     position="-80px -562px"/>
+      <Text profile="sfDetail_status" id="detailYieldEffStatus" text=""       position="90px -562px"/>
 
       <!-- ─── ROTATION FORESIGHT (read-only pre-plant preview) ─── -->
-      <Bitmap profile="sfDetail_sectionBg3rotation" position="0px -550px"/>
-      <Text   profile="sfDetail_sectionHeader"  text="$l10n_sf_rf_section"          position="0px -555px"/>
-      <Text   profile="sfDetail_note" id="detailRfIntro" text="$l10n_sf_rf_intro"   position="0px -578px"/>
+      <Bitmap profile="sfDetail_sectionBg3rotation" position="0px -600px"/>
+      <Text   profile="sfDetail_sectionHeader"  text="$l10n_sf_rf_section"          position="0px -605px"/>
+      <Text   profile="sfDetail_note" id="detailRfIntro" text="$l10n_sf_rf_intro"   position="0px -628px"/>
 
-      <Text profile="sfDetail_label"  id="detailRfCrop1"   text=""  position="-240px -605px"/>
-      <Text profile="sfDetail_value"  id="detailRfStatus1" text=""  position="-80px -605px"/>
-      <Text profile="sfDetail_status" id="detailRfEffect1" text=""  position="90px -605px"/>
+      <Text profile="sfDetail_label"  id="detailRfCrop1"   text=""  position="-240px -655px"/>
+      <Text profile="sfDetail_value"  id="detailRfStatus1" text=""  position="-80px -655px"/>
+      <Text profile="sfDetail_status" id="detailRfEffect1" text=""  position="90px -655px"/>
 
-      <Text profile="sfDetail_label"  id="detailRfCrop2"   text=""  position="-240px -630px"/>
-      <Text profile="sfDetail_value"  id="detailRfStatus2" text=""  position="-80px -630px"/>
-      <Text profile="sfDetail_status" id="detailRfEffect2" text=""  position="90px -630px"/>
+      <Text profile="sfDetail_label"  id="detailRfCrop2"   text=""  position="-240px -680px"/>
+      <Text profile="sfDetail_value"  id="detailRfStatus2" text=""  position="-80px -680px"/>
+      <Text profile="sfDetail_status" id="detailRfEffect2" text=""  position="90px -680px"/>
 
-      <Text profile="sfDetail_label"  id="detailRfCrop3"   text=""  position="-240px -655px"/>
-      <Text profile="sfDetail_value"  id="detailRfStatus3" text=""  position="-80px -655px"/>
-      <Text profile="sfDetail_status" id="detailRfEffect3" text=""  position="90px -655px"/>
+      <Text profile="sfDetail_label"  id="detailRfCrop3"   text=""  position="-240px -705px"/>
+      <Text profile="sfDetail_value"  id="detailRfStatus3" text=""  position="-80px -705px"/>
+      <Text profile="sfDetail_status" id="detailRfEffect3" text=""  position="90px -705px"/>
 
       <Text profile="sfDetail_note" id="detailRfHint" text="$l10n_sf_rf_hint"
-            position="0px -613px" size="640px 40px" wrapText="true" autoFitHeight="true" visible="false"/>
+            position="0px -663px" size="640px 40px" wrapText="true" autoFitHeight="true" visible="false"/>
 
       <!-- No data fallback -->
       <Text profile="sfDetail_noData" id="detailNoData"
@@ -113,7 +116,7 @@
   <GUIProfiles>
 
     <Profile name="sfDetail_bg" extends="fs25_dialogBg">
-      <size value="760px 875px"/>
+      <size value="760px 925px"/>
     </Profile>
 
     <!-- Section header: gold, bold, centered -->
@@ -168,8 +171,8 @@
       <size value="700px 116px"/>
       <imageColor value="0.06 0.10 0.14 0.9"/>
     </Profile>
-    <Profile name="sfDetail_sectionBg4alt" extends="baseReference" with="anchorTopCenter">
-      <size value="700px 155px"/>
+    <Profile name="sfDetail_sectionBg6alt" extends="baseReference" with="anchorTopCenter">
+      <size value="700px 205px"/>
       <imageColor value="0.06 0.10 0.14 0.9"/>
     </Profile>
     <Profile name="sfDetail_sectionBg3history" extends="baseReference" with="anchorTopCenter">

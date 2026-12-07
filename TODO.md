@@ -584,3 +584,9 @@
 - [x] Saved in `soilData.xml` and the ledger table; synced after `fieldEverScouted` in the three field streams and the bridge.
 - [~] Owed: multiplayer on two machines (the dialog line on a client).
 - [ ] Known gaps: NPCFavor's pest treatment calls `applyNamedFungicide` with `INSECTICIDE` and fails; the SF-19 pest cell spread adds 8 points a day with no month scaling; in-season pest growth (the next change).
+## Pests grow in season and cost yield by the season's damage (#1216) (2026-12-07)
+
+- [x] `SoilConstants.PEST_GROWTH` (engine calibration); `_pestGrow`, `_pestSpray`, `_pestKeepNow`, `pestKeepAtCut`, `_pestYearStep`, `_pestTempSnapshot`, `_pestRescaleCells` in `SoilFertilitySystem.lua`; the cutter wrapper multiplies by the pest keep; the pest block is out of `_yieldModifierFromNutrients`. Another group's carry-over is `pestGeneralist` (`src/carry/PestCarry.lua`). Saved in XML and the ledger table; `pestDamagePct` and `pestOutlook` in the three field streams and the bridge. Seven new keys in all 27 translation files.
+- [x] The old tier growth, season and crop tables, the rain bonus, the 30-day season-scaled residual and the insecticide point subtraction with its daily cap are removed. The multi-tank coverage hold carries the active tank's product name.
+- [~] In game (owed): the TESTING row of the PR; no run yet.
+- [ ] Open: no resistance build-up from repeated sprays; one generic natural-enemy term; air temperature for soil pests; a new save has no pest history; a skip longer than 10 days loses the extra days (`MAX_DAILY_CATCHUP`); the code stays in `SoilFertilitySystem.lua` (150 test files load it).

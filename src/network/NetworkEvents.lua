@@ -263,6 +263,25 @@ function SoilNetworkEvents_ReadPestCarry(streamId)
     return v, g
 end
 
+--- SF-A3 pest growth: the season's damage percent and the regional outlook band ride
+--- after the pest carry-over of every field stream. The server's injury J is not sent;
+--- the percent travels under its own name.
+function SoilNetworkEvents_WritePestGrowth(streamId, field)
+    streamWriteFloat32(streamId, field.pestDamagePct or 0)
+    streamWriteUInt8(streamId, math.max(0, math.min(2, math.floor(field.pestOutlook or 1))))
+end
+
+--- Read the pair SoilNetworkEvents_WritePestGrowth wrote; returns the clamped percent
+--- and band.
+function SoilNetworkEvents_ReadPestGrowth(streamId)
+    local pct = streamReadFloat32(streamId)
+    local band = streamReadUInt8(streamId)
+    if type(pct) ~= "number" or pct ~= pct then pct = 0 end
+    pct = math.max(0, math.min(100, pct))
+    if type(band) ~= "number" or band < 0 or band > 2 then band = 1 end
+    return pct, band
+end
+
 -- ========================================
 -- SETTING SYNC EVENT (Server -> Clients)
 -- ========================================
@@ -630,6 +649,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
         local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
+        local pestDamagePct, pestOutlook = SoilNetworkEvents_ReadPestGrowth(streamId)   -- SF-A3 pest growth
 
         -- Validate and sanitize field data
         local function validateNumber(value, min, max, default, name)
@@ -686,6 +706,8 @@ function SoilFullSyncEvent:readStream(streamId, connection)
                 fieldEverScouted = everScouted == true,
                 pestCarry = pestCarry,
                 pestCarryGroup = pestCarryGroup,
+                pestDamagePct = pestDamagePct,
+                pestOutlook = pestOutlook,
                 dryDayCount = dryDays,
                 burnDaysLeft = burnDays,
                 coverageFraction = math.max(0, math.min(1, coverageFrac or 0)),
@@ -798,6 +820,7 @@ function SoilFullSyncEvent:writeStream(streamId, connection)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
         SoilNetworkEvents_WritePestCarry(streamId, field)   -- SF-A3, after the disease carry
+        SoilNetworkEvents_WritePestGrowth(streamId, field)   -- SF-A3 pest growth, after the pest carry
     end
 end
 
@@ -969,6 +992,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
         SoilNetworkEvents_WritePestCarry(streamId, field)   -- SF-A3, after the disease carry
+        SoilNetworkEvents_WritePestGrowth(streamId, field)   -- SF-A3 pest growth, after the pest carry
     end
 end
 
@@ -1058,6 +1082,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         -- #1210: the disease carry summary (after the existing values; pest carry follows).
         local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
         local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
+        local pestDamagePct, pestOutlook = SoilNetworkEvents_ReadPestGrowth(streamId)   -- SF-A3 pest growth
 
         if type(fieldId) == "number" and fieldId >= 0 then
             self.batchFields[fieldId] = {
@@ -1086,6 +1111,8 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
                 fieldEverScouted      = everScouted == true,
                 pestCarry             = pestCarry,
                 pestCarryGroup        = pestCarryGroup,
+                pestDamagePct         = pestDamagePct,
+                pestOutlook           = pestOutlook,
                 dryDayCount           = math.max(0, dryDays),
                 burnDaysLeft          = math.max(0, burnDays),
                 nutrientBuffer        = buffer,
@@ -1301,6 +1328,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     -- #1210: the disease carry summary (after the existing values; pest carry follows).
     local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
     local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
+    local pestDamagePct, pestOutlook = SoilNetworkEvents_ReadPestGrowth(streamId)   -- SF-A3 pest growth
 
     -- Clamp all values to valid ranges
     self.field = {
@@ -1334,6 +1362,8 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
         fieldEverScouted = everScouted == true,
         pestCarry = pestCarry,
         pestCarryGroup = pestCarryGroup,
+        pestDamagePct = pestDamagePct,
+        pestOutlook = pestOutlook,
         dryDayCount = math.max(0, dryDays),
         burnDaysLeft = math.max(0, burnDays),
         nutrientBuffer   = buffer,
@@ -1436,6 +1466,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     -- #1210: the disease carry summary (same order as the full/batch sync).
     SoilNetworkEvents_WriteDiseaseCarry(streamId, self.field)
     SoilNetworkEvents_WritePestCarry(streamId, self.field)   -- SF-A3, after the disease carry
+    SoilNetworkEvents_WritePestGrowth(streamId, self.field)   -- SF-A3 pest growth, after the pest carry
 end
 
 function SoilFieldUpdateEvent:run(connection)

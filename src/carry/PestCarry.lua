@@ -122,10 +122,14 @@ end
 --- cut) and the protection was granted on or after that sowing day.
 function SoilFertilitySystem._pestZero(field)
     field.pestPressure = 0
+    field.pestGeneralist = 0          -- SF-A3 pest growth: the generalist part goes with it
     field._pestZeroed = true   -- the daily pass repaints the pest map (_pestRepaintMap)
     local forNewCrop = field.sownAfterEnd == true and field.insecticideGrantDay ~= nil
         and field.pestSowDay ~= nil and field.insecticideGrantDay >= field.pestSowDay
-    if not forNewCrop then field.insecticideDaysLeft = 0 end
+    if not forNewCrop then
+        field.insecticideMonthsLeft = 0   -- SF-A3 pest growth: the residual (days are derived)
+        field.insecticideDaysLeft = 0
+    end
     if field.zoneData then
         for _, cell in pairs(field.zoneData) do cell.pestPressure = 0 end
     end
@@ -168,7 +172,10 @@ function SoilFertilitySystem:_pestHostEnd(field, crop, till)
 end
 
 --- Rule 2, host start: a host of the carry-over's group takes it in full and uses it
---- up; a host of another group takes OTHER_GROUP_FRACTION of it and leaves it.
+--- up (into the field's own population); a host of another group takes
+--- OTHER_GROUP_FRACTION of it into pestGeneralist as well as pestPressure (SF-A3 pest
+--- growth: soil generalists that do not multiply and that a foliar spray does not
+--- reach) and leaves it.
 --- The insecticide protection is not cleared here: the host end clears the old crop's
 --- protection, and with no host only a crop sown since the harvest can be sprayed, so a
 --- protection that is left at a host start was given to the new crop.
@@ -181,7 +188,9 @@ function SoilFertilitySystem:_pestHostStart(field, crop)
         SoilFertilitySystem._pestClearCarry(field)
     else
         local frac = SoilConstants.PEST_CARRY.OTHER_GROUP_FRACTION or 0.2
-        field.pestPressure = math.max(field.pestPressure or 0, eff * frac)
+        local own = math.max(0, (field.pestPressure or 0) - (field.pestGeneralist or 0))
+        field.pestGeneralist = math.max(field.pestGeneralist or 0, eff * frac)
+        field.pestPressure = math.min(100, own + field.pestGeneralist)
     end
 end
 

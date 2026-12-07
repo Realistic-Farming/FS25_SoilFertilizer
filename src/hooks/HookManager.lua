@@ -4026,6 +4026,12 @@ function HookManager:installZoneYieldCutterHook()
                         elseif g_SoilFertilityManager.settings.nutrientCycles then
                             scalar = soilSystem:computeYieldModifier(context.fieldId, context.fruitTypeIndex)
                         end
+                        -- SF-A3: the season's pest loss, frozen on this first positive
+                        -- cut, on the spatial and the fallback path (1 on the contract
+                        -- path and with nutrient cycles off).
+                        if type(soilSystem.pestKeepAtCut) == "function" then
+                            scalar = scalar * soilSystem:pestKeepAtCut(context)
+                        end
                         if scalar ~= 1.0 then
                             spec.workAreaParameters.lastMultiplierArea = before + added * scalar
                         end
@@ -6947,7 +6953,10 @@ function HookManager:installSprayerAreaHook()
                             -- a secondary's different name tripped the #442 product reset every
                             -- tick and wiped the session, and its area was not new ground. Their
                             -- drain, credit, reductions, grants and cell marks all still run.
-                            if soilSys then soilSys._multiTankCoverageHold = true end
+                            -- The hold names the active tank's product (truthy for the checks
+                            -- above; SF-A3 pest growth reads the name: a session under it is
+                            -- this pass).
+                            if soilSys then soilSys._multiTankCoverageHold = (fillType and fillType.name) or true end
                             for fuIdx, fu in ipairs(fuSpec.fillUnits) do
                                 -- RSF-F196 R3d: a secondary unit holding a refused product
                                 -- costs only that unit. No drain, no credit, no coverage for

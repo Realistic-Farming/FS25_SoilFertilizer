@@ -535,7 +535,6 @@
     <e k="sf_treat_action_k_poor" v="Käytä KALIUMSUOLAA (Kalium)." eh="bb2960f3" />
     <e k="sf_treat_action_k_fair" v="[EN] Top-up with Liquid Potash or Potash (K)." eh="1e12fc32" />
     <e k="sf_treat_action_weed" v="Käytä RIKKAKASVIMYRKKYÄ välittömästi." eh="625551c5" />
-    <e k="sf_treat_action_pest" v="Käytä HYÖNTEISMYRKKYÄ välittömästi." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Käytä SIENIMYRKKYÄ välittömästi." eh="9228323a" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="[EN] Yield eff." eh="2aa6bf08" />
@@ -1560,6 +1559,14 @@
     <e k="sf_pestgroup_brassica" v="rypsin, rapsin ja sinapin tuholaiset" eh="54db9ce7" />
     <e k="sf_pestgroup_pulse" v="palkokasvien tuholaiset" eh="43949500" />
     <e k="sf_pestgroup_other" v="muiden kasvien tuholaiset" eh="d20e31f6" />
+    <!-- SF-A3 pest growth -->
+    <e k="sf_pest_damage_line" v="Pest damage this season: about -%s%%" eh="9537c448" />
+    <e k="sf_pest_outlook_line" v="Local pest outlook this year: %s" eh="40be4801" />
+    <e k="sf_pest_outlook_low" v="low" eh="53cced8d" />
+    <e k="sf_pest_outlook_normal" v="normal" eh="fea08751" />
+    <e k="sf_pest_outlook_high" v="high" eh="8d966b22" />
+    <e k="sf_pest_threshold_tip" v="20 = spray threshold for this crop" eh="eec5c702" />
+    <e k="sf_treat_action_pest_threshold" v="At threshold: spray INSECTICIDE." eh="164c0f77" />
 </elements>
 
 
