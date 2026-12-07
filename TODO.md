@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## A harvest resets the pest pressure one time, not on each cut (2026-12-06)
+
+- [x] `onHarvest` applies `HARVEST_RESET_FRACTION` only while `pestHarvestResetDone` is clear and then sets it; `onSowing` clears it beside the #598 freeze clear; saved in `soilData.xml` and the ledger table. Bar 39/39, mutants 14/14.
+- [~] In game (owed): the single-player A/B cases (queued) and multiplayer.
+- [ ] Known gaps: no sowing through the hook between two harvests gives no reset; two fields on one farmland share one reset; a headland cut over a neighbouring farmland spends its reset early; a seeder on the same farmland during the harvest clears the flag, so later cuts reset again.

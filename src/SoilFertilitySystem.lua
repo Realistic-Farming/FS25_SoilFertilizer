@@ -813,12 +813,23 @@ function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
 end
 
 function SoilFertilitySystem:onHarvest(fieldId, fruitTypeIndex, liters, strawRatio, area)
-    -- Harvest-time state resets: pest population disperses when crop is cleared
+    -- Harvest-time state resets: pest population disperses when crop is cleared.
+    -- onHarvest runs once per frame of cutting, so the reset is applied at the first
+    -- cut of a crop cycle only: pestHarvestResetDone is set here and cleared in
+    -- onSowing, the same cycle boundary as the #598 yield freeze. Without the flag,
+    -- one harvest multiplied the pressure by HARVEST_RESET_FRACTION on each frame
+    -- (2,970 calls for a 0.96 ha field), so every harvest set it to 0. A field that
+    -- no sowing hook reaches between two harvests keeps the flag, so its next
+    -- harvest gets no reset. (The #598 freeze is also cleared only at sowing, but it
+    -- is keyed by crop too, so a harvest of another crop gets a new freeze.)
     if self.settings.pestPressure and SoilConstants.PEST_PRESSURE then
         local field = self.fieldData[fieldId]
         if field then
             local pp = SoilConstants.PEST_PRESSURE
-            field.pestPressure    = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION
+            if field.pestHarvestResetDone ~= true then
+                field.pestPressure = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION
+                field.pestHarvestResetDone = true
+            end
             field.insecticideDaysLeft = 0
         end
     end
@@ -1171,6 +1182,8 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.frozenYieldModifier  = nil
     field.frozenYieldFruitType = nil
     field.zoneYieldCaptureReady = nil
+    -- A new crop cycle: its first harvest cut applies the pest reset one time (onHarvest).
+    field.pestHarvestResetDone = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
     field.harvestUnderwriteProvenance = nil
     -- A new crop cycle: its first harvest shifts the crop history.
@@ -8975,6 +8988,11 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             if field.zoneYieldCaptureReady == true then
                 setXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady", true)
             end
+            -- The pest harvest reset of this crop cycle is done: written only while
+            -- set, so a save in the middle of a harvest does not reset a second time.
+            if field.pestHarvestResetDone == true then
+                setXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone", true)
+            end
             -- RSF-741 item 10: the harvest-underwrite record (seven attributes), written
             -- only while a valid armed record exists.
             if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.saveRecordXML) == "function" then
@@ -9131,6 +9149,7 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             frozenYieldModifier  = getXMLFloat(xmlFile, fieldKey .. "#frozenYieldModifier") or nil,
             frozenYieldFruitType = getXMLInt(xmlFile, fieldKey .. "#frozenYieldFruitType") or nil,
             zoneYieldCaptureReady = (getXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady") == true) or nil,
+            pestHarvestResetDone = (getXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone") == true) or nil,
             -- RSF-741 item 10: absent or invalid keys load as no record (vanilla).
             harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
                 and type(HarvestContractUnderwrite.loadRecordXML) == "function")
@@ -9435,6 +9454,10 @@ function SoilFertilitySystem:getSoilStateTable()
             if field.zoneYieldCaptureReady == true then
                 e.zoneYieldCaptureReady = true
             end
+            -- Pest harvest reset of this crop cycle done (matches XML save).
+            if field.pestHarvestResetDone == true then
+                e.pestHarvestResetDone = true
+            end
             -- RSF-741 item 10: the harvest-underwrite record (matches the XML save).
             if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.recordToFlat) == "function" then
                 HarvestContractUnderwrite.recordToFlat(field.harvestUnderwriteProvenance, e)
@@ -9586,6 +9609,7 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 frozenYieldModifier   = e.frozenYieldModifier,
                 frozenYieldFruitType  = e.frozenYieldFruitType,
                 zoneYieldCaptureReady = e.zoneYieldCaptureReady == true and true or nil,
+                pestHarvestResetDone  = e.pestHarvestResetDone == true and true or nil,
                 -- RSF-741 item 10: absent keys (an older snapshot) or an invalid set is no record.
                 harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
                     and type(HarvestContractUnderwrite.recordFromFlat) == "function")

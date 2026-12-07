@@ -1330,7 +1330,7 @@ SoilConstants.WEED_PRESSURE = {
 -- Per-field 0-100 insect/pest infestation score.
 -- Grows daily, peaks in summer, rain accelerates it.
 -- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- Harvest disperses the pest population (resets to 60% of current, once per crop cycle).
 SoilConstants.PEST_PRESSURE = {
     -- Daily base growth rate (points/day) by current pressure tier
     GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
@@ -1374,8 +1374,11 @@ SoilConstants.PEST_PRESSURE = {
     -- Days insecticide suppresses pest growth after application
     INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
+    -- On harvest: pest pressure resets to this fraction of current value, one time
+    -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
+    -- once per frame of cutting, so it applies this at the first cut of a crop cycle
+    -- only (pestHarvestResetDone: clear on a field with no reset yet, set at the
+    -- reset, cleared at each sowing).
     -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
     -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
     -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing
