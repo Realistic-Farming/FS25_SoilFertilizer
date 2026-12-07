@@ -10,7 +10,7 @@
 -- The checks drive the real _processOneDailyField (the spring bonus and the live
 -- trickle) and the real _rotationStatusFor / projectRotation. Each daily check runs two
 -- fields that differ only in the crop, so the N difference isolates the legume rule.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua
 
 local cr       = SoilConstants.CROP_ROTATION
 local seasonal = SoilConstants.SEASONAL_EFFECTS

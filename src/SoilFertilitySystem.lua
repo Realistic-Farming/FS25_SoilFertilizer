@@ -813,6 +813,17 @@ function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
 end
 
 function SoilFertilitySystem:onHarvest(fieldId, fruitTypeIndex, liters, strawRatio, area)
+    -- #1210: a combine cut the field since the last daily pass, so the host step defers a
+    -- host end. onHarvest runs once per frame of cutting (2,970 calls for one 0.96 ha
+    -- helper harvest), so this is a flag, set the same way on every call.
+    do
+        local cutField = self.fieldData[fieldId]
+        if cutField then
+            cutField.cutSincePass = true
+            cutField.cutThisHost = true   -- a sowing after this cut keeps sownAfterEnd
+        end
+    end
+
     -- Harvest-time state resets: pest population disperses when crop is cleared
     if self.settings.pestPressure and SoilConstants.PEST_PRESSURE then
         local field = self.fieldData[fieldId]
@@ -1215,6 +1226,10 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
             field.sownCrop = seedDesc.name
         end
     end
+    -- #1210: a crop was sown since the last host end (the host step clears it at the next
+    -- host end). The fungicide gate lets this crop be sprayed before the host read sees it.
+    field.sownAfterEnd = true
+    if field.cutThisHost then field.sownAfterCut = true end
 
     -- #738 no-till OM: a crop drilled into UNTILLED residue (no plough/cultivator/strip
     -- pass since the last harvest) is a no-till crop and accrues the daily OM credit while
@@ -1426,11 +1441,18 @@ end
 ---@param area number Area processed in hectares (e.g. from lastStatsArea)
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
-function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass)
+function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass, toolClass)
     if not fieldId or fieldId <= 0 then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the worked share of this tool class, before the per-day area cap below (a
+    -- plough tool by default; the hooks pass "plough" or "subsoiler").
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass or "plough", (area or 0) / fa)
+    end
 
     -- Tillage destroys the spray application context - reset pass % so the next
     -- spraying run is not overlap-suppressed by stale coverage. Combo implements
@@ -1627,12 +1649,20 @@ end
 ---@param area number Area processed in hectares (e.g. from lastStatsArea)
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
-function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass)
+function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass, toolClass)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.CULTIVATION then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the worked share of this tool class ("chisel", "disc", "subsoiler"; the
+    -- weeder passes "weeder" and a call with no class adds nothing), before the per-day
+    -- area cap below.
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass, (area or 0) / fa)
+    end
 
     -- Tillage destroys the spray application context - reset pass % (see onPlowing).
     if not isAlsoSprayer then
@@ -1828,12 +1858,18 @@ end
 --- No pH normalization (no soil-layer inversion). Small OM boost.
 ---@param fieldId number
 ---@param area number Area processed in hectares
-function SoilFertilitySystem:onStripTill(fieldId, area)
+function SoilFertilitySystem:onStripTill(fieldId, area, toolClass)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.STRIP_TILL then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the strip-till worked share (no caller today; see onStripTill's header).
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass or "strip", (area or 0) / fa)
+    end
 
     local areaHa = area or 0.001
     local fieldAreaHa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
@@ -3008,6 +3044,11 @@ function SoilFertilitySystem:update(dt)
     -- #1037: one slice of the whole-field weed read (server only).
     self:_weedReadTick()
 
+    -- #1210: the host read (src/carry/HostStep.lua). After load every active field gets
+    -- a read; then one step of the queued reads a frame (server only).
+    self:_queueLoadHostReads()
+    self:_hostReadTick()
+
     -- =========================================================
     -- PHASE 4: Batched daily field processing
     -- =========================================================
@@ -3039,8 +3080,9 @@ function SoilFertilitySystem:update(dt)
             local cursor    = self._dailyBatchCursor
 
             while processed < self.DAILY_BATCH_SIZE and cursor < n do
-                -- #1037: a field waits while its whole-field weed read for today runs
-                if self:_weedReadPending(list[cursor + 1]) then break end
+                -- #1037: a field waits while its whole-field weed read for today runs.
+                -- #1210: and while its host read runs (never an older host read).
+                if self:_weedReadPending(list[cursor + 1]) or self:_hostReadPending(list[cursor + 1]) then break end
                 cursor = cursor + 1
                 local fid = list[cursor]
                 local fd  = self.fieldData[fid]
@@ -4931,6 +4973,8 @@ function SoilFertilitySystem:_drainDailyBatchSync()
     local n          = #list
     local cursor     = self._dailyBatchCursor or 0
     local repeatDays = self._dailyBatchRepeat or 1
+    -- #1210: no point-grid host reads in this one-frame drain (see _livingHostAt).
+    self._hostNoGrid = true
     while cursor < n do
         cursor = cursor + 1
         local fid = list[cursor]
@@ -4946,6 +4990,7 @@ function SoilFertilitySystem:_drainDailyBatchSync()
             end
         end
     end
+    self._hostNoGrid = nil
     self._dailyBatchCursor   = n
     self._pendingDailyUpdate = false
     self.lastSeason          = self._dailyBatchSeason
@@ -4995,6 +5040,10 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
 
     -- #1037: today's whole-field weed reads, one per cropped field, taken before its pass.
     self:_queueDailyWeedReads()
+
+    -- #1210: today's host reads. The batch waits on a field while its read runs, and the
+    -- pass uses only the read taken for this day.
+    self:_queueDailyHostReads()
 
     -- [SF-23] SPATIAL NUTRIENTS: refresh the cached moisture bands once per day,
     -- before the per-field batch runs, so the leach path reads settled water.
@@ -5493,6 +5542,14 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
         self:_applyMeadowProfile(fieldId, field, timeFactor, limits)
         return
     end
+
+    -- ── Host step (#1210, src/carry/HostStep.lua) ───────────────────────────
+    -- After the FieldSentry gate and the meadow return, outside the pest and disease
+    -- setting gates, so a setting that is off loses no months and no host change. First
+    -- the shared month clock of the carry records (field._carryMonths), then the host
+    -- step: hostEvent = { ended, started, pendingEnd } for the pest and disease blocks.
+    self:_carryElapsedMonths(field)
+    local hostEvent = self:_hostStep(fieldId, field)
 
     -- ── SF-56: tillage-class decomposition multiplier ──────────────────────
     local fsField = self:_findFieldObject(fieldId)
@@ -8952,6 +9009,8 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             setXMLFloat(xmlFile, fieldKey .. "#coverageFraction", field.coverageFraction or 0)
             setXMLFloat(xmlFile, fieldKey .. "#compaction", field.compaction or 0)
             setXMLFloat(xmlFile, fieldKey .. "#amendBurnPenalty", field.amendBurnPenalty or 0)
+            -- #1210: the shared host state (src/carry/HostStep.lua).
+            self:_hostSaveXML(xmlFile, fieldKey, field)
 
             -- Organic certification state (state / transition clock / breaches)
             if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -9165,6 +9224,8 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
         if historyCycleSowDay ~= nil then
             self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
         end
+        -- #1210: the shared host state (src/carry/HostStep.lua).
+        self:_hostLoadXML(xmlFile, fieldKey, self.fieldData[fieldId])
 
         -- Organic certification state (leaves the field conventional if absent)
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -9345,6 +9406,9 @@ function SoilFertilitySystem:_finalizeLoadedField(fieldId, f)
         f.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(f.activeDisease)
     end
 
+    -- #1210: a field with no carry clock (a save from before the host step) starts it now.
+    self:_hostFinalizeLoaded(f)
+
     -- Compaction lives on the 2 m map; the saved field average is the scalar, and
     -- the running sum is rebuilt on the 2 m pixel total. A save without the average
     -- (older than the attribute) falls back to the 10 m zone cells (#656).
@@ -9465,6 +9529,8 @@ function SoilFertilitySystem:getSoilStateTable()
             if type(field.historyCycleSowDay) == "number" then
                 e.historyCycleSowDay = field.historyCycleSowDay
             end
+            -- #1210: the shared host state (same keys as the XML save).
+            self:_hostToTable(field, e)
             -- Organic certification sub-table (only when present).
             if field.organic then
                 e.organic = {
@@ -9619,6 +9685,8 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
             if type(e.historyCycleSowDay) == "number" then
                 f.historyCycleSowDay = e.historyCycleSowDay
             end
+            -- #1210: the shared host state (same rule as the XML route).
+            self:_hostFromTable(e, f)
             -- Organic certification (leaves the field conventional if absent).
             if e.organic and e.organic.state and e.organic.state ~= "" then
                 f.organic = {

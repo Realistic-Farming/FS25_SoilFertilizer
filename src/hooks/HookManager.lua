@@ -7983,6 +7983,24 @@ function HookManager:_activeWorkAreaQuads(vehicle)
     return out
 end
 
+--- #1210: the tool class of a Cultivator-spec implement for the residue burial share.
+--- A subsoiler (`isSubsoiler`, or a Subsoiler spec) leaves most residue on the surface;
+--- a plough-action tool buries it; a cultivator in deep mode (`useDeepMode` true, the
+--- FS25 default) is a chisel; `useDeepMode` false is a disc harrow or a seedbed
+--- combination (LUADOC Specializations/Cultivator.md:299-300, :513-515).
+---@param vehicle table
+---@param isPlowingTool boolean
+---@return string toolClass  "subsoiler", "plough", "chisel" or "disc"
+function HookManager.cultivatorToolClass(vehicle, isPlowingTool)
+    local spec = vehicle and vehicle.spec_cultivator
+    if (spec and spec.isSubsoiler) or (vehicle and vehicle.spec_subsoiler ~= nil) then
+        return "subsoiler"
+    end
+    if isPlowingTool then return "plough" end
+    if spec and spec.useDeepMode == false then return "disc" end
+    return "chisel"
+end
+
 -- =========================================================
 -- HOOK 5: Plowing operations (Cultivator.onEndWorkAreaProcessing)
 -- =========================================================
@@ -8070,13 +8088,16 @@ function HookManager:installPlowingHook()
                     -- #674: green-manure biomass sampled (pre-clear) by the crop-biomass probe.
                     local cropBiomass = cultivatorSelf._sfCropBiomass or 0
 
+                    -- #1210: the tool class for the residue burial share.
+                    local toolClass = HookManager.cultivatorToolClass(cultivatorSelf, isPlowingTool)
+
                     if isPlowingTool then
                         hookMgrRef:_recordTillagePoint(cultivatorSelf, x, z, farmlandId)
-                        g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, isAlsoSprayer, cropBiomass)
+                        g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, isAlsoSprayer, cropBiomass, toolClass)
                         g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, true)
                     else
                         hookMgrRef:_recordTillagePoint(cultivatorSelf, x, z, farmlandId)
-                        g_SoilFertilityManager.soilSystem:onCultivation(farmlandId, areaHa, isAlsoSprayer, cropBiomass)
+                        g_SoilFertilityManager.soilSystem:onCultivation(farmlandId, areaHa, isAlsoSprayer, cropBiomass, toolClass)
                         g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, false)
                     end
 
@@ -8175,7 +8196,7 @@ function HookManager:installDedicatedPlowHook()
                     -- #674: green-manure biomass sampled (pre-clear) by the crop-biomass probe.
                     local cropBiomass = plowSelf._sfCropBiomass or 0
                     hookMgrRef:_recordTillagePoint(plowSelf, x, z, farmlandId)
-                    g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, false, cropBiomass)
+                    g_SoilFertilityManager.soilSystem:onPlowing(farmlandId, areaHa, false, cropBiomass, "plough")
                     g_SoilFertilityManager.soilSystem:recordTillageTrailPoint(farmlandId, x, z, true)
 
                     -- Compaction: a plow pass clears every 2 m pixel under its work areas (2026-10-15).
@@ -8462,7 +8483,8 @@ function HookManager:installWeederHook()
                 if farmlandId and farmlandId > 0 then
                     hookMgrRef:_recordTillagePoint(weederSelf, x, z, farmlandId)
                     if doWeed then
-                        mgr.soilSystem:onCultivation(farmlandId, areaHa)
+                        -- #1210: "weeder": works inside a living crop, buries no residue.
+                        mgr.soilSystem:onCultivation(farmlandId, areaHa, nil, nil, "weeder")
                         SoilLogger.debug("[WeederHook] Field %d: mechanical weed removal applied", farmlandId)
                     end
                     if doRelief then
