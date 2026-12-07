@@ -5,7 +5,7 @@
 -- organic waste to a batch, the batch decomposes over in-game days on the Time
 -- Guard clock, and a finished batch yields the EXISTING COMPOST fill type into
 -- farm storage. SF owns the OM amendment effect (COMPOST is an OM-primary
--- product, FERTILIZER_PROFILES.COMPOST.OM = 0.12); this system owns production
+-- product, see FERTILIZER_PROFILES.COMPOST); this system owns production
 -- only. No new fill type, no new soil authority.
 --
 -- Server-authoritative. Batch state persists via StateLedger when present, own
