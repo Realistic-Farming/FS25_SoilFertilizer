@@ -180,8 +180,10 @@ function SoilFieldDetailDialog:onGuiSetupFinished()
     self.detailWeedStatus    = self:getDescendantById("detailWeedStatus")
     self.detailPest          = self:getDescendantById("detailPest")
     self.detailPestStatus    = self:getDescendantById("detailPestStatus")
+    self.detailPestCarry     = self:getDescendantById("detailPestCarry")   -- SF-A3
     self.detailDisease       = self:getDescendantById("detailDisease")
     self.detailDiseaseStatus = self:getDescendantById("detailDiseaseStatus")
+    self.detailInoculum      = self:getDescendantById("detailInoculum")   -- #1210
     self.detailLastCrop         = self:getDescendantById("detailLastCrop")
     self.detailRotation         = self:getDescendantById("detailRotation")
     self.detailYieldEff         = self:getDescendantById("detailYieldEff")
@@ -361,8 +363,14 @@ function SoilFieldDetailDialog:_populateData()
     -- Crop pressure
     self:_setPressure(self.detailWeed,    self.detailWeedStatus,    info.weedPressure    or 0, info.herbicideActive)
     self:_setPressure(self.detailPest,    self.detailPestStatus,    info.pestPressure    or 0, info.insecticideActive)
+    self:_setPestCarry(info)
     -- Disease uses the scouting-gated value: nil (unscouted) renders "Unscouted".
     self:_setPressure(self.detailDisease, self.detailDiseaseStatus, info.shownDiseasePressure, info.fungicideActive)
+    -- #1210: the inoculum line (built here from the synced field), empty when none waits.
+    if self.detailInoculum then
+        local line = sfm.soilSystem.diseaseCarryLine and sfm.soilSystem:diseaseCarryLine(info) or nil
+        self.detailInoculum:setText(line or "")
+    end
 
     -- History
     if self.detailLastCrop then
@@ -572,6 +580,30 @@ function SoilFieldDetailDialog:_setNutrient(valueEl, statusEl, value, statusStr,
     end
 end
 
+--- SF-A3: the pest carry-over line under the pest row ("Pests overwintering in the
+--- field: 6.0, maize pests"). Empty with the pest setting off. A carry-over below
+--- PEST_CARRY.DROP_BELOW does not exist (the rules remove it), so the line says "none".
+function SoilFieldDetailDialog:_setPestCarry(info)
+    local el = self.detailPestCarry
+    if not el then return end
+    local settings = g_SoilFertilityManager and g_SoilFertilityManager.settings
+    if settings and settings.pestPressure == false then
+        el:setText("")
+        return
+    end
+    local carry = info and info.pestCarry or 0
+    local floor = (SoilConstants and SoilConstants.PEST_CARRY and SoilConstants.PEST_CARRY.DROP_BELOW) or 0.05
+    if carry >= floor then
+        local group = info.pestCarryGroup or "other"
+        -- A group with no key of its own (a crop that is its own group) reads "other".
+        local groupText = tr("sf_pestgroup_" .. group, tr("sf_pestgroup_other", "other crop pests"))
+        el:setText(string.format(tr("sf_pestcarry_line", "Pests overwintering in the field: %s, %s"),
+            string.format("%.1f", carry), groupText))
+    else
+        el:setText(tr("sf_pestcarry_none", "Pests overwintering in the field: none"))
+    end
+end
+
 ---@param valueEl       table|nil
 ---@param statusEl      table|nil
 ---@param pressure      number    0-100
@@ -627,7 +659,9 @@ function SoilFieldDetailDialog:_showNoData()
     clear(self.detailOM,      self.detailOMStatus)
     clear(self.detailWeed,    self.detailWeedStatus)
     clear(self.detailPest,    self.detailPestStatus)
+    if self.detailPestCarry then self.detailPestCarry:setText("") end
     clear(self.detailDisease, self.detailDiseaseStatus)
+    if self.detailInoculum then self.detailInoculum:setText("") end   -- #1210
     if self.detailLastCrop then self.detailLastCrop:setText("--") end
     if self.detailRotation  then self.detailRotation:setText("--") end
     clear(self.detailYieldEff, self.detailYieldEffStatus)

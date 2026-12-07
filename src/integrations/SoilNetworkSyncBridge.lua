@@ -99,7 +99,9 @@ end
 --   fieldId, <each SCALARS value>, lastCrop, lastCrop2, lastCrop3, activeDisease,
 --   bufferCount, bufferCount x (fillTypeIndex, amount),
 --   organicState, organicStartDay, organicCertifiedDay, organicBreaches,
---   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted
+--   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
+--   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210)
+--   pestCarry, pestCarryGroup (SF-A3)
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
     local n = 0
@@ -159,6 +161,16 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
         for _, v in ipairs(bandFlat) do arr[#arr + 1] = v end
         -- CD-11: the durable scout bit rides after the bands, same order as NetworkEvents.
         arr[#arr + 1] = field.fieldEverScouted and 1 or 0
+        -- #1210: the disease carry summary, same order as NetworkEvents.
+        arr[#arr + 1] = field.diseaseCarry or 0
+        arr[#arr + 1] = field.diseaseCarryId or ""
+        arr[#arr + 1] = field.diseaseCarryClass or ""
+        -- SF-A3: the pest carry-over (effective points, then the group or ""), after the
+        -- disease carry, the same order as NetworkEvents.
+        local pestCarry = field.pestCarryAmount ~= nil
+            and field.pestCarryAmount * (field.pestCarryTill or 1) or (field.pestCarry or 0)
+        arr[#arr + 1] = pestCarry
+        arr[#arr + 1] = (pestCarry > 0 and field.pestCarryGroup) or ""
     end
     arr[1] = n
     return arr
@@ -238,6 +250,21 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
         ResistanceBands.applyFieldBands(field, bandFlat)
         -- CD-11 durable scout bit, read right after the bands and put on the new table.
         field.fieldEverScouted = (tonumber(arr[i]) or 0) == 1; i = i + 1
+        -- #1210: the disease carry summary.
+        do
+            local a = tonumber(arr[i]) or 0
+            if a ~= a then a = 0 end
+            local id, cls = arr[i + 1], arr[i + 2]
+            local defs = SoilConstants and SoilConstants.DISEASE_DEFS
+            field.diseaseCarry = math.max(0, math.min(100, a))
+            field.diseaseCarryId = (type(id) == "string" and defs ~= nil and defs[id] ~= nil) and id or ""
+            field.diseaseCarryClass = (cls == "R" or cls == "S") and cls or ""
+            i = i + 3
+        end
+        -- SF-A3 pest carry-over, read right after the disease carry.
+        field.pestCarry = clamp(arr[i], 0, 100); i = i + 1
+        local pcg = arr[i]; i = i + 1
+        field.pestCarryGroup = (type(pcg) == "string" and pcg ~= "") and pcg or nil
 
         out[fieldId] = field
     end

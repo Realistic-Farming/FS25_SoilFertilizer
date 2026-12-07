@@ -1599,6 +1599,25 @@
     <e k="sf_tgt_pda_scope" v="Jedna stopa, ne celé pole" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Více by překročilo %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Cíle ručního plánu" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="neprozkoumaný patogen" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="nízké" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="střední" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="vysoké" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Přežívá na posklizňových zbytcích; orba zaorá většinu." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Přežívá v půdě roky; orba nepomáhá." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Na tomto poli není plodina. Fungicid inokulum nesnižuje." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Škůdci přezimující na poli: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Škůdci přezimující na poli: žádní" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="škůdci kukuřice" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="škůdci brambor" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="škůdci řepy" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="škůdci obilnin" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="škůdci slunečnice" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="škůdci čiroku" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="škůdci řepky a hořčice" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="škůdci luštěnin" eh="43949500" />
+    <e k="sf_pestgroup_other" v="škůdci jiných plodin" eh="d20e31f6" />
 </elements>
 
 

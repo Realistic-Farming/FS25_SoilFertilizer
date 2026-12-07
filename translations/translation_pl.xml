@@ -1569,6 +1569,25 @@
     <e k="sf_tgt_pda_scope" v="Jeden ślad, nie całe pole" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Więcej przekroczyłoby %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Cele planu ręcznego" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="niezbadany patogen" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="niskie" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="umiarkowane" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="wysokie" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Przeżywa na resztkach pożniwnych; orka zakopuje większość." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Przeżywa w glebie latami; orka nie pomaga." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Brak uprawy na tym polu. Fungicyd nie zmniejsza inokulum." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Szkodniki zimujące na polu: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Szkodniki zimujące na polu: brak" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="szkodniki kukurydzy" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="szkodniki ziemniaka" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="szkodniki buraka" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="szkodniki zbóż" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="szkodniki słonecznika" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="szkodniki sorgo" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="szkodniki rzepaku i gorczycy" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="szkodniki roślin strączkowych" eh="43949500" />
+    <e k="sf_pestgroup_other" v="szkodniki innych upraw" eh="d20e31f6" />
 </elements>
 
 

@@ -1128,6 +1128,7 @@ function SoilSettingsGUI:consoleCommandScout(fieldId)
     else
         lines[#lines+1] = "No active infection. Scout again as pressure builds."
     end
+    if rep.inoculumLine then lines[#lines+1] = rep.inoculumLine end   -- #1210
     lines[#lines+1] = "================================"
     return table.concat(lines, "\n")
 end
@@ -1152,6 +1153,9 @@ function SoilSettingsGUI:consoleCommandTreat(chemical, fieldId)
     if not ok then
         if msgKey == "sf_treat_no_standing" then
             return string.format("Field %d: no standing (this machine's farm neither owns nor contracts the land); nothing treated", fid)
+        end
+        if msgKey == "sf_treat_no_host" then   -- #1210
+            return string.format("Field %d: no crop on the field; a fungicide does not reduce the inoculum. Nothing treated", fid)
         end
         return string.format("Treatment failed (%s) on field %d", tostring(msgKey), fid)
     end

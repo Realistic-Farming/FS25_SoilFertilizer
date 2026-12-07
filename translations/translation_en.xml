@@ -1605,5 +1605,24 @@
     <e k="sf_tgt_pda_scope" v="One footprint, not the whole field" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="More would overshoot %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Manual plan targets" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inoculum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="unscouted pathogen" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="low" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="moderate" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="high" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Survives on residue; ploughing buries most of it." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Survives in the soil for years; ploughing does not help." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="No crop on this field. A fungicide does not reduce the inoculum." eh="8771c1ad" />
+    <e k="sf_pestcarry_line" v="Pests overwintering in the field: %s, %s" eh="bb35c2ad" />
+    <e k="sf_pestcarry_none" v="Pests overwintering in the field: none" eh="3ceb3730" />
+    <e k="sf_pestgroup_maize" v="maize pests" eh="0479b5e7" />
+    <e k="sf_pestgroup_potato" v="potato pests" eh="9ad67199" />
+    <e k="sf_pestgroup_beet" v="beet pests" eh="fc370d34" />
+    <e k="sf_pestgroup_cereal" v="cereal pests" eh="a0b3fb4a" />
+    <e k="sf_pestgroup_sunflower" v="sunflower pests" eh="b7ffbe18" />
+    <e k="sf_pestgroup_sorghum" v="sorghum pests" eh="1c8a44d7" />
+    <e k="sf_pestgroup_brassica" v="oilseed rape and mustard pests" eh="54db9ce7" />
+    <e k="sf_pestgroup_pulse" v="pulse crop pests" eh="43949500" />
+    <e k="sf_pestgroup_other" v="other crop pests" eh="d20e31f6" />
 </elements>
 </l10n>

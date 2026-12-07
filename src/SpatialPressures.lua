@@ -249,8 +249,19 @@ function SpatialPressures:run(selfSoilSystem, fieldId, field, day, fieldPoly, ne
     -- or edge (pest) instead of the whole field. The number of origins scales
     -- with how hard the year is pressing, so a calm year spawns none.
     local origins = 0
-    local pestRaised  = (field.pestPressure    or 0) > (field._prevPest    or 0)
-    local diseaseRaised = (field.diseasePressure or 0) > (field._prevDisease or 0)
+    -- #1210: disease origins and spread only under a living host crop, and not while a
+    -- combine cut defers the host end (the same test as the field's disease growth).
+    local diseaseHost = field.hostLive == true and not (field._hostEvent and field._hostEvent.pendingEnd)
+    local diseaseRaised = diseaseHost and (field.diseasePressure or 0) > (field._prevDisease or 0)
+    -- SF-A3: pests live only on a crop host, as in the daily pass: no pest origin and
+    -- no pest spread with no host stored (hostLive false), under grass or a catch crop,
+    -- or on the pass where a host end waits for the combine. A field never read
+    -- (hostLive nil) keeps today's origin and spread.
+    local nonCrop     = SoilFertilitySystem ~= nil and SoilFertilitySystem._pestIsNonCrop ~= nil
+        and SoilFertilitySystem._pestIsNonCrop(field.hostCrop)
+    local pestHost    = field.hostLive == nil or (field.hostLive == true and not nonCrop
+        and not (field._hostEvent ~= nil and field._hostEvent.pendingEnd == true))
+    local pestRaised  = pestHost and (field.pestPressure or 0) > (field._prevPest or 0)
 
     if diseaseRaised then
         local weights, totalW = {}, 0
@@ -360,10 +371,10 @@ function SpatialPressures:run(selfSoilSystem, fieldId, field, day, fieldPoly, ne
                     -- skip; this seed is spent
                 else
                     -- Pest spreads faster, disease slower.
-                    if not fullPest and seedPest > 0 then
+                    if not fullPest and seedPest > 0 and pestHost then
                         ncell.pestPressure = math.min(100, (ncell.pestPressure or 0) + 8)
                     end
-                    if not fullDisease and seedDisease > 0 then
+                    if diseaseHost and not fullDisease and seedDisease > 0 then
                         ncell.diseasePressure = math.min(100, (ncell.diseasePressure or 0) + 4)
                     end
                 end
