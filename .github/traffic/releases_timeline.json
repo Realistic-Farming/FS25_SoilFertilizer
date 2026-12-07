@@ -677,87 +677,87 @@
   "v2.3.3.0": {
     "published_at": "2026-06-01T08:45:50Z",
     "tag": "v2.3.3.0",
-    "peak_downloads": 74
+    "peak_downloads": 75
   },
   "v2.3.4.0": {
     "published_at": "2026-06-01T17:27:44Z",
     "tag": "v2.3.4.0",
-    "peak_downloads": 131
+    "peak_downloads": 132
   },
   "v2.3.5.0": {
     "published_at": "2026-06-02T19:00:40Z",
     "tag": "v2.3.5.0",
-    "peak_downloads": 98
+    "peak_downloads": 99
   },
   "v2.3.6.0": {
     "published_at": "2026-06-03T19:10:34Z",
     "tag": "v2.3.6.0",
-    "peak_downloads": 71
+    "peak_downloads": 72
   },
   "v2.3.7.0": {
     "published_at": "2026-06-04T07:57:07Z",
     "tag": "v2.3.7.0",
-    "peak_downloads": 189
+    "peak_downloads": 190
   },
   "v2.4.0.0": {
     "published_at": "2026-06-05T20:54:49Z",
     "tag": "v2.4.0.0",
-    "peak_downloads": 440
+    "peak_downloads": 441
   },
   "v2.3.10.0": {
     "published_at": "2026-06-05T20:51:43Z",
     "tag": "v2.3.10.0",
-    "peak_downloads": 18
+    "peak_downloads": 19
   },
   "v2.4.1.0": {
     "published_at": "2026-06-07T17:19:16Z",
     "tag": "v2.4.1.0",
-    "peak_downloads": 78
+    "peak_downloads": 79
   },
   "v2.4.1.1": {
     "published_at": "2026-06-07T22:02:41Z",
     "tag": "v2.4.1.1",
-    "peak_downloads": 318
+    "peak_downloads": 319
   },
   "v2.4.1.5": {
     "published_at": "2026-06-10T21:46:28Z",
     "tag": "v2.4.1.5",
-    "peak_downloads": 105
+    "peak_downloads": 106
   },
   "v2.4.1.7": {
     "published_at": "2026-06-11T18:22:25Z",
     "tag": "v2.4.1.7",
-    "peak_downloads": 135
+    "peak_downloads": 136
   },
   "v2.4.2.3": {
     "published_at": "2026-06-12T18:55:07Z",
     "tag": "v2.4.2.3",
-    "peak_downloads": 107
+    "peak_downloads": 108
   },
   "v2.4.2.4": {
     "published_at": "2026-06-13T12:04:50Z",
     "tag": "v2.4.2.4",
-    "peak_downloads": 115
+    "peak_downloads": 116
   },
   "v2.4.2.6": {
     "published_at": "2026-06-14T07:35:52Z",
     "tag": "v2.4.2.6",
-    "peak_downloads": 59
+    "peak_downloads": 60
   },
   "v2.4.2.7": {
     "published_at": "2026-06-15T18:18:00Z",
     "tag": "v2.4.2.7",
-    "peak_downloads": 121
+    "peak_downloads": 122
   },
   "v2.4.2.8": {
     "published_at": "2026-06-15T22:09:07Z",
     "tag": "v2.4.2.8",
-    "peak_downloads": 150
+    "peak_downloads": 151
   },
   "v2.4.2.9": {
     "published_at": "2026-06-17T20:45:08Z",
     "tag": "v2.4.2.9",
-    "peak_downloads": 262
+    "peak_downloads": 263
   },
   "v2.4.3.1": {
     "published_at": "2026-06-22T21:15:40Z",
@@ -767,56 +767,61 @@
   "v2.4.4.0": {
     "published_at": "2026-06-24T06:49:41Z",
     "tag": "v2.4.4.0",
-    "peak_downloads": 584
+    "peak_downloads": 585
   },
   "v2.4.5.0": {
     "published_at": "2026-07-01T15:06:51Z",
     "tag": "v2.4.5.0",
-    "peak_downloads": 841
+    "peak_downloads": 842
   },
   "v2.4.3.0": {
     "published_at": "2026-06-22T07:06:10Z",
     "tag": "v2.4.3.0",
-    "peak_downloads": 218
+    "peak_downloads": 219
   },
   "v2.4.6.0": {
     "published_at": "2026-07-03T06:50:59Z",
     "tag": "v2.4.6.0",
-    "peak_downloads": 725
+    "peak_downloads": 726
   },
   "v2.4.7.0": {
     "published_at": "2026-07-22T21:28:55Z",
     "tag": "v2.4.7.0",
-    "peak_downloads": 143
+    "peak_downloads": 144
   },
   "v2.5.0.0": {
     "published_at": "2026-08-03T20:31:38Z",
     "tag": "v2.5.0.0",
-    "peak_downloads": 1703
+    "peak_downloads": 1704
   },
   "v2.5.0.83-pre": {
     "published_at": "2026-08-17T18:57:36Z",
     "tag": "v2.5.0.83-pre",
-    "peak_downloads": 316
+    "peak_downloads": 317
   },
   "v2.6.0.0": {
     "published_at": "2026-10-13T09:41:53Z",
     "tag": "v2.6.0.0",
-    "peak_downloads": 112
+    "peak_downloads": 113
   },
   "v2.6.0.2": {
     "published_at": "2026-10-14T13:18:34Z",
     "tag": "v2.6.0.2",
-    "peak_downloads": 133
+    "peak_downloads": 134
   },
   "v2.6.0.1": {
     "published_at": "2026-10-14T07:56:46Z",
     "tag": "v2.6.0.1",
-    "peak_downloads": 35
+    "peak_downloads": 36
   },
   "v2.6.0.3": {
     "published_at": "2026-10-15T19:39:23Z",
     "tag": "v2.6.0.3",
-    "peak_downloads": 1274
+    "peak_downloads": 1278
+  },
+  "v2.6.1.0": {
+    "published_at": "2026-12-07T12:02:29Z",
+    "tag": "v2.6.1.0",
+    "peak_downloads": 23
   }
 }
