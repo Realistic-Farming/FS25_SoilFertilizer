@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Seven crop soil targets follow the extension guides (#1196, target table) (2026-12-06)
+
+- [x] `CROP_NUTRIENT_TARGETS`: potato K {35, 50}; sugarbeet N {35, 55}, P {25, 40}, K {25, 40}; soybean, peas and beans K {25, 40}. The comment above the table gives each source. Bar 72/72, mutants 14/14.
+- [~] Owed: ship with the yield change of #1196 in one release.
+- [ ] Known gaps: a full beet harvest removes more K than the new target, so K clamps at 0 after one harvest (removal scale); beetroot, carrot and parsnip have no row and read `default`.
