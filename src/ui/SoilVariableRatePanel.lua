@@ -357,9 +357,21 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
     local minRate = vrCfg and vrCfg.MIN_RATE or 0.30
     local maxRate = vrCfg and vrCfg.MAX_RATE or 1.50
 
+    -- a section with no stored rate (a centre section) is drawn at the mean of the others,
+    -- the weight the sprayer area hook gives it
+    local missingRate = 1.0
+    if sectionRates then
+        local sum, k = 0, 0
+        for _, section in ipairs(activeSections) do
+            local r = sectionRates[section]
+            if r then sum = sum + r; k = k + 1 end
+        end
+        if k > 0 then missingRate = sum / k end
+    end
+
     for i, section in ipairs(activeSections) do
         local bx = tx + (i - 1) * (singleW + barGap)
-        local rate = (sectionRates and sectionRates[section]) or 1.0
+        local rate = (sectionRates and sectionRates[section]) or missingRate
         -- Bar fill height proportional to rate (min→0%, max→100%)
         local fillFrac = math.max(0, math.min(1, (rate - minRate) / (maxRate - minRate)))
         local fillH = barsH * fillFrac

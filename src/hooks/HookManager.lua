@@ -2144,7 +2144,16 @@ function HookManager:installSeeAndSprayHook()
                 and (sfm.settings == nil or sfm.settings.variableRateEnabled ~= false)
                 and sensorMgr:isVariableRateEnabled(vehicleId)
             local vrCfg = SoilConstants.VARIABLE_RATE
-            if variableOn then sensorMgr:clearSectionRates(vehicleId) end
+            -- The rates this hook stored for this product, kept before the clear: the graduated
+            -- rate blends from them.
+            local prevRates = nil
+            if variableOn then
+                prevRates = sensorMgr:clearSectionRates(vehicleId, fillTypeIndex)
+            elseif sensorMgr ~= nil and vehicleId ~= nil then
+                -- graduated rate off: no rates kept under this id (on a trailed sprayer the
+                -- Variable Rate hook clears another id, the root vehicle's)
+                sensorMgr:clearSectionRates(vehicleId)
+            end
 
             -- MAINTENANCE row 232: one point's reading. nil when the point is on no field
             -- with soil data; else whether the product is not needed there and, with the
@@ -2238,7 +2247,7 @@ function HookManager:installSeeAndSprayHook()
                         sprayerSelf._sfSuppressedSections[i] = true
                     elseif readable > 0 and frac ~= nil then
                         local rate = vrCfg.MIN_RATE + frac * (vrCfg.MAX_RATE - vrCfg.MIN_RATE)
-                        local prev = sensorMgr:getSectionRate(vehicleId, section) or rate
+                        local prev = (prevRates and prevRates[section]) or rate
                         rate = prev * 0.6 + rate * 0.4
                         sensorMgr:setSectionRate(vehicleId, section, rate)
                     end
@@ -2318,7 +2327,6 @@ function HookManager:installVariableRateHook()
             local sfm = g_SoilFertilityManager
             if not sfm or not sfm.sensorManager or not sfm.soilSystem then return end
 
-            if sfm.settings and sfm.settings.variableRateEnabled == false then return end
             -- [SF-73] never on a target cycle (see the section sensor above)
             local sf73TA = hookMgrRef:getTargetApplication()
             if sf73TA ~= nil and sf73TA:isTargetCycle(sprayerSelf) then return end
@@ -2328,7 +2336,11 @@ function HookManager:installVariableRateHook()
             local _vrRoot = sprayerSelf.rootVehicle
             local vehicleId = (_vrRoot and _vrRoot ~= sprayerSelf) and (_vrRoot.id or 0) or sprayerSelf.id
 
-            if not sensorMgr:isVariableRateEnabled(vehicleId) then
+            -- Off (the setting or this vehicle's switch): no rates are kept under this id. (The
+            -- area hook also takes only rates stored this tick for its product, so rates left
+            -- under another id, as on a trailed sprayer, share nothing.)
+            if (sfm.settings and sfm.settings.variableRateEnabled == false)
+               or not sensorMgr:isVariableRateEnabled(vehicleId) then
                 sensorMgr:clearSectionRates(vehicleId)
                 return
             end
@@ -2349,6 +2361,9 @@ function HookManager:installVariableRateHook()
             -- #678: leave See & Spray rates intact - the See & Spray hook already set them
             -- this tick from pest/disease/weed pressure. Clearing here would wipe them.
             if ft and ssNames[ft.name] then
+                -- ... but rates another product left (See & Spray did not run its graduated
+                -- path this tick) must not share this product's credit
+                if sensorMgr:getSectionRateSource(vehicleId) ~= fillTypeIndex then sensorMgr:clearSectionRates(vehicleId) end
                 return
             end
             if not ft or (not npkFerts[ft.name] and not omFerts[ft.name] and not limeFerts[ft.name]) then
@@ -2377,7 +2392,9 @@ function HookManager:installVariableRateHook()
             local zone    = SoilConstants.ZONE
             local samples = hookMgrRef:sectionSamplePoints(sprayerSelf)
 
-            sensorMgr:clearSectionRates(vehicleId)
+            -- The rates stored for this product, kept before the clear: the blend below starts
+            -- from them. (Read after the clear, every section would read getSectionRate's 1.0.)
+            local prevRates = sensorMgr:clearSectionRates(vehicleId, fillTypeIndex)
 
             for i, section in ipairs(vww.sections) do
                 if section.isActive and not section.isCenter then
@@ -2435,8 +2452,10 @@ function HookManager:installVariableRateHook()
                     end
 
                     -- Smooth rate to prevent tick-to-tick flickering as the boom crosses
-                    -- zone boundaries (#479). 40% blend toward target per tick gives ~0.5s lag.
-                    local prevRate = sensorMgr:getSectionRate(vehicleId, section) or rate
+                    -- zone boundaries (#479): 40% of the way toward the new rate per tick,
+                    -- so less than 1% of a step change is left after 10 ticks. A section
+                    -- with no stored rate for this product takes the new rate.
+                    local prevRate = (prevRates and prevRates[section]) or rate
                     rate = prevRate * 0.6 + rate * 0.4
                     -- VR rates are redistribution weights; do NOT cap at manualMult.
                     -- The manual rate budget is already applied to wap.usage by
@@ -6725,14 +6744,15 @@ function HookManager:installSprayerAreaHook()
 
                 -- Section scratch + variable-rate state, hoisted to the scope shared by the
                 -- primary VWW block and the multi-tank block below. The primary block populates
-                -- them; the multi-tank block reuses the populated values (or the safe defaults
-                -- when there are no active sections). Declaring them here prevents the multi-tank
+                -- them; the multi-tank block reuses scratch and scratchN (or the safe defaults
+                -- when there are no active sections) and shares a second tank evenly. Declaring them here prevents the multi-tank
                 -- block from referencing out-of-scope locals, which resolved to nil globals and
                 -- crashed on `scratchN > 0` (compare number < nil) 1000+ times per spray pass.
                 local scratch = hookMgrRef._sectionScratch
                 local scratchN = 0
                 local vrSectionRates = nil
                 local vrWeightSum = 0.0
+                local vrMissingWeight = 1.0   -- the weight of a section with no stored rate (see below)
                 local herbAreaFraction = 1
 
                 -- RSF-F905: for a lime / organic amendment, capture THIS tick's boom points
@@ -6800,7 +6820,8 @@ function HookManager:installSprayerAreaHook()
                 if sf73Cycle == nil and sectioned then
                     SoilLogger.debug("SprayerHook: VWW path - %d total sections for %s", #vww.sections, fillType.name)
                     -- Collect active sections into pre-allocated scratch table (avoids per-tick allocation).
-                    -- Assigns the hoisted vars (declared above) so the multi-tank block can reuse them.
+                    -- Assigns the hoisted vars (declared above); the multi-tank block reuses scratch
+                    -- and scratchN.
                     scratch = hookMgrRef._sectionScratch
                     scratchN = 0
                     for _, section in ipairs(vww.sections) do
@@ -6818,8 +6839,9 @@ function HookManager:installSprayerAreaHook()
                         do
                             local sfmVR = g_SoilFertilityManager
                             local smVR  = sfmVR and sfmVR.sensorManager
-                            if smVR and smVR.sectionRates then
-                                vrSectionRates = smVR.sectionRates[self.id]
+                            -- only the rates a hook stored on this tick for this product
+                            if smVR and type(smVR.getCurrentSectionRates) == "function" then
+                                vrSectionRates = smVR:getCurrentSectionRates(self.id, fillTypeIndex)
                             end
                         end
 
@@ -6828,9 +6850,22 @@ function HookManager:installSprayerAreaHook()
                         -- toward deficit sections. Without normalization, applySingle would
                         -- receive (wap.usage * manualMult) * vrWeight - a double reduction
                         -- when auto rate selects a sub-unity multiplier (#555/#538).
+                        -- A section with no stored rate (a centre section, which the Variable
+                        -- Rate hook skips, or a See & Spray section over no readable ground)
+                        -- takes the mean of the stored rates, so it neither draws nor gives
+                        -- away credit.
+                        vrMissingWeight = 1.0
+                        if vrSectionRates then
+                            local wSum, wN = 0.0, 0
+                            for i = 1, scratchN do
+                                local w = vrSectionRates[scratch[i]]
+                                if w then wSum = wSum + w; wN = wN + 1 end
+                            end
+                            if wN > 0 then vrMissingWeight = wSum / wN end
+                        end
                         vrWeightSum = 0.0
                         for i = 1, scratchN do
-                            local w = (vrSectionRates and vrSectionRates[scratch[i]]) or 1.0
+                            local w = (vrSectionRates and vrSectionRates[scratch[i]]) or vrMissingWeight
                             vrWeightSum = vrWeightSum + w
                         end
                         -- vrWeightSum == 0 only if all weights are 0 (degenerate); guard.
@@ -6860,7 +6895,7 @@ function HookManager:installSprayerAreaHook()
                             if not sectionFieldId or sectionFieldId <= 0 then
                                 sectionFieldId = fieldId  -- final fallback: credit the main field
                             end
-                            local vrWeight = (vrSectionRates and vrSectionRates[section]) or 1.0
+                            local vrWeight = (vrSectionRates and vrSectionRates[section]) or vrMissingWeight
                             -- Proportional share: preserves total = effectiveLiters
                             local sectionLiters = effectiveLiters * (vrWeight / vrWeightSum)
                             applySingle(sectionFieldId, sectionLiters, sx, sz)
@@ -7022,7 +7057,6 @@ function HookManager:installSprayerAreaHook()
                                                 end
 
                                                 if vww and vww.sections and #vww.sections > 0 and scratchN > 0 then
-                                                    local vrWS = vrWeightSum or scratchN
                                                     for i = 1, scratchN do
                                                         local s2 = scratch[i]
                                                         local sx2, sz2 = rootX, rootZ
@@ -7042,8 +7076,9 @@ function HookManager:installSprayerAreaHook()
                                                             end
                                                         end
                                                         if not sFieldId or sFieldId <= 0 then sFieldId = fieldId end
-                                                        local vrW2 = (vrSectionRates and vrSectionRates[s2]) or 1.0
-                                                        applyMulti(sFieldId, effectiveLiters * (vrW2 / vrWS), sx2, sz2)
+                                                        -- even shares: the stored rates are the main
+                                                        -- product's, not this tank's
+                                                        applyMulti(sFieldId, effectiveLiters / scratchN, sx2, sz2)
                                                     end
                                                 else
                                                     applyMulti(fieldId, effectiveLiters, rootX, rootZ)

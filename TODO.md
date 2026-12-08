@@ -571,3 +571,14 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Variable rate weights use the full range again (#1226) (2026-12-07)
+
+- [x] `SoilSensorManager:clearSectionRates(vehicleId, source)` returns the cleared table when the same product (`source`, the fill type index) stored it. `installVariableRateHook` and `installSeeAndSprayHook` blend from that table. A section with no value takes the new rate.
+- [x] `SoilSensorManager:getCurrentSectionRates(vehicleId, source)`: the rates stored on this tick (`g_currentMission.time`) for this product. `installSprayerAreaHook` reads only these. A section with no weight takes the mean of the stored weights. A second tank gets even shares. `SoilVariableRatePanel` draws a section with no weight at that mean.
+- [x] Each hook clears the rates under its own id when the Variable Rate setting is off, when See and Spray's graduated rate is off, and when a See and Spray product meets rates of another product. On a trailed sprayer with a product that is not a See and Spray product, rates See and Spray left under the sprayer's id stay in the table; the area hook ignores them, but the panel (which reads the table at draw time, outside the tick) can still draw them.
+- [ ] The area hook keys on the fill type it resolves from the tank; the hooks key on `wap.sprayFillType`. Where the two differ, the shares are even (no weights).
+- [x] Bars `SF-section_rate_blend_spec_test.lua` and `SF-section_rate_weight_share_test.lua`, battery `mutate_sf_section_rate_blend.py` (counts in the PR).
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: the Variable Rate key switches the sprayer's own id (`onVariableRateInput`), but `installVariableRateHook` checks the root vehicle's id. So on a trailed or mounted sprayer the Variable Rate hook returns early and stores no weights. The See and Spray graduated rate uses the sprayer's id throughout and works there.
+- [ ] Known gap: the blend runs once per tick and does not use `dt`, so a step change settles in 10 ticks at any frame rate.

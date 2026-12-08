@@ -42,7 +42,7 @@ Utils = {
     end,
 }
 
-local FT = { INSECTICIDE = 61, HERBICIDE = 62, UAN32 = 63 }
+local FT = { INSECTICIDE = 61, HERBICIDE = 62, UAN32 = 63, UREA = 64 }
 local FT_NAME = {}
 for n, i in pairs(FT) do FT_NAME[i] = n end
 g_fillTypeManager = {

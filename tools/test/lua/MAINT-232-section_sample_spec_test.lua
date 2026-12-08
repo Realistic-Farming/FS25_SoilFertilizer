@@ -44,7 +44,7 @@ local function fields(f7, f8)
     end
     return { [7] = base(f7 or {}), [8] = base(f8 or {}) }
 end
-local function stored(rate) return 1.0 * 0.6 + rate * 0.4 end   -- the hooks' 0.6/0.4 blend from a cleared tick
+local function stored(rate) return rate end   -- a first tick stores the rate itself (no earlier value to blend from)
 local function near(a, b) return a ~= nil and math.abs(a - b) < 1e-9 end
 
 -- ══════════════════════════════════════════════════════════
