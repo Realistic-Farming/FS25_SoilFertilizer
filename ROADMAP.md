@@ -559,3 +559,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-07: variable rate weights use the full range again (#1226)
+
+- [x] Variable rate and the See and Spray graduated rate now blend each section from its own earlier rate for the same product. Before, both hooks cleared the stored weights first and then read 1.0 as the last value. So each tick started from 1.0: the lowest weight (0.30) showed as 0.72 and the highest (1.50) as 1.20.
+- [x] A section with no weight (a centre section, or a See and Spray section over no readable ground) now takes the mean of the other weights when the credit is shared, and the Variable Rate panel draws it at that mean. Before, it took 1.0. With the full range, 1.0 would give a centre section 3.3 times a side section's share over ground at the N target.
+- [x] Only the weights stored on this tick for this product share the credit. Before, weights left from an earlier tick or another product (Variable Rate turned off, a product change, a trailed sprayer, a second tank) still shared it. A second tank now gets even shares.
+- [x] On a boom across ground with different needs, the share of credit between sections now follows the full 0.30 to 1.50 range. The total credit does not change. This applies where the sprayer is its own root vehicle (see TODO).
+- [x] Bars: `SF-section_rate_blend_spec_test.lua` (21 assertions; development fails 18) and `SF-section_rate_weight_share_test.lua` (11 assertions; development fails 6). `mutate_sf_section_rate_blend.py` killed every mutant (count in the PR). `MAINT-232-section_sample_spec_test.lua` expected the old blend; it now expects the rate itself on a first tick.
+- [~] Not proved: an in-game run of this branch, and multiplayer.
