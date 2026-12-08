@@ -181,7 +181,7 @@ do
   SPRAY = {}; sprayAsSoilRegisters(FT.UAN32)
   local hud2 = world(FT.UAN32)
   local _, _, texts2 = drawPanel(hud2)
-  T.ok("R10 UAN32 still reads its registered 61 L/ha", has(texts2, "61 L/ha"))
+  T.ok("R10 UAN32 still reads its registered 185 L/ha", has(texts2, "185 L/ha"))
 end
 do
   -- A product the map added that BASE_RATES never named: its spray type's own rate, as litres.

@@ -35,13 +35,13 @@
 --     restoration of a drained one. The block's own writes are what move the level.
 -- One 10 L tick on 1.0 ha.
 --
--- Values written here and not read from the code: UAN32's price 1.60 per litre (the fallback table
--- in HookManager.lua), its rate 60.8 L/ha (SoilConstants SPRAYER_RATE.BASE_RATES.UAN32), the product's
--- fill type index 78 (an index the world does not already use). Hired worker: 10 L x 1.60 = 16 charged
--- (A2 expects -16 on farm 1), +10 L in the tank (A3), coverage 10 / 60.8 ha (A0, B0, C0).
+-- Values written here and not read from the code: UAN32's price 2.23 per litre (the fallback table
+-- in HookManager.lua), its rate 185 L/ha (SoilConstants SPRAYER_RATE.BASE_RATES.UAN32), the product's
+-- fill type index 78 (an index the world does not already use). Hired worker: 10 L x 2.23 = 22.3 charged
+-- (A2 expects -22.3 on farm 1), +10 L in the tank (A3), coverage 10 / 185 ha (A0, B0, C0).
 --
 --   R  the registration: before it, UAN32 is in neither table; after the real registerCustomSprayTypes
---      it is in the catalogue and priced 1.60, its spray type carries the registered rate, and base
+--      it is in the catalogue and priced 2.23, its spray type carries the registered rate, and base
 --      FERTILIZER is in neither (the reason this bar does not use it).
 --   A  a hired worker (a job, getIsAIActive true, nobody entered): the tank gets its 10 L back and
 --      the farm is charged 10 x the price. This is also the proof the block is reached, so B and C
@@ -67,8 +67,8 @@ local group = PSW.group
 local function near(a, b) return math.abs(a - b) < 1e-9 end
 
 local PRODUCT = "UAN32"
-local PRICE   = 1.60          -- per litre, the fallback table's figure for UAN32
-local RATE    = 60.8          -- litres per hectare, UAN32's registered rate
+local PRICE   = 2.23          -- per litre, the fallback table's figure for UAN32
+local RATE    = 185           -- litres per hectare, UAN32's registered rate
 local LITERS  = 10
 local FARM    = 1
 local UAN_INDEX = 78
@@ -170,10 +170,10 @@ group("R registration", function()
   local hm, idx = w.hookMgr, w.product.index
   T.ok("R1 [before registration UAN32 is in neither table]", w.before.catalogued == false and w.before.price == nil)
   T.ok("R2 NAMED: registerCustomSprayTypes put UAN32 in the identity catalogue", hm:isCustomProduct(idx) == true)
-  T.ok("R3 NAMED: registerCustomSprayTypes priced UAN32 at 1.60 per litre",
+  T.ok("R3 NAMED: registerCustomSprayTypes priced UAN32 at 2.23 per litre",
        type(hm.customFillTypePrices) == "table" and hm.customFillTypePrices[idx] ~= nil and near(hm.customFillTypePrices[idx], PRICE))
   local st = g_sprayTypeManager:getSprayTypeByFillTypeIndex(idx)
-  T.ok("R4 its spray type is the registered one, 60.8 L/ha", st ~= nil and near(st.litersPerSecond * 36000, RATE))
+  T.ok("R4 its spray type is the registered one, 185 L/ha", st ~= nil and near(st.litersPerSecond * 36000, RATE))
   local ferti = PSW.FT.FERTILIZER.index
   T.ok("R5 base FERTILIZER is in neither table (why this bar is not run on it)",
        hm:isCustomProduct(ferti) == false and (hm.customFillTypePrices or {})[ferti] == nil)

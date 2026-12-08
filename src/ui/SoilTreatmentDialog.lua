@@ -191,7 +191,7 @@ local function _rateString(profileKey, nutrientKey, deficit, rrMult, fieldArea)
 end
 
 -- Builds a two-product action string for a nutrient, e.g.:
---   "UREA 220 kg/ha (1056 kg)  ·  UAN32 139 L/ha (667 L)"
+--   "UREA 220 kg/ha (1056 kg)  ·  UAN32 240 L/ha (1150 L)"
 -- Falls back to a static hint when rates cannot be computed.
 local function _nutrientActionText(currentVal, targetVal, rrMult, fieldArea, products, staticFallback)
     local deficit = math.max(0, targetVal - currentVal)

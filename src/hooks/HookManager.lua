@@ -175,14 +175,14 @@ end
 --- not eligible for the completeness predicate; billing such a product is
 --- native's path, not ours (V17).
 local FALLBACK_PRICES = {
-    UAN32 = 1.60, UAN28 = 1.50, ANHYDROUS = 1.85, STARTER = 1.70,
+    UAN32 = 2.23, UAN28 = 1.85, ANHYDROUS = 1.78, STARTER = 1.70,
     LIQUIDLIME = 1.20, INSECTICIDE = 1.20, FUNGICIDE = 1.30,
     -- Physical named fungicides (6-chemical kit): premium anchors, balance pass owns finals
     PROPICONAZOLE = 1.40, AZOXYSTROBIN = 1.60, BOSCALID = 1.85,
     MANCOZEB = 0.90, METALAXYL = 1.45, TEBUCONAZOLE = 1.55,
     -- Organic-approved preventatives (OM-209): cheap, priced below the synthetic six
     SULFUR = 0.40, COPPER_HYDROXIDE = 0.55,
-    LIQUID_UREA = 1.70, LIQUID_AMS = 1.45, LIQUID_MAP = 2.00, LIQUID_DAP = 1.80, LIQUID_POTASH = 1.85,
+    LIQUID_UREA = 1.02, LIQUID_AMS = 0.70, LIQUID_MAP = 2.00, LIQUID_DAP = 1.80, LIQUID_POTASH = 1.85,
     UREA = 1.65, AN = 1.55, AMS = 1.40, MAP = 1.95, DAP = 1.75, POTASH = 1.80, POLIFOSKA = 1.35,
     COMPOST = 0.60, BIOSOLIDS = 0.55, CHICKEN_MANURE = 0.50,
     PELLETIZED_MANURE = 0.70, GYPSUM = 0.35,  -- reduced: amendment, not plant food ($525/ha vs $1200)

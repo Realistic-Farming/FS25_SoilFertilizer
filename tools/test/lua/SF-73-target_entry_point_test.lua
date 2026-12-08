@@ -1396,4 +1396,29 @@ do
   T.eq("E14.18 every entry carries the English text's hash", table.concat(hashes, ","), "")
 end
 
+-- =====================================================================
+-- E16. #1205: UAN32 on one nitrogen scale. IN THIS BENCH a deep N need is dosed
+-- at the full 1.0x rate of 185 L/ha, about 26 points in the one pass (before:
+-- 60.8 L/ha, about 15 points), measured at the tank over the travel. The bench
+-- counts a map pixel only when its centre is inside the swept area. In game AUTO
+-- drains more than this on both builds (#1230), so these rows do not prove the
+-- ground dose.
+-- =====================================================================
+do
+  DECL.UAN32 = 0.00132
+  local UAN = indexOf("UAN32")
+  newWorld({ product = UAN, level = 2000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  run(W.v, 1)                                   -- prime
+  local r = runToDose(W.v, 40)
+  T.eq("E16.1 N binds", r and r.binding, "N")
+  T.near("E16.2 one pass requests the full 1.0x dose: 26 points of N", r and r.nutrients.N.requestedDelta, 185 * 0.1408, 0.5)
+  local level0, ticks = tank(W.v), 200
+  run(W.v, ticks)
+  local ha = travelPerTick(W.v) * ticks * (2 * BOOM_HALF) / 10000
+  T.near("E16.3 the tank drains 185 L/ha under AUTO", (level0 - tank(W.v)) / ha, 185, 185 * 0.04)
+  DECL.UAN32 = nil
+end
+
 T.summary()

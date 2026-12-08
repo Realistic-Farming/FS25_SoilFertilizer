@@ -571,3 +571,13 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## 2026-12-08: nitrogen fertilizers use one scale (#1205)
+
+- [x] `SoilConstants.N_KG_PER_POINT` and `N_CONTENT` give the eight N coefficients; `burnN` keeps the dry form's over-rate burn on liquid urea and liquid AMS; rates, the three price channels, the shop text in 27 files and the README line follow.
+- [x] In game: points, litres and money for each product at 1.0x; a save made before the change; a second tank (a copied tank unit).
+- [ ] Known gap (#1230): AUTO with UAN32 used 559 L per hectare against a 1.0x rate of 185 (292 against 60.8 before this change).
+- [~] Owed: multiplayer, a dedicated server, contract fields, a real two-tank sprayer.
+- [ ] Known gap: compounds (MAP, DAP, STARTER, POLIFOSKA, base fertilizer), organics and the harvest removal are not on this scale. A move to a different `N_KG_PER_POINT` also needs the burn reference and the shop texts.
+- [ ] Known gap (FertilizerDepot): its dialog reads a price field the engine does not set, so it can buy a cheap liquid N shop tank back at a profit; its hall margin on UAN grows.
+- [ ] Known gap: a second tank drains the driving tank's litres, so a second tank behind UAN or anhydrous now drains 3 to 5.5 times as fast.
