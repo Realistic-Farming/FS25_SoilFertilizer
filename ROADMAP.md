@@ -559,3 +559,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
+
+- [x] AUTO picks a soil pixel by its centre and reads and writes it through a square inside it, as the manual pass does (#1125, #1135). In game on `development` c03fc5eb, one driven UAN32 pass used 292 L per ha for a 60.8 L rate. The cause: the engine counts each pixel that a thin work cycle touches (measured in game).
+- [x] A cycle that moves the boom a few centimetres keeps the held line. On the bench, cycles under 5 cm applied nothing before.
+- [x] Between two pixel rows a multiplayer client keeps the last result and its nozzle effects, no extra event is sent, and the L/min reading stays steady.
+- [x] Tests: new E15 rows in `SF-73-target_entry_point_test.lua` and C7, C8 in the nozzle test; 26 assertions fail on `development`. Whole suite: 11290 passed, 0 failed. 20 hand mutants, all killed.
+- [x] In game, three driven UAN32 passes: 59.8 to 65.9 L per ha for a 60.8 L rate (`development`: 14.5 to 406.7). A half-pixel square counts one pixel.
+- [~] Not proved: one dose still varies with frame time (0.82 to 1.36 passes on inner pixels; one write of 2.6 passes on the slow pass). Hired helpers, multiplayer, other products, contract and unowned land did not run.
