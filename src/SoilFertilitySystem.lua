@@ -8164,7 +8164,8 @@ function SoilFertilitySystem:applyBurnEffect(fieldId, rateMultiplier, fillTypeNa
     -- urea/UAN/AN/anhydrous = full). pH drop is left as upstream.
     local prof = fillTypeName and SoilConstants.FERTILIZER_PROFILES[fillTypeName]
     if prof then
-        fullN = fullN * math.min(1.0, (prof.N or 0) / (burnCfg.BURN_N_SCALE_REF or 100))
+        -- burnN: a diluted liquid form keeps its dry form's burn (#1205)
+        fullN = fullN * math.min(1.0, (prof.burnN or prof.N or 0) / (burnCfg.BURN_N_SCALE_REF or 100))
     end
 
     local frac   = math.min(1.0, dt / fullMs)

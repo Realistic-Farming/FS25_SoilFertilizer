@@ -10,7 +10,7 @@
 
         <fillType name="UAN32" title="$l10n_sf_uan32_title" showOnPriceTable="true" isBulkType="false" unitShort="$l10n_unit_literShort">
             <physics massPerLiter="1.32" maxPhysicalSurfaceAngle="0"/>
-            <economy pricePerLiter="0.45"/>
+            <economy pricePerLiter="0.74"/>
             <image hud="$dataS/menu/hud/fillTypes/hud_fill_liquidFertilizer.png"/>
             <sprayType sprayTypeStr="LIQUIDFERTILIZER"/>
             <pallet filename="objects/liquidTank/uan32/liquidTank_uan32.xml" />
@@ -18,7 +18,7 @@
 
         <fillType name="UAN28" title="$l10n_sf_uan28_title" showOnPriceTable="true" isBulkType="false" unitShort="$l10n_unit_literShort">
             <physics massPerLiter="1.28" maxPhysicalSurfaceAngle="0"/>
-            <economy pricePerLiter="0.40"/>
+            <economy pricePerLiter="0.62"/>
             <image hud="$dataS/menu/hud/fillTypes/hud_fill_liquidFertilizer.png"/>
             <sprayType sprayTypeStr="LIQUIDFERTILIZER"/>
             <pallet filename="objects/liquidTank/uan28/liquidTank_uan28.xml" />
@@ -26,7 +26,7 @@
 
         <fillType name="ANHYDROUS" title="$l10n_sf_anhydrous_title" showOnPriceTable="true" isBulkType="false" unitShort="$l10n_unit_literShort">
             <physics massPerLiter="0.61" maxPhysicalSurfaceAngle="0"/>
-            <economy pricePerLiter="1.85"/>
+            <economy pricePerLiter="0.59"/>
             <image hud="$dataS/menu/hud/fillTypes/hud_fill_liquidFertilizer.png"/>
             <sprayType sprayTypeStr="LIQUIDFERTILIZER"/>
             <pallet filename="objects/liquidTank/anhydrous/liquidTank_anhydrous.xml" />
@@ -195,7 +195,7 @@
 
         <fillType name="LIQUID_UREA" title="$l10n_sf_liquid_urea_title" showOnPriceTable="true" isBulkType="false" unitShort="$l10n_unit_literShort">
             <physics massPerLiter="1.10" maxPhysicalSurfaceAngle="0"/>
-            <economy pricePerLiter="0.60"/>
+            <economy pricePerLiter="0.34"/>
             <image hud="$dataS/menu/hud/fillTypes/hud_fill_liquidFertilizer.png"/>
             <sprayType sprayTypeStr="LIQUIDFERTILIZER"/>
             <pallet filename="objects/liquidTank/liquid_urea/liquidTank_liquid_urea.xml" />
@@ -203,7 +203,7 @@
 
         <fillType name="LIQUID_AMS" title="$l10n_sf_liquid_ams_title" showOnPriceTable="true" isBulkType="false" unitShort="$l10n_unit_literShort">
             <physics massPerLiter="1.15" maxPhysicalSurfaceAngle="0"/>
-            <economy pricePerLiter="0.50"/>
+            <economy pricePerLiter="0.23"/>
             <image hud="$dataS/menu/hud/fillTypes/hud_fill_liquidFertilizer.png"/>
             <sprayType sprayTypeStr="LIQUIDFERTILIZER"/>
             <pallet filename="objects/liquidTank/liquid_ams/liquidTank_liquid_ams.xml" />

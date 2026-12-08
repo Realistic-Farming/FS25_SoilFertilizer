@@ -507,6 +507,41 @@ SoilConstants.N_SOURCE_LEACH = {
     BIOSOLIDS = 0.60, CHICKEN_MANURE = 0.60, PELLETIZED_MANURE = 0.60,
 }
 
+-- ========================================
+-- NITROGEN PRODUCTS ON ONE SCALE (#1205)
+-- ========================================
+-- For the eight straight nitrogen fertilizers below, one soil N point is
+-- N_KG_PER_POINT kg of nitrogen per hectare, so their N coefficient in
+-- FERTILIZER_PROFILES comes from what is in the product and is not typed by hand.
+-- nFraction is the N share by weight. A liquid also needs kg per litre: the same
+-- figure as massPerLiter in fillTypes.xml (the fill types are not registered when
+-- this file loads; a test keeps the two equal). A dry product's profile is per
+-- 1,000 kg (massEquivalent turns its litres into kg), so it needs no density.
+-- NOT on this scale: the compounds (MAP, DAP, STARTER, POLIFOSKA, FERTILIZER,
+-- LIQUIDFERTILIZER), the organics, and the harvest removal.
+-- Changing N_KG_PER_POINT is NOT a one-line change: the over-rate burn's N drain is
+-- scaled by min(1, (burnN or N) / SPRAYER_RATE.BURN_N_SCALE_REF), so smaller
+-- coefficients weaken it, and the shop texts state a pass as points x PPM_DISPLAY.N
+-- ("ppm"), which equals kg of N only while both numbers are 3.
+SoilConstants.N_KG_PER_POINT = 3.0
+
+SoilConstants.N_CONTENT = {
+    UREA        = { nFraction = 0.46 },                     -- 46-0-0
+    AN          = { nFraction = 0.345 },                    -- 34.5-0-0
+    AMS         = { nFraction = 0.21 },                     -- 21-0-0-24S
+    UAN32       = { nFraction = 0.32, kgPerLiter = 1.32 },  -- 32-0-0 solution
+    UAN28       = { nFraction = 0.28, kgPerLiter = 1.28 },  -- 28-0-0 solution
+    ANHYDROUS   = { nFraction = 0.82, kgPerLiter = 0.61 },  -- 82-0-0 liquefied ammonia
+    LIQUID_UREA = { nFraction = 0.20, kgPerLiter = 1.10 },  -- 20-0-0 urea solution
+    LIQUID_AMS  = { nFraction = 0.08, kgPerLiter = 1.15 },  -- 8-0-0-9S solution
+}
+
+-- N points per 1,000 kg (dry) or per 1,000 L (liquid) of the product.
+function SoilConstants.nCoefficient(name)
+    local c = SoilConstants.N_CONTENT[name]
+    return c.nFraction * (c.kgPerLiter or 1) * 1000 / SoilConstants.N_KG_PER_POINT
+end
+
 --- May this product use the appended build-rate steps (>2.0x)?
 --- True for P/K/lime-type products with negligible N.
 ---@param fillTypeName string|nil
@@ -647,13 +682,14 @@ SoilConstants.FERTILIZER_PROFILES = {
     LIME              = { pH=0.16 },                          -- 2500 kg/ha: +0.40 pH shift per pass (~3 passes to correct pH 5.5→6.5)
     LIQUIDLIME        = { pH=1.07 },                          -- 374  L/ha: +0.40 pH shift per pass (rate corrected from 2800→374 L/ha)
 
-    -- Nitrogen sources (high-concentration)
-    UAN32             = { N=243.6, P=0.00, K=0.00 }, -- 60.8 L/ha: ~40N ppm
-    UAN28             = { N=210.0, P=0.00, K=0.00 }, -- 60.8 L/ha: ~35N ppm
-    ANHYDROUS         = { N=793.6, P=0.00, K=0.00 }, -- 28.0 L/ha: ~60N ppm (strongest)
-    AMS               = { N=66.2,  P=0.00, K=0.00 }, -- 168 kg/ha: ~30N ppm
-    UREA              = { N=154.6, P=0.00, K=0.00 }, -- 168 kg/ha: ~70N ppm
-    AN                = { N=114.0, P=0.00, K=0.00 }, -- 200 kg/ha: ~62N ppm (AN 34.5% N)
+    -- Straight nitrogen sources: N from content, see N_CONTENT above (#1205).
+    -- "N points" is what one full 1.0x pass adds to a hectare.
+    UAN32             = { N=SoilConstants.nCoefficient("UAN32"),     P=0.00, K=0.00 }, -- 185 L/ha: 26.0 N points
+    UAN28             = { N=SoilConstants.nCoefficient("UAN28"),     P=0.00, K=0.00 }, -- 215 L/ha: 25.7 N points
+    ANHYDROUS         = { N=SoilConstants.nCoefficient("ANHYDROUS"), P=0.00, K=0.00 }, -- 155 L/ha: 25.8 N points
+    AMS               = { N=SoilConstants.nCoefficient("AMS"),       P=0.00, K=0.00 }, -- 168 kg/ha: 11.8 N points
+    UREA              = { N=SoilConstants.nCoefficient("UREA"),      P=0.00, K=0.00 }, -- 168 kg/ha: 25.8 N points
+    AN                = { N=SoilConstants.nCoefficient("AN"),        P=0.00, K=0.00 }, -- 200 kg/ha: 23.0 N points
 
     -- Starter fertilizer (High-P pop-up)
     STARTER           = { N=63.5, P=595.0, K=0.00 }, -- 46.8 L/ha: ~8N, ~15P ppm
@@ -667,9 +703,11 @@ SoilConstants.FERTILIZER_PROFILES = {
     POTASH            = { N=0.00, P=0.00, K=100.0 }, -- 225 kg/ha: ~22.5 K pts/pass; 70-90 kg/ha ≈ 7-9 pts (realistic 1-pass fix)
     POLIFOSKA         = { N=5.4, P=143.0, K=50.0 },  -- 6-20-30 NPK compound; 250 kg/ha: ~1.4N +36P +12.5K ppm
 
-    -- Liquid equivalents (match dry profiles)
-    LIQUID_UREA       = { N=154.6, P=0.00, K=0.00 },
-    LIQUID_AMS        = { N=66.2,  P=0.00, K=0.00 },
+    -- Liquid forms. Urea and AMS solutions are mostly water, so a litre gives fewer N
+    -- points than the dry product. burnN keeps the over-rate burn of the dry form: a
+    -- full pass carries the same N, only diluted. The P and K liquids match dry.
+    LIQUID_UREA       = { N=SoilConstants.nCoefficient("LIQUID_UREA"), P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("UREA") }, -- 350 L/ha: 25.7 N points
+    LIQUID_AMS        = { N=SoilConstants.nCoefficient("LIQUID_AMS"),  P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("AMS") },  -- 385 L/ha: 11.8 N points
     LIQUID_MAP        = { N=11.1, P=411.5, K=0.00 },
     LIQUID_DAP        = { N=16.4, P=329.2, K=0.00 },
     LIQUID_POTASH     = { N=0.00, P=0.00, K=100.0 },
@@ -800,8 +838,9 @@ SoilConstants.BIGBAG = {
 -- ========================================
 -- These fill types are declared in modDesc.xml <fillTypes> and are available
 -- for purchase at in-game shops when compatible equipment mods are installed.
--- The entries here mirror the pricePerLiter values in modDesc.xml so that any
--- Lua code performing cost estimates or HUD display can read a single source.
+-- pricePerLiter here is the HELPER BUYING price: it wins over HookManager's
+-- FALLBACK_PRICES. The bulk price in fillTypes.xml and the shop tank or bag price
+-- are separate channels with their own figures.
 --
 -- Nutrient targeting:
 --   ANHYDROUS  →  N only  (82-0-0)
@@ -809,7 +848,7 @@ SoilConstants.BIGBAG = {
 --   POTASH     →  K only  (0-0-60)
 SoilConstants.PURCHASABLE_SINGLE_NUTRIENT = {
     ANHYDROUS = {
-        pricePerLiter = 1.85,   -- ~50 % premium over base LIQUIDFERTILIZER
+        pricePerLiter = 1.78,   -- urea's helper price per kg N x 0.765 (#1205)
         fillUnit      = "liquid",
         primaryNutrient = "N",
         description   = "Anhydrous Ammonia 82-0-0",
@@ -1144,13 +1183,14 @@ SoilConstants.SPRAYER_RATE = {
     },
     -- first appended build-rate index, and the highest N points
     -- (FERTILIZER_PROFILES units) a product may carry and still unlock it. MAP 11,
-    -- DAP 16, POLIFOSKA 5, manures/compost < 4 qualify; STARTER 63, UREA 155, UAN 210+
+    -- DAP 16, POLIFOSKA 5, manures/compost < 4 qualify; STARTER 63, UREA 153, UAN 119+
     -- do not.
     BUILD_FIRST_INDEX         = 21,
     BUILD_MAX_PRODUCT_N       = 20,
-    -- the rate burn's N drain scales by min(1, profile.N / REF),
-    -- so a P/K product (N ~ 0) no longer drains nitrogen. UREA/UAN/AN/ANHYDROUS >= REF
-    -- keep the full drain; AMS/STARTER sit at ~0.65.
+    -- the rate burn's N drain scales by min(1, N / REF), where N is the profile's
+    -- burnN, else its N, so a P/K product (N ~ 0) no longer drains nitrogen.
+    -- UREA/UAN/AN/ANHYDROUS and LIQUID_UREA (burnN) >= REF keep the full drain;
+    -- AMS and LIQUID_AMS (burnN) sit at 0.70, STARTER at 0.64.
     BURN_N_SCALE_REF          = 100,
     DEFAULT_INDEX             = 10,    -- 1.0x
     BURN_RISK_THRESHOLD       = 1.25,  -- above this: chance of burn
@@ -1197,14 +1237,16 @@ SoilConstants.SPRAYER_RATE = {
         LIME              = { value =  2500.0, unit = "dry"    },  -- ~2230 lb/ac
         LIQUIDLIME        = { value =   374.0, unit = "liquid" },  -- 40 gal/ac (real fluid lime; was 2800 which was 6× too high)
         -- Nitrogen sources
-        UAN32             = { value =    60.8, unit = "liquid" },  -- ~6.5 gal/ac
-        UAN28             = { value =    60.8, unit = "liquid" },
-        ANHYDROUS         = { value =    28.0, unit = "liquid" },  -- ~3 gal/ac
+        -- A 1.0x pass of a liquid N source carries the N of one urea pass (about 77 kg/ha);
+        -- liquid AMS carries the N of one dry AMS pass (about 35 kg/ha). (#1205)
+        UAN32             = { value =   185.0, unit = "liquid" },  -- ~19.8 gal/ac
+        UAN28             = { value =   215.0, unit = "liquid" },  -- ~23.0 gal/ac
+        ANHYDROUS         = { value =   155.0, unit = "liquid" },  -- ~16.6 gal/ac
         AMS               = { value =   168.0, unit = "dry"    },  -- ~150 lb/ac
         UREA              = { value =   168.0, unit = "dry"    },
         AN                = { value =   200.0, unit = "dry"    },  -- ~178 lb/ac (200 kg/ha typical UK rate)
-        LIQUID_UREA       = { value =   168.0, unit = "liquid" },
-        LIQUID_AMS        = { value =   168.0, unit = "liquid" },
+        LIQUID_UREA       = { value =   350.0, unit = "liquid" },  -- ~37.4 gal/ac
+        LIQUID_AMS        = { value =   385.0, unit = "liquid" },  -- ~41.2 gal/ac
         -- Starter / P&K sources
         STARTER           = { value =    46.8, unit = "liquid" },  -- ~5 gal/ac
         MAP               = { value =   225.0, unit = "dry"    },
