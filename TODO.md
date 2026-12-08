@@ -571,3 +571,10 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## AUTO no longer stops a Courseplay planter or fertilizing cultivator with a full tank (#1228) (2026-12-08)
+- [x] `TargetApplication`: `isGroundTool` (a sowing machine or a cultivator) is outside target mode; the two class refusals are gone. `SoilHUD:buildTargetView`: no waiting block for these machines on a client.
+- [x] Bar: E15, C10, C11; two mutation batteries, 7 of 7 killed. E7.1, E7.2, E7.7 and E7.8 asserted the old rule and are removed.
+- [x] In game: a Courseplay planter with AUTO on, "helper buys fertilizer" off, own field: 14 pass 0 fail (`development` 12 pass 2 fail).
+- [~] In game (owed): a drill, a fertilizing cultivator, a game helper, "helper buys fertilizer" on, contract land; multiplayer.
+- [ ] Known gap, not part of this change: nothing produces `SOWABILITY_UNKNOWN` or `CULTIVATION_NO_TARGET` now, and `primaryProgress` can only return false. A product Soil refuses to apply at all still gets `sprayFillLevel = 0`, and Courseplay stops that job.

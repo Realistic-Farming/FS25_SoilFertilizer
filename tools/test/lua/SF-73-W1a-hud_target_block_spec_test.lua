@@ -758,6 +758,21 @@ group(function()
        tostring(hasPrefix(d, EN.sf_sprayer_target)) .. "/" .. #CW.notices, "false/0")
 end)
 group(function()
+  -- AUTO does not take a planter or a cultivator: no result ever comes for one
+  for _, spec in ipairs({ "spec_sowingMachine", "spec_cultivator" }) do
+    clientWorld({ product = DAP })
+    CW.v[spec] = { workAreaParameters = {} }
+    frame(CW.hud)
+    T.eq("C10 NAMED: a client shows no waiting block for a machine with " .. spec, blockText(draw(CW.hud)), nil)
+    serverWorld({ product = DAP })
+    W.v[spec] = { workAreaParameters = {} }
+    autoOn(W.v)
+    run(W.v, 4)
+    frame(W.hud)
+    T.eq("C11 and neither does the host, with " .. spec, blockText(draw(W.hud)), nil)
+  end
+end)
+group(function()
   -- a post-spend failure reaches a client: product spent, local N/P/K not confirmed
   serverWorld({ mp = true })
   autoOn(W.v)
