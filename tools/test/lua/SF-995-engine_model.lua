@@ -98,6 +98,31 @@ DensityMapFilter = { new = function(_modifierOrMap)
     f.setValueCompareParams = function(_self, op, a, b) f.op, f.a, f.b = op, a, b end
     return f
 end }
+--- Does the polygon overlap the pixel square (cx, cz, half h) with any area?
+local function overlaps(poly, cx, cz, h)
+    local function clip(keep, cut)
+        local out = {}
+        for k = 1, #poly do
+            local p, q = poly[k], poly[k % #poly + 1]
+            local kp, kq = keep(p), keep(q)
+            if kp then out[#out + 1] = p end
+            if kp ~= kq then out[#out + 1] = cut(p, q) end
+        end
+        poly = out
+    end
+    local function atX(x) return function(p, q) return { x = x, z = p.z + (q.z - p.z) * (x - p.x) / (q.x - p.x) } end end
+    local function atZ(z) return function(p, q) return { z = z, x = p.x + (q.x - p.x) * (z - p.z) / (q.z - p.z) } end end
+    clip(function(p) return p.x >= cx - h end, atX(cx - h))
+    clip(function(p) return p.x <= cx + h end, atX(cx + h))
+    clip(function(p) return p.z >= cz - h end, atZ(cz - h))
+    clip(function(p) return p.z <= cz + h end, atZ(cz + h))
+    local twice = 0
+    for k = 1, #poly do
+        local p, q = poly[k], poly[k % #poly + 1]
+        twice = twice + p.x * q.z - q.x * p.z
+    end
+    return math.abs(twice) > 1e-7
+end
 local function filterPasses(filter, v)
     if filter == nil or filter.op == nil then return true end
     if filter.op == DensityValueCompareType.BETWEEN then return v >= filter.a and v <= filter.b end
@@ -166,7 +191,20 @@ DensityMapModifier = { new = function(bvm, _first, _num, _node)
         for pz = pz0, pz1 do
             for px = px0, px1 do
                 local cx, cz = -half + (px + 0.5) * mPerPx, -half + (pz + 0.5) * mPerPx
-                if inside(r, cx, cz) then fn(map, pz * size + px) end
+                -- Which pixels a region reaches is documented nowhere. The default is the
+                -- pixel-centre rule; ENGINE.FILL = "touch" takes every pixel it overlaps.
+                local hit
+                if ENGINE.FILL == "touch" then
+                    local corners = r.verts
+                    if r.kind == "para" then
+                        corners = { { x = r.sx, z = r.sz }, { x = r.wx, z = r.wz },
+                                    { x = r.wx + r.hx - r.sx, z = r.wz + r.hz - r.sz }, { x = r.hx, z = r.hz } }
+                    end
+                    hit = overlaps(corners, cx, cz, mPerPx * 0.5)
+                else
+                    hit = inside(r, cx, cz)
+                end
+                if hit then fn(map, pz * size + px) end
             end
         end
     end

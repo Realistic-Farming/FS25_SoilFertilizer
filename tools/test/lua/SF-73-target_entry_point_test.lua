@@ -25,7 +25,7 @@
 -- real maps, frame cost, MP delivery, the HUD (Wizard's), or in-game money. The
 -- TESTING row names the live observations.
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/hooks/HookManager.lua
 --!text: translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 SoilLogger.debug = function() end
@@ -1395,5 +1395,258 @@ do
   T.eq("E14.17 no em or en dash", table.concat(dashes, ","), "")
   T.eq("E14.18 every entry carries the English text's hash", table.concat(hashes, ","), "")
 end
+
+-- =====================================================================
+-- E15. One AUTO pass doses each carrier pixel once, whatever the engine's fill rule.
+-- In game a driven pass on development applied about 4.8x the 1.0x rate: each cycle's
+-- swept quad is a few centimetres deep, and the rows it only touched were read and
+-- written again and again. 2 m pixels, a 36 m boom, the engine filling a region by
+-- pixel centre or by touch.
+-- =====================================================================
+;(function()                    -- its own function: the main chunk is at Lua's local limit
+  local savedHalf, savedDt, savedRes = BOOM_HALF, DT, ENGINE.RESOLUTION
+  BOOM_HALF, ENGINE.RESOLUTION = 18, 32
+  local rate                                       -- the 1.0x litres per hectare
+  local function raw(i, j) return ENGINE.pixel(layer("nitrogen"), i, j) end
+  local function inQuad(q, x, z)
+    local hit, j = false, #q
+    for i = 1, #q do
+      local a, b = q[i], q[j]
+      if (a.z > z) ~= (b.z > z) and x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x then hit = not hit end
+      j = i
+    end
+    return hit
+  end
+  local function e15Pass(o)
+    ENGINE.FILL, DT = o.fill, o.dt or 36
+    newWorld({ level = 3000, speedKmh = 10 })
+    GROUND.fruitAt = function() return 1, 3 end
+    if not o.unwritten then paintCarrier(10, 39.8, 39.8) end
+    autoOn(W.v)
+    local dx, dz = math.sin(o.yaw or 0), math.cos(o.yaw or 0)
+    local mx, mz = o.x or -6, o.z or -22.03
+    local wa = W.v.spec_workArea.workAreas[1]
+    local function place(s)
+      local x, z = mx + dx * s, mz + dz * s
+      wa.start.x, wa.start.z = x - dz * BOOM_HALF, z + dx * BOOM_HALF
+      wa.width.x, wa.width.z = x + dz * BOOM_HALF, z - dx * BOOM_HALF
+      wa.height.x, wa.height.z = wa.start.x - dx, wa.start.z - dz
+      W.v.rootNode.x, W.v.rootNode.z = x, z
+    end
+    local before = {}
+    for i = 0, 31 do for j = 0, 31 do before[j * 32 + i] = raw(i, j) end end
+    local level0, step, first = tank(W.v), travelPerTick(W.v), nil
+    for k = 1, math.floor((o.metres or 24) / step + 0.5) do
+      place(k * step)
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+      first = first or { ax = wa.start.x, az = wa.start.z, bx = wa.width.x, bz = wa.width.z }
+    end
+    -- the ground the closed quads cover: from the priming line to the held anchor
+    local last = W.ss.targetApplication.states[W.v].hold.anchor
+    local closed = { { x = first.ax, z = first.az }, { x = first.bx, z = first.bz },
+                     { x = last.bx, z = last.bz }, { x = last.ax, z = last.az } }
+    local out = { inside = 0, outside = 0, rises = {}, litres = level0 - tank(W.v) }
+    for i = 0, 31 do for j = 0, 31 do
+      local rise = raw(i, j) - before[j * 32 + i]
+      if inQuad(closed, -32 + (i + 0.5) * 2, -32 + (j + 0.5) * 2) then
+        out.inside = out.inside + 1
+        out.rises[rise] = (out.rises[rise] or 0) + 1
+      elseif rise ~= 0 then
+        out.outside = out.outside + 1
+      end
+    end end
+    local st = g_sprayTypeManager:getSprayTypeByFillTypeIndex(UREA)
+    rate = st.litersPerSecond * 36000
+    local unit, rr, tuning = W.ss:sf73CreditFactors(g_fillTypeManager:getFillTypeByIndex(UREA))
+    out.points = C.creditFor(rate, 1, SoilConstants.FERTILIZER_PROFILES.UREA.N, unit, rr, tuning)
+    return out
+  end
+  local function spread(rises)
+    local t = {}
+    for rise, n in pairs(rises) do t[#t + 1] = rise .. " steps x " .. n end
+    table.sort(t)
+    return table.concat(t, ", ")
+  end
+  local cases = {
+    { id = "straight" },
+    { id = "30 degrees to the grid", yaw = math.rad(30), x = -10, z = -12 },
+    { id = "cycles of 2 cm (dt 8.3 ms)", dt = 8.3 },
+    { id = "cycles of 2 cm, 30 degrees", dt = 8.3, yaw = math.rad(30), x = -10, z = -12 },
+  }
+  local n = 0
+  for _, fill in ipairs({ "centre", "touch" }) do
+    for _, case in ipairs(cases) do
+      n = n + 1
+      case.fill = fill
+      local r = e15Pass(case)
+      local oneDose = math.floor(r.points / STEP)
+      local label = string.format("E15.%d %s fill, %s", n, fill, case.id)
+      T.ok(label .. ": [reached] the pass closed pixels and drew litres (" .. r.inside .. " pixels, "
+           .. string.format("%.2f L", r.litres) .. ")", r.inside > 100 and r.litres > 0)
+      T.eq(label .. ": NAMED: every swept pixel got one 1.0x dose",
+           spread(r.rises), oneDose .. " steps x " .. r.inside)
+      T.eq(label .. ": NAMED: and no pixel outside the swept ground changed", r.outside, 0)
+      local perHa = r.litres / (r.inside * 4 / 10000)
+      T.ok(label .. string.format(": the tank gave the 1.0x rate over those pixels (%.1f of %.1f L/ha)", perHa, rate),
+           math.abs(perHa / rate - 1) < 0.01)
+    end
+    local r = e15Pass({ fill = fill, unwritten = true })
+    local rises, kinds = r.rises, 0
+    for _ in pairs(rises) do kinds = kinds + 1 end
+    T.ok("E15 " .. fill .. " fill, unwritten carrier: the swept pixels take the baseline and one dose (" .. spread(rises) .. ")",
+         kinds == 1 and rises[0] == nil)
+    T.eq("E15 " .. fill .. " fill, unwritten carrier: NAMED: the baseline is written on no pixel outside them", r.outside, 0)
+  end
+
+  -- a square that does not select exactly its own pixel: refuse, spend nothing
+  ENGINE.FILL, DT = "centre", 36
+  newWorld({ level = 3000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  local real = W.vm.readPolygonStrict
+  local reads = 0
+  W.vm.readPolygonStrict = function(self, key, verts)
+    local sum, written, total = real(self, key, verts)
+    reads = reads + 1
+    return sum, written, total + 1
+  end
+  local level0 = tank(W.v)
+  run(W.v, 40)
+  T.ok("E15 [reached] the over-selecting read was asked (" .. reads .. ")", reads > 0)
+  T.eq("E15 a square that selects two pixels draws nothing", tank(W.v), level0)
+
+  -- every region the target path hands the engine lies strictly inside one pixel, so
+  -- a fill rule that takes an edge it only touches still takes one pixel
+  newWorld({ level = 3000 })
+  autoOn(W.v)
+  local regions, loose = 0, 0
+  local function inside(verts)
+    local lo, hi = {}, {}
+    for _, v in ipairs(verts) do
+      for _, a in ipairs({ "x", "z" }) do
+        local u = (v[a] + 32) / 2                     -- in pixels
+        if lo[a] == nil or u < lo[a] then lo[a] = u end
+        if hi[a] == nil or u > hi[a] then hi[a] = u end
+      end
+    end
+    for _, a in ipairs({ "x", "z" }) do
+      local edge = math.floor(lo[a])
+      if lo[a] - edge < 0.2 or edge + 1 - hi[a] < 0.2 then return false end
+    end
+    return true
+  end
+  for _, name in ipairs({ "readPolygonStrict", "setPolygonWhere", "applyRawDeltaToPolygonBand" }) do
+    local real = W.vm[name]
+    W.vm[name] = function(self, key, verts, ...)
+      regions = regions + 1
+      if not inside(verts) then loose = loose + 1 end
+      return real(self, key, verts, ...)
+    end
+  end
+  run(W.v, 60)                                       -- unwritten carrier: the baseline write too
+  T.ok("E15 [reached] the pass read and wrote regions (" .. regions .. ")", regions > 100)
+  T.eq("E15 NAMED: every one lies inside one pixel, clear of its edges", loose, 0)
+
+  -- a jump of more than three boom widths is observation only: nothing between is dosed
+  BOOM_HALF = 6
+  newWorld({ level = 3000, z = -28.03 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  run(W.v, 30)
+  local level1 = tank(W.v)
+  T.ok("E15 [reached] dosing before the jump", level1 < 3000)
+  local mid = px("nitrogen", 1, 1)
+  moveBoom(W.v, 45)
+  tick(W.v)
+  T.eq("E15 NAMED: after the jump the cycle only observes its line", reason(), "FOOTPRINT_PRIMING")
+  T.eq("E15 the jump draws nothing", tank(W.v), level1)
+  T.eq("E15 and doses nothing under the ground jumped over", px("nitrogen", 1, 1), mid)
+
+  -- one pixel's write refused: the application fails, AUTO goes off, nothing is retried
+  BOOM_HALF = 18
+  newWorld({ level = 3000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  local adds, realAdd = 0, W.vm.applyRawDeltaToPolygonBand
+  W.vm.applyRawDeltaToPolygonBand = function(self, ...)
+    adds = adds + 1
+    if adds == 3 then return nil end
+    return realAdd(self, ...)
+  end
+  run(W.v, 60)
+  local result = W.ss:getApplicationTargetResult(W.v)
+  T.eq("E15 NAMED: the third pixel's refused write is APPLICATION_FAILED", result and result.doseState, "APPLICATION_FAILED")
+  T.eq("E15 AUTO is off and no further pixel is written", tostring(W.rm:getAutoMode(W.v.id)) .. "/" .. adds, "false/3")
+  T.eq("E15 the half-written map is not told as a known reading", result and result.knowledgeState, "UNAVAILABLE")
+
+  -- most cycles of a pass are holds. The server's clients get the last outcome at the
+  -- display cadence, not an event at every pixel row; the L/min reading stays steady.
+  local realNet, realEvent = NetworkUtil, SoilApplicationTargetResultEvent
+  NetworkUtil = { getObjectId = function() return 1 end }
+  SoilApplicationTargetResultEvent = { new = function(_, result) return { sent = C.copy(result) } end }
+  for _, deg in ipairs({ 0, 30 }) do
+    DT = 16.7
+    newWorld({ level = 3000, z = -22.03 })
+    GROUND.fruitAt = function() return 1, 3 end       -- no barley strip under the turned boom
+    paintCarrier(10, 39.8, 39.8)
+    autoOn(W.v)
+    g_currentMission.missionDynamicInfo.isMultiplayer = true
+    local sent = {}
+    g_server.broadcastEvent = function(_, event) if event.sent then sent[#sent + 1] = event.sent end end
+    local dx, dz = math.sin(math.rad(deg)), math.cos(math.rad(deg))
+    local wa = W.v.spec_workArea.workAreas[1]
+    local ticks, step, dosedAt = 420, travelPerTick(W.v), nil
+    local lo, hi
+    for k = 1, ticks do
+      local x, z = -10 + dx * k * step, -12 + dz * k * step
+      wa.start.x, wa.start.z = x - dz * BOOM_HALF, z + dx * BOOM_HALF
+      wa.width.x, wa.width.z = x + dz * BOOM_HALF, z - dx * BOOM_HALF
+      wa.height.x, wa.height.z = wa.start.x - dx, wa.start.z - dz
+      W.v.rootNode.x, W.v.rootNode.z = x, z
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+      local perMin = W.v.spec_sprayer.workAreaParameters.usagePerMin
+      if dosedAt == nil and perMin > 0 then dosedAt = k end
+      if dosedAt ~= nil then
+        lo, hi = math.min(lo or perMin, perMin), math.max(hi or perMin, perMin)
+      end
+    end
+    local label = "E15 " .. deg .. " degrees: "
+    local st = g_sprayTypeManager:getSprayTypeByFillTypeIndex(UREA)
+    local want = st.litersPerSecond * 36000 * (2 * BOOM_HALF) * (step / DT * 1000) * 60 / 10000
+    T.ok(label .. string.format("NAMED: the L/min reading holds at the 1.0x flow on every cycle (%.1f to %.1f, want %.1f)", lo or -1, hi or -1, want),
+         lo ~= nil and lo > want * 0.97 and hi < want * 1.03)
+    local holds, first = 0, nil
+    for i, r in ipairs(sent) do
+      if C.isOutcome(r) then first = first or i end
+      if first ~= nil and C.isHold(r) then holds = holds + 1 end
+    end
+    local seconds = ticks * DT / 1000
+    T.ok(label .. "[reached] the server sent outcomes (" .. #sent .. " events in " .. string.format("%.1f", seconds) .. " s)", first ~= nil)
+    T.ok(label .. "NAMED: about the display cadence, not an event at every pixel row", #sent <= seconds * 2 + 4 and #sent >= seconds * 2 - 3)
+    T.eq(label .. "and after the first outcome no client is sent a hold", holds, 0)
+    -- the boom lifts and lowers again: the pass's old outcome is not sent as current
+    liftable(W.v)
+    local function aheadTick(lifted)
+      W.v.lifted = lifted
+      for _, n in ipairs({ wa.start, wa.width, wa.height }) do n.x, n.z = n.x + dx * step, n.z + dz * step end
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+    end
+    aheadTick(true)
+    aheadTick(false)                                  -- observes its line
+    aheadTick(false)                                  -- holds
+    g_currentMission.time = g_currentMission.time + TargetApplication.RESULT_INTERVAL_MS
+    aheadTick(false)
+    local last = sent[#sent]
+    T.ok(label .. "NAMED: after a lift the clients are told of a hold, not the last pass's outcome ("
+         .. tostring(last and last.doseState) .. ")", last ~= nil and C.isHold(last))
+  end
+  NetworkUtil, SoilApplicationTargetResultEvent = realNet, realEvent
+
+  ENGINE.FILL, BOOM_HALF, DT, ENGINE.RESOLUTION = nil, savedHalf, savedDt, savedRes
+  GROUND.fruitAt = nil
+end)()
 
 T.summary()
