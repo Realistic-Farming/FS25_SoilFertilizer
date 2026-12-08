@@ -801,18 +801,14 @@ local function firstRefusal(opts, setup)
   return W.ss:getApplicationTargetResult(W.v), level0 - tank(W.v)
 end
 do
-  local r, drawn = firstRefusal({}, function(v) v.spec_cultivator = { workAreaParameters = {} } end)
-  T.eq("E7.1 a fertilizing cultivator cannot claim a target crop", r and r.reasons[1], "CULTIVATION_NO_TARGET")
-  T.eq("E7.2 and spends nothing", drawn, 0)
-  r, drawn = firstRefusal({ specs = { "sprayer", "fillUnit", "pdlc_pumpsAndHosesPack.umbilicalSprayer" } })
+  -- E7.1, E7.2, E7.7, E7.8 (a cultivator or seeder refused by AUTO) are gone: AUTO does
+  -- not take those machines at all (E15).
+  local r, drawn = firstRefusal({ specs = { "sprayer", "fillUnit", "pdlc_pumpsAndHosesPack.umbilicalSprayer" } })
   T.eq("E7.3 an umbilical sprayer is outside the one litre contract", r and r.reasons[1], "SOURCE_CONTRACT_UNAVAILABLE")
   T.eq("E7.4 and spends nothing", drawn, 0)
   r, drawn = firstRefusal({}, function(v) v._doubled = true end)
   T.eq("E7.5 an effective doubled amount refuses the one-rate target", r and r.reasons[1], "DOUBLED_AMOUNT_ACTIVE")
   T.eq("E7.6 and spends nothing", drawn, 0)
-  r, drawn = firstRefusal({}, function(v) v.spec_sowingMachine = { workAreaParameters = {} } end)
-  T.eq("E7.7 a fertilizing seeder without the sowability witness withholds target fertilizer", r and r.reasons[1], "SOWABILITY_UNKNOWN")
-  T.eq("E7.8 and spends nothing on target", drawn, 0)
   r, drawn = firstRefusal({}, function(v) v.getSprayerUsage = function() return 3 end end)
   T.eq("E7.9 a later occupant of the usage slot suspends target mode before spending", r and r.reasons[1], "SOURCE_CONTRACT_UNAVAILABLE")
   r, drawn = firstRefusal({ x0 = 16 })
@@ -1395,5 +1391,124 @@ do
   T.eq("E14.17 no em or en dash", table.concat(dashes, ","), "")
   T.eq("E14.18 every entry carries the English text's hash", table.concat(hashes, ","), "")
 end
+
+-- =====================================================================
+-- E15. Planters, drills and fertilizing cultivators: AUTO does not take them
+-- =====================================================================
+-- A refused AUTO cycle writes sprayFillLevel 0. Courseplay 8.1.0.3 reads that as an empty
+-- tank and stops the job with a full tank (FertilizingSowingMachineController.lua:40,
+-- FertilizingCultivatorController.lua:21). AUTO is stored on the TRACTOR, so it is on for a
+-- planter hung where a sprayer was.
+--
+-- Courseplay is modelled at its two real seams, in its real order: it sources its
+-- controllers at mod load, BEFORE this mod installs its hooks at mission load, so its
+-- start wrapper sits under every Soil start hook, and its area wrapper over the native
+-- processor. Native processors: FertilizingSowingMachine:processSowingMachineArea and
+-- FertilizingCultivator:processCultivatorArea (they paint fertilizer only above level 0,
+-- and stop a helper when the sprayer fill type is UNKNOWN after it had sprayed).
+local function toolWorld(opts)
+  local kind = opts.kind or "planter"
+  newWorld({ product = FERT, buy = opts.buy, level = opts.level })
+  paintCarrier(40, 39.8, 39.8)
+  local v = W.v
+  local tractor = { id = 77, ai = opts.driver ~= nil, cp = opts.driver == "courseplay",
+                    cpFertilize = opts.cpFertilize ~= false, getLastSpeed = function() return 10 end }
+  tractor.getIsAIActive = function(self) return self.ai end
+  tractor.getIsCpActive = function(self) return self.cp end
+  tractor.stopCurrentAIJob = function(_, message) NATIVE.stops[#NATIVE.stops + 1] = message end
+  v.rootVehicle, v.ai = tractor, tractor.ai
+  v._buyMode = opts.buy == true
+  local specName = kind == "cultivator" and "spec_cultivator" or "spec_sowingMachine"
+  v[specName] = { workAreaParameters = { lastChangedArea = 0 } }
+  local function nativeProcess(self)
+    local p = self.spec_sprayer.workAreaParameters
+    if self:getIsAIActive() and not g_currentMission.missionInfo.helperBuyFertilizer then
+      if p.sprayFillType == nil or p.sprayFillType == FillType.UNKNOWN then
+        if p.lastAIHasSprayed ~= nil then self.rootVehicle:stopCurrentAIJob(AIMessageErrorOutOfFill.new()); p.lastAIHasSprayed = nil end
+      else
+        p.lastAIHasSprayed = true
+      end
+    end
+    self[specName].workAreaParameters.lastChangedArea = 1      -- the seed or tillage work itself
+    if p.sprayFillLevel > 0 then NATIVE.paints = NATIVE.paints + 1; p.isActive = true end
+    return 1, 1
+  end
+  local process = Utils.overwrittenFunction(nativeProcess, function(tool, superFunc, ...)
+    local root = tool.rootVehicle
+    if root.getIsCpActive and root:getIsCpActive() then
+      local p = tool.spec_sprayer.workAreaParameters
+      if not root.cpFertilize then p.sprayFillLevel = 0
+      elseif p.sprayFillLevel <= 0 and not tool:getIsSprayerExternallyFilled() then
+        root:stopCurrentAIJob(AIMessageErrorOutOfFill.new())
+      end
+    end
+    return superFunc(tool, ...)
+  end)
+  local wa = v.spec_workArea.workAreas[1]
+  wa.functionName = kind == "cultivator" and "processCultivatorArea" or "processSowingMachineArea"
+  v[wa.functionName], wa.processingFunction = process, process
+  if opts.rateIndex then W.rm:setIndex(tractor.id, opts.rateIndex) end
+  if opts.auto then W.rm:setAutoMode(tractor.id, true) end
+  return v
+end
+--- Courseplay's own start wrapper is under Soil's hooks: install it before the world's
+--- installers by wrapping the native start the world builds from.
+local realNativeOnStart = nativeOnStart
+nativeOnStart = function(self, dt)
+  realNativeOnStart(self, dt)
+  local root = self.rootVehicle
+  -- only the sowing machine: Courseplay's start wrapper returns for any other implement
+  if self.spec_sowingMachine and root.getIsCpActive and root:getIsCpActive()
+      and not root.cpFertilize then
+    self.spec_sprayer.workAreaParameters.sprayFillLevel = 0
+  end
+end
+local function toolPass(opts, n)
+  local v = toolWorld(opts)
+  local level0, n0 = tank(v), W.ss.fieldData[7].nitrogen
+  run(v, n or 30)
+  local money = 0
+  for _, m in ipairs(NATIVE.money) do money = money + m end
+  return { stops = #NATIVE.stops, drawn = level0 - tank(v), paints = NATIVE.paints, money = money,
+           nitrogen = W.ss.fieldData[7].nitrogen - n0, result = W.ss:getApplicationTargetResult(v), v = v }
+end
+
+for _, kind in ipairs({ "planter", "cultivator" }) do
+  for _, driver in ipairs({ "courseplay", "helper" }) do
+    local off = toolPass({ kind = kind, driver = driver })
+    local on = toolPass({ kind = kind, driver = driver, auto = true })
+    local who = kind .. ", " .. driver
+    T.ok("E15.0 [reached] " .. who .. ", AUTO off: the tool fertilizes (" .. string.format("%.3f L", off.drawn) .. ")",
+         off.drawn > 0 and off.paints > 0 and off.stops == 0)
+    T.eq("E15.1 " .. who .. ", AUTO on: the driver is not stopped", on.stops, 0)
+    T.near("E15.2 " .. who .. ", AUTO on: draws the litres it draws with AUTO off", on.drawn, off.drawn, 1e-9)
+    T.eq("E15.3 " .. who .. ", AUTO on: paints what it paints with AUTO off", on.paints, off.paints)
+    T.near("E15.4 " .. who .. ", AUTO on: the soil gets the same nitrogen", on.nitrogen, off.nitrogen, 1e-9)
+    T.eq("E15.5 " .. who .. ", AUTO on: no target result for a machine AUTO does not take", on.result, nil)
+  end
+end
+do
+  -- the ordinary rate step applies, as on the HUD
+  local low = toolPass({ driver = "courseplay", auto = true, rateIndex = 5 })
+  local std = toolPass({ driver = "courseplay", auto = true })
+  local lowOff = toolPass({ driver = "courseplay", rateIndex = 5 })
+  T.near("E15.6 AUTO on: the tractor's rate step sizes the planter's draw", low.drawn, lowOff.drawn, 1e-9)
+  T.ok("E15.7 and a lower step draws less (" .. string.format("%.3f < %.3f", low.drawn, std.drawn) .. ")", low.drawn < std.drawn)
+  -- helper buys fertilizer: billed as with AUTO off, never free
+  local off = toolPass({ driver = "courseplay", buy = true })
+  local on = toolPass({ driver = "courseplay", buy = true, auto = true })
+  T.ok("E15.8 [reached] helper buys fertilizer: AUTO off pays", off.money < 0)
+  T.near("E15.9 AUTO on pays the same", on.money, off.money, 1e-9)
+  -- Courseplay's own fertilizer setting still turns the fertilizer off, with no stop
+  local cpOff = toolPass({ driver = "courseplay", auto = true, cpFertilize = false })
+  T.eq("E15.10 Courseplay fertilizer off: no draw, no stop", cpOff.drawn .. "/" .. cpOff.stops, "0/0")
+  -- the stop is Courseplay's and still works on a tank that is really empty
+  local empty = toolPass({ driver = "courseplay", auto = true, level = 0 }, 3)
+  T.ok("E15.11 an empty tank still stops the Courseplay driver", empty.stops > 0)
+  -- manual driving
+  local handOff, handOn = toolPass({}), toolPass({ auto = true })
+  T.near("E15.12 hand driven: AUTO on draws as AUTO off", handOn.drawn, handOff.drawn, 1e-9)
+end
+nativeOnStart = realNativeOnStart
 
 T.summary()

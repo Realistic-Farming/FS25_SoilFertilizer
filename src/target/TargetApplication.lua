@@ -77,8 +77,18 @@ end
 
 -- ── mode ───────────────────────────────────────────────────────────
 
+--- A planter, drill or cultivator that also fertilizes. AUTO does not take these: it has no
+--- target for them (no sowability witness, no crop under a cultivator), so they run on the
+--- tractor's rate step, as with AUTO off (with AUTO on, updateAutoRates still picks that
+--- step from the field while the player sits in the tractor). A refused AUTO cycle is not an
+--- option: it writes sprayFillLevel 0, which Courseplay reads as an empty tank and stops
+--- the job.
+function TA.isGroundTool(sprayer)
+    return sprayer.spec_sowingMachine ~= nil or sprayer.spec_cultivator ~= nil
+end
+
 function TA:isTargetMode(sprayer)
-    if g_server == nil or sprayer == nil or not sprayer.isServer then return false end
+    if g_server == nil or sprayer == nil or not sprayer.isServer or TA.isGroundTool(sprayer) then return false end
     local sfm = g_SoilFertilityManager
     local settings = sfm and sfm.settings
     if settings == nil or settings.enabled == false or settings.autoRateControl == false then return false end
@@ -347,12 +357,7 @@ end
 
 --- Refusals that follow from the actor class, before anything is read.
 function TA:classRefusal(sprayer)
-    if sprayer.spec_cultivator ~= nil then return C.REASON.CULTIVATION_NO_TARGET, C.STATE.INACTIVE end
     if hasHoseContract(sprayer) then return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE end
-    -- A fertilizing seeder may target only with a whole-area sowability witness,
-    -- which this build does not construct: target fertilizer is withheld and the
-    -- seeding itself carries on.
-    if sprayer.spec_sowingMachine ~= nil then return C.REASON.SOWABILITY_UNKNOWN, C.STATE.UNDETERMINED end
     if not self:usageSlotOwned(sprayer) then
         -- a later occupant wraps the owned slot: its quantity semantics are unproved
         return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE

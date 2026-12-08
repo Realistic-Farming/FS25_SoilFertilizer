@@ -2853,6 +2853,9 @@ function SoilHUD:buildTargetView(sprayer, ss, rm, rateVehId, profile)
     else
         local isAuto = rm ~= nil and rm:getAutoMode(rateVehId) == true and self.settings.autoRateControl
         if not isAuto or not SoilHUD.carriesNPK(profile) then return nil end
+        -- AUTO does not take a planter or cultivator: the server publishes no result for
+        -- one, so a client must not wait for it
+        if TargetApplication ~= nil and TargetApplication.isGroundTool(sprayer) then return nil end
         local kind
         if g_server ~= nil then
             if type(ss.isTargetModeForDisplay) ~= "function" or ss:isTargetModeForDisplay(sprayer) ~= true then
