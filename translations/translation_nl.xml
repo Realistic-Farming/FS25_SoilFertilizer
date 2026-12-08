@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Velden bemesten" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Breng meststof aan met elke standaard sproeier of strooier. De mod herkent alle basisspeltypen plus 9 aangepaste typen (UAN-32, MAP, Kali, enz.). Elk type herstelt andere voedingsstoffen - zie de categorie Meststoffen voor volledige profielen." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Uitputting bij de oogst" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Elke oogst onttrekt voedingsstoffen aan het veld. Veeleisende gewassen (aardappel, suikerbiet, sojaboon) putten aanzienlijk meer uit dan lichte verbruikers (gerst, haver). Controleer de HUD of het bodemrapport na elke oogstcyclus opnieuw." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Elke oogst onttrekt voedingsstoffen aan het veld. Veeleisende gewassen (aardappel, suikerbiet, koolzaad) putten aanzienlijk meer uit dan lichte verbruikers (gerst, haver). Sojabonen en erwten binden veel van hun eigen stikstof en halen daarom weinig N uit de bodem. Controleer de HUD of het bodemrapport na elke oogstcyclus opnieuw." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Moeilijkheid" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Drie moeilijkheidsgraden" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Vloeibare kalk (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Vruchtwisseling" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Rotatiebonus" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Het telen van een vlinderbloemig gewas (sojabonen, erwten, bonen) na een niet-vlinderbloemig gewas geeft elke lente gedurende 3 dagen een gratis stikstofboost." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Na een oogst van sojabonen, erwten of bonen voegt de volgende lente stikstof toe: tot 4,5 punten (13,5 ppm op de HUD), de helft na sperziebonen. De hoeveelheid volgt het deel van het perceel waarop het vlinderbloemige gewas stond. Elke oogst telt één keer. Vereist gewasrotatie." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Gewasvermoeidheid" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Het planten van hetzelfde gewas twee seizoenen achter elkaar verhoogt de voedingsstofextractie met 15%. Wissel gewassen af om bodemmoeheid te voorkomen." eh="1613f3c6" />
 
@@ -941,7 +941,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="ACTIES NA DE OOGST" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Vlinderbloemige gewassen (soja, klaver) voegen gratis N toe" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Vlinderbloemige gewassen (soja, erwten) voegen gratis N toe" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus voor het VOLGENDE seizoen automatisch." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Voeg mest of compost toe om OS langdurig op te bouwen." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEIZOENSNOTITIES" eh="bb392619" />
