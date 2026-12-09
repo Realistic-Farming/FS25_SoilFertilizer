@@ -301,6 +301,16 @@ function F.forEachCell(polys, grain, halo, terrainSize, fn)
     return count, nil
 end
 
+--- Whether a fruit state is a growing crop to feed. A cut or withered state is stubble or
+--- remains, not a crop. AUTO reads each cell with this, and the field info reads the field
+--- centre with it, so the two cannot disagree about what stubble is.
+function F.isLivingCrop(desc, growth)
+    local living = desc ~= nil and type(growth) == "number" and growth > 0
+    if living and type(desc.getIsCut) == "function" and desc:getIsCut(growth) then living = false end
+    if living and type(desc.getIsWithered) == "function" and desc:getIsWithered(growth) then living = false end
+    return living
+end
+
 --- Classify one cell centre: its farmland, whether it is field ground, and its fruit.
 local function readCell(env, x, z)
     local farmland = env.farmlandAt(x, z)
@@ -364,9 +374,7 @@ function F.witness(polys, opts)
                 cropKeys[c.fruit] = ck
             end
             -- A cut or withered state is not a growing crop to feed.
-            local living = desc ~= nil and type(c.growth) == "number" and c.growth > 0
-            if living and type(desc.getIsCut) == "function" and desc:getIsCut(c.growth) then living = false end
-            if living and type(desc.getIsWithered) == "function" and desc:getIsWithered(c.growth) then living = false end
+            local living = F.isLivingCrop(desc, c.growth)
             if not ck or not living then add("UNSUPPORTED_CROP") end
             -- [#1182 pre-plant build] only bare ground and the cut or withered remains of a
             -- supported arable crop can take a build; a growing crop, a perennial or an

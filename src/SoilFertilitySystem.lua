@@ -8566,6 +8566,7 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     local cropName = nil
     local liveFruitTypeIndex = nil  -- set when a live crop is detected; used to match the harvest freeze
     local liveGrowthState = nil     -- growth state of the live crop, for the amendment-burn-risk check (#684)
+    local onStubble = false         -- the fruit at the centre is cut or withered: AUTO reads it as no crop (#1227)
     if g_fieldManager and g_fieldManager.fields then
         local fsField = nil
         for _, f in ipairs(g_fieldManager.fields) do
@@ -8596,6 +8597,12 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
                     if fruitDesc and fruitDesc.name then
                         cropName = fruitDesc.name
                     end
+                    -- Stubble AUTO builds on: a supported arable crop, cut or withered. A cut
+                    -- perennial or unsupported crop is not buildable there, so it keeps its row.
+                    onStubble = TargetFootprint ~= nil and TargetFootprint.isLivingCrop ~= nil
+                        and self.targetApplication ~= nil
+                        and self.targetApplication:cropKeyForDesc(fruitDesc) ~= nil
+                        and not TargetFootprint.isLivingCrop(fruitDesc, fieldState.growthState)
                 end
             end
         end
@@ -8620,6 +8627,12 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         if targets then
             cropTargets = targets[string.lower(cropName)] or targets.default
         end
+    end
+    -- On stubble show the window AUTO builds to (the default P and K row), not the harvested
+    -- crop's row. AUTO reads cut or withered ground as no crop (TargetFootprint.isLivingCrop,
+    -- called by the witness) and builds to SF73_BARE_BUILD.targets (TargetApplication.lua:660) (#1227).
+    if onStubble and SoilConstants.SF73_BARE_BUILD then
+        cropTargets = SoilConstants.SF73_BARE_BUILD.targets
     end
 
     -- Grass/forage crops return weedFactor=0 from FS25's density map regardless
