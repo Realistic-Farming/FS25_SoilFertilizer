@@ -559,3 +559,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-09: the AUTO helper stop on ground with no crop says unplanted ground (#1207)
+
+- [x] When AUTO target mode stops a helper because the ground under the boom has no crop, the message now says "target fertilizer paused on unplanted ground". It said "mixed, denied or unknown ground" for every refusal. A refusal that also carries a higher reason (denied access, unknown ground, mixed field or crop) keeps the general line.
+- [x] Bar: `SF-73-target_entry_point_test.lua` gains rows E6.5 to E6.20 (176 assertions in the file, 1200 in the 17 files that load `TargetApplication.lua`; development fails 4 of the new rows and then stops with a Lua error). `mutate_sf_1207_auto_stop_bare_ground.py` killed 12 of 12 mutants.
+- [x] Two new lines, `sf_target_ai_bare_ground` and `sf_target_ai_bare_ground_host`, are in all 27 translation files. The 26 non-English lines of each key are machine translations of the English line and wait for native review.
+- [~] Not proved: any in-game run, multiplayer delivery of the second message class to a client, and the wording in the 26 non-English files.

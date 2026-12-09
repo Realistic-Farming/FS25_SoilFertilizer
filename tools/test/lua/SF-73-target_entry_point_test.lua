@@ -787,6 +787,100 @@ do
   T.ok("E6.4 without a registered class the stop uses the native AIMessageErrorUnknown",
        NATIVE.stops[1] ~= nil and NATIVE.stops[1].unknown == true)
 end
+do
+  -- #1207: ground with no crop is known ground. The stop names it, in its own registered class
+  -- (AIJobStopEvent sends the class index, so a field on one instance would not reach a client).
+  newWorld({ z = 10.03 })
+  paintCarrier(40, 39.8, 39.8)
+  GROUND.fruitAt = function() return 0, 0 end
+  W.v.ai = true
+  autoOn(W.v)
+  for _ = 1, 61 do
+    run(W.v, 1)
+    if #NATIVE.stops > 0 then break end
+  end
+  GROUND.fruitAt = nil
+  T.eq("E6.5 a helper over ground with no crop is stopped once", #NATIVE.stops, 1)
+  T.eq("E6.6 the stop names unplanted ground, not unknown ground",
+       NATIVE.stops[1] and NATIVE.stops[1]:getI18NText(), "sf_target_ai_bare_ground")
+  T.ok("E6.7 the bare ground class is registered through the manager, after the boundary class",
+       g_currentMission.aiMessageManager.classObjectToIndex[SoilTargetBareGroundAIMessage] == 2
+       and g_currentMission.aiMessageManager.classObjectToIndex[SoilTargetBoundaryAIMessage] == 1)
+end
+do
+  -- One helper stop under `fruitAt` ground: the text key of the stop, and every reason seen on the way.
+  local function bareStop(opts, fruitAt, setup)
+    newWorld(opts)
+    paintCarrier(40, 39.8, 39.8)
+    if setup then setup(W) end
+    GROUND.fruitAt = fruitAt
+    W.v.ai = true
+    autoOn(W.v)
+    local seen = {}
+    for _ = 1, 61 do
+      run(W.v, 1)
+      local r = W.ss:getApplicationTargetResult(W.v)
+      for _, x in ipairs(r and r.reasons or {}) do seen[x] = true end
+      if #NATIVE.stops > 0 then break end
+    end
+    GROUND.fruitAt = nil
+    T.eq("E6.* the helper is stopped exactly once", #NATIVE.stops, 1)
+  return NATIVE.stops[1] and NATIVE.stops[1]:getI18NText(), seen
+  end
+  local BARE_ALL = function() return 0, 0 end
+  -- precedence: the bare line only when bare ground is the reason a surface names
+  local key, seen = bareStop({ z = 10.03 }, function(x) if x > 0 then return 0, 0 end return 1, 9 end)
+  T.ok("E6.8 bare ground beside stubble carries both reasons", seen.BARE_GROUND == true and seen.UNSUPPORTED_CROP == true)
+  T.eq("E6.9 and the stop names the bare ground (it outranks no growing crop)", key, "sf_target_ai_bare_ground")
+  key, seen = bareStop({ z = 10.03, x0 = 16 }, BARE_ALL)
+  T.ok("E6.10 bare ground beside another farm's land carries both reasons", seen.FARM_ACCESS == true and seen.BARE_GROUND == true)
+  T.eq("E6.11 and the denied access keeps the general line", key, "sf_target_ai_boundary")
+  FARMLAND_OWNER[9] = 1   -- both farmlands are ours: only the field boundary is in the way
+  key, seen = bareStop({ z = 10.03, x0 = 20 }, BARE_ALL)
+  FARMLAND_OWNER[9] = 2
+  T.ok("E6.12 bare ground across two of our fields carries MIXED_FIELD and BARE_GROUND, with no denied access",
+       seen.MIXED_FIELD == true and seen.BARE_GROUND == true and seen.FARM_ACCESS == nil)
+  T.eq("E6.13 and the field boundary keeps the general line", key, "sf_target_ai_boundary")
+  key = bareStop({ z = 10.03 }, BARE_ALL, function(w) w.ss.targetApplication.aiBareMessageClass = nil end)
+  T.eq("E6.14 only the boundary class registered: bare ground falls back to the general line", key, "sf_target_ai_boundary")
+end
+do
+  -- registerAIMessage twice (a mission reload): the indexes stay 1 and 2 and both classes stay set
+  newWorld({})
+  local ta, mgr = W.ss.targetApplication, g_currentMission.aiMessageManager
+  ta:registerAIMessage()
+  T.ok("E6.15 a second registerAIMessage keeps both classes at index 1 and 2",
+       ta.aiMessageClass == SoilTargetBoundaryAIMessage and ta.aiBareMessageClass == SoilTargetBareGroundAIMessage
+       and mgr.classObjectToIndex[SoilTargetBoundaryAIMessage] == 1 and mgr.classObjectToIndex[SoilTargetBareGroundAIMessage] == 2
+       and #mgr.messages == 2)
+  -- the manager refuses the second name: the boundary class stays usable, the bare class is unset
+  mgr.messages, mgr.classObjectToIndex = {}, {}
+  local realRegister = mgr.registerMessage
+  mgr.registerMessage = function(self, name, class)
+    if name == TargetApplication.AI_BARE_MESSAGE_NAME then return nil end
+    return realRegister(self, name, class)
+  end
+  local ok = ta:registerAIMessage()
+  T.ok("E6.16 a refused second registration leaves the boundary class set and the bare class unset",
+       ok == true and ta.aiMessageClass == SoilTargetBoundaryAIMessage and ta.aiBareMessageClass == nil)
+end
+do
+  -- without the registered classes: the host notice carries the matching reason
+  newWorld({ z = 10.03 })
+  paintCarrier(40, 39.8, 39.8)
+  W.ss.targetApplication.aiMessageClass = nil
+  W.ss.targetApplication.aiBareMessageClass = nil
+  local shown = {}
+  W.ss.showNotification = function(_, _title, body) shown[#shown + 1] = body end
+  GROUND.fruitAt = function() return 0, 0 end
+  W.v.ai = true
+  autoOn(W.v)
+  for _ = 1, 61 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
+  GROUND.fruitAt = nil
+  T.ok("E6.17 unregistered: native AIMessageErrorUnknown, and the host notice names unplanted ground",
+       NATIVE.stops[1] ~= nil and NATIVE.stops[1].unknown == true and #shown == 1
+       and shown[1] == g_i18n:getText("sf_target_ai_bare_ground_host"))
+end
 
 -- =====================================================================
 -- E7. Refusals by actor and source
@@ -1282,6 +1376,26 @@ for _, l in ipairs(W2_LANGS) do
 end
 local W2_EN = {}
 for k, e in pairs(W2_LANG.en) do W2_EN[k] = e.v end
+do
+  -- #1207: the two new stop lines exist in every language file, and the English says why
+  local missing, noSlot = {}, {}
+  for _, l in ipairs(W2_LANGS) do
+    local bare, host = W2_LANG[l].sf_target_ai_bare_ground, W2_LANG[l].sf_target_ai_bare_ground_host
+    if bare == nil or host == nil then missing[#missing + 1] = l
+    elseif not bare.v:find("%s", 1, true) then noSlot[#noSlot + 1] = l end
+  end
+  T.eq("E6.18 both bare ground stop lines are in all 27 language files (missing: " .. table.concat(missing, ",") .. ")", #missing, 0)
+  T.eq("E6.19 the helper-name line keeps its %s slot in every language", #noSlot, 0)
+  local hostSlot = {}
+  for _, l in ipairs(W2_LANGS) do
+    local host = W2_LANG[l].sf_target_ai_bare_ground_host
+    if host ~= nil and host.v:find("%", 1, true) then hostSlot[#hostSlot + 1] = l end
+  end
+  T.eq("E6.19b the host line (no helper name passed) holds no % slot in any language", #hostSlot, 0)
+  T.ok("E6.20 the English line names unplanted ground and not unknown ground",
+       W2_EN.sf_target_ai_bare_ground:find("unplanted ground", 1, true) ~= nil
+       and W2_EN.sf_target_ai_bare_ground:find("unknown", 1, true) == nil)
+end
 
 -- Drive the boom down field 7 for `metres` and sum, from the real commit, the accepted
 -- footprint of every cycle that was credited.
