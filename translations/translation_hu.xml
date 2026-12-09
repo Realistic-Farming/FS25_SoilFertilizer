@@ -1488,6 +1488,8 @@
     <e k="sf_report_rotation_na" v="Nincs adat" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Egy segítő leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s leállt: a célzott trágyázás szünetel bevetetlen területen. A kézi kijuttatás továbbra is elérhető." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Egy segítő leállt: a célzott trágyázás szünetel bevetetlen területen. A kézi kijuttatás továbbra is elérhető." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Célzott trágyázás" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="%d. tábla: a termék elfogyott, de a helyi N/P/K eredmény nincs megerősítve. A célzott automatika leállt; a kézi kijuttatás továbbra is elérhető." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Utolsó AUTO menet" eh="831631b1" />
