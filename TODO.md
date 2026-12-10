@@ -571,3 +571,7 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Organic transition fallback month is 15 days (Time Guard #11) (2026-12-10)
+- [x] `OrganicCertification:getTransitionDays`: the no-Time-Guard month is 15 days, the suite reference. Bar `SF-ref15-organic_fallback_test.lua` (13 assertions), 13 of 13 mutants killed.
+- [~] In game (owed): none run; the Time Guard absent case is the only one that changes.

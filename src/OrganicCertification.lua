@@ -136,10 +136,10 @@ end
 --- count turned "three years" into anything from months to decades depending on
 --- the days-per-month setting. Computed at read time so a mid-save days-per-period
 --- change re-normalises from the next period forward. Time Guard absent: falls
---- back to a 30-day month, the reference calendar.
+--- back to a 15-day month, the suite's reference calendar.
 function OrganicCertification:getTransitionDays()
     local years = SoilConstants.ORGANIC.TRANSITION_YEARS[self:getDifficulty()] or 3
-    local daysPerMonth = 30
+    local daysPerMonth = 15
     local tg = (g_currentMission ~= nil and g_currentMission.timeGuard) or g_timeGuard
     if tg ~= nil and tg.getContext ~= nil then
         local ok, ctx = pcall(function() return tg:getContext() end)
