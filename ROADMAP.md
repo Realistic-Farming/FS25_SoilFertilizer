@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: the shared motion path backup lookup restores the effect's fill type when the retry fails
+
+- [x] The backup wrapper on `g_motionPathEffectManager:getSharedMotionPathEffect` wrote the vanilla index into the effect object, called the vanilla lookup, and wrote the custom index back. The call had no `pcall`, so an error in it left the vanilla index on the effect object. Now the custom index is written back first, then the same error is raised again (`error(err, 0)`). This was the "Limits" item of #1189.
+- [x] Bar: `SF-motionpath_retry_restore_test.lua` (34 rows); development fails 6 of them. `mutate_motionpath_retry.py` kills 13 of 13 mutants.
+- [~] Not proved: the game itself (an error inside the vanilla lookup cannot be caused on purpose).
