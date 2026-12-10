@@ -564,6 +564,6 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 
 - [x] The organic matter value map has 8 bits over 0 to 10, so one raw step is 0.0394 OM. The sprayer pass write rounded each pixel to the nearest step, so a pass under 0.0197 OM a pixel wrote 0. Now the remainder below a step moves from pixel to pixel and from tick to tick of the pass (error diffusion, no random numbers), so the sum over the pixels is the dose. The narrow-tool dot and the PositionalPH-absent strip keep the remainder on the field.
 - [x] Storage, unit and range are unchanged (0 to 10, 254 steps), so old saves, the map sync and every reader (HUD, overlay, See and Spray, field dialog, FarmTablet) see the same units.
-- [x] Bar: `SF-OM-map_sub_step_pass_test.lua`; development fails 12 of its rows. `mutate_sf_om_map_precision.py` kills 15 of 15 mutants. N, P and K keep the nearest-step rounding.
+- [x] Bar: `SF-OM-map_sub_step_pass_test.lua`; development fails 14 of its rows. `mutate_sf_om_map_precision.py` kills 15 of 15 mutants. N, P and K keep the nearest-step rounding.
 - [~] Not proved: multiplayer, and pH doses below half a step (its own writer, not changed here).
 - Design origin: #1219, order of work step 2.
