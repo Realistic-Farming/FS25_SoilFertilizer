@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: the walked-mask own-file fallback rejects an XML handle of 0
+
+- [x] `SoilScoutingBridge.loadFallback` and `saveFallback` only tested the handle for nil. `loadXMLFile` and `createXMLFile` return 0 when they fail, and 0 is true in Lua, so a failed file was read, written and deleted as if it were good. Both now reject 0 and nil and log one line. This is the follow-up the review of #1187 named.
+- [x] Bar: `SF-scouting_zero_handle_test.lua` (30 rows); development fails 10 of them. `mutate_scouting_zero_handle.py` kills 17 of 17 mutants.
+- [~] Not proved: the game itself. `saveFallback` has no caller in `src`, and `loadFallback` reads a file only when StateLedger is absent and the file exists.
