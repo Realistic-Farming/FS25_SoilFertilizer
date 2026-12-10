@@ -4025,6 +4025,12 @@ function HookManager:installZoneYieldCutterHook()
                             scalar = context.scalar
                         elseif g_SoilFertilityManager.settings.nutrientCycles then
                             scalar = soilSystem:computeYieldModifier(context.fieldId, context.fruitTypeIndex)
+                            -- #1206: a field with a capture in force applies the limited
+                            -- value on a cut that falls back to the field average too, so
+                            -- the harvest and the monitor forecast name one number.
+                            if zoneYield and type(zoneYield.limitedScalar) == "function" then
+                                scalar = zoneYield:limitedScalar(context.fieldId, context.fruitTypeIndex, scalar)
+                            end
                         end
                         if scalar ~= 1.0 then
                             spec.workAreaParameters.lastMultiplierArea = before + added * scalar

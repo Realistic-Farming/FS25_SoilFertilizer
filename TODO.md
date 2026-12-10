@@ -571,3 +571,10 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The per-square yield capture runs at the growth step (#1206) (2026-12-10)
+
+- [x] `ZoneYield` keeps a wait list for farmlands whose plan is missing or stale at the step (`_serveWanted`), asks `ViabilityMask:startPass` at most 4 times for a farmland, and queues the capture when the plan is current; a drifted job re-enters the list. `ZoneYield:limitedScalar` limits the field-average value to 0.70 to 1.15 when a capture is in force; the cutter fallback and `getFieldInfo.yieldEfficiency` both use it.
+- [x] Bar 88/88 (development fails, see the PR), 19 of 19 mutants killed.
+- [~] In game (owed): see the PR body. Multiplayer client forecast is not synced.
+- [ ] Open: a client's forecast does not show the limit (receipts are server state). The share of cut steps that use the spatial value was 22% to 27% in the report and its cause is untested.
