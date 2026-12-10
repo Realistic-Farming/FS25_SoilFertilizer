@@ -333,6 +333,50 @@ group("G negative dose", function()
        density < 0 and math.abs(st.short) <= 1.0001 and st.hi <= 0)
 end)
 
+-- T: the TOTAL written by a whole pass, no sampling. The raster's summed raw steps against the
+-- exact dose, Sum(sd.dOM * sd.area) over the ticks, in raw steps of a pixel. A pass of 937 ticks
+-- (45 m at 3 m/s, 16 ms a tick) of compost, a boom 18 and 40 m wide, at the #1220 value and at the
+-- old one. The total must be the dose within 4 percent: the 2 percent over is the pixel count of
+-- the swept quad (pixel centres against the exact area), the same on development at 0.12.
+local function passTotal(s, w)
+  local o = { x0 = 107.3, z0 = 100.4, step = 0.048, ticks = 937, litres = 1.67 }
+  local hx, hz = 0, 1
+  local px, pz = hz, -hx
+  local exactOMha, prevD = 0, nil
+  local perM = o.litres / o.step
+  local quiet = print
+  print = function() end
+  for k = 0, o.ticks do
+    g_currentMission.time = 100000 + k * 16
+    local d = k * o.step
+    local moved = prevD == nil and o.step or math.abs(d - prevD)
+    prevD = d
+    local cx, cz = o.x0, o.z0 + d
+    s._lastSprayX, s._lastSprayZ = cx, cz
+    s:onFertilizerApplied(FID, FT.COMPOST.index, perM * math.min(moved, 3 * o.step), nil)
+    local sd = s.fieldData[FID]._sprayDose
+    if sd and sd.dOM then exactOMha = exactOMha + sd.dOM * sd.area end
+    local ax, az = cx - px * w / 2, cz - pz * w / 2
+    local bx, bz = cx + px * w / 2, cz + pz * w / 2
+    s:paintBoomStrip(FID, { { x = ax, z = az }, { x = bx, z = bz } }, "FERT", { ax = ax, az = az, bx = bx, bz = bz })
+  end
+  print = quiet
+  local sum = 0
+  for _, v in pairs(s.valueMaps.raw.organicMatter) do sum = sum + (v - START_RAW.organicMatter) end
+  return sum, exactOMha / ((GRAIN * GRAIN) / 10000) / UPR.organicMatter
+end
+for _, om in ipairs({ 0.00208, 0.12 }) do
+  for _, w in ipairs({ 18, 40 }) do
+    group(string.format("T total OM %g, boom %d m", om, w), function()
+      PROFILE.OM = om
+      local sum, exact = passTotal(newSys(), w)
+      PROFILE.OM = 0.00208
+      T.ok(string.format("T1 NAMED OM %g, boom %d m: the pass writes %.1f of %.1f raw steps (%.1f percent), within 4 percent",
+           om, w, sum, exact, exact > 0 and 100 * sum / exact or 0), exact > 100 and math.abs(sum - exact) <= 0.04 * exact)
+    end)
+  end
+end
+
 -- B: the two writes without a pixel loop keep the sub-step part on the field.
 group("B bank", function()
   local s = newSys()
