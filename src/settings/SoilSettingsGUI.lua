@@ -85,6 +85,7 @@ function SoilSettingsGUI:registerConsoleCommands()
     addConsoleCommand("SoilProbe741", "TEMP #741: dump HarvestMission methods + a live instance to log.txt", "consoleProbe741", self)
     addConsoleCommand("SoilProbeWeather", "TEMP WeatherGuard: dump the base weather + forecast API to log.txt (run on HOST and CLIENT, then diff)", "consoleProbeWeather", self)
     addConsoleCommand("soilfertility", "Show all soil commands", "consoleCommandHelp", self)
+    addConsoleCommand("soilStatus", "Show mod status (mode, role, enabled, settings, ground)", "consoleCommandStatus", self)
 
     SoilLogger.info("Console commands registered")
 end
@@ -511,6 +512,7 @@ end
 function SoilSettingsGUI:consoleCommandHelp()
     print("=== Soil & Fertilizer Mod Console Commands ===")
     print("soilfertility - Show this help")
+    print("soilStatus - Show mod status (mode, role, enabled, settings, ground)")
     print("SoilEnable/Disable - Toggle mod")
     print("SoilSetDifficulty 1|2|3 - Set difficulty")
     print("SoilSetFertility true|false - Toggle fertility system")
@@ -1369,6 +1371,15 @@ function SoilSettingsGUI:consoleCommandShowSettings()
         return info
     end
     return "Error: Soil Mod not initialized"
+end
+
+-- soilStatus: read-only. Works on the server, on a client and in single player; a client
+-- reports its own role and its own ground reading (the text says so). No admin check:
+-- it changes nothing.
+function SoilSettingsGUI:consoleCommandStatus()
+    local text = soilStatusText and soilStatusText()
+    if text == nil then return "Soil & Fertilizer Mod not initialized" end
+    return text
 end
 
 function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
