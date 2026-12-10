@@ -130,7 +130,7 @@
 - [~] In-game (owed): a wide boom on a diagonal pass, ground read after one pass.
 
 ## 2026-08-14 (Fred): organic transition normalized to YEARS via Time Guard
-- [x] The transition term was a raw day count (60/120/240), so 'three years' meant anything from months to decades depending on days-per-month. It is now TRANSITION_YEARS (2/3/5 indicative, values ride the balance pass), resolved at read time through Time Guard's days-per-period. Mid-save days-per-period changes re-normalise from the next period; Time Guard absent degrades to the 30-day reference. State machine and getFieldOrganicState shape unchanged.
+- [x] The transition term was a raw day count (60/120/240), so 'three years' meant anything from months to decades depending on days-per-month. It is now TRANSITION_YEARS (2/3/5 indicative, values ride the balance pass), resolved at read time through Time Guard's days-per-period. Mid-save days-per-period changes re-normalise from the next period; Time Guard absent degrades to the 30-day reference (15 days since 2026-12-10, see the entry below). State machine and getFieldOrganicState shape unchanged.
 - [x] organic_transition_timeguard_test.lua at 11 assertions; suite 2897/0; deployed 2.5.0.71.
 - [~] In-game (owed): a transition at a 30-day month counts down over three in-game years, not eight months.
 
@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: the organic transition falls back to a 15-day month without Time Guard (Time Guard #11)
+
+- [x] `OrganicCertification:getTransitionDays` used a 30-day month when Time Guard gave no days-per-month. The suite's reference month is now 15 days (decided on Time Guard #11), so the fallback is 15. A transition is 2/3/5 years x 12 x 15 = 360/540/900 days there (it was 720/1080/1800). With Time Guard present nothing changes: the player's own days-per-month is used.
+- [x] Bar: `SF-ref15-organic_fallback_test.lua` (13 assertions); `mutate_sf_ref15_orgcert.py` killed 13 of 13 mutants.
+- [~] Not proved: any in-game run with Time Guard absent. It merges after the Time Guard PR that moves its constant from 30 to 15.
