@@ -153,7 +153,11 @@ function SoilScoutingBridge.saveFallback(spatialScouting)
     local state = spatialScouting:serialize()
     local ok, err = pcall(function()
         local xmlFile = createXMLFile("sfSpatialScouting", path, "spatialScouting")
-        if xmlFile == nil then return end
+        -- createXMLFile returns 0 when it cannot create the file, and 0 is true in Lua.
+        if xmlFile == nil or xmlFile == 0 then
+            SoilLogger.warning("[SpatialScouting] fallback save: could not create %s", path)
+            return
+        end
         setXMLInt(xmlFile, "spatialScouting#schema", state.schema or 1)
         setXMLInt(xmlFile, "spatialScouting#ageLimitDays", state.ageLimitDays or SpatialScouting.AGE_DAYS)
         local maskXML = xmlFile:createChild("spatialScouting", "masks")
@@ -189,7 +193,11 @@ function SoilScoutingBridge.loadFallback(spatialScouting)
 
     local ok, err = pcall(function()
         local xmlFile = loadXMLFile("sfSpatialScouting", path)
-        if xmlFile == nil then return end
+        -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+        if xmlFile == nil or xmlFile == 0 then
+            SoilLogger.warning("[SpatialScouting] fallback load: %s could not be read", path)
+            return
+        end
         local age = xmlFile:getInt("spatialScouting#ageLimitDays")
         local masks = {}
         local maskXML = xmlFile:getChild("spatialScouting", "masks")

@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The walked-mask own-file fallback rejects an XML handle of 0 (2026-12-10)
+
+- [x] `SoilScoutingBridge.loadFallback` and `saveFallback`: `xmlFile == nil or xmlFile == 0` returns with one warning line. Bar `SF-scouting_zero_handle_test.lua` (30 rows; development fails 10) and 17 hand mutants, all killed.
+- [~] In game (owed): not reachable in a normal save (see the PR).
+- [ ] Known gap, not part of this change: nothing calls `saveFallback`, and both fallbacks call methods (`xmlFile:getInt`, `xmlFile:createChild`) on what the engine returns as a plain number handle. Whether that works in the game is not checked.
