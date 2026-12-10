@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## Material wetness reads the real forecast day, with no climate fill (2026-12-10)
+
+- [x] The rain that wets stored material at the day change is now Weather Guard's `getForecastDayRain(0)` (the largest rain scale of the day's forecast items, and the rain hours), not `getEffectiveRain(0)`. Decided on Weather Guard #12 (option B) and #13 (option E): a per-day reader reads the real forecast with no fill. Before, a day the forecast showed dry could be wetted by climate rain, and a day with a shower after the 00:00 slot could read dry. A day with no rain hours, an unreadable read or an error is a dry day. With a Weather Guard that has no day reads, the old `getEffectiveRain(0)` read is used.
+- [x] Bar: `SF-WG12-material_wetness_day_read_test.lua` (42 assertions; development fails 16 of the first 41). `mutate_sf_wg12_wetness_day_read.py` killed 13 of 13.
+- [~] Not proved: multiplayer, a real forecast over several days, and the game itself unless the PR body says otherwise. This change must merge after Weather Guard #17.

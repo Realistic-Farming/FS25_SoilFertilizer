@@ -571,3 +571,8 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Material wetness reads the real forecast day, with no climate fill (2026-12-10)
+- [x] `MaterialWetness:readRainToday` reads `getForecastDayRain(0)` and falls back to `getEffectiveRain(0)` only when Weather Guard has no day reads. Bar `SF-WG12-material_wetness_day_read_test.lua` (42 assertions), battery 13 of 13 killed.
+- [~] In game (owed): see the PR body.
+- [ ] Known gap, not part of this change: a day read taken after the day began covers only the rest of the day (`coveredHours` below 24); the accrual runs at the day change, so this shows only on a catch-up or a load mid-day.
