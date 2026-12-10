@@ -26,6 +26,10 @@ local F = TargetFootprint
 F.MERGE_TOLERANCE = 0.10    -- metres: collinear work-area pieces closer than this are one line
 F.MAX_CELLS       = 60000   -- a region needing more cells than this is refused, never sampled thin
 F.GUARD_CELLS     = 1       -- the outer guard ring, in fine cells
+-- Off-field ground the boom may cover at a field edge: at most this share of the cells
+-- the cycle's polygons meet (ring excluded). User decision D2, 2026-12-07, spec
+-- SoilFertilizer-auto-helper-edge-stop. The logged edge pass had about 1.4%.
+F.EDGE_SHARE      = 0.10
 
 -- ── the engine surface (verified against the decompiled scripts) ────────────
 -- FSDensityMapUtil.getFruitTypeIndexAtWorldPos        utils/FSDensityMapUtil.lua:2849
@@ -92,6 +96,11 @@ F.ENGINE = {
     engineFieldFor = function(farmlandId)
         local fm = g_fieldManager
         return fm and fm.farmlandIdFieldMapping and fm.farmlandIdFieldMapping[farmlandId] or nil
+    end,
+    -- The id of land that cannot be bought (roads, towns): 2^bits - 1, set when the
+    -- farmland map loads (FarmlandManager.lua:106). nil before that.
+    notBuyableFarmland = function()
+        return FarmlandManager ~= nil and FarmlandManager.NOT_BUYABLE_FARM_ID or nil
     end,
 }
 
@@ -310,9 +319,19 @@ local function readCell(env, x, z)
 end
 
 --- The witness over the swept quad and the native paint polygons, with the guard.
+---
+--- Field edge (spec SoilFertilizer-auto-helper-edge-stop, B): a boom on an edge pass always
+--- reaches a little off-field ground. An off-field cell (the field reader says false, the
+--- farmland reader gives a number) is an edge cell when no farm can own its land (farmland
+--- 0, or the not-buyable id: roads, towns) or it is on the farmland of the field's own
+--- cells. Edge cells take no other check. They refuse the cycle only when the edge cells
+--- among the core cells (the cells the polygons themselves meet, no ring) are more than
+--- F.EDGE_SHARE of the core cells. Any other off-field cell refuses, ring included.
 ---@param polys table        the polygons that can meet treated ground
 ---@param opts table         { farmId, env, cache, soilRecordFor(farmlandId), cropKeyFor(desc) }
----@return table verdict { accepted, state, reasons = {..}, fruitIndex, cropKey, farmlandId, cells }
+---@return table verdict { accepted, state, reasons = {..}, fruitIndex, cropKey, farmlandId, cells,
+---                        fieldCells } where fieldCells is the number of field-ground core cells, nil when
+---                        the walk did not finish
 function F.witness(polys, opts)
     local env = opts.env or F.ENGINE
     local verdict = { accepted = false, reasons = {}, cells = 0, newCells = 0 }
@@ -329,12 +348,32 @@ function F.witness(polys, opts)
         local cropKeys = opts.cropKeyCache or {}
         local fruit, farmland = nil, nil
         local seenFarmlands = {}
+        -- The core cells: the polygons with no ring. No engine read; the same limits as the
+        -- walk below, which reaches every one of them.
+        local core, coreCount = {}, 0
+        F.forEachCell(polys, grain, 0, terrainSize, function(_i, _j, _cx, _cz, key)
+            core[key] = true
+            coreCount = coreCount + 1
+        end)
+        local offField, offCore = {}, {}   -- off-field farmlands seen; their core cell counts
+        local onFarmlands = {}             -- farmlands of the field-ground cells
+        local fieldCells = 0
         local count, why = F.forEachCell(polys, grain, F.GUARD_CELLS, terrainSize, function(_i, _j, cx, cz, key)
             local c = cache[key]
             if c == nil then
                 c = readCell(env, cx, cz)
                 cache[key] = c
                 verdict.newCells = verdict.newCells + 1
+            end
+            -- off-field ground: judged after the walk, when the field's own farmland is known
+            if c.onField == false and type(c.farmland) == "number" then
+                offField[c.farmland] = true
+                if core[key] then offCore[c.farmland] = (offCore[c.farmland] or 0) + 1 end
+                return
+            end
+            if c.onField == true then
+                if core[key] then fieldCells = fieldCells + 1 end
+                if c.farmland ~= nil then onFarmlands[c.farmland] = true end
             end
             if c.farmland == nil or c.farmland == 0 or c.onField ~= true then add("UNKNOWN_GROUND") return end
             if opts.soilRecordFor ~= nil and not opts.soilRecordFor(c.farmland) then add("UNKNOWN_GROUND") return end
@@ -376,6 +415,20 @@ function F.witness(polys, opts)
             fruit = fruit or c.fruit
         end)
         if count == nil then add(why) else verdict.cells = count end
+        -- the field edge: off-field ground no farm can own, or on the field's own farmland,
+        -- up to F.EDGE_SHARE of the core cells; any other off-field ground refuses
+        local notBuyable = env.notBuyableFarmland ~= nil and env.notBuyableFarmland() or nil
+        local edgeCore = 0
+        for id in pairs(offField) do
+            if id == 0 or id == notBuyable or onFarmlands[id] then
+                edgeCore = edgeCore + (offCore[id] or 0)
+            else
+                add("UNKNOWN_GROUND")
+            end
+        end
+        -- (a walk with no field ground at all also refuses here: every core cell is off-field)
+        if edgeCore > F.EDGE_SHARE * coreCount then add("UNKNOWN_GROUND") end
+        if count ~= nil then verdict.fieldCells = fieldCells end
         for id in pairs(seenFarmlands) do
             if not access[id] then add("FARM_ACCESS") end
         end

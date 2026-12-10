@@ -74,7 +74,11 @@ CELLS[key(34, 34)] = { fruit = 0, farmland = 7, owner = 1 }
 T.eq("G7 one unsown cell inside wheat: BARE_GROUND alone, not MIXED_CROP", reasons(run()), "BARE_GROUND")
 fill(1)
 CELLS[key(34, 34)] = nil
-T.eq("G8 an off-field cell is still UNKNOWN_GROUND", reasons(run()), "UNKNOWN_GROUND")
+-- [edge stop, spec SoilFertilizer-auto-helper-edge-stop] off-field ground with no farmland
+-- is an edge share up to 10% of the core cells (1 of 16 here), and never BARE_GROUND
+T.eq("G8 one off-field cell of 16 is an edge share: accepted, not BARE_GROUND", reasons(run()), "")
+CELLS[key(35, 34)] = nil
+T.eq("G8b two of 16 (over 10%): still UNKNOWN_GROUND, never BARE_GROUND", reasons(run()), "UNKNOWN_GROUND")
 fill(0)
 CELLS[key(34, 34)] = { fruit = 1, farmland = 7, owner = 1, growth = 9 }
 T.eq("G9 bare ground and a stubble cell: both reasons", reasons(run()), "UNSUPPORTED_CROP,BARE_GROUND")
