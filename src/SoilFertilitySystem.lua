@@ -8657,6 +8657,13 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
             local avgK = field.potassium  or SoilConstants.FIELD_DEFAULTS.potassium
             mod = self:_yieldModifierFromNutrients(field, cropName, avgN, avgP, avgK, nil)
         end
+        -- #1206: with a capture in force the harvest applies the limited value (0.70 to
+        -- 1.15), so the forecast shows that value. The same call limits the cutter's
+        -- field-average fallback. Without a capture both stay the plain field average.
+        local zy = g_SoilFertilityManager and g_SoilFertilityManager.zoneYield
+        if zy ~= nil and liveFruitTypeIndex ~= nil and type(zy.limitedScalar) == "function" then
+            mod = zy:limitedScalar(fieldId, liveFruitTypeIndex, mod)
+        end
         -- SCS-002: fold in SeasonalCropStress's own upstream drought cut so the number
         -- the player reads is the COMBINED reduction, not just our share of it. Applies
         -- to the frozen branch too - SCS's cut runs live during the pass regardless of

@@ -55,6 +55,17 @@ ZoneYield.WRITE_TOLERANCE = 0.5
 -- Job pump: bounded region operations advanced per manager update.
 ZoneYield.JOB_OPS_PER_UPDATE = 96
 
+-- #1206: a growth step that finds no current region plan for a farmland does not drop
+-- the capture. The farmland waits and the capture queues as soon as the plan is
+-- current. Each wait may ask the plan pass to start this many times (a farmland that
+-- never gets a plan, or a plan that a write keeps cancelling, must not spin forever).
+ZoneYield.PLAN_WAIT_MAX_STARTS = 4
+
+-- Why _queueFarmland queued nothing. WAIT reasons are retried; the others are final.
+ZoneYield.WHY_NO_PLAN   = 'NO_PLAN'
+ZoneYield.WHY_STALE     = 'PLAN_STALE'
+ZoneYield.WHY_NO_CROP   = 'NO_CROP'
+
 -- Receipt statuses (brief 3.2).
 ZoneYield.STATUS_PENDING         = 'PENDING'
 ZoneYield.STATUS_READY           = 'READY'
@@ -99,6 +110,13 @@ function ZoneYield.new(manager)
     self._fallbacks = {}
     -- Ordered pending farmland capture jobs (never persisted).
     self._queue = {}
+    -- farmlandId -> { starts = n } for a farmland whose growth-step capture waits for a
+    -- current region plan (#1206). Never persisted.
+    self._wanted = {}
+    -- Growth steps seen this session, and per farmland how often a new plan cancelled its
+    -- job during the current step (#1206). Never persisted.
+    self._growthStep = 0
+    self._driftCount = {}
     -- farmlandId -> true while a loaded receipt awaits current-session
     -- validation (fruit roster + polygon geometry).
     self._pendingValidation = {}
@@ -121,6 +139,8 @@ function ZoneYield:delete()
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._wanted = {}
+    self._driftCount = {}
     self._pendingValidation = {}
     self._captureGeneration = 0
     self._layerState = ZoneYield.LAYER_READY
@@ -466,8 +486,60 @@ function ZoneYield:onFinishedGrowthPeriod(finishedPeriod, hasPendingGrowth)
     if vm == nil then return end
     local variationScale = ZoneYield.effectiveVariationScale(self:_readProfile())
 
+    -- A new growth step replaces every capture still waiting from an older one.
+    self._wanted = {}
+    self._driftCount = {}
+    self._growthStep = (self._growthStep or 0) + 1
     for _, farmlandId in ipairs(self:_currentFarmlandIds()) do
-        self:_queueFarmland(farmlandId, vm, variationScale)
+        local queued, why = self:_queueFarmland(farmlandId, vm, variationScale)
+        -- #1206: no current plan is not "nothing to capture". The plan pass runs on its
+        -- own cadence and is usually behind the growth step (a daily N, P or K write
+        -- makes every plan stale), so the capture waits for it and runs at once when
+        -- the plan is current.
+        if not queued and (why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE) then
+            self._wanted[farmlandId] = { starts = 0 }
+        end
+    end
+    self:_serveWanted()
+end
+
+--- Queue the capture of every farmland waiting for a current plan, and ask the plan
+--- pass to start while one is still missing. Runs at the growth step and on every
+--- manager update through advanceJobs. Cheap while the plans are not current.
+function ZoneYield:_serveWanted()
+    if next(self._wanted) == nil then return end
+    local vm = self:_valueMaps()
+    if vm == nil then return end
+    local ids = {}
+    for farmlandId in pairs(self._wanted) do ids[#ids + 1] = farmlandId end
+    table.sort(ids)
+    local variationScale = ZoneYield.effectiveVariationScale(self:_readProfile())
+    local viability = self.manager and self.manager.viability
+    local needPass = false
+    for _, farmlandId in ipairs(ids) do
+        local queued, why = self:_queueFarmland(farmlandId, vm, variationScale)
+        if queued or (why ~= ZoneYield.WHY_NO_PLAN and why ~= ZoneYield.WHY_STALE) then
+            self._wanted[farmlandId] = nil
+        else
+            needPass = true
+        end
+    end
+    if not needPass then return end
+    if viability == nil or type(viability.startPass) ~= 'function' then return end
+    -- startPass is a no-op while a pass is running, so a pass in flight is awaited.
+    local started = false
+    local ok, res = pcall(viability.startPass, viability)
+    if ok and res == true then started = true end
+    if started then
+        for _, farmlandId in ipairs(ids) do
+            local w = self._wanted[farmlandId]
+            if w ~= nil then
+                w.starts = w.starts + 1
+                if w.starts > ZoneYield.PLAN_WAIT_MAX_STARTS then
+                    self._wanted[farmlandId] = nil
+                end
+            end
+        end
     end
 end
 
@@ -477,13 +549,14 @@ end
 --- write, then queue one ordered job.
 function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
     local plan = self:_plan(farmlandId)
-    if plan == nil or ViabilityMask.regionCount(plan) == 0 then return false end
+    if plan == nil then return false, ZoneYield.WHY_NO_PLAN end
+    if ViabilityMask.regionCount(plan) == 0 then return false, ZoneYield.WHY_NO_CROP end
     local token = self:_token(farmlandId)
-    if token == nil then return false end
+    if token == nil then return false, ZoneYield.WHY_NO_PLAN end
     if plan.farmlandInputRevision ~= token.farmlandRevision
-        or plan.unscopedInputRevision ~= token.unscopedRevision then return false end
+        or plan.unscopedInputRevision ~= token.unscopedRevision then return false, ZoneYield.WHY_STALE end
     local grain = self:_grain(plan)
-    if grain == nil then return false end
+    if grain == nil then return false, ZoneYield.WHY_NO_CROP end
     local radius = grain * ZoneYield.WRITE_RADIUS_FACTOR
 
     local regions = {}
@@ -518,7 +591,7 @@ function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
             end
         end
     end
-    if #regions == 0 then return false end
+    if #regions == 0 then return false, ZoneYield.WHY_NO_CROP end
 
     -- Regrowth thaw test on frozen regrowing receipts (brief 3.4).
     self:_thawRegrowing(farmlandId, plan, grain)
@@ -549,6 +622,7 @@ function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
         unscopedInputRevision = plan.unscopedInputRevision,
         settingsFingerprint = plan.settingsFingerprint or '',
         generation = self._captureGeneration,
+        growthStep = self._growthStep,
         variationScale = variationScale,
         radius = radius,
         regions = regions,
@@ -628,6 +702,8 @@ function ZoneYield:advanceJobs(budget)
     if vm == nil then return 0 end
     if not self:_layerAvailable() then return 0 end
 
+    self:_serveWanted()
+
     local used = 0
     while #self._queue > 0 and used < budget do
         local job = self._queue[1]
@@ -646,6 +722,21 @@ function ZoneYield:_advanceJob(job, vm, budget)
     if self:_jobDrifted(job) then
         job.done = true
         job.failed = true
+        -- #1206: a write that lands while the job runs cancels it. The capture is
+        -- wanted again, and queues once the plan is current.
+        -- Only for a job of the current step, only while the farmland has no newer job
+        -- queued, and only up to the same bound as the plan wait.
+        local fid = job.farmlandId
+        local newer = false
+        for _, q in ipairs(self._queue) do
+            if q ~= job and q.farmlandId == fid then newer = true end
+        end
+        local n = (self._driftCount[fid] or 0) + 1
+        self._driftCount[fid] = n
+        if job.growthStep == self._growthStep and not newer and self._wanted[fid] == nil
+            and n <= ZoneYield.PLAN_WAIT_MAX_STARTS then
+            self._wanted[fid] = { starts = 0 }
+        end
         return 0
     end
     local spent = 0
@@ -1124,6 +1215,34 @@ function ZoneYield:onSowingWorkArea(workArea)
     return cleared
 end
 
+--- #1206: true when a capture for this farmland and fruit is in force, so the harvest
+--- applies the limited (0.70 to 1.15) value. A READY or FROZEN_SPATIAL receipt of any
+--- source polygon of the farmland for the fruit counts. Server state: a client holds
+--- no receipts.
+function ZoneYield:hasCapture(fieldId, fruitTypeIndex)
+    if fieldId == nil or fruitTypeIndex == nil then return false end
+    if not self.isInitialized or not self:isLive() then return false end
+    for _, r in pairs(self._receipts) do
+        if r.farmlandId == fieldId and r.fruitTypeIndex == fruitTypeIndex
+            and (r.status == ZoneYield.STATUS_READY or r.status == ZoneYield.STATUS_FROZEN_SPATIAL) then
+            return true
+        end
+    end
+    return false
+end
+
+--- #1206: the field-average yield scalar as the harvest applies it. With a capture in
+--- force the harvest limits the value to the band (the captured cells carry it, and a
+--- cut that falls back to the field average takes the same limit). Without one the
+--- value is returned unchanged. The monitor forecast and the cutter fallback both go
+--- through here, so the forecast is the number the combine receives.
+--- @return number
+function ZoneYield:limitedScalar(fieldId, fruitTypeIndex, raw)
+    if type(raw) ~= 'number' then return raw end
+    if not self:hasCapture(fieldId, fruitTypeIndex) then return raw end
+    return math.max(ZoneYield.BAND_FLOOR, math.min(ZoneYield.BAND_CEILING, raw))
+end
+
 --- Published per-cell captured efficiency, the socket ViabilityMask's
 --- getCellGrowthInfo contract carries. Percent stored on the layer / 100.
 function ZoneYield:readCapturedEfficiency(_fieldId, x, z)
@@ -1233,6 +1352,8 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._wanted = {}
+    self._driftCount = {}
     self._pendingValidation = {}
     if xmlFile == nil or key == nil then self:_classifyLayer(); return end
 
@@ -1297,6 +1418,8 @@ function ZoneYield:applyStateTable(data)
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._wanted = {}
+    self._driftCount = {}
     self._pendingValidation = {}
     if type(data) ~= 'table' then self:_classifyLayer(); return end
     if type(data.farmlands) == 'table' then
