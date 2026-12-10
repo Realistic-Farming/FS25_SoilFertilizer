@@ -1352,11 +1352,14 @@ function HookManager:installEffectTypeHook()
             end
             if fieldName == nil then return nil end
 
+            -- An error in the retry must not leave the vanilla index on the effect
+            -- object: put the custom index back first, then raise the same error.
             local vanillaIdx = remap[customIdx]
             effectObj[fieldName] = vanillaIdx
-            result = origGetShared(mgr, effectObj)
+            local ok, retried = pcall(origGetShared, mgr, effectObj)
             effectObj[fieldName] = customIdx
-            return result
+            if not ok then error(retried, 0) end
+            return retried
         end
         self:registerCleanup("g_motionPathEffectManager.getSharedMotionPathEffect", function()
             g_motionPathEffectManager.getSharedMotionPathEffect = origGetShared
