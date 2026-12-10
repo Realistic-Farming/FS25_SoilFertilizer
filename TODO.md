@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The organic matter map keeps a pass smaller than one raw step (2026-12-10)
+
+- [x] `_nutrientPassStrip` spreads the organic matter dose over the pixels of the pass (error diffusion, the remainder carried in `field._nutrientPass.omRemainder`); `_addOMStripBanked` keeps the sub-step part of the two OM strip writes with no pixel loop (`field._omMapBank`, not saved).
+- [x] Bar `SF-OM-map_sub_step_pass_test.lua` (development fails 12 rows) and 15 hand mutants, all killed. The SF-2m bar takes one raw step either side for OM and 3 dot calls.
+- [~] Known gap, not part of this change: N, P and K doses under half a raw step are still rounded away, and pH has its own writer. Their doses today are tens of steps.

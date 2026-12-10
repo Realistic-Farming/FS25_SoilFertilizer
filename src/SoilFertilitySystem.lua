@@ -4675,6 +4675,28 @@ function SoilFertilitySystem:vmLocalBump(worldX, worldZ, deltas, radius, fieldId
     end
 end
 
+--- [OM map precision] One strip write of organic matter that keeps the part below a raw
+--- step. The OM layer has 8 bits (0.0394 OM a step) and addPaintStrip floors, so a dose of
+--- an organic product (a few thousandths) was lost on every call. The remainder stays on
+--- the field (field._omMapBank, semantic OM, never saved: it is below one step) and joins
+--- the next write. Used by the two OM strip writes that have no pixel loop to spread over.
+---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
+function SoilFertilitySystem:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, delta)
+    local vm = self.valueMaps
+    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry("organicMatter") or nil
+    local def = entry ~= nil and entry.def or nil
+    local rawSpan = SoilValueMaps ~= nil and SoilValueMaps.RAW_SPAN or nil
+    if field == nil or def == nil or def.maxVal == nil or def.minVal == nil or rawSpan == nil then
+        return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, delta)
+    end
+    local upr = (def.maxVal - def.minVal) / rawSpan
+    local total = (field._omMapBank or 0) + delta
+    local n = total >= 0 and math.floor(total / upr) or -math.floor(-total / upr)
+    field._omMapBank = total - n * upr
+    if n == 0 then return 0 end
+    return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
+end
+
 --- [SF-2m] The value-map keys the sprayer pass writes once per pixel (_nutrientPassStrip).
 SoilFertilitySystem.PASS_NUTRIENT_KEYS = { "nitrogen", "phosphorus", "potassium", "organicMatter" }
 
@@ -4703,6 +4725,7 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     if anchor == nil then
         pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
         pass.carry = {}
+        pass.omRemainder = nil
         return 'seeded'
     end
 
@@ -4720,6 +4743,7 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     if travel > boomLen * 3 then
         pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
         pass.carry = {}
+        pass.omRemainder = nil
         return 'reset'
     end
 
@@ -4755,17 +4779,42 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     for _, key in ipairs(SoilFertilitySystem.PASS_NUTRIENT_KEYS) do
         local value = (carry[key] or 0) * perArea
         if value ~= 0 then
-            -- Round each pixel's write to the nearest raw step (2026-10-16):
-            -- addPaintStrip floors toward zero, which under-applied every pass by up to
-            -- one step. Half a step added away from zero turns that floor into rounding.
             local entry = rawSpan ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry(key) or nil
             local def = entry ~= nil and entry.def or nil
-            if def ~= nil and def.maxVal ~= nil and def.minVal ~= nil then
-                local half = 0.5 * (def.maxVal - def.minVal) / rawSpan
-                value = value + (value > 0 and half or -half)
-            end
-            for _, c in ipairs(cells) do
-                vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, value)
+            local hasDef = def ~= nil and def.maxVal ~= nil and def.minVal ~= nil
+            local upr = hasDef and (def.maxVal - def.minVal) / rawSpan or nil
+            if key == "organicMatter" and hasDef then
+                -- [OM map precision] The organic matter layer has 8 bits: one raw step is
+                -- 10 / 254 = 0.0394 OM. A pass of an organic product adds well under half a
+                -- step to a pixel, so rounding every pixel to the nearest step wrote 0 and
+                -- the map never showed the pass. Spread the dose over the pixels instead
+                -- (error diffusion): each pixel still gets whole steps, and the remainder
+                -- moves on to the next pixel and the next tick of the pass. The sum over the
+                -- pixels is the dose, with no random numbers. Storage, unit and range stay.
+                local acc = pass.omRemainder or 0
+                local perCell = value / upr
+                for _, c in ipairs(cells) do
+                    acc = acc + perCell
+                    local n = acc >= 0 and math.floor(acc) or -math.floor(-acc)
+                    acc = acc - n
+                    if n ~= 0 then
+                        -- n + 0.5 steps: addPaintStrip floors, so this lands n steps
+                        -- exactly and cannot lose one to floating point.
+                        local d = (n > 0 and (n + 0.5) or (n - 0.5)) * upr
+                        vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, d)
+                    end
+                end
+                pass.omRemainder = acc
+            else
+                -- Round each pixel's write to the nearest raw step (2026-10-16):
+                -- addPaintStrip floors toward zero, which under-applied every pass by up to
+                -- one step. Half a step added away from zero turns that floor into rounding.
+                if hasDef then
+                    value = value + (value > 0 and 0.5 or -0.5) * upr
+                end
+                for _, c in ipairs(cells) do
+                    vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, value)
+                end
             end
         end
     end
@@ -4904,7 +4953,7 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
         if sd.dPH ~= 0 then
             vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, sd.dPH * scale)
         end
-        if sd.dOM ~= 0 then vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, sd.dOM * scale) end
+        if sd.dOM ~= 0 then self:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, sd.dOM * scale) end
 
         -- Advance the anchor to the line this quad actually painted.
         field._vmLastBoomLine = { ax = ax, az = az, bx = bx, bz = bz }
@@ -6876,7 +6925,7 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
             elseif dotPH ~= 0 then
                 vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, dotPH)
             end
-            if dotOM ~= 0 then vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, dotOM) end
+            if dotOM ~= 0 then self:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, dotOM) end
             local minimapLayer = g_SoilFertilityManager and g_SoilFertilityManager.soilMinimapLayer
             if minimapLayer then minimapLayer:markDirty() end
         end
