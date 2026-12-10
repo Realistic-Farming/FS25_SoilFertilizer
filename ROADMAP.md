@@ -559,3 +559,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: the chemical durations take the suite reference month of 15 days (Time Guard #11)
+
+- [x] Soil's own reference, `SoilConstants.DURATION.REFERENCE_DPP`, was 3. It is now 15, read from Time Guard (`TimeGuard.REFERENCE_DAYS_PER_PERIOD`) with 15 as the fallback. The counts are written in reference-month days (herbicide 70, insecticide 150, fungicide 175, drilling horizon 35: the old 14, 30, 35, 7 times 5), so the days a player gets are the same on every days-per-month setting. Time Guard absent plays the old 14/30/35/7 (`DURATION.ABSENT_DPP = 3`).
+- [x] Bar: `SF-ref15-duration_reference_test.lua` (43 assertions); `mutate_sf_ref15_soil.py` killed 18 of 18 mutants.
+- [~] It must merge after the Time Guard PR that moves its constant to 15. Open for the maintainers: whether the counts should stay 35/14/30/7 at the new reference (about 5 times shorter at every setting).
+

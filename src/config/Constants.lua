@@ -37,9 +37,10 @@ SoilConstants.TIMING = {
 -- application sites those counts pass through SoilDuration.seasonScaled(), which
 -- reads days-per-period from Time Guard's context and scales:
 --     effectiveDays = max(1, round(baseDays * daysPerPeriod / REFERENCE_DPP))
--- A save at REFERENCE_DPP days-per-month is unchanged; shorter saves scale down.
--- REFERENCE_DPP is the days-per-month the shipped duration constants were tuned
--- against (ruled 2026-07-23). Time Guard absent -> the absolute count.
+-- A save at REFERENCE_DPP days-per-month plays the count as written; shorter saves scale down.
+-- REFERENCE_DPP is the suite's reference month (15 days, Time Guard #11, 2026-12-10), read from
+-- Time Guard when it is present. Time Guard absent -> the count at DURATION.ABSENT_DPP days per
+-- month, which is the absolute count the mod played before the reference moved from 3 to 15.
 -- EXCLUSIONS (already season-honest, must NOT double-scale): the organic
 -- TRANSITION_YEARS (year-normalised via Time Guard at its own read site,
 -- OrganicCertification:getTransitionDays) and the fallow threshold (multiplied
@@ -49,7 +50,7 @@ SoilConstants.TIMING = {
 -- risky, and the ground-moisture below which the risky form is softened. These
 -- are honest defaults, not derived agronomy; a balance-pass number.
 SoilConstants.DRILLING = {
-    ESTABLISHMENT_HORIZON_DAYS = 7,
+    ESTABLISHMENT_HORIZON_DAYS = 35,   -- reference-month days (was 7 at the old 3-day reference; same play, see DURATION)
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
 }
@@ -62,7 +63,15 @@ SoilConstants.SEED_RATE_BY_SOIL = {
 }
 
 SoilConstants.DURATION = {
-    REFERENCE_DPP = 3,   -- days-per-month the chemical durations were tuned at
+    -- The suite's reference month length (Time Guard issue #11, decided 2026-12-10). The chemical
+    -- day-counts above are written in days of a month this long. At runtime the value is read from
+    -- Time Guard (TimeGuard.REFERENCE_DAYS_PER_PERIOD) and this number is the fallback when Time
+    -- Guard is absent or gives no usable value. It was 3 (the length the counts were first tuned at);
+    -- the counts were multiplied by 5 with it, so no save plays differently.
+    REFERENCE_DPP = 15,
+    -- Time Guard absent: the calendar is unknown, so the counts play as they always did without
+    -- Time Guard (the absolute 35/14/30/7 of the 3-day tuning): round(count * 3 / REFERENCE_DPP).
+    ABSENT_DPP = 3,
 }
 
 -- ========================================
@@ -1291,7 +1300,7 @@ SoilConstants.WEED_PRESSURE = {
     HERBICIDE_PRESSURE_REDUCTION = 100,
 
     -- Number of in-game days the HUD "herbicide active" indicator stays lit after application
-    HERBICIDE_DURATION_DAYS = 14,
+    HERBICIDE_DURATION_DAYS = 70,   -- reference-month days (was 14 at the old 3-day reference)
 
     -- Nutrient Depletion by Weeds (Issue #327)
     -- Daily nutrient drain at 100% weed pressure (scales linearly with pressure)
@@ -1372,7 +1381,7 @@ SoilConstants.PEST_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     INSECTICIDE_PRESSURE_REDUCTION = 100,
     -- Days insecticide suppresses pest growth after application
-    INSECTICIDE_DURATION_DAYS = 30,
+    INSECTICIDE_DURATION_DAYS = 150,   -- reference-month days (was 30 at the old 3-day reference)
 
     -- On harvest: pest pressure resets to this fraction of current value
     -- (insects disperse when the host crop is removed).
@@ -1466,7 +1475,7 @@ SoilConstants.DISEASE_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     FUNGICIDE_PRESSURE_REDUCTION = 100,
     -- Days fungicide suppresses disease growth after application
-    FUNGICIDE_DURATION_DAYS = 35,
+    FUNGICIDE_DURATION_DAYS = 175,   -- reference-month days (was 35 at the old 3-day reference)
 
     -- Harvest yield penalty at each pressure tier
     YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
