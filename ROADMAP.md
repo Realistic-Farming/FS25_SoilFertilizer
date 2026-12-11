@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-11: the scouting mask delta line is a debug line (#1241)
+
+- [x] `SoilScoutingBridge.sendFarmDelta` printed `SF22_MASK_DELTA_SENT` at info level for every newly scouted cell while a teammate of the same farm was connected, so the log filled while a player walked a field. It is now a debug line. The delta still goes to every remote teammate. `SF22_MASK_FULL_SENT` (one per joining player) stays an info line.
+- [x] Bar: `SF-1241-mask_delta_log_test.lua` (11 assertions); development fails 4 of them. Twelve hand mutants, all killed.
+- [~] Not proved: real multiplayer (the in-game check puts two fake teammate connections into the real call in a single player game).
