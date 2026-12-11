@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: traffic bruise gate 0.65 on the millimetre moisture scale (#1249)
+
+- [x] With Seasonal Crop Stress water part A (it publishes `getFieldWater`) the bruise gate on a standing crop is a blended wetness of 0.65 instead of 0.5, the 90 percent of field capacity water point of the sourced trafficability limit. With an older Seasonal Crop Stress, or none, it stays 0.5. The compaction multiplier is unchanged.
+- [x] Bar: `SF-1249-traffic_gate_mm_scale_test.lua` (24 assertions through `_checkVehicleCompaction`; development fails 6). Battery `mutate_sf1249.py`: 15 mutants, all killed.
+- [~] Not proved: in game, multiplayer, soils other than loam. Design origin: none (proposal #1249, draft until its decisions are made).
