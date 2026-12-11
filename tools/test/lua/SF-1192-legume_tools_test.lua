@@ -261,8 +261,14 @@ end
 
 -- ── V: VARIABLE RATE ─────────────────────────────────────────────────────────
 local VR = SoilConstants.VARIABLE_RATE
-local function stored(rate) return 1.0 * 0.6 + rate * 0.4 end   -- the hook's 0.6/0.4 blend from a cleared tick
 local function near(a, b) return a ~= nil and math.abs(a - b) < 1e-9 end
+-- The hook blends 0.6 of the section's earlier rate with 0.4 of the new one. On a cleared tick the
+-- earlier rate is 1.0 on development (blend 1.0*0.6 + rate*0.4) and the new rate itself once #1226
+-- is in (a section blends from its own earlier rate for the product, and has none: rate*0.6 + rate*0.4).
+-- The bar accepts either, so it holds before and after that PR; the legume rows under test (which
+-- rate is asked for) are the same in both.
+local function stored(rate) return { old = 1.0 * 0.6 + rate * 0.4, new = rate } end
+local function nearStored(a, st) return near(a, st.old) or near(a, st.new) end
 local function rateFor(val) return VR.MIN_RATE + math.max(0, VR.NUTRIENT_TARGET - val) / VR.NUTRIENT_TARGET * (VR.MAX_RATE - VR.MIN_RATE) end
 local function vrRates(fillName, field)
     local sensorMgr = install(field)
@@ -276,41 +282,41 @@ do
     everywhere("SOYBEAN", 4)
     local rates, v = vrRates("UAN32", { nitrogen = 10, phosphorus = 20, potassium = 30 })
     T.ok("V1 NAMED: UAN32 at a point with soybean state 4 and N 10: MIN_RATE (" .. fmt(rates[section(v, 9)]) .. ")",
-         near(rates[section(v, 9)], stored(VR.MIN_RATE)))
+         nearStored(rates[section(v, 9)], stored(VR.MIN_RATE)))
     everywhere("WHEAT", 4)
     rates, v = vrRates("UAN32", { nitrogen = 10, phosphorus = 20, potassium = 30 })
     T.ok("V2 UAN32 over wheat, N 10: the rate for N 10, as today (" .. fmt(rates[section(v, 9)]) .. ")",
-         near(rates[section(v, 9)], stored(rateFor(10))))
+         nearStored(rates[section(v, 9)], stored(rateFor(10))))
     everywhere("SOYBEAN", 1)
     rates, v = vrRates("UAN32", { nitrogen = 10 })
-    T.ok("V3 soybean state 1 (not up): the rate for N 10, as development", near(rates[section(v, 9)], stored(rateFor(10))))
+    T.ok("V3 soybean state 1 (not up): the rate for N 10, as development", nearStored(rates[section(v, 9)], stored(rateFor(10))))
 end
 do
     everywhere("SOYBEAN", 4)
     local rates, v = vrRates("LIQUIDFERTILIZER", { nitrogen = 10, phosphorus = 35, potassium = 60 })
     T.ok("V4 NAMED: LIQUIDFERTILIZER (N, P and K) over soybean: the rate from min(P, K) = 35, not from N 10 ("
-         .. fmt(rates[section(v, 9)]) .. " want " .. fmt(stored(rateFor(35))) .. ")",
-         near(rates[section(v, 9)], stored(rateFor(35))))
+         .. fmt(rates[section(v, 9)]) .. " want " .. fmt(rateFor(35)) .. ")",
+         nearStored(rates[section(v, 9)], stored(rateFor(35))))
     rates, v = vrRates("LIQUIDFERTILIZER", { nitrogen = 10, phosphorus = 80, potassium = 90 })
-    T.ok("V4b LIQUIDFERTILIZER over soybean, P and K at target: MIN_RATE", near(rates[section(v, 9)], stored(VR.MIN_RATE)))
+    T.ok("V4b LIQUIDFERTILIZER over soybean, P and K at target: MIN_RATE", nearStored(rates[section(v, 9)], stored(VR.MIN_RATE)))
     rates, v = vrRates("LIQUIDFERTILIZER", { nitrogen = 50, phosphorus = 35, potassium = 60 })
-    T.ok("V4c N above P: min(P, K) = 35 sets it, as today", near(rates[section(v, 9)], stored(rateFor(35))))
+    T.ok("V4c N above P: min(P, K) = 35 sets it, as today", nearStored(rates[section(v, 9)], stored(rateFor(35))))
     everywhere("WHEAT", 4)
     rates, v = vrRates("LIQUIDFERTILIZER", { nitrogen = 10, phosphorus = 35, potassium = 60 })
-    T.ok("V5 LIQUIDFERTILIZER over wheat: min(N, P, K) = 10, as today", near(rates[section(v, 9)], stored(rateFor(10))))
+    T.ok("V5 LIQUIDFERTILIZER over wheat: min(N, P, K) = 10, as today", nearStored(rates[section(v, 9)], stored(rateFor(10))))
 end
 do
     everywhere("SOYBEAN", 4)
     local rates, v = vrRates("POTASH", { nitrogen = 10, potassium = 30 })
-    T.ok("V6 POTASH over soybean: the rate for K 30, unchanged", near(rates[section(v, 9)], stored(rateFor(30))))
+    T.ok("V6 POTASH over soybean: the rate for K 30, unchanged", nearStored(rates[section(v, 9)], stored(rateFor(30))))
     rates, v = vrRates("MAP", { nitrogen = 10, phosphorus = 30 })
-    T.ok("V6b MAP over soybean: the rate for P 30, unchanged", near(rates[section(v, 9)], stored(rateFor(30))))
+    T.ok("V6b MAP over soybean: the rate for P 30, unchanged", nearStored(rates[section(v, 9)], stored(rateFor(30))))
 end
 do
     GROUND = { { function(x) return x < 34 end, "SOYBEAN", 4 }, { function() return true end, "WHEAT", 4 } }
     local rates, v = vrRates("UAN32", { nitrogen = 10 })
     T.ok("V7 NAMED: a boom across soybean and wheat: the soybean section MIN_RATE, the wheat section the rate for N 10",
-         near(rates[section(v, 9)], stored(VR.MIN_RATE)) and near(rates[section(v, 15)], stored(rateFor(10))))
+         nearStored(rates[section(v, 9)], stored(VR.MIN_RATE)) and nearStored(rates[section(v, 15)], stored(rateFor(10))))
 end
 
 -- ═════════════════════════════════════════════════════════════════════════════
