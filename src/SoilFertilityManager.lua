@@ -1956,6 +1956,20 @@ function SoilFertilityManager:_blendedWetness01(x, z, fieldId)
     return TrafficDrag.blendWetness(ok and scsMoisture or nil, rainScalar)
 end
 
+--- The bruise gate for the blended wetness. SCS's manager publishing getFieldWater means its moisture
+--- is on the millimetre scale (0.8 = field capacity), where the gate is MM_WETNESS_THRESHOLD; any other
+--- SCS, or none, keeps WETNESS_THRESHOLD (the old scale). Only the presence of the function is read:
+--- it is not called, so it cannot raise here. The compaction multiplier does not use this.
+function SoilFertilityManager:_trafficWetnessThreshold(td)
+    local base = td.WETNESS_THRESHOLD or 0.5
+    local ok, mm = pcall(function()
+        local csm = (g_currentMission ~= nil and g_currentMission.cropStressManager) or g_cropStressManager
+        return type(csm) == "table" and type(csm.getFieldWater) == "function"
+    end)
+    if ok and mm then return td.MM_WETNESS_THRESHOLD or 0.65 end
+    return base
+end
+
 --- SF-55 crop drag: when the stepped position reads wet above the threshold AND a
 --- standing crop occupies it, accrue MAGNITUDE_PER_EVENT on the trafficDrag layer,
 --- once per cell per day (dedupe keyed on TimeGuard monotonicDay, never
@@ -1968,7 +1982,7 @@ function SoilFertilityManager:_maybeWriteTrafficDrag(px, pz, wet)
     if not td then return end
     if TrafficDrag == nil then return end
     if not (self.soilSystem and self.soilSystem:vmAvailable()) then return end
-    if wet < (td.WETNESS_THRESHOLD or 0.5) then return end
+    if wet < self:_trafficWetnessThreshold(td) then return end
 
     local day = TrafficDrag.getMonotonicDay()
     if day == nil then return end

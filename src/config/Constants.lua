@@ -2071,6 +2071,12 @@ SoilConstants.COMPACTION = {
         MAGNITUDE_PER_EVENT = 0.05,    -- trafficDrag accrued per wet-ground traffic event
         CAP                 = 0.3,     -- layer bound: the composed read never falls more than 30% off SF-14
         WETNESS_THRESHOLD   = 0.5,     -- blended wetness (0..1) at/above which ground reads "wet" for bruising
+        -- On SCS's millimetre scale (SCS publishes getFieldWater; 0 = wilting point, 0.8 = field capacity,
+        -- 1 = saturation) the gate is 0.65, the 90 percent of field-capacity-water point of the 85 to 95
+        -- percent trafficability limit (California time-to-trafficability study; FAO-56 Table 19 soil
+        -- midpoints; Realistic-Farming/FS25_SoilFertilizer#1249 rule 1). Loam: 0.57 to 0.72 at 85 to 95
+        -- percent, so 0.65 sits inside the range. The old scale keeps WETNESS_THRESHOLD.
+        MM_WETNESS_THRESHOLD = 0.65,
         MIN_STANDING_GROWTH_STATE = 1, -- growthState at/above which a crop is "standing" (confirm 1)
     },
 }
