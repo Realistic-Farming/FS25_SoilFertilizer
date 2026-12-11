@@ -215,6 +215,9 @@ source(modDirectory .. "src/NeighbourCrossing.lua")
 -- attribution. Loaded before SoilFertilitySystem, which consults it at the
 -- membership and charge sites. Neutral when NPCFavor is absent.
 source(modDirectory .. "src/NpcSoilBridge.lua")
+-- FARM OF RECORD (suite theme 3a): which farm is responsible for a parcel, including the
+-- farm working a contract on unowned land. Read-only; loaded before SoilFertilitySystem.
+source(modDirectory .. "src/FarmOfRecord.lua")
 -- POSITIONAL HARVEST CAPTURE: the load remembers where it grew. The tally
 -- accumulates area-weighted contamination on the harvesting vehicle from the
 -- harvest hook. Independently buildable and inert (the handoff rides the

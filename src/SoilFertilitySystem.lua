@@ -3789,13 +3789,16 @@ end
 -- spread change without wiping the soil they built up themselves (#632).
 --
 -- "Unowned" means FarmlandManager:getFarmlandOwner answers NO_OWNER_FARM_ID (0), the
--- engine's answer for land nobody has bought (and for unknown ids). It does NOT mean
+-- engine's answer for land nobody has bought. An id the map does not know is NOT open land
+-- any more: FarmOfRecord answers notFarmland and the field is kept. It does NOT mean
 -- "not owned by the farm running the command": on a multiplayer server that reading
 -- re-rolled every other farm's fields along with the open land. Anything that is not a
 -- clean 0 (a farm id, nil, a non-number, a getter that raises) is treated as owned and
 -- kept, and an NPC-bridge lookup that raises keeps the field too. With no farmland
 -- manager at all nothing can be proven unowned, so we abort.
--- Contract (mission) fields are unowned land, so they ARE re-rolled.
+-- A field under a STARTED contract (running, or finished and not dismissed) holds the
+-- contracting farm's work and is kept (T18); an offered contract nobody started is open
+-- land and is re-rolled. FarmOfRecord answers both.
 -- Returns: rerolled count, skipped (owned or NPC-managed) count, list of re-rolled field
 -- ids; nil, reason on abort.
 function SoilFertilitySystem:rerollUnownedFields()
@@ -3804,16 +3807,21 @@ function SoilFertilitySystem:rerollUnownedFields()
         SoilLogger.warning("rerollUnownedFields: farmland manager unavailable - aborting to protect owned fields")
         return nil, "the farmland manager is not available"
     end
-    local noOwner = (FarmlandManager ~= nil and type(FarmlandManager.NO_OWNER_FARM_ID) == "number")
-        and FarmlandManager.NO_OWNER_FARM_ID or 0
+    if FarmOfRecord == nil then
+        SoilLogger.warning("rerollUnownedFields: FarmOfRecord is not loaded - aborting to protect contract fields")
+        return nil, "the farm of record is not available"
+    end
 
     local rerolled, skipped, rerolledIds = 0, 0, {}
     for fieldId, field in pairs(self.fieldData) do
         if type(fieldId) == "number" and type(field) == "table" then
-            local ok, owner = pcall(fm.getFarmlandOwner, fm, fieldId)
-            if not ok or owner ~= noOwner then
-                -- Owned by some farm (any farm, not only ours), or the owner could not
-                -- be read: leave its soil and progress alone.
+            -- T18: the farm of record decides. "none" and "offered" are land nobody works;
+            -- "owned", "contract", "finished" (a contract that is not dismissed yet, its
+            -- farm's applied nutrients are still on it), "notFarmland" and "unknown" are kept.
+            local _, reason = FarmOfRecord.forFarmland(fieldId)
+            if reason ~= FarmOfRecord.NONE and reason ~= FarmOfRecord.OFFERED then
+                -- Owned by some farm (any farm, not only ours), under a started contract,
+                -- or the owner could not be read: leave its soil and progress alone.
                 skipped = skipped + 1
             elseif self:_rerollKeepsNpcGround(fieldId) then
                 -- B5: designated NPC ground is SKIPPED, never rerolled. This
@@ -3846,7 +3854,7 @@ function SoilFertilitySystem:rerollUnownedFields()
             end
         end
     end
-    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned or NPC-managed", rerolled, skipped)
+    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned, contracted or NPC-managed", rerolled, skipped)
     return rerolled, skipped, rerolledIds
 end
 
