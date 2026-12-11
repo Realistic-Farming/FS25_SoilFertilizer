@@ -36,6 +36,16 @@ function HookManager.resolveCellPressure(soilSys, fd, cell, sx, sz)
     return pest, disease
 end
 
+--- True once the player or an admin switched the whole mod off (SoilDisable, the Enable Mod
+--- setting): settings.enabled is an explicit false. The per-frame update and the day hook
+--- already stop on it; the sprayer hooks below read it so a disabled mod no longer scales a
+--- rate, suppresses sections or writes a variable rate. Only an explicit false counts, so a
+--- bench or a load-order moment with no manager is not a disable.
+function HookManager.modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 function HookManager.new()
     local self = setmetatable({}, HookManager_mt)
     self.hooks = {}
@@ -1830,6 +1840,7 @@ function HookManager:installSectionControlHook()
             -- Gate 1: SF must be initialised
             local sfm = g_SoilFertilityManager
             if not sfm or not sfm.sensorManager or not sfm.soilSystem then return end
+            if HookManager.modSwitchedOff() then return end
             -- [SF-73] one physical rate serves a target cycle's whole accepted width:
             -- no late section shut-off may change the result after the plan is fixed
             local sf73TA = hookMgrRef:getTargetApplication()
@@ -2093,6 +2104,7 @@ function HookManager:installSeeAndSprayHook()
         function(sprayerSelf, dt)
             local sfm = g_SoilFertilityManager
             if not sfm or not sfm.soilSystem then return end
+            if HookManager.modSwitchedOff() then return end
 
             -- [SF-73] never on a target cycle (see the section sensor above)
             local sf73TA = hookMgrRef:getTargetApplication()
@@ -2317,6 +2329,7 @@ function HookManager:installVariableRateHook()
         function(sprayerSelf, dt)
             local sfm = g_SoilFertilityManager
             if not sfm or not sfm.sensorManager or not sfm.soilSystem then return end
+            if HookManager.modSwitchedOff() then return end
 
             if sfm.settings and sfm.settings.variableRateEnabled == false then return end
             -- [SF-73] never on a target cycle (see the section sensor above)
@@ -2845,6 +2858,7 @@ function HookManager:installOverlapPreventionHook()
 
             local sfm = g_SoilFertilityManager
             if not sfm then return end
+            if HookManager.modSwitchedOff() then return end
             if sfm.settings and sfm.settings.overlapPrevention == false then return end
 
             local vww = sprayerSelf.spec_variableWorkWidth
@@ -10317,6 +10331,7 @@ function HookManager:installSprayerStartHook()
             local wap = spec.workAreaParameters
             wap.sfRateMult = 1.0
             if not g_SoilFertilityManager or not g_SoilFertilityManager.sprayerRateManager then return end
+            if HookManager.modSwitchedOff() then return end
             -- [SF-73] a target cycle's one quantity is never multiplied afterwards:
             -- the pH factor was resolved inside its plan, before the minimum
             local ta = hookMgrRef:getTargetApplication()
