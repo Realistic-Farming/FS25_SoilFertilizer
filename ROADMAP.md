@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-11: the scouting fallback save and load use the XML handle the engine gives (no issue)
+
+- [x] `createXMLFile` and `loadXMLFile` return a number handle. `SoilScoutingBridge.saveFallback` and `loadFallback` called `handle:getInt`, `handle:getChild`, `handle:createChild` and `cell:setInt` on it, which raises, and the surrounding `pcall` logged "fallback save/load failed". Without StateLedger the walked mask was never persisted. Both now use `setXMLInt`, `getXMLInt`, `hasXMLProperty` and the like over indexed `masks.cell(i)` rows, skip rows by the SF-22 rules, and delete the handle on every path.
+- [x] Bar `SF-scouting_fallback_xml_handle_test.lua` (30 assertions, number handles; development fails 12) and `mutate_scouting_fallback_xml.py` (16 mutants, all killed).
+- [~] Not proved: the game itself (the file written by the real engine and read back after a reload), and multiplayer.
