@@ -85,7 +85,9 @@ def main(argv):
     if argv[0] == "--baseline":
         rc, _, out = run_selection(); print([l for l in out.strip().splitlines() if l.strip()][-1]); return rc
     if argv[0] == "--all":
-        res = [one(m) for m in MUTATIONS]; print(f"killed {res.count(0)}/{len(MUTATIONS)}"); return 0
+        res = [one(m) for m in MUTATIONS]
+        print(f"killed {res.count(0)}/{len(MUTATIONS)}, survived {res.count(1)}, errors {sum(1 for r in res if r not in (0, 1))}")
+        return 0 if res.count(0) == len(MUTATIONS) else 1
     picked = [m for m in MUTATIONS if m[0].startswith(argv[0])]
     if len(picked) != 1: print(f"'{argv[0]}' matches {len(picked)}"); return 2
     return one(picked[0])

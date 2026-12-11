@@ -192,6 +192,23 @@ group("X", function()
         W.scale, W.moisture, W.grain = "old", nil, nil
         return tostring(wet) .. "/" .. tostring(source)
     end)(), "true/SCS")
+    T.eq("X13 mm scale, grain 2 m (the fine map): wet from SCS at 0.72", tostring(spreads("mm", 0.72, 2)), "true")
+    T.eq("X14 mm scale, a point with no field (fieldId nil): the weather flag, source WEATHER", (function()
+        W.scale = "mm"
+        local sys, m = bound({ day = 100 })
+        W.moisture, W.grain = 0.9, 0.05
+        local wet, source = m:wetAt({ fieldId = nil, x = 0, z = 0 }, { isWet = false })
+        W.scale, W.moisture, W.grain = "old", nil, nil
+        return tostring(wet) .. "/" .. tostring(source)
+    end)(), "false/WEATHER")
+    T.eq("X15 mm scale, SCS answers a value out of range (1.5): the weather flag", (function()
+        W.scale = "mm"
+        local sys, m = bound({ day = 100 })
+        W.moisture, W.grain = 1.5, 10
+        local wet, source = m:wetAt({ fieldId = 1, x = 0, z = 0 }, { isWet = false })
+        W.scale, W.moisture, W.grain = "old", nil, nil
+        return tostring(wet) .. "/" .. tostring(source)
+    end)(), "false/WEATHER")
     T.eq("X10 mm scale, no moisture fact (nil), dry weather: the weather flag, nothing spreads", tostring(spreads("mm", nil)), "false")
     T.eq("X11 the weather fallback is unchanged: no SCS, a wet-weather day spreads",
         (function()

@@ -320,10 +320,10 @@ local function moistureSource()
     return nil
 end
 
---- Wet or conducive (brief :124): SCS positional moisture >= .75 (>= .7 on the millimetre scale) when the provider
---- returns a real grain no coarser than this cell; otherwise the day's weather wet
---- flag, the stated neutral input. On the millimetre scale (SCS publishes getFieldWater, the detection
---- Soil #1245 uses) the read counts without a fine grain too: SCS ships with its 2 m map gated off, so a
+--- Wet or conducive (brief :124). Millimetre scale (SCS publishes getFieldWater, the detection Soil #1245
+--- uses): SCS positional moisture >= .7, whatever the grain. Old scale: >= .75, only when the provider
+--- returns a real grain no coarser than this cell. Otherwise the day's weather wet flag, the stated
+--- neutral input. The millimetre scale needs no fine grain because SCS ships with its 2 m map gated off, so a
 --- read there carries the store's cell grain (10 m or more) or no grain at all, and a fine-grain rule
 --- would send every cell to the weather flag, the 0.7 line never reached. Returns (wet, source).
 function M:wetAt(ci, input)
