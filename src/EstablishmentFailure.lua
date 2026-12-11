@@ -32,6 +32,15 @@ local EstablishmentFailure_mt = Class(EstablishmentFailure)
 -- The daily kill threshold: SCS moisture (0-1) above which an establishing crop
 -- is judged waterlogged. A compacted seedbed LOWERS the effective threshold.
 EstablishmentFailure.WATERLOGGED_MOISTURE = 0.85
+-- WATERLOGGED_MOISTURE, the knock and the floor are on SCS's OLD moisture scale (1.0 = the
+-- whole store). An SCS that publishes getFieldWater is on the millimetre scale (water model
+-- part A: 0 = wilting point, field capacity 0.8, 1 = saturation). There the trip point is
+-- measured from field capacity (_mmThreshold) so it never falls at or below it.
+-- Share of the way from field capacity to saturation at which a plain seedbed trips on the
+-- mm scale: 0.25 puts it at 0.85 when field capacity is 0.8, today's number.
+EstablishmentFailure.MM_TRIP_SHARE = 0.25
+-- SCS's own field capacity, used when a getFieldWater read fails (WaterBalance.FC_VALUE).
+EstablishmentFailure.MM_FIELD_CAPACITY_DEFAULT = 0.8
 -- How much a fully compacted seedbed lowers the threshold (0..100 compaction scale).
 EstablishmentFailure.COMPACTION_THRESHOLD_KNOCK = 0.20
 -- Floor on the effective threshold after the compaction knock.
@@ -68,6 +77,9 @@ EstablishmentFailure.FROST_HARDY = {
 -- honest real-world rate. One-line change when the resolver ships. No SF-local
 -- knob (the brief's dial-neutral contract).
 EstablishmentFailure.SEVERITY = 1.0
+-- On the old SCS scale the dial multiplies the whole moisture value; on the mm scale it multiplies
+-- only the water above field capacity (_waterlogged), so a dial that is not 1.0 does not act
+-- the same on the two scales.
 -- The maximum daily catch-up days (Time Guard absent path), matching SF's own.
 EstablishmentFailure.MAX_DAILY_CATCHUP = 10
 -- Time Guard accrual id + priority. Priority 95 sits AFTER the moisture store
@@ -208,8 +220,10 @@ end
 -- where available, else the field scalar.
 ---@param field table
 ---@param compaction number|nil  per-cell compaction, or nil for the field scalar
+---@param fc number|nil  SCS's field capacity when its moisture is on the mm scale (_scsFieldCapacity); nil = the old scale. A caller that compares the result with a mm-scale moisture must pass it.
 ---@return number threshold
-function EstablishmentFailure:effectiveThreshold(field, compaction)
+function EstablishmentFailure:effectiveThreshold(field, compaction, fc)
+    if fc ~= nil then return self:_mmThreshold(field, compaction, fc) end
     local c = compaction or (field and field.compaction) or 0
     local knock = EstablishmentFailure.COMPACTION_THRESHOLD_KNOCK * (c / 100)
     local threshold = EstablishmentFailure.WATERLOGGED_MOISTURE - knock
@@ -221,6 +235,47 @@ function EstablishmentFailure:effectiveThreshold(field, compaction)
         threshold = EstablishmentFailure.THRESHOLD_FLOOR
     end
     return threshold
+end
+
+-- The field capacity of SCS's moisture scale for a field: nil for an SCS that does not
+-- publish getFieldWater (the old scale), else its published fieldCapacity, or SCS's own
+-- constant when the read raises or answers nothing usable. Never nil on the mm scale, so a
+-- value on the mm scale is never compared with an old-scale number.
+---@return number|nil fc
+function EstablishmentFailure:_scsFieldCapacity(cs, fieldId)
+    if type(cs) ~= "table" or type(cs.getFieldWater) ~= "function" then return nil end
+    local ok, w = pcall(cs.getFieldWater, cs, fieldId)
+    if ok and type(w) == "table" then
+        local f = w.fieldCapacity
+        if type(f) == "number" and f > 0 and f < 1 then return f end
+    end
+    -- getFieldWater is there but gave nothing usable (a field SCS has no record of, a raise): still
+    -- the mm scale, so SCS's own constant, never the old numbers. Not logged: it can repeat daily.
+    return EstablishmentFailure.MM_FIELD_CAPACITY_DEFAULT
+end
+
+-- The trip point on SCS's mm scale: field capacity plus MM_TRIP_SHARE of the water space
+-- above it, with compaction (0..100) and the seedbed weight shrinking only that margin in
+-- the same proportion as the old rule (compaction 100 takes 0.20 / 0.85 of it, stubble keeps
+-- 0.85, and the old floor 0.5 / 0.85 of it). So it is always above field capacity.
+function EstablishmentFailure:_mmThreshold(field, compaction, fc)
+    local c = compaction or (field and field.compaction) or 0
+    if c < 0 then c = 0 elseif c > 100 then c = 100 end
+    local base = EstablishmentFailure.WATERLOGGED_MOISTURE
+    local keep = 1 - (EstablishmentFailure.COMPACTION_THRESHOLD_KNOCK / base) * (c / 100)
+    keep = keep * (field and field.seedbedWeight or 1.0)
+    local floorKeep = EstablishmentFailure.THRESHOLD_FLOOR / base
+    if keep < floorKeep then keep = floorKeep end
+    return fc + (1 - fc) * EstablishmentFailure.MM_TRIP_SHARE * keep
+end
+
+-- Is this read waterlogged? On the mm scale the severity dial scales only the water above
+-- field capacity, so a dial above 1 cannot trip a seedbed that is at field capacity.
+function EstablishmentFailure:_waterlogged(moisture, threshold, fc)
+    if fc == nil then return moisture * self:severity() >= threshold end
+    local excess = moisture - fc
+    if excess < 0 then excess = 0 end
+    return fc + excess * self:severity() >= threshold
 end
 
 -- The effective frost trip point for a field, seedbed-weighted. Below-or-equal
@@ -412,14 +467,16 @@ function EstablishmentFailure:_checkEstablishingField(fieldId, field)
     -- already run as its own cause.
     local cs = self:_moistureSource()
     if cs == nil then return end
+    -- The scale of SCS's moisture (nil = an SCS on the old scale).
+    local fc = self:_scsFieldCapacity(cs, fieldId)
 
     if #cellList == 0 then
         -- Coarser fallback, degrades honestly: the field aggregate decides for
         -- the whole establishing window (the store returns the field scalar).
         local ok, moisture = pcall(function() return cs:getMoisture(fieldId) end)
         if not ok or moisture == nil then return end
-        local threshold = self:effectiveThreshold(field)
-        if moisture * self:severity() >= threshold then
+        local threshold = self:effectiveThreshold(field, nil, fc)
+        if self:_waterlogged(moisture, threshold, fc) then
             local verts = self:_fieldPolygonWorld(fieldId)
             self:killRegion(fieldId, field, verts, fruitDesc)
             self:_recordFullKill(field)
@@ -442,8 +499,8 @@ function EstablishmentFailure:_checkEstablishingField(fieldId, field)
                 local comp = ss and type(ss.compactionMeanInSquare) == "function"
                     and ss:compactionMeanInSquare(x, z, cellSize * 0.5) or nil
                 if comp == nil then comp = cell.compaction end
-                local threshold = self:effectiveThreshold(field, comp)
-                if moisture * self:severity() >= threshold then
+                local threshold = self:effectiveThreshold(field, comp, fc)
+                if self:_waterlogged(moisture, threshold, fc) then
                     newly[#newly + 1] = cell
                 end
             end
