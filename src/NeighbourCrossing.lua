@@ -47,6 +47,11 @@ NeighbourCrossing.SAMPLE_DISTANCE_CELLS = 1   -- how far past the boundary to sa
 NeighbourCrossing.MODIFIER_MAX          = 2.0 -- pest arc amplification cap (bounded, monotonic)
 NeighbourCrossing.DISEASE_RATE          = 0.25-- per-arc daily roll for a disease crossing
 NeighbourCrossing.CONDUCIVE_THRESHOLD   = 0.6 -- SCS boundary moisture 0-1 above which disease crosses
+-- The same gate on SCS's millimetre scale (an SCS that publishes getFieldWater: 0 = wilting point,
+-- field capacity 0.8, 1 = saturation). 0.6 is open on 63 percent of days there; 0.7 is the audit's
+-- value, shared with the disease wet gate. A balance value: the real-weather share of rain-wet days
+-- is 42 to 57 percent (ERA5, Peoria), no source gives a soil-water threshold for crossing.
+NeighbourCrossing.CONDUCIVE_THRESHOLD_MM = 0.7
 NeighbourCrossing.ARC_SAMPLES           = 4   -- samples per edge band arc
 
 -- =========================================================
@@ -187,6 +192,11 @@ function NeighbourCrossing:arcConducive(fieldId, field, arc)
     if field and field._snCenter then cx, cz = field._snCenter.x, field._snCenter.z end
     local m = self:boundaryMoisture(fieldId, cx, cz)
     if m == nil then return false end   -- absent SCS = no disease crossing
+    -- A reader that publishes getFieldWater is on the millimetre scale; any other is the old scale.
+    -- Presence of the function decides, not the success of one read (a raising read stays on the mm gate).
+    local csMgr = g_currentMission and g_currentMission.cropStressManager
+    local mmScale = type(csMgr) == "table" and type(csMgr.getFieldWater) == "function"
+    if mmScale then return m >= NeighbourCrossing.CONDUCIVE_THRESHOLD_MM end
     return m >= NeighbourCrossing.CONDUCIVE_THRESHOLD
 end
 
