@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The waterlogging kill stays above field capacity (2026-12-10)
+- [x] `EstablishmentFailure:_scsFieldCapacity`, `:_mmThreshold`, `:_waterlogged`; `effectiveThreshold(field, compaction, fc)`; both call sites in `_checkEstablishingField` (field path and per-cell path) read the scale once per check.
+- [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
