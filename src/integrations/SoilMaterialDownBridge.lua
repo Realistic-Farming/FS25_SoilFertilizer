@@ -21,6 +21,17 @@ SoilMaterialDownBridge = SoilMaterialDownBridge or {}
 -- Time Guard
 -- =========================================================
 
+-- Every accrual in this file declares flowClass "simulation": age, maintenance, condition,
+-- the hay member and the yard ladder move no money (no addMoney is reachable from any of
+-- their settle bodies), they are the ageing of material in the field. A Time Guard that
+-- gives up a period it was switched off for gives up only the money classes (calendar,
+-- usage, event), so the material keeps ageing while Time Guard is off. A Time Guard that
+-- does not know the class files the accrual as calendar, which is the old behaviour. There
+-- is deliberately no version guard here (ViabilityMask and GrowthCredit have one, because
+-- they would run on a clock they were never designed for): these accruals have always run
+-- on an old Time Guard, and a guard would stop them there. The no-money claim: the files that
+-- hold the five settle bodies contain no addMoney, and the only addMoney calls in src are
+-- the fungicide purchase, the fill-billing hook and the settings panel refund.
 SoilMaterialDownBridge.ACCRUAL_AGE         = "SoilFertilizer_MaterialDown_age"
 SoilMaterialDownBridge.ACCRUAL_MAINTENANCE = "SoilFertilizer_MaterialDown_maintenance"
 
@@ -76,14 +87,14 @@ function SoilMaterialDownBridge.registerAccruals(materialDown)
     local ok, err = pcall(function()
         okAge = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_AGE, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.AGE_TICK,
             onSettle          = function(ctx) materialDown:onAgeTick(ctx) end,
         })
         okMaint = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_MAINTENANCE, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
             onSettle          = function(ctx) materialDown:onMaintenanceTick(ctx) end,
@@ -131,7 +142,7 @@ function SoilMaterialDownBridge.registerConditionAccrual(materialWetness)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_CONDITION, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.CONDITION_ACCRUAL,
             onSettle          = function(ctx) materialWetness:onConditionAccrual(ctx) end,
@@ -189,7 +200,7 @@ function SoilMaterialDownBridge.registerHayMember(hayBet)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_HAY_MEMBER, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.MEMBER_RESOLUTION,
             onSettle          = function(ctx) hayBet:onSettle(ctx) end,
@@ -234,7 +245,7 @@ function SoilMaterialDownBridge.registerLadderPass(yardLadder)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_LADDER, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
             onSettle          = function(ctx) yardLadder:onLadderPass(ctx) end,

@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
+- [x] `SoilMaterialDownBridge.lua` (five accruals) and `SoilScoutingBridge.lua` (one): `flowClass = "simulation"` in place of `"calendar"`. No other line of logic changes. Precondition of Time Guard #15 (decision 3 on #14).
+- [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions, three Time Guard models: development, #15, v1.0.0.0) and 14 hand mutants, all killed.
+- [~] In game (see the PR body for the run with the #15 build).
+- [ ] Known gap: multiplayer.
