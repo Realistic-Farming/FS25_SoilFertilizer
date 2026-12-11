@@ -44,7 +44,10 @@ local D = CD15Day
 local G = CD15Grid
 
 D.SPREAD_POINTS = 4        -- SpatialPressures.lua:365, the existing disease spread per pair
-D.WET_MOISTURE = 0.75      -- brief :124: wet means >= .75
+D.WET_MOISTURE = 0.75      -- brief :124: wet means >= .75 (SCS's old moisture scale)
+-- On SCS's millimetre scale (it publishes getFieldWater; 0 = wilting point, 0.80 = field capacity,
+-- 1 = saturation) wet means >= 0.7 (Soil #1249 rule 3), the proposal's value, shared with the neighbour crossing.
+D.WET_MOISTURE_MM = 0.7
 D.RESISTANCE_FLOOR = 0.01
 
 local isFinite, isInteger = G.isFinite, G.isInteger
