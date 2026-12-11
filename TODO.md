@@ -571,3 +571,8 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The scouting fallback save and load use the XML handle the engine gives (2026-12-11)
+- [x] `SoilScoutingBridge.saveFallback` and `loadFallback` use the global XML calls on the number handle (bar 30 assertions, 16 of 16 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent, and check `sfSpatialScouting.xml` is written and the mask returns.
+- [ ] Known gap, not part of this change: multiplayer; no migration is needed because the old fallback never wrote a file.

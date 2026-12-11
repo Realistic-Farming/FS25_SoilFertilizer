@@ -151,29 +151,35 @@ function SoilScoutingBridge.saveFallback(spatialScouting)
     if path == nil or createXMLFile == nil then return end
 
     local state = spatialScouting:serialize()
+    -- createXMLFile and loadXMLFile return a NUMERIC handle (0 on failure, and 0 is
+    -- true in Lua). A number has no methods, so every call here is the global form
+    -- (setXMLInt(handle, key, v)); the object form (handle:setInt) raises "attempt to
+    -- index a number value". Rows are indexed children: masks.cell(0), cell(1), ...
+    local xmlFile
     local ok, err = pcall(function()
-        local xmlFile = createXMLFile("sfSpatialScouting", path, "spatialScouting")
-        if xmlFile == nil then return end
+        xmlFile = createXMLFile("sfSpatialScouting", path, "spatialScouting")
+        if xmlFile == nil or xmlFile == 0 then xmlFile = nil; return end
         setXMLInt(xmlFile, "spatialScouting#schema", state.schema or 1)
         setXMLInt(xmlFile, "spatialScouting#ageLimitDays", state.ageLimitDays or SpatialScouting.AGE_DAYS)
-        local maskXML = xmlFile:createChild("spatialScouting", "masks")
+        local i = 0
         for farmId, farm in pairs(state.masks or {}) do
             for fieldId, field in pairs(farm) do
                 for cellKey, e in pairs(field) do
-                    local cell = maskXML:createChild("masks", "cell")
-                    cell:setInt("cell#farmId", farmId)
-                    cell:setInt("cell#fieldId", fieldId)
-                    cell:setString("cell#key", cellKey)
-                    cell:setInt("cell#day", e.day or 0)
-                    cell:setFloat("cell#truth", e.truth or 0)
-                    cell:setFloat("cell#x", e.x or 0)
-                    cell:setFloat("cell#z", e.z or 0)
+                    local key = string.format("spatialScouting.masks.cell(%d)", i)
+                    setXMLInt(xmlFile, key .. "#farmId", farmId)
+                    setXMLInt(xmlFile, key .. "#fieldId", fieldId)
+                    setXMLString(xmlFile, key .. "#key", cellKey)
+                    setXMLInt(xmlFile, key .. "#day", e.day or 0)
+                    setXMLFloat(xmlFile, key .. "#truth", e.truth or 0)
+                    setXMLFloat(xmlFile, key .. "#x", e.x or 0)
+                    setXMLFloat(xmlFile, key .. "#z", e.z or 0)
+                    i = i + 1
                 end
             end
         end
         saveXMLFile(xmlFile)
-        delete(xmlFile)
     end)
+    if xmlFile ~= nil then delete(xmlFile) end
     if not ok then
         SoilLogger.warning("[SpatialScouting] fallback save failed: %s", tostring(err))
     end
@@ -187,40 +193,43 @@ function SoilScoutingBridge.loadFallback(spatialScouting)
     local path = xmlPath()
     if path == nil or loadXMLFile == nil or fileExists == nil or not fileExists(path) then return end
 
+    -- loadXMLFile returns a NUMERIC handle (0 on failure): global-form calls only.
+    local xmlFile
     local ok, err = pcall(function()
-        local xmlFile = loadXMLFile("sfSpatialScouting", path)
-        if xmlFile == nil then return end
-        local age = xmlFile:getInt("spatialScouting#ageLimitDays")
+        xmlFile = loadXMLFile("sfSpatialScouting", path)
+        if xmlFile == nil or xmlFile == 0 then xmlFile = nil; return end
+        local age = getXMLInt(xmlFile, "spatialScouting#ageLimitDays")
         local masks = {}
-        local maskXML = xmlFile:getChild("spatialScouting", "masks")
-        if maskXML ~= nil then
-            for cell in maskXML:getChildren("masks", "cell") do
-                -- [SF-22] A missing/non-ordinary farm id, missing field id or empty
-                -- cell key skips that cell. NEVER `farmId or 1`: a malformed row
-                -- must not deposit stray knowledge under farm 1.
-                local farmId  = cell:getInt("cell#farmId")
-                local fieldId = cell:getInt("cell#fieldId")
-                local cellKey = cell:getString("cell#key")
-                if SpatialScouting.isOrdinaryFarmId(farmId)
-                   and type(fieldId) == "number"
-                   and type(cellKey) == "string" and cellKey ~= "" then
-                    local farm     = masks[farmId] or {}
-                    local field    = farm[fieldId] or {}
-                    field[cellKey] = {
-                        day   = cell:getInt("cell#day") or 0,
-                        truth = cell:getFloat("cell#truth") or 0,
-                        x     = cell:getFloat("cell#x") or 0,
-                        z     = cell:getFloat("cell#z") or 0,
-                    }
-                    farm[fieldId] = field
-                    masks[farmId] = farm
-                end
+        local i = 0
+        while true do
+            local key = string.format("spatialScouting.masks.cell(%d)", i)
+            if not hasXMLProperty(xmlFile, key) then break end
+            i = i + 1
+            -- [SF-22] A missing/non-ordinary farm id, missing field id or empty
+            -- cell key skips that cell. NEVER `farmId or 1`: a malformed row
+            -- must not deposit stray knowledge under farm 1.
+            local farmId  = getXMLInt(xmlFile, key .. "#farmId")
+            local fieldId = getXMLInt(xmlFile, key .. "#fieldId")
+            local cellKey = getXMLString(xmlFile, key .. "#key")
+            if SpatialScouting.isOrdinaryFarmId(farmId)
+               and type(fieldId) == "number"
+               and type(cellKey) == "string" and cellKey ~= "" then
+                local farm     = masks[farmId] or {}
+                local field    = farm[fieldId] or {}
+                field[cellKey] = {
+                    day   = getXMLInt(xmlFile, key .. "#day") or 0,
+                    truth = getXMLFloat(xmlFile, key .. "#truth") or 0,
+                    x     = getXMLFloat(xmlFile, key .. "#x") or 0,
+                    z     = getXMLFloat(xmlFile, key .. "#z") or 0,
+                }
+                farm[fieldId] = field
+                masks[farmId] = farm
             end
         end
-        delete(xmlFile)
         local data = { schema = 1, ageLimitDays = age, masks = masks }
         spatialScouting:deserialize(data)
     end)
+    if xmlFile ~= nil then delete(xmlFile) end
     if not ok then
         SoilLogger.warning("[SpatialScouting] fallback load failed: %s", tostring(err))
     end
