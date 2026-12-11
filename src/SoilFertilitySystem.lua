@@ -1134,7 +1134,13 @@ function SoilFertilitySystem:_drillingAdvisory(fieldId)
     if out.likelihood < d.RISKY_LIKELIHOOD then
         return "sf_notify_drill_good"
     end
-    if hasMoisture and moist >= d.WET_GROUND_MOISTURE then
+    -- An SCS that publishes getFieldWater reads on the millimetre scale, where the old 0.5
+    -- is a moist field far below field capacity: it has its own threshold. Only the
+    -- presence of the function decides the scale (getFieldWater and the mm getMoisture came in
+    -- the same Seasonal Crop Stress change); the advice never calls it.
+    local wetAt = d.WET_GROUND_MOISTURE
+    if type(cs.getFieldWater) == "function" then wetAt = d.WET_GROUND_MOISTURE_MM end
+    if hasMoisture and moist >= wetAt then
         return "sf_notify_drill_risky"
     end
     return "sf_notify_drill_forecast_only"

@@ -52,6 +52,10 @@ SoilConstants.DRILLING = {
     ESTABLISHMENT_HORIZON_DAYS = 7,
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
+    -- The same threshold on SCS's millimetre scale (an SCS that publishes getFieldWater:
+    -- 0 = wilting point, 0.8 = field capacity, 1 = saturation). 0.75 is the headroom
+    -- arithmetic of Soil #1249 (rule 5): about 10 mm of room below field capacity on loam.
+    WET_GROUND_MOISTURE_MM     = 0.75,
 }
 
 -- SF-75: seed-rate-by-soil-type (ships LOCKED; neutral 1.0 until the balance pass)
