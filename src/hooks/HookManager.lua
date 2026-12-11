@@ -1777,6 +1777,26 @@ function HookManager:installDensityMapSprayHook()
     return true
 end
 
+--- [#1192] True when soybean or pea stands at this world point: NExempt.isStanding on the
+--- fruit and growth state the engine reads there (FSDensityMapUtil.getFruitTypeIndexAtWorldPos
+--- returns both). Smart Sensor, variable rate and See and Spray's nutrient pass call it at
+--- their own point (a section's centre, a nozzle's read point), never at the field centre,
+--- so a boom across two crops or a half-cut field is judged point by point. Bare ground,
+--- an unknown fruit or a failed read is false: the tool keeps its normal rule.
+---@param x number world x
+---@param z number world z
+---@return boolean
+function HookManager.nExemptAtWorld(x, z)
+    if type(x) ~= "number" or type(z) ~= "number" or NExempt == nil then return false end
+    if FSDensityMapUtil == nil or type(FSDensityMapUtil.getFruitTypeIndexAtWorldPos) ~= "function"
+        or g_fruitTypeManager == nil or type(g_fruitTypeManager.getFruitTypeByIndex) ~= "function" then
+        return false
+    end
+    local ok, fruitIndex, growthState = pcall(FSDensityMapUtil.getFruitTypeIndexAtWorldPos, x, z)
+    if not ok or fruitIndex == nil then return false end
+    return NExempt.isStanding(g_fruitTypeManager:getFruitTypeByIndex(fruitIndex), growthState)
+end
+
 -- =========================================================
 -- SMART SOIL SENSOR: per-section spray suppression
 -- =========================================================
@@ -1999,7 +2019,10 @@ function HookManager:installSectionControlHook()
                             if pestOn    then skip = skip or ((fd.pestPressure    or 0) <= 0) end
                             if diseaseOn then skip = skip or ((fd.diseasePressure or 0) <= 0) end
                             if nutrientOn and isNDom then
+                                -- [#1192] N counts as met where soybean or pea stands at this
+                                -- section's point. Read only when the section would otherwise spray.
                                 skip = skip or ((fd.nitrogen   or 0) >= NUTRIENT_TARGET)
+                                    or HookManager.nExemptAtWorld(sx, sz)
                             end
                             if nutrientOn and isKOnly then
                                 skip = skip or ((fd.potassium  or 0) >= NUTRIENT_TARGET)
@@ -2410,6 +2433,11 @@ function HookManager:installVariableRateHook()
                                 effTarget   = omTarget
                             elseif isN then
                                 nutrientVal = readAt("nitrogen") or fd.nitrogen or target
+                                -- [#1192] N counts as met where soybean or pea stands at this
+                                -- section's point: no deficit, so MIN_RATE.
+                                if nutrientVal < effTarget and HookManager.nExemptAtWorld(sx, sz) then
+                                    nutrientVal = effTarget
+                                end
                             elseif isP then
                                 nutrientVal = readAt("phosphorus") or fd.phosphorus or target
                             elseif isK then
@@ -2424,6 +2452,10 @@ function HookManager:installVariableRateHook()
                                 local n = readAt("nitrogen")   or fd.nitrogen   or target
                                 local p = readAt("phosphorus") or fd.phosphorus or target
                                 local k = readAt("potassium")  or fd.potassium  or target
+                                -- [#1192] N counts as met where soybean or pea stands at this
+                                -- section's point: N reads as the target, so only P and K can make
+                                -- a deficit and the rate follows min(P, K).
+                                if n < target and HookManager.nExemptAtWorld(sx, sz) then n = target end
                                 nutrientVal = math.min(n, p, k)
                             end
 
