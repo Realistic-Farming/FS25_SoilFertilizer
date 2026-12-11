@@ -1341,6 +1341,18 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     if SoilMaterialDownBridge and self.soilSystem.materialDown then
         SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
     end
+
+    -- [D8] The sidecars that persist through StateLedger when it is present have an own
+    -- file when it is not. Each call no-ops when the ledger owns the state.
+    if SoilScoutingBridge and self.soilSystem.spatialScouting then
+        SoilScoutingBridge.saveFallback(self.soilSystem.spatialScouting)
+    end
+    if SoilMaterialDownBridge and self.soilSystem.materialWetness then
+        SoilMaterialDownBridge.saveWaterFallback(self.soilSystem.materialWetness)
+    end
+    if g_CompostManager ~= nil then
+        g_CompostManager:saveFallback()
+    end
 end
 
 --- [GCC 6] "Don't show again" (SoilVersionDialog): persist lastSeenVersion alone, edited in

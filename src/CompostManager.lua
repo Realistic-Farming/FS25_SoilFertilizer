@@ -277,6 +277,38 @@ function CompostManager:deserialize(data)
     end
 end
 
+-- Own-file fallback (no StateLedger): the batches in <savegame>/SAVE_FILE, written with the
+-- career save and read at load. ledgerActive is set by main.lua when the ledger took the block.
+CompostManager.ledgerActive = false
+
+function CompostManager:_filePath()
+    local mi = g_currentMission ~= nil and g_currentMission.missionInfo or nil
+    if mi == nil or mi.savegameDirectory == nil then return nil end
+    return mi.savegameDirectory .. "/" .. CompostManager.SAVE_FILE
+end
+
+function CompostManager:saveFallback()
+    if CompostManager.ledgerActive or not self:_isServer() then return false end
+    local path = self:_filePath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local ok, why = MaterialDownCodec.saveFile(path, "compost", self:serialize())
+    if not ok then SoilLogger.warning("[Compost] own-file save failed: %s", tostring(why)) end
+    return ok
+end
+
+function CompostManager:loadFallback()
+    if CompostManager.ledgerActive or not self:_isServer() then return false end
+    local path = self:_filePath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local data, why = MaterialDownCodec.loadFile(path, "compost")
+    if data == nil then
+        if why ~= "MISSING" then SoilLogger.warning("[Compost] own-file load failed: %s", tostring(why)) end
+        return false
+    end
+    self:deserialize(data)
+    return true
+end
+
 function CompostManager:_markDirty()
     local ledger = (g_currentMission ~= nil and g_currentMission.stateLedger) or g_stateLedger
     if ledger ~= nil and ledger.markDirty ~= nil then
