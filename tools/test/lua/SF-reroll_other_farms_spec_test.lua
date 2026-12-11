@@ -16,7 +16,7 @@
 -- bar is about WHICH fields are touched. SF-79-reroll_ph_routing_test.lua covers what a
 -- re-roll writes to the pH map.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/SoilFertilitySystem.lua, src/settings/SoilSettingsGUI.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/FarmOfRecord.lua, src/SoilFertilitySystem.lua, src/settings/SoilSettingsGUI.lua
 
 local SFS = SoilFertilitySystem
 SoilLogger.info = function() end
