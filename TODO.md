@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## SoilDisable stops the whole mod (2026-12-11)
+- [x] Gates on `settings.enabled == false` in the Time Guard `onSettle` bodies (`EstablishmentFailure`, `ViabilityMask`, `GrowthCredit`, `SoilMaterialDownBridge` x5, `SoilScoutingBridge`, `CompostManager` and its fallback clock), in `HookManager` (`modSwitchedOff`: rate multiplier, section sensor, See and Spray, variable rate, overlap prevention) and in `DogEarlyWarning:update`.
+- [x] Two bars (82 assertions; development fails 20) and 26 hand mutants, all killed.
+- [~] In game (owed): disable mid-session with Time Guard installed across a day change, then a sprayer pass; multiplayer.
+- [ ] Known gaps, not part of this change: the target application hooks, the section state preserver and the sprayer overlap gate were not changed for this switch; a hay or yard ladder entry waiting for resolution stays unresolved while off.

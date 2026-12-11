@@ -559,3 +559,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-11: SoilDisable stops the whole mod, not only the update loop
+
+- [x] `SoilDisable` and the Enable Mod setting only set `settings.enabled = false`. The Time Guard day passes registered at load (establishment kill, viability, growth credit, material age, maintenance, condition, hay and yard ladder, scouting age), the compost day tick, the sprayer rate multiplier, the section sensor, See and Spray, variable rate and overlap prevention hooks, and the dog early warning did not read it, so a mod switched off mid-session kept running. Each now stops while the switch is an explicit false and resumes on `SoilEnable`. A missing manager or a missing value reads as on. With no Time Guard, compost does not replay the disabled days on `SoilEnable`.
+- [x] Bars: `SF-disable-master_switch_accruals_test.lua` (66 assertions) and `SF-disable-master_switch_sprayer_test.lua` (16); development fails 20. Mutation battery `mutate_sf_disable_master.py`: 26 mutants, all killed. Full suite 11,313 assertions.
+- [~] Not proved: in game, multiplayer, and that a sprayer with sections suppressed at the moment of the disable recovers on the next pass.
+- Design origin: none.
