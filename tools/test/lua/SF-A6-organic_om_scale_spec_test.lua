@@ -186,7 +186,8 @@ do
     local start = f.organicMatter
     for _ = 1, 10 do
       f.organicMatter = f.organicMatter + SoilConstants.CHOPPED_STRAW.OM_RATE   -- harvest
-      f.organicMatter = f.organicMatter + ri.PLOW.OM                            -- residue
+      -- residue: ri.PLOW.OM before #1222, ri.OM (one amount for every tool) after it
+      f.organicMatter = f.organicMatter + ((ri.PLOW and ri.PLOW.OM) or ri.OM)
       s:_applyTillageOxidation(f, omd.OXIDATION.PLOW, 1.0, 0.01)               -- plough
       if manureTonnesPerYear > 0 then
         s:applyFertilizer(1, FT.MANURE.index, manureTonnesPerYear * 1000 / 0.70, nil)
