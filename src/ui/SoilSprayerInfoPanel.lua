@@ -496,6 +496,35 @@ end
 
 -- ── Main draw (called from FSBaseMission.draw) ────────────
 
+--- The nutrient rows the panel shows for one product profile.
+--- A row shows when its coefficient is above 0 and at least 8 % of the largest
+--- coefficient in the profile. This hides trace nutrients: MAP (N=11, P=411) shows
+--- no N bar beside its P bar. The OM row of an organic product (OM_PRIMARY_PRODUCTS)
+--- always shows: OM is per 1,000 L or kg and is much smaller than N, P and K, so the
+--- 8 % rule would hide it, and OM is the reason a player picks the product.
+---@param fillTypeName string|nil
+---@param profile table|nil  a FERTILIZER_PROFILES entry
+---@return table rows, in NUTRIENT_ROWS order (empty when there is no profile)
+function SoilSprayerInfoPanel.selectNutrientRows(fillTypeName, profile)
+    local rows = {}
+    if type(profile) ~= "table" then return rows end
+    local maxProfileVal = 0
+    for _, nd in ipairs(NUTRIENT_ROWS) do
+        local v = profile[nd.profileKey] or 0
+        if v > maxProfileVal then maxProfileVal = v end
+    end
+    local threshold = maxProfileVal * 0.08
+    local omPrimary = SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
+    local isOrganic = fillTypeName ~= nil and omPrimary ~= nil and omPrimary[fillTypeName] == true
+    for _, nd in ipairs(NUTRIENT_ROWS) do
+        local v = profile[nd.profileKey] or 0
+        if v > 0 and (v >= threshold or (isOrganic and nd.profileKey == "OM")) then
+            table.insert(rows, nd)
+        end
+    end
+    return rows
+end
+
 function SoilSprayerInfoPanel:draw()
     if not self.initialized then return end
     if not self.settings or not self.settings.enabled then return end
@@ -519,24 +548,7 @@ function SoilSprayerInfoPanel:draw()
     local fillType = sprayer and self:getSprayerFillType(sprayer)
     local profile  = fillType and SoilConstants.FERTILIZER_PROFILES and SoilConstants.FERTILIZER_PROFILES[fillType.name]
 
-    local activeRows = {}
-    if profile then
-        -- Find the largest nutrient value in this fertilizer's profile so we can
-        -- filter out trace nutrients (< 8% of the primary). This prevents e.g.
-        -- MAP (N=11, P=411) from showing an N bar alongside the P bar.
-        local maxProfileVal = 0
-        for _, nd in ipairs(NUTRIENT_ROWS) do
-            local v = profile[nd.profileKey] or 0
-            if v > maxProfileVal then maxProfileVal = v end
-        end
-        local threshold = maxProfileVal * 0.08
-        for _, nd in ipairs(NUTRIENT_ROWS) do
-            local v = profile[nd.profileKey] or 0
-            if v > 0 and v >= threshold then
-                table.insert(activeRows, nd)
-            end
-        end
-    end
+    local activeRows = SoilSprayerInfoPanel.selectNutrientRows(fillType and fillType.name, profile)
 
     local isActive = sprayer ~= nil and profile ~= nil and #activeRows > 0
 

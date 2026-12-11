@@ -135,7 +135,7 @@ All three are visible in the HUD and the full Soil Report. Each can be toggled o
 | Polifoska (6-20-30) | Dry NPK compound | Balanced P and K with a little N |
 | Potash | Dry K | Pure potassium supplement |
 | Gypsum | Dry amendment | Lowers pH and improves soil structure |
-| Compost | Organic amendment | Best OM builder per application |
+| Compost | Organic amendment | Most OM per pass of the dry organics |
 | Biosolids | Organic fertilizer | Municipal organic N+P amendment |
 | Chicken Manure | Organic fertilizer | Concentrated N+P poultry litter |
 | Pelletized Manure | Organic fertilizer | Dense balanced NPK+OM - highest analysis |
@@ -144,7 +144,7 @@ All three are visible in the HUD and the full Soil Report. Each can be toggled o
 
 | Product | Application | N | P | K | OM | Notes |
 |---|---|---|---|---|---|---|
-| **Compost** | Spreader | Low | Low | Low | ●●●●● | Best OM builder per litre |
+| **Compost** | Spreader | Low | Low | Low | ●●●●● | Most OM per pass of the dry organics |
 | **Biosolids** | Spreader | ●●○○○ | ●●○○○ | Low | ✓ | Municipal organic amendment |
 | **Chicken Manure** | Spreader | ●●●○○ | ●●●○○ | ●●○○○ | ✓ | Concentrated poultry litter |
 | **Pelletized Manure** | Spreader | ●●●●○ | ●●●○○ | ●●●●○ | ✓ | Dense balanced organic NPK |

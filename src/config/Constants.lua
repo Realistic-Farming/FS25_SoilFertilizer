@@ -641,9 +641,12 @@ SoilConstants.FERTILIZER_PROFILES = {
     -- Base game (NPK balanced)
     LIQUIDFERTILIZER  = { N=79.2, P=198.0, K=44.5 },          -- 93.5 L/ha: ~20N, ~10P, ~15K ppm
     FERTILIZER        = { N=41.1, P=164.6, K=24.7 },          -- 225 kg/ha: ~25N, ~20P, ~20K ppm
-    MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.04 }, -- 14000 L/ha: ~7N, ~3.5P, ~6K pts/pass (UNL beef N:P:K ratio)
-    LIQUIDMANURE      = { N=0.50, P=0.35,  K=0.65, OM=0.03 }, -- Slurry - dairy N:P:K 1:0.70:1.33 (UNL g1335)
-    DIGESTATE         = { N=1.32, P=0.80,  K=0.80, OM=0.04 }, -- Digestate - 12,600 L/ha → ~50N/6P/40K ppm per pass (calibrated with real farmer input)
+    -- OM of the organic products (here and under "Organic / slow-release" below): the rule
+    -- and the sources are in the comment block above COMPOST. OM here is per 1,000 L: these
+    -- three are engine fill types, and massEquivalent does not convert their litres to kg.
+    MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.000809 }, -- 14000 L/ha: ~7N, ~3.5P, ~6K pts/pass (UNL beef N:P:K ratio); OM: 0.70 kg/L, 82 kg C/t, h 0.245 -> +0.011 a pass
+    LIQUIDMANURE      = { N=0.50, P=0.35,  K=0.65, OM=0.000280 }, -- Slurry - dairy N:P:K 1:0.70:1.33 (UNL g1335); OM: 0.90 kg/L, 30 kg C/t, h 0.18 -> +0.004 a pass
+    DIGESTATE         = { N=1.32, P=0.80,  K=0.80, OM=0.000285 }, -- Digestate - 14,000 L/ha (12.6 t) → ~18N, ~11P, ~11K pts/pass (N, P, K calibrated with real farmer input); OM: 0.90 kg/L, 25 kg C/t, h 0.22 -> +0.004 a pass
     LIME              = { pH=0.16 },                          -- 2500 kg/ha: +0.40 pH shift per pass (~3 passes to correct pH 5.5→6.5)
     LIQUIDLIME        = { pH=1.07 },                          -- 374  L/ha: +0.40 pH shift per pass (rate corrected from 2800→374 L/ha)
 
@@ -675,12 +678,30 @@ SoilConstants.FERTILIZER_PROFILES = {
     LIQUID_POTASH     = { N=0.00, P=0.00, K=100.0 },
 
     -- Organic / slow-release
-    -- OM gains lowered to realistic first-season humus conversion (~10-15% of applied
-    -- carbon stabilises in year one). N/P/K unchanged - only the humus build rate (#695).
-    COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.12 }, -- 5000 kg/ha
-    BIOSOLIDS         = { N=2.05, P=1.20, K=1.23, OM=0.10 }, -- 4500 kg/ha: ~+9N, +5P, +5K pts/pass
-    CHICKEN_MANURE    = { N=3.70, P=2.80, K=2.78, OM=0.10 }, -- 2000 kg/ha: ~+7N, +5P, +5K pts/pass
-    PELLETIZED_MANURE = { N=16.4, P=8.20, K=18.5, OM=0.08 }, -- 450 kg/ha:  ~+7N, +3P, +8K pts/pass
+    -- OM of every organic product (also MANURE, LIQUIDMANURE and DIGESTATE above) is the
+    -- carbon that stays in the soil for decades, on the scale the HUD shows: one OM point
+    -- is 1 % soil organic matter in the 0-23 cm plough layer (approx. 2,990 t soil/ha at
+    -- 1.3 t/m3), so 29.9 t SOM or 17.38 t C a hectare (SOM = C x 1.72).
+    --   OM points = t fresh x t C per t fresh x h / 17.38
+    -- h is the long-term humification coefficient: the part of the applied carbon that
+    -- goes to the stable pool (ICBM, Bolinder et al., SLU recalibration, Ultuna: farmyard
+    -- manure 0.245, sewage sludge 0.362). No ICBM h exists for slurry, digestate, compost
+    -- or poultry manure; their h is scaled from manure: slurry 0.18 (Berti et al. 2016,
+    -- slurry/FYM 0.54), digestate 0.22, poultry 0.14 (Dutch one-year HC, WUR WPR-873 and
+    -- WPR-OT 1044), compost 0.43 (mean of the SLU Lanna and the Dutch 10-year ratios to
+    -- manure). Carbon per tonne fresh is from the same WUR tables; for biosolids (75 kg)
+    -- and the manure pellets (300 kg) no table value was found, so those two are assumed.
+    -- Check: 15.1 t/ha of FYM a year gives +0.30 t C/ha a year by this rule; Rothamsted
+    -- Saxmundham measured +0.30 (Poulton et al. 2018). So one pass moves OM by 0.001 to
+    -- 0.011 points, and a field changes over decades, not in one season. A pass is not
+    -- visible on the one-decimal HUD.
+    -- The value is per 1,000 kg for these dry products (massEquivalent converts litres to
+    -- kg by density first). It is not a per-pass value (the #695 cut treated it as one).
+    -- N/P/K unchanged.
+    COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.00208 }, -- 5000 kg/ha; OM: 84 kg C/t, h 0.43 -> +0.010 a pass
+    BIOSOLIDS         = { N=2.05, P=1.20, K=1.23, OM=0.00156 }, -- 4500 kg/ha: ~+9N, +5P, +5K pts/pass; OM: 75 kg C/t (assumed), h 0.362 -> +0.007 a pass
+    CHICKEN_MANURE    = { N=3.70, P=2.80, K=2.78, OM=0.00145 }, -- 2000 kg/ha: ~+7N, +5P, +5K pts/pass; OM: 180 kg C/t, h 0.14 -> +0.003 a pass
+    PELLETIZED_MANURE = { N=16.4, P=8.20, K=18.5, OM=0.00242 }, -- 450 kg/ha:  ~+7N, +3P, +8K pts/pass; OM: 300 kg C/t (assumed), h 0.14 -> +0.001 a pass
 
     -- Crop protection products (Handled via effectiveness calculation)
     INSECTICIDE = { pestReduction = 1.0 },
