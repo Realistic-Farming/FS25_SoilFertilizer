@@ -393,7 +393,7 @@ function SoilScoutingBridge.sendFarmDelta(spatialScouting, farmId, changedList)
         total = total + #slice
         i = i + per
     end
-    SoilLogger.info("SF22_MASK_DELTA_SENT farm=%d entries=%d remotes=%d", farmId, total, #conns)
+    SoilLogger.debug("SF22_MASK_DELTA_SENT farm=%d entries=%d remotes=%d", farmId, total, #conns)
 end
 
 -- ── Client-side apply (client only) ───────────────────────

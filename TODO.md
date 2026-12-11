@@ -571,3 +571,7 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The scouting mask delta line is a debug line (2026-12-11)
+- [x] `SoilScoutingBridge.sendFarmDelta`: `SoilLogger.debug` instead of `SoilLogger.info` (#1241). Bar `SF-1241-mask_delta_log_test.lua` (11 assertions; development fails 4). Twelve hand mutants, all killed.
+- [~] In game: single player with two fake teammate connections; real multiplayer is not tested.
