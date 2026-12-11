@@ -356,6 +356,37 @@ function SoilMaterialDownBridge.registerWaterLedger(materialWetness)
     return true
 end
 
+-- Own-file fallback of the Water Record when StateLedger is absent. Same merge-never-replace
+-- on load (MaterialWetness:deserialize). A client never reads or writes it.
+SoilMaterialDownBridge.WATER_XML_FILE = "sfMaterialWaterBook.xml"
+
+function SoilMaterialDownBridge.waterPath()
+    local mi = g_currentMission ~= nil and g_currentMission.missionInfo or nil
+    if mi == nil or mi.savegameDirectory == nil then return nil end
+    return mi.savegameDirectory .. "/" .. SoilMaterialDownBridge.WATER_XML_FILE
+end
+
+function SoilMaterialDownBridge.saveWaterFallback(materialWetness)
+    if materialWetness == nil or SoilMaterialDownBridge.waterLedgerActive or g_server == nil then return false end
+    local path = SoilMaterialDownBridge.waterPath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local ok, why = MaterialDownCodec.saveFile(path, "waterBook", materialWetness:serialize())
+    if not ok then SoilLogger.warning("[MaterialWetness] own-file save failed: %s", tostring(why)) end
+    return ok
+end
+
+function SoilMaterialDownBridge.loadWaterFallback(materialWetness)
+    if materialWetness == nil or SoilMaterialDownBridge.waterLedgerActive or g_server == nil then return false end
+    local path = SoilMaterialDownBridge.waterPath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local data, why = MaterialDownCodec.loadFile(path, "waterBook")
+    if data == nil then
+        if why ~= "MISSING" then SoilLogger.warning("[MaterialWetness] own-file load failed: %s", tostring(why)) end
+        return false
+    end
+    return materialWetness:deserialize(data)
+end
+
 -- =========================================================
 -- [RSF-F215] The career marker, the own file and the save invocation
 -- =========================================================

@@ -576,3 +576,8 @@
 - [x] `SoilScoutingBridge.saveFallback` and `loadFallback` use the global XML calls on the number handle (bar 30 assertions, 16 of 16 mutants killed).
 - [~] In game (owed): save and reload with StateLedger absent, and check `sfSpatialScouting.xml` is written and the mask returns.
 - [ ] Known gap, not part of this change: multiplayer; no migration is needed because the old fallback never wrote a file.
+
+## Sidecars without StateLedger (2026-12-11)
+- [x] Mask, compost batches and Water Record have an own file (bar 52 assertions, 22 of 22 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
+- [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.

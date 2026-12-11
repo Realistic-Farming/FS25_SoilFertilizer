@@ -187,4 +187,39 @@ function C.decode(xmlFile, path)
     return readTable(xmlFile, path, 0)
 end
 
+--- Write `tbl` as a whole own file: `<root>#schema` and the entries, then save. The own-file
+--- fallback of a sidecar that has no StateLedger (compost batches, the water book). Uses the
+--- engine's handle API only: createXMLFile returns a number (0 on failure), never an object.
+---@return boolean ok, string|nil reason
+function C.saveFile(path, root, tbl)
+    if type(path) ~= "string" or createXMLFile == nil or setXMLString == nil then return false, "NO_API" end
+    local valid, why = C.validate(tbl)
+    if not valid then return false, why end
+    local handle = createXMLFile(root, path, root)
+    if handle == nil or handle == 0 then return false, "CREATE_FAILED" end
+    local ok, res, why2 = pcall(function()
+        setXMLInt(handle, root .. "#schema", 1)
+        local wrote, whyEnc = C.encode(handle, root, tbl)
+        if not wrote then return false, whyEnc end
+        saveXMLFile(handle)
+        return true
+    end)
+    delete(handle)
+    if not ok then return false, tostring(res) end
+    return res, why2
+end
+
+--- Read a file written by saveFile.
+---@return table|nil tbl, string|nil reason  ("MISSING" when there is no file)
+function C.loadFile(path, root)
+    if type(path) ~= "string" or loadXMLFile == nil or fileExists == nil then return nil, "NO_API" end
+    if not fileExists(path) then return nil, "MISSING" end
+    local handle = loadXMLFile(root, path)
+    if handle == nil or handle == 0 then return nil, "LOAD_FAILED" end
+    local ok, tbl, why = pcall(C.decode, handle, root)
+    delete(handle)
+    if not ok then return nil, tostring(tbl) end
+    return tbl, why
+end
+
 SoilLogger.info("MaterialDownCodec (RSF-F215) loaded")

@@ -490,6 +490,7 @@ local function loadedMission(mission, node)
         local mw = sfm and sfm.soilSystem and sfm.soilSystem.materialWetness
         if mw then
             SoilMaterialDownBridge.registerWaterLedger(mw)
+            SoilMaterialDownBridge.loadWaterFallback(mw)
             SoilMaterialDownBridge.registerConditionAccrual(mw)
         end
         -- [SF-44] THE HAY BET: settle pass member, priority 10 (before age tick).
@@ -780,13 +781,19 @@ local function load(mission)
             mission.compostManager = g_CompostManager
             local ledger = (mission.stateLedger ~= nil) and mission.stateLedger or g_stateLedger
             if ledger ~= nil and ledger.registerModule ~= nil then
-                pcall(function()
-                    ledger:registerModule(CompostManager.LEDGER_BATCHES, {
+                -- registerModule returns false when it refuses the module: then the own file keeps it.
+                local okReg, registered = pcall(function()
+                    return ledger:registerModule(CompostManager.LEDGER_BATCHES, {
                         serialize   = function() return g_CompostManager:serialize() end,
                         deserialize = function(data) g_CompostManager:deserialize(data) end,
                     })
                 end)
+                CompostManager.ledgerActive = okReg and registered == true
+            else
+                CompostManager.ledgerActive = false
             end
+            -- No StateLedger: the batches live in their own file in the savegame folder.
+            g_CompostManager:loadFallback()
         end
         -- #83 Cross-mod bridge for the FarmTablet FieldSentry app (read status + request toggles).
         if FieldSentry_API and FieldSentry_API.attachBridge then

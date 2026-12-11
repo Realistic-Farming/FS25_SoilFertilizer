@@ -565,3 +565,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `createXMLFile` and `loadXMLFile` return a number handle. `SoilScoutingBridge.saveFallback` and `loadFallback` called `handle:getInt`, `handle:getChild`, `handle:createChild` and `cell:setInt` on it, which raises, and the surrounding `pcall` logged "fallback save/load failed". Without StateLedger the walked mask was never persisted. Both now use `setXMLInt`, `getXMLInt`, `hasXMLProperty` and the like over indexed `masks.cell(i)` rows, skip rows by the SF-22 rules, and delete the handle on every path.
 - [x] Bar `SF-scouting_fallback_xml_handle_test.lua` (30 assertions, number handles; development fails 12) and `mutate_scouting_fallback_xml.py` (16 mutants, all killed).
 - [~] Not proved: the game itself (the file written by the real engine and read back after a reload), and multiplayer.
+
+## 2026-12-11: without StateLedger the walked mask, the compost batches and the Water Record are saved in their own files (no issue)
+
+- [x] The career save now calls `SoilScoutingBridge.saveFallback` (it had no caller, so the mask was never written), `CompostManager:saveFallback` (`FS25_SoilFertilizer_Compost.xml`, a constant that nothing used) and `SoilMaterialDownBridge.saveWaterFallback` (`sfMaterialWaterBook.xml`). Each is read back at load (`CompostManager:loadFallback`, `SoilMaterialDownBridge.loadWaterFallback`; the mask already had its loader). All three do nothing while StateLedger carries the block, and on a client.
+- [x] Compost and the Water Record are written with `MaterialDownCodec` (new `saveFile` and `loadFile`, number-handle XML calls only), the same codec MaterialDown's own file uses.
+- [x] Bar `SF-d8-own_file_sidecars_test.lua` (52 assertions; development fails 45) and `mutate_d8_own_file_sidecars.py` (22 mutants, all killed).
+- [~] Not proved: the game itself (the real engine writing and reading the three files), and multiplayer. Stacked on the scouting handle fix (a4097706): the mask file only works with that fix.
