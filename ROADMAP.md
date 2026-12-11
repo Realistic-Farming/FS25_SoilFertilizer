@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-10: `soilStatus` is a console command
+
+- [x] `soilStatus` was documented in the help text, the test notes and the translated dedicated-server help, but only existed as a global Lua function (`getfenv(0)["soilStatus"]`). Every other Soil command goes through `addConsoleCommand` in `SoilSettingsGUI:registerConsoleCommands`, and the engine console runs only registered commands. `soilStatus` is now registered there and returns the report that `soilStatus()` prints. The text is built once, in `soilStatusText()` in `src/main.lua`. Nothing is added to the report and the command writes nothing. It is not admin-gated, the same as `SoilShowSettings`: it only reads.
+- [x] Bar: `sf_soilstatus_console_test.lua` (13 assertions, from `registerConsoleCommands` through an engine call; development fails 9 of them). 13 hand mutants in `mutate_soilstatus_console.py`, all killed.
+- [~] Not proved: multiplayer client against a dedicated server.

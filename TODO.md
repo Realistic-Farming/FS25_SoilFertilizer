@@ -571,3 +571,8 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## 2026-12-10: `soilStatus` is a console command
+- [x] `SoilSettingsGUI:registerConsoleCommands` registers `soilStatus`; `soilStatusText()` in `src/main.lua` builds the report that `soilStatus()` prints. Bar `sf_soilstatus_console_test.lua` (development fails 9 of 13), 13 mutants, all killed.
+- [~] Not proved: multiplayer client against a dedicated server.
+- [ ] Known gap, not part of this change: `soilEnable` and `soilDisable` are also only global functions, and `soilfertility` has both a global and a registered command.
