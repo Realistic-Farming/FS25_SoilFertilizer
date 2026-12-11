@@ -12,7 +12,7 @@ def p(rel): return os.path.join(ROOT, rel)
 DAY = "src/disease/CD15Day.lua"
 MODEL = "src/disease/CD15Model.lua"
 SELECTION = ["--loads", MODEL]
-LIM = "            if type(cs.getFieldWater) == \"function\" then limit = CD15Day.WET_MOISTURE_MM end\n"
+LIM = "            local mmScale = type(cs.getFieldWater) == \"function\"\n"
 
 MUTATIONS = [
  ("W01-mm-limit-old", DAY, [("D.WET_MOISTURE_MM = 0.7\n", "D.WET_MOISTURE_MM = 0.75\n", 1)], "the mm scale keeps 0.75"),
@@ -20,16 +20,21 @@ MUTATIONS = [
  ("W03-mm-limit-low", DAY, [("D.WET_MOISTURE_MM = 0.7\n", "D.WET_MOISTURE_MM = 0.65\n", 1)], "0.65 (the traffic value) for disease"),
  ("W04-mm-limit-0.8", DAY, [("D.WET_MOISTURE_MM = 0.7\n", "D.WET_MOISTURE_MM = 0.8\n", 1)], "field capacity as the line"),
  ("W05-strict-compare", MODEL, [("            return m >= limit, \"SCS\"\n", "            return m > limit, \"SCS\"\n", 1)], ">= becomes > (exact limit not wet)"),
- ("W06-no-scale-detection", MODEL, [(LIM, "", 1)], "the mm scale is never detected"),
- ("W07-always-mm", MODEL, [(LIM, "            limit = CD15Day.WET_MOISTURE_MM\n", 1)], "the old scale gets 0.7 too"),
- ("W08-inverted-detection", MODEL, [("if type(cs.getFieldWater) == \"function\" then limit", "if type(cs.getFieldWater) ~= \"function\" then limit", 1)], "detection inverted"),
- ("W09-detect-by-call", MODEL, [(LIM, "            local okw, w = pcall(cs.getFieldWater, cs, ci.fieldId)\n            if type(cs.getFieldWater) == \"function\" and okw and type(w) == \"table\" then limit = CD15Day.WET_MOISTURE_MM end\n", 1)], "a raising or empty getFieldWater counts as the old scale"),
+ ("W06-no-scale-detection", MODEL, [(LIM, "            local mmScale = false\n", 1)], "the mm scale is never detected"),
+ ("W07-always-mm", MODEL, [(LIM, "            local mmScale = true\n", 1)], "the old scale gets 0.7 too"),
+ ("W08-inverted-detection", MODEL, [("local mmScale = type(cs.getFieldWater) == \"function\"", "local mmScale = type(cs.getFieldWater) ~= \"function\"", 1)], "detection inverted"),
+ ("W09-detect-by-call", MODEL, [(LIM, "            local okw, w = pcall(cs.getFieldWater, cs, ci.fieldId)\n            local mmScale = okw and type(w) == \"table\"\n", 1)], "a raising or empty getFieldWater counts as the old scale"),
  ("W10-old-limit-0.7", DAY, [("D.WET_MOISTURE = 0.75 ", "D.WET_MOISTURE = 0.7 ", 1)], "the old scale moves to 0.7"),
  ("W11-old-limit-0.8", DAY, [("D.WET_MOISTURE = 0.75 ", "D.WET_MOISTURE = 0.8 ", 1)], "the old scale moves to 0.8"),
  ("W12-source-weather", MODEL, [("            return m >= limit, \"SCS\"\n", "            return m >= limit, \"WEATHER\"\n", 1)], "the SCS read reports the weather source"),
- ("W13-grain-ignored", MODEL, [(" and CD15Grid.isFinite(grain) and grain > 0 and grain <= self.geometry.cellSize then\n            -- An SCS", " then\n            -- An SCS", 1)], "a coarse grain still counts as a fine fact"),
+ ("W13-grain-ignored", MODEL, [("            local fine = CD15Grid.isFinite(grain) and grain > 0 and grain <= self.geometry.cellSize\n", "            local fine = true\n", 1)], "the grain rule is dropped on the old scale too"),
  ("W14-weather-flag-off", MODEL, [("    return input.isWet == true, \"WEATHER\"\n", "    return false, \"WEATHER\"\n", 1)], "the weather fallback never wet"),
- ("W15-getfieldwater-called-wrong", MODEL, [(LIM, "            if type(cs.getFieldWater) == \"function\" and cs.getFieldWater(cs, ci.fieldId) ~= nil then limit = CD15Day.WET_MOISTURE_MM end\n", 1)], "detection calls getFieldWater unguarded (raises out of wetAt)"),
+ ("W15-getfieldwater-called-wrong", MODEL, [(LIM, "            local mmScale = type(cs.getFieldWater) == \"function\" and cs.getFieldWater(cs, ci.fieldId) ~= nil\n", 1)], "detection calls getFieldWater unguarded (raises out of wetAt)"),
+ ("W16-mm-needs-fine", MODEL, [("            if fine or mmScale then\n", "            if fine then\n", 1)], "the mm scale needs a fine grain again (the dead branch)"),
+ ("W17-always-accept", MODEL, [("            if fine or mmScale then\n", "            if true then\n", 1)], "the old scale takes coarse reads too"),
+ ("W18-and-not-or", MODEL, [("            if fine or mmScale then\n", "            if fine and mmScale then\n", 1)], "or becomes and"),
+ ("W19-grain-nan-fine", MODEL, [("CD15Grid.isFinite(grain) and grain > 0 and grain <= self.geometry.cellSize\n", "(grain == nil or grain > 0) and grain <= self.geometry.cellSize\n", 1)], "a nil grain counts as fine"),
+ ("W20-limit-by-grain", MODEL, [("local limit = mmScale and CD15Day.WET_MOISTURE_MM", "local limit = (mmScale and fine) and CD15Day.WET_MOISTURE_MM", 1)], "a coarse mm read gets the old 0.75 line"),
 ]
 
 def sha(b): return hashlib.sha256(b).hexdigest()

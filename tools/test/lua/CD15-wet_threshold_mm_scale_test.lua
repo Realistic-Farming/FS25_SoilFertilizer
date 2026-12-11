@@ -112,7 +112,8 @@ local function live(extra) local t = {} for k, v in pairs(LIVE) do t[k] = v end 
 local function spreads(scale, moisture, grain)
     W.scale = scale
     local sys, m = bound({ day = 100 })
-    W.moisture, W.grain = moisture, grain or 0.05
+    if grain == nil then grain = 0.05 end
+    W.moisture, W.grain = moisture, grain
     put(m, 10, 10, live({ diseaseName = X, pressure = 50 }))
     local dest = put(m, 11, 10, live())
     RAIN.scale = 0
@@ -134,7 +135,8 @@ local function onsetWet(scale, moisture, grain, rain)
     end
     W.scale = scale
     local sys, m = bound({ day = 100, season = 1 })
-    W.moisture, W.grain = moisture, grain or 0.05
+    if grain == nil then grain = 0.05 end
+    W.moisture, W.grain = moisture, grain
     put(m, 5, 5, { cropName = "wheat", pressure = dp.LOW * 0.5 - 0.001, cropOccurrence = "o1" })
     RAIN.scale = rain or 0
     newDay(sys, 101)
@@ -167,7 +169,29 @@ group("X", function()
     T.eq("X6 getFieldWater raises: still the mm scale, 0.72 is wet", tostring(spreads("mm-raises", 0.72)), "true")
     T.eq("X7 getFieldWater answers nil: still the mm scale, 0.72 is wet", tostring(spreads("mm-nil", 0.72)), "true")
     T.eq("X8 getFieldWater raises, 0.69: not wet", tostring(spreads("mm-raises", 0.69)), "false")
-    T.eq("X9 mm scale with a grain coarser than the cell: no fine fact, the dry weather flag decides", tostring(spreads("mm", 0.9, 2.0)), "false")
+    -- Production reads (SCS ships with its 2 m map gated off): a store cell answers at 10 m or more, a point with
+    -- no cell answers at nil grain. On the mm scale both are the cell's wetness; before this fix both fell to the weather flag.
+    T.eq("X9 mm scale, SCS store cell grain 10 m (coarser than the 2 m cell), 0.72: wet from SCS", tostring(spreads("mm", 0.72, 10)), "true")
+    T.eq("X9b mm scale, no grain at all (aggregate read), 0.72: wet from SCS", tostring(spreads("mm", 0.72, false)), "true")
+    T.eq("X9c mm scale, coarse grain, 0.69: not wet", tostring(spreads("mm", 0.69, 10)), "false")
+    T.eq("X9d onset, mm scale, coarse grain, 0.69 on a wet-weather day: the SCS read wins, dry pick", onsetWet("mm", 0.69, 10, 1.0), "false")
+    T.eq("X9e OLD scale, coarse grain 10 m, 0.9: still no fine fact, the dry weather flag decides", tostring(spreads("old", 0.9, 10)), "false")
+    T.eq("X9f OLD scale, no grain, 0.9: weather flag", (function()
+        W.scale = "old"
+        local sys, m = bound({ day = 100 })
+        W.moisture, W.grain = 0.9, false
+        local wet, source = m:wetAt({ fieldId = 1, x = 0, z = 0 }, { isWet = false })
+        W.scale, W.moisture, W.grain = "old", nil, nil
+        return tostring(wet) .. "/" .. tostring(source)
+    end)(), "false/WEATHER")
+    T.eq("X9g mm scale, no grain, wetAt returns SCS source", (function()
+        W.scale = "mm"
+        local sys, m = bound({ day = 100 })
+        W.moisture, W.grain = 0.72, nil
+        local wet, source = m:wetAt({ fieldId = 1, x = 0, z = 0 }, { isWet = false })
+        W.scale, W.moisture, W.grain = "old", nil, nil
+        return tostring(wet) .. "/" .. tostring(source)
+    end)(), "true/SCS")
     T.eq("X10 mm scale, no moisture fact (nil), dry weather: the weather flag, nothing spreads", tostring(spreads("mm", nil)), "false")
     T.eq("X11 the weather fallback is unchanged: no SCS, a wet-weather day spreads",
         (function()
