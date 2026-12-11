@@ -1068,6 +1068,14 @@ end
 -- does not gate any engine tick in v1 because v1 makes no engine call.
 -- ============================================================
 
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+local function modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 function ViabilityMask:registerDailyAccrual()
     if self._tgAccrualRegistered then return true end
     local tg = (g_currentMission ~= nil and g_currentMission.timeGuard) or g_timeGuard
@@ -1092,7 +1100,7 @@ function ViabilityMask:registerDailyAccrual()
             flowClass = 'simulation',
             firstPeriodPolicy = 'skip',
             priority = ViabilityMask.DAILY_ACCURAL_PRIORITY,
-            onSettle = function() self:startPass() end,
+            onSettle = function() if not modSwitchedOff() then self:startPass() end end,
         })
     end)
     if ok then self._tgAccrualRegistered = true end
