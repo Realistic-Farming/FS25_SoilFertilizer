@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
+
+- [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
+- [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
+- [~] Not proved: multiplayer.

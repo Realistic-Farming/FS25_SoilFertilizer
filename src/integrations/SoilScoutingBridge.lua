@@ -30,7 +30,10 @@ SoilScoutingBridge.ACCRUAL_AGE = "SoilFertilizer_SpatialScouting_age"
 -- Settles on its own priority slot. The ground-material package owns 10-40; the
 -- walked mask is independent of that family's ordering, so a dedicated slot
 -- keeps it from being pushed around by a sibling's day. NON-MONEY: flowClass
--- "calendar", exactly like the MaterialDown accruals.
+-- "simulation", exactly like the MaterialDown accruals. A Time Guard that gives up
+-- a period it was switched off for gives up only money classes (calendar, usage,
+-- event); a walked cell must still fade, so this is state, not money. A Time Guard
+-- without the class files it as calendar, which is the old behaviour.
 SoilScoutingBridge.PRIORITY_AGE = 5
 
 local function getTimeGuard()
@@ -56,7 +59,7 @@ function SoilScoutingBridge.registerAccruals(spatialScouting)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilScoutingBridge.ACCRUAL_AGE, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilScoutingBridge.PRIORITY_AGE,
             onSettle          = function(ctx)
