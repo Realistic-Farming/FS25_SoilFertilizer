@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus de labour" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Activer/désactiver les effets du labour sur la fertilité du sol (amélioration de l'azote et de la matière organique)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporation des résidus" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Activer/désactiver la libération de nutriments issus des résidus de culture travaillés dans le sol (cultivateurs, charrues, strip-till, semis direct)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Activer/désactiver la matière organique des résidus de culture que les outils de travail du sol et les semoirs directs incorporent au sol. Les chaumes l'ajoutent une seule fois, au premier passage, sans N, P ni K. Un couvert végétal ou un engrais vert incorporé ajoute aussi N, P et K. Désactivé, les cultivateurs ne causent pas non plus de perte de matière organique." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pression des mauvaises herbes" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Activer/désactiver la croissance dynamique des mauvaises herbes et leur impact sur le rendement" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pression des ravageurs" eh="18a7c2be" />
@@ -664,7 +664,7 @@
     <e k="sf_desc_seasonalEffects" v="Changements du sol liés aux saisons" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="La pluie provoque le lessivage des nutriments" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus de labour pour la récupération du sol" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Le travail du sol libère les nutriments des résidus" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Le travail du sol incorpore les chaumes en matière organique, une seule fois" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Suivre et pénaliser la propagation des mauvaises herbes" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Suivre les infestations de ravageurs" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Suivre les maladies fongiques des cultures" eh="0858395f" />

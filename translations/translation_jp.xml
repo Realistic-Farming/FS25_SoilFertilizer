@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="耕耘ボーナス" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="土壌肥沃度に対する耕耘のメリット（窒素と有機物の改善）を有効/無効にします" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="残渣のすき込み" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="耕耘器具（カルチベーター、プラウ、ストリップティル、直送ドリル）によって土壌に練り込まれた作物残渣からの養分放出を有効/無効にします" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="耕耘器具と直播機が土壌にすき込む作物残渣からの有機物を有効/無効にします。刈り株は最初の作業で一度だけ、N、P、Kなしで有機物を加えます。すき込んだカバークロップや緑肥はN、P、Kも加えます。オフにすると、カルチベーターによる有機物の損失も起きません。" eh="51b40325" />
     <e k="sf_weed_pressure_short" v="雑草圧" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="動的な雑草の成長と収量への影響を有効/無効にします" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="害虫圧" eh="18a7c2be" />
@@ -660,7 +660,7 @@
     <e k="sf_desc_seasonalEffects" v="季節による土壌の変化" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="雨による養分の流出" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="土壌回復に対する耕耘ボーナス" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="耕耘による残渣からの養分放出" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="耕耘で刈り株を有機物として一度すき込む" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="雑草の広がりを追跡し、収量に反映させます" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="害虫の発生を追跡します" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="菌類による作物の病害を追跡します" eh="0858395f" />

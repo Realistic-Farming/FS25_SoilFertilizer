@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Pløyebonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Aktiver/deaktiver fordeler ved pløying for jordfruktbarhet (forbedret nitrogen og organisk materiale)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Innforming av planterester" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Aktiver/deaktiver næringsstofffrigjøring fra planterester som er arbeidet inn i jorda med jordbearbeidingsverktøy (kultivatorer, ploger, strip-till, direktesåmaskiner)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Aktiver/deaktiver organisk materiale fra planterester som jordbearbeidingsredskaper og direktesåmaskiner arbeider inn i jorda. Stubb legger det til én gang, ved første kjøring, uten N, P eller K. En innarbeidet fangvekst eller grønngjødsel legger også til N, P og K. Når den er av, gir heller ikke kultivatorer tap av organisk materiale." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Ugresstrykk" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Aktiver/deaktiver dynamisk ugressvekst og avlingspåvirkning" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Skadedyrtrykk" eh="18a7c2be" />
@@ -662,7 +662,7 @@
     <e k="sf_desc_seasonalEffects" v="Sesongdrevne jordendringer" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Regn forårsaker utvasking av næringsstoffer" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Pløyebonus for jordgjenoppretting" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Jordbearbeiding frigjør næringsstoffer fra rester" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Jordbearbeiding arbeider inn stubb som organisk materiale, én gang" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Spor og straff ugressspredning" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Spor angrep av skadedyr" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Spor soppsykdommer på avlinger" eh="0858395f" />
