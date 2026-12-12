@@ -360,6 +360,7 @@ Open the developer console with **`~`** and type `soilfertility` for the full li
 | `SoilFieldForecast` | `<fieldId>` | Yield forecast and treatment recommendations for one field |
 | `SoilListFields` | - | List all tracked fields with current soil values |
 | `SoilShowSettings` | - | Print current settings to log |
+| `soilStatus` | - | Read-only mod status: mode, role, enabled, settings and the frozen-ground line. Works on a server, a client and in single player |
 | `SoilResetSettings` | - | Reset everything to defaults |
 | `SoilSaveData` | - | Force-save soil state now |
 | `SoilDebug` | - | Toggle verbose debug logging |
