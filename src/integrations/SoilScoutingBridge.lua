@@ -37,6 +37,14 @@ local function getTimeGuard()
     return (g_currentMission ~= nil and g_currentMission.timeGuard) or nil
 end
 
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+function SoilScoutingBridge.modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 --- Register the aging accrual. Server only (the mask is server-authoritative).
 --- firstPeriodPolicy = "skip": the scheduler's silent default is "prorate",
 --- which would retroactively age cells the mod happened to load in with.
@@ -60,6 +68,7 @@ function SoilScoutingBridge.registerAccruals(spatialScouting)
             firstPeriodPolicy = "skip",
             priority          = SoilScoutingBridge.PRIORITY_AGE,
             onSettle          = function(ctx)
+                if SoilScoutingBridge.modSwitchedOff() then return end
                 spatialScouting:age(ctx and tonumber(ctx.monotonicDay))
             end,
         })
@@ -158,7 +167,12 @@ function SoilScoutingBridge.saveFallback(spatialScouting)
     local xmlFile
     local ok, err = pcall(function()
         xmlFile = createXMLFile("sfSpatialScouting", path, "spatialScouting")
-        if xmlFile == nil or xmlFile == 0 then xmlFile = nil; return end
+        -- createXMLFile returns 0 when it cannot create the file, and 0 is true in Lua.
+        if xmlFile == nil or xmlFile == 0 then
+            xmlFile = nil
+            SoilLogger.warning("[SpatialScouting] fallback save: could not create %s", path)
+            return
+        end
         setXMLInt(xmlFile, "spatialScouting#schema", state.schema or 1)
         setXMLInt(xmlFile, "spatialScouting#ageLimitDays", state.ageLimitDays or SpatialScouting.AGE_DAYS)
         local i = 0
@@ -197,7 +211,12 @@ function SoilScoutingBridge.loadFallback(spatialScouting)
     local xmlFile
     local ok, err = pcall(function()
         xmlFile = loadXMLFile("sfSpatialScouting", path)
-        if xmlFile == nil or xmlFile == 0 then xmlFile = nil; return end
+        -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+        if xmlFile == nil or xmlFile == 0 then
+            xmlFile = nil
+            SoilLogger.warning("[SpatialScouting] fallback load: %s could not be read", path)
+            return
+        end
         local age = getXMLInt(xmlFile, "spatialScouting#ageLimitDays")
         local masks = {}
         local i = 0
@@ -402,7 +421,7 @@ function SoilScoutingBridge.sendFarmDelta(spatialScouting, farmId, changedList)
         total = total + #slice
         i = i + per
     end
-    SoilLogger.info("SF22_MASK_DELTA_SENT farm=%d entries=%d remotes=%d", farmId, total, #conns)
+    SoilLogger.debug("SF22_MASK_DELTA_SENT farm=%d entries=%d remotes=%d", farmId, total, #conns)
 end
 
 -- ── Client-side apply (client only) ───────────────────────

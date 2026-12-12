@@ -22,11 +22,15 @@
 -- With AUTO off, or a product without N/P/K, every hook delegates and nothing changes.
 --
 -- MECHANISM NOTE (declared in the PR): one carrier cell is about 2 m and one
--- cycle moves the boom a few centimetres, so a single cycle's swept quad rarely
--- holds a whole carrier pixel. The anchor is HELD until the quad closes at least
--- one pixel; the held cycles quote zero litres while native paint continues, and
--- the closing cycle doses exactly the closed pixels with the capacity the machine
--- measured over that same travel. A refusal before closure clears the held region.
+-- cycle moves the boom a few centimetres. A pixel belongs to the swept quad when
+-- its CENTRE lies inside it (TA:footprintCells), as the manual pass writer decides
+-- it (#1125, SF-2m). The anchor is HELD until the quad holds at least one such
+-- centre; the held cycles quote zero litres while native paint continues, and the
+-- closing cycle doses exactly those pixels with the capacity the machine measured
+-- over that same travel. Successive quads share an edge, so a pass doses each of
+-- its pixels once. The engine is never asked to fill the quad itself: each pixel
+-- is read and written through a square inside it. A refusal before closure clears
+-- the held region.
 -- =========================================================
 
 TargetApplication = TargetApplication or {}
@@ -37,10 +41,10 @@ local F = TargetFootprint
 
 TA.RESULT_INTERVAL_MS = 500     -- presentation cadence, not an economic clock
 TA.RESULT_EXPIRY_MS   = 1000    -- two missed intervals while active
-TA.MIN_TRAVEL         = 0.05    -- metres of forward movement that count as a sweep
 TA.WIDTH_TOLERANCE    = 0.05    -- a width change beyond 5 % re-primes
 TA.REMOVAL_TOLERANCE  = 1e-4    -- litres: a removal shorter than this is short
 TA.AI_MESSAGE_NAME    = "SOIL_TARGET_BOUNDARY"
+TA.AI_BARE_MESSAGE_NAME = "SOIL_TARGET_BARE_GROUND"
 TA.CELL_CACHE_LIMIT   = 20000   -- classified cells kept per vehicle across closures
 
 -- Reasons that never count toward the helper's no-progress stop (section 3).
@@ -72,13 +76,24 @@ function TA.new(soilSystem)
     self.lastPauseByField = {}   -- fieldId -> { result, at, fieldCrop }: display only (PDA), never saved
     self.epochCounter = 0
     self.aiMessageClass = nil
+    self.aiBareMessageClass = nil
     return self
 end
 
 -- ── mode ───────────────────────────────────────────────────────────
 
+--- A planter, drill or cultivator that also fertilizes. AUTO does not take these: it has no
+--- target for them (no sowability witness, no crop under a cultivator), so they run on the
+--- tractor's rate step, as with AUTO off (with AUTO on, updateAutoRates still picks that
+--- step from the field while the player sits in the tractor). A refused AUTO cycle is not an
+--- option: it writes sprayFillLevel 0, which Courseplay reads as an empty tank and stops
+--- the job.
+function TA.isGroundTool(sprayer)
+    return sprayer.spec_sowingMachine ~= nil or sprayer.spec_cultivator ~= nil
+end
+
 function TA:isTargetMode(sprayer)
-    if g_server == nil or sprayer == nil or not sprayer.isServer then return false end
+    if g_server == nil or sprayer == nil or not sprayer.isServer or TA.isGroundTool(sprayer) then return false end
     local sfm = g_SoilFertilityManager
     local settings = sfm and sfm.settings
     if settings == nil or settings.enabled == false or settings.autoRateControl == false then return false end
@@ -105,6 +120,7 @@ function TA:activate(st)
     st.hold = nil
     st.guard = { key = nil, blocked = false }
     st.result = nil
+    st.outcome, st.shownState, st.perMin, st.heldMs = nil, nil, nil, 0
 end
 
 function TA:deactivate(st)
@@ -347,12 +363,7 @@ end
 
 --- Refusals that follow from the actor class, before anything is read.
 function TA:classRefusal(sprayer)
-    if sprayer.spec_cultivator ~= nil then return C.REASON.CULTIVATION_NO_TARGET, C.STATE.INACTIVE end
     if hasHoseContract(sprayer) then return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE end
-    -- A fertilizing seeder may target only with a whole-area sowability witness,
-    -- which this build does not construct: target fertilizer is withheld and the
-    -- seeding itself carries on.
-    if sprayer.spec_sowingMachine ~= nil then return C.REASON.SOWABILITY_UNKNOWN, C.STATE.UNDETERMINED end
     if not self:usageSlotOwned(sprayer) then
         -- a later occupant wraps the owned slot: its quantity semantics are unproved
         return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE
@@ -495,17 +506,43 @@ function TA:cropKeyForDesc(desc)
         SoilConstants.PERENNIAL_FORAGE_NAMES, SoilConstants.SF73_CROP_ALIASES)
 end
 
---- The strict carrier read over the swept quad: every pixel of all three layers
---- written, the same count on each. nil counts mean the polygon read refused.
-function TA:strictRead(verts)
+--- The carrier pixels of a swept quad: those whose centre lies inside it, each as a
+--- square well inside its pixel (PositionalPH.CELL_HALF). A square inside one pixel
+--- selects that pixel whether the engine fills a region by pixel centre or by touch.
+--- The quad itself is a few centimetres deep: filled by touch it would select every
+--- pixel it overlaps. Which rule the engine uses is documented nowhere.
+---@return table|nil cells  array of vertex arrays; nil when the grid is unknown
+function TA:footprintCells(verts)
     local vm = self.soilSystem and self.soilSystem.valueMaps
-    if vm == nil or type(vm.readPolygonStrict) ~= "function" then return nil end
+    local grain = vm ~= nil and type(vm.getGrainMetres) == "function" and vm:getGrainMetres() or nil
+    if grain == nil or grain <= 0 or PositionalPH == nil then return nil end
+    local h = grain * PositionalPH.CELL_HALF
+    local cells = {}
+    for _, c in ipairs(PositionalPH.centresInQuad(verts, grain, vm.terrainSize)) do
+        cells[#cells + 1] = {
+            { x = c.x - h, z = c.z - h }, { x = c.x + h, z = c.z - h },
+            { x = c.x + h, z = c.z + h }, { x = c.x - h, z = c.z + h },
+        }
+    end
+    return cells
+end
+
+--- The strict carrier read over the footprint's pixels: every pixel of all three
+--- layers written, the same count on each. nil means a read refused, or a square did
+--- not select exactly its own pixel.
+function TA:strictRead(cells)
+    local vm = self.soilSystem and self.soilSystem.valueMaps
+    if cells == nil or vm == nil or type(vm.readPolygonStrict) ~= "function" then return nil end
     local out = {}
     for _, n in ipairs(C.NUTRIENTS) do
         local key = C.LAYER_KEY[n]
-        local sum, written, total = vm:readPolygonStrict(key, verts)
-        if sum == nil then return nil end
-        out[n] = { rawSum = sum, written = written, total = total, key = key }
+        local rawSum, written = 0, 0
+        for _, cell in ipairs(cells) do
+            local sum, count, total = vm:readPolygonStrict(key, cell)
+            if sum == nil or total ~= 1 then return nil end
+            rawSum, written = rawSum + sum, written + count
+        end
+        out[n] = { rawSum = rawSum, written = written, total = #cells, key = key }
     end
     return out
 end
@@ -570,15 +607,17 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
         return refusedPlan(fillTypeIndex, C.STATE.INACTIVE, {}, { clearAnchor = true, nativeInactive = true })
     end
 
-    -- Priming: the first valid line is observed only. A product or width change,
-    -- a teleport or no forward movement re-primes rather than bridging ground.
+    -- Priming: the first valid line is observed only. A product or width change or
+    -- a teleport re-primes rather than bridging ground. A cycle that moved the boom
+    -- only a little keeps the anchor: it closes no pixel yet. Re-priming there left a
+    -- machine that moves a few centimetres a cycle with no dose at all.
     local hold = st.hold
     local reprime = hold == nil or hold.fillType ~= fillTypeIndex or hold.areaKey ~= geometry.areaKey
         or math.abs(geometry.width - hold.width) > TA.WIDTH_TOLERANCE * math.max(hold.width, 0.01)
     local verts, travel, quadArea
     if not reprime then
         verts, travel, quadArea = F.sweptQuad(hold.anchor, geometry.line)
-        if travel < TA.MIN_TRAVEL or travel > geometry.width * 3 then reprime = true end
+        if travel > geometry.width * 3 then reprime = true end
     end
 
     -- The witness over every native paint polygon (where native would paint this
@@ -618,9 +657,10 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
 
     -- The strict carrier footprint; raw-zero cells on accepted ground take the
     -- field's frozen baseline, then the read runs again. Never the block fallback.
-    local read = self:strictRead(verts)
+    local cells = self:footprintCells(verts)
+    local read = self:strictRead(cells)
     if read ~= nil and not readStrict(read) and read.N.total > 0 then
-        if self:initializeRawZero(fieldId, field, verts) then read = self:strictRead(verts) end
+        if self:initializeRawZero(fieldId, field, cells) then read = self:strictRead(cells) end
     end
     if read == nil or not readStrict(read) then
         return refusedPlan(fillTypeIndex, C.STATE.UNDETERMINED, { C.REASON.UNKNOWN_GROUND }, { clearAnchor = true })
@@ -629,7 +669,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local ftName = ft.name
     local supply, sourceMode = self:sourceSupply(sprayer, fillTypeIndex, ftName)
     local basePlan = {
-        fillType = fillTypeIndex, fillTypeName = ftName, geometry = geometry, verts = verts,
+        fillType = fillTypeIndex, fillTypeName = ftName, geometry = geometry, verts = verts, cells = cells,
         -- a build names no crop: stubble is not the target, and there is no planned crop yet
         quadArea = quadArea, travel = travel, fieldId = fieldId,
         fruitIndex = (not build) and verdict.fruitIndex or nil,
@@ -646,7 +686,7 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
 
     local total = read.N.total
     if total <= 0 then
-        -- Not doseable yet: the quad holds no whole carrier pixel. Hold the anchor,
+        -- Not doseable yet: the quad holds no carrier pixel centre. Hold the anchor,
         -- spend nothing; native paint continues on ground the closing cycle pays for.
         basePlan.hold = true
         basePlan.quote = 0
@@ -909,10 +949,16 @@ function TA:enforceStart(sprayer, dt)
     end
     if plan.nonTarget then return false end
     cycle.committed = plan
+    local st = self.states[sprayer]
+    local heldMs = (st.heldMs or 0) + ((dt ~= nil and dt > 0) and dt or 0)
     if plan.dose then
         local usage = (cycle.external ~= nil) and cycle.external.litres or plan.quote
         wap.usage = usage
-        wap.usagePerMin = (dt ~= nil and dt > 0) and (usage / dt * 60000) or 0
+        -- the machine's L/min display: this closure's litres per square metre times the
+        -- ground swept a minute since the anchor, not one pixel row's litres in one tick
+        local share = (plan.quadArea or 0) / (plan.pixels * plan.grain * plan.grain)
+        wap.usagePerMin = heldMs > 0 and (usage * share / heldMs * 60000) or 0
+        st.perMin, st.heldMs = wap.usagePerMin, 0
         -- The tank level as native drains it, for the record: the applied delta is
         -- the measure, and this is only read if the drain token never reported one.
         local sv = wap.sprayVehicle
@@ -924,7 +970,8 @@ function TA:enforceStart(sprayer, dt)
         end
     elseif plan.hold then
         wap.usage = 0
-        wap.usagePerMin = 0
+        wap.usagePerMin = st.perMin or 0
+        st.heldMs = heldMs
         if plan.supply ~= nil and plan.supply <= 0 then
             wap.sprayFillLevel = 0
         elseif (wap.sprayFillLevel or 0) <= 0 then
@@ -936,6 +983,7 @@ function TA:enforceStart(sprayer, dt)
         wap.usage = 0
         wap.usagePerMin = 0
         wap.sprayFillLevel = 0
+        st.perMin, st.heldMs = nil, 0
     end
     return true
 end
@@ -988,7 +1036,8 @@ end
 
 -- ── the frozen polygon writer ───────────────────────────────────────────────
 
---- Saturate the ORIGINAL overflow cohort first (setPolygonWhere must succeed), then
+--- Over each footprint pixel's square:
+--- saturate the ORIGINAL overflow cohort first (setPolygonWhere must succeed), then
 --- add only the ORIGINAL safe interior band (applyRawDeltaToPolygonBand must return
 --- non-nil). Negative deltas mirror at the floor. Raw zero is never touched. The
 --- useful quantized delta is reported apart from the requested one: nothing banks.
@@ -1008,21 +1057,24 @@ function TA:writeFootprint(plan, litres)
             rec.raw = raw
             if raw ~= 0 then
                 local key = C.LAYER_KEY[n]
-                local ok
-                if raw > 0 then
-                    ok = vm:setPolygonWhere(key, plan.verts, 255, 256 - raw, 255) == true
-                    if ok then ok = vm:applyRawDeltaToPolygonBand(key, plan.verts, raw, 1, 255 - raw) ~= nil end
-                else
-                    local mag = -raw
-                    ok = vm:setPolygonWhere(key, plan.verts, 1, 1, mag) == true
-                    if ok then ok = vm:applyRawDeltaToPolygonBand(key, plan.verts, raw, 1 + mag, 255) ~= nil end
+                for _, cell in ipairs(plan.cells) do
+                    local ok
+                    if raw > 0 then
+                        ok = vm:setPolygonWhere(key, cell, 255, 256 - raw, 255) == true
+                        if ok then ok = vm:applyRawDeltaToPolygonBand(key, cell, raw, 1, 255 - raw) ~= nil end
+                    else
+                        local mag = -raw
+                        ok = vm:setPolygonWhere(key, cell, 1, 1, mag) == true
+                        if ok then ok = vm:applyRawDeltaToPolygonBand(key, cell, raw, 1 + mag, 255) ~= nil end
+                    end
+                    if not ok then
+                        rec.ok, anyFail = false, true
+                        break
+                    end
                 end
-                rec.ok = ok
-                if ok then
+                if rec.ok then
                     rec.useful = raw * step
                     anyOk = true
-                else
-                    anyFail = true
                 end
             end
         end
@@ -1336,6 +1388,12 @@ end
 
 SoilTargetBoundaryAIMessage = SoilTargetBoundaryAIMessage or {}
 local SoilTargetBoundaryAIMessage_mt = nil
+-- The stop on ground with no crop has its own class: AIJobStopEvent sends the class index,
+-- so each peer builds the text from the class, and an instance field would not travel.
+-- Its helpers are TA fields, not file-level locals: the test runner joins sources into one
+-- Lua chunk, which is at the 200 local limit (the main chunk).
+SoilTargetBareGroundAIMessage = SoilTargetBareGroundAIMessage or {}
+TA.bareGroundMt = nil
 
 --- The class metatable, made once AIMessage exists (the engine's own shape,
 --- AIMessageErrorUnknown.lua:1-6: Class(child, AIMessage), new through AIMessage.new).
@@ -1356,33 +1414,64 @@ function SoilTargetBoundaryAIMessage:getI18NText()
     return g_i18n:getText("sf_target_ai_boundary")
 end
 
+function TA.bareGroundMessageMt()
+    if TA.bareGroundMt == nil and AIMessage ~= nil then
+        TA.bareGroundMt = Class(SoilTargetBareGroundAIMessage, AIMessage)
+    end
+    return TA.bareGroundMt
+end
+
+function SoilTargetBareGroundAIMessage.new(customMt)
+    local mt = customMt or TA.bareGroundMessageMt()
+    if AIMessage == nil or mt == nil then return nil end
+    return AIMessage.new(mt)
+end
+
+function SoilTargetBareGroundAIMessage:getI18NText()
+    return g_i18n:getText("sf_target_ai_bare_ground")
+end
+
+--- True when the reason a player surface names for this refusal is bare ground, so the
+--- stop says "unplanted ground" only when that is the reason that applies.
+function TA.stopsOnBareGround(plan)
+    return plan ~= nil and C.primaryReason({ reasons = plan.reasons }) == C.REASON.BARE_GROUND
+end
+
 --- Register the Soil boundary message class on THIS peer. Called on every peer
 --- after the mission's AIMessageManager:loadMapData, in the same place each time,
---- because AIJobStopEvent sends the class index (AIMessageManager.lua:76-107).
+--- because AIJobStopEvent sends the class index (AIMessageManager.lua:106, AIJobStopEvent.lua:52-56).
 function TA:registerAIMessage()
     self.aiMessageClass = nil
+    self.aiBareMessageClass = nil
     local mgr = g_currentMission and g_currentMission.aiMessageManager
     if mgr == nil or type(mgr.registerMessage) ~= "function" or boundaryMessageMt() == nil then return false end
-    if type(mgr.getMessageIndex) == "function" then
-        local okIdx, idx = pcall(mgr.getMessageIndex, mgr, SoilTargetBoundaryAIMessage.new())
-        if okIdx and idx ~= nil then
-            self.aiMessageClass = SoilTargetBoundaryAIMessage
-            return true
+    local function register(name, class)
+        if type(mgr.getMessageIndex) == "function" then
+            local okIdx, idx = pcall(mgr.getMessageIndex, mgr, class.new())
+            if okIdx and idx ~= nil then return true end
         end
+        local ok, entry = pcall(mgr.registerMessage, mgr, name, class)
+        return ok and entry ~= nil
     end
-    local ok, entry = pcall(mgr.registerMessage, mgr, TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage)
-    if ok and entry ~= nil then
-        self.aiMessageClass = SoilTargetBoundaryAIMessage
-        return true
+    if not register(TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage) then return false end
+    self.aiMessageClass = SoilTargetBoundaryAIMessage
+    -- the second class follows the first on every peer, in this order (the index is on the wire)
+    if TA.bareGroundMessageMt() ~= nil and register(TA.AI_BARE_MESSAGE_NAME, SoilTargetBareGroundAIMessage) then
+        self.aiBareMessageClass = SoilTargetBareGroundAIMessage
+    else
+        logDebug("[SF-1207] the bare ground stop message did not register; a stop on bare ground shows the general line")
     end
-    return false
+    return true
 end
 
 function TA:stopHelper(sprayer, plan)
     local root = sprayer.rootVehicle or sprayer
     if root == nil or type(root.stopCurrentAIJob) ~= "function" then return end
     local message
-    if self.aiMessageClass ~= nil then
+    local bare = TA.stopsOnBareGround(plan)
+    if bare and self.aiBareMessageClass ~= nil then
+        message = self.aiBareMessageClass.new()
+    elseif self.aiMessageClass ~= nil then
         message = self.aiMessageClass.new()
     elseif AIMessageErrorUnknown ~= nil then
         -- registration failed: the native registered class, and the host reason shown
@@ -1390,7 +1479,8 @@ function TA:stopHelper(sprayer, plan)
         local ss = self.soilSystem
         if ss ~= nil and type(ss.showNotification) == "function" then
             pcall(function()
-                ss:showNotification(g_i18n:getText("sf_target_failed_title"), g_i18n:getText("sf_target_ai_boundary_host"))
+                ss:showNotification(g_i18n:getText("sf_target_failed_title"),
+                    g_i18n:getText(bare and "sf_target_ai_bare_ground_host" or "sf_target_ai_boundary_host"))
             end)
         end
     end
@@ -1451,7 +1541,14 @@ function TA:setResult(st, plan, cls)
     r.sequence = nextSeq
     r.epoch = st.epoch
     local failed = st.result ~= nil and st.result.doseState == C.STATE.APPLICATION_FAILED
-    local changed = st.result == nil or st.result.doseState ~= r.doseState
+    -- A hold between two pixel rows says nothing new: it forces no send, and clients go
+    -- on getting the last outcome at the usual cadence (publish).
+    local held = C.isHold(r)
+    local changed = st.result == nil or (not held and st.shownState ~= r.doseState)
+    if not held then
+        st.shownState = r.doseState
+        st.outcome = C.isOutcome(r) and r or nil
+    end
     local prev = st.result
     st.result = r
     self:noteFieldOutcome(r)   -- remembered only when it is a footprint outcome (the writer's own test)
@@ -1474,8 +1571,13 @@ function TA:publish(st, force)
     if not multiplayer or SoilApplicationTargetResultEvent == nil or NetworkUtil == nil then return end
     local ok, netId = pcall(NetworkUtil.getObjectId, st.vehicle)
     if not ok or netId == nil then return end
+    local send = st.result
+    if st.outcome ~= nil and st.outcome.epoch == send.epoch and C.isHold(send) then
+        send = C.copy(st.outcome)
+        send.sequence, send.active = st.result.sequence, st.result.active
+    end
     pcall(function()
-        g_server:broadcastEvent(SoilApplicationTargetResultEvent.new(netId, st.result))
+        g_server:broadcastEvent(SoilApplicationTargetResultEvent.new(netId, send))
     end)
 end
 
@@ -1683,7 +1785,7 @@ end
 
 --- Initialize only raw-zero N/P/K cells of an accepted footprint from the field's
 --- frozen baseline. Written pixels outrank it.
-function TA:initializeRawZero(fieldId, field, verts)
+function TA:initializeRawZero(fieldId, field, cells)
     if field == nil then return false end
     if not validBaseline(field._sf73Baseline) then TA.freezeBaseline(field) end
     local b = field._sf73Baseline
@@ -1693,7 +1795,9 @@ function TA:initializeRawZero(fieldId, field, verts)
     for _, n in ipairs(C.NUTRIENTS) do
         local key = C.LAYER_KEY[n]
         local raw = vm:encodeForLayer(key, b[n])
-        if raw == nil or not vm:setPolygonWhere(key, verts, raw, 0, 0) then all = false end
+        for _, cell in ipairs(cells) do
+            if raw == nil or not vm:setPolygonWhere(key, cell, raw, 0, 0) then all = false break end
+        end
     end
     return all
 end
