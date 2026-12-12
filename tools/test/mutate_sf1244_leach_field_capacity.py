@@ -24,14 +24,10 @@ MUTATIONS = [
  ("M11-gate-margin", SF, [("if moisture and moisture > fieldThreshold then", "if moisture and moisture > fieldThreshold + 0.05 then", 1)], "the gate needs 0.05 above field capacity"),
  ("M12-gate-saturation-only", SF, [("if moisture and moisture > fieldThreshold then", "if moisture and moisture >= 1.0 then", 1)], "the gate opens only at saturation"),
  ("M13-fc-offset", SF, [("fieldThreshold = w.fieldCapacity\n", "fieldThreshold = w.fieldCapacity - 0.05\n", 1)], "the start sits 0.05 below field capacity"),
- ("M14-read-on-filled-day", SF, [("                    if ok and type(m) == \"number\" then moisture = m end\n                    -- #1244", "                    if ok and type(m) == \"number\" then moisture = m end\n                    -- #1244", 1)], "placeholder replaced below"),
- ("M15-no-pcall", SF, [("local okw, w = pcall(csMgr.getFieldWater, csMgr, fieldId)", "local okw, w = true, csMgr.getFieldWater(csMgr, fieldId)", 1)], "a raising getFieldWater is not caught"),
- ("M16-rain-day-gated", SF, [("        if rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD then", "        if false then", 0)], "placeholder replaced below"),
+ ("M14-no-pcall", SF, [("local okw, w = pcall(csMgr.getFieldWater, csMgr, fieldId)", "local okw, w = true, csMgr.getFieldWater(csMgr, fieldId)", 1)], "a raising getFieldWater is not caught"),
 ]
-# drop the two placeholders (kept out of the list on purpose)
-MUTATIONS = [m for m in MUTATIONS if m[0] not in ("M14-read-on-filled-day", "M16-rain-day-gated")]
-MUTATIONS.append(("M14-amplifier-below-fc-dropped", SF, [("scsMoistureMult = 1.0 + moisture * rain.MOISTURE_LEACH_GAIN * omBuffer", "scsMoistureMult = 1.0 + math.max(0, moisture - fieldThreshold) * rain.MOISTURE_LEACH_GAIN * omBuffer", 1)], "the rain-day amplifier is cut below field capacity (decision D3 keeps it)"))
-MUTATIONS.append(("M15b-scale-040-to-1", SF, [("* rain.IRRIGATION_LEACH_SCALE\n                    if irrigDrive > drive then drive = irrigDrive end\n                end\n            else", "\n                    if irrigDrive > drive then drive = irrigDrive end\n                end\n            else", 1)], "the 0.40 scale is dropped on the level path"))
+MUTATIONS.append(("M15-amplifier-below-fc-dropped", SF, [("scsMoistureMult = 1.0 + moisture * rain.MOISTURE_LEACH_GAIN * omBuffer", "scsMoistureMult = 1.0 + math.max(0, moisture - fieldThreshold) * rain.MOISTURE_LEACH_GAIN * omBuffer", 1)], "the rain-day amplifier is cut below field capacity (decision D3 keeps it)"))
+MUTATIONS.append(("M16-scale-040-dropped", SF, [("* rain.IRRIGATION_LEACH_SCALE\n                    if irrigDrive > drive then drive = irrigDrive end\n                end\n            else", "\n                    if irrigDrive > drive then drive = irrigDrive end\n                end\n            else", 1)], "the 0.40 scale is dropped on the level path"))
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def read(rel):

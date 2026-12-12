@@ -576,4 +576,4 @@
 - [x] `applyRainEffects` reads `getFieldWater(fieldId).fieldCapacity` once per field on a real day; `RAIN.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT` (0.8) when the read gives nothing; 0.55 when Seasonal Crop Stress has no `getFieldWater`.
 - [x] Bar `SF-1244-leach_field_capacity_entry_test.lua` and 16 hand mutants, all killed.
 - [~] In game (owed): the TESTING row for this PR.
-- [ ] Known gaps, not part of this change: `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).
+- [ ] Known gaps, not part of this change: the rain-day amplifier (kept by D3) reads the millimetre moisture; `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).
