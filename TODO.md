@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The no-rain leach starts at field capacity on the millimetre scale (2026-12-12, #1244)
+- [x] `applyRainEffects` reads `getFieldWater(fieldId).fieldCapacity` once per field on a real day; `RAIN.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT` (0.8) when the read gives nothing; 0.55 when Seasonal Crop Stress has no `getFieldWater`.
+- [x] Bar `SF-1244-leach_field_capacity_entry_test.lua` and 16 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).

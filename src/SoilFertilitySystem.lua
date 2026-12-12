@@ -6023,6 +6023,7 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
             -- not double-counted. Both pcall-wrapped, neutral when SCS absent/errors.
             local moisture = nil     -- SCS moisture level, used only on a REAL day
             local irrigRate = nil    -- SCS irrigation-only rate, used only on a FILLED day
+            local fieldThreshold = moistThreshold  -- where the no-rain leach starts for this field
             if csMgr then
                 if filledDay then
                     local ok, r = pcall(csMgr.getIrrigationRate, csMgr, fieldId)
@@ -6030,6 +6031,19 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
                 else
                     local ok, m = pcall(csMgr.getMoisture, csMgr, fieldId)
                     if ok and type(m) == "number" then moisture = m end
+                    -- #1244: an SCS that publishes getFieldWater is on the millimetre scale (0 =
+                    -- wilting point, field capacity 0.8, 1 = saturation, the detection #1245 uses).
+                    -- Water at or below field capacity does not drain, so the no-rain leach starts
+                    -- there. Presence alone decides the scale: a getFieldWater that raises or
+                    -- answers nothing usable reads as SCS's own field capacity. An older SCS keeps 0.55.
+                    if moisture ~= nil and type(csMgr.getFieldWater) == "function" then
+                        fieldThreshold = rain.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT
+                        local okw, w = pcall(csMgr.getFieldWater, csMgr, fieldId)
+                        if okw and type(w) == "table" and type(w.fieldCapacity) == "number"
+                           and w.fieldCapacity > 0 and w.fieldCapacity < 1 then
+                            fieldThreshold = w.fieldCapacity
+                        end
+                    end
                 end
             end
 
@@ -6039,8 +6053,8 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
             -- units match. Irrigation is scaled gentler than rain (IRRIGATION_LEACH_SCALE).
             local drive = rainScale
             if not filledDay then
-                if moisture and moisture > moistThreshold then
-                    local irrigDrive = ((moisture - moistThreshold) / (1.0 - moistThreshold)) * rain.IRRIGATION_LEACH_SCALE
+                if moisture and moisture > fieldThreshold then
+                    local irrigDrive = ((moisture - fieldThreshold) / (1.0 - fieldThreshold)) * rain.IRRIGATION_LEACH_SCALE
                     if irrigDrive > drive then drive = irrigDrive end
                 end
             else
