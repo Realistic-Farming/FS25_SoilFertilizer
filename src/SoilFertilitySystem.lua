@@ -8708,6 +8708,17 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     -- liveFruitTypeIndex: set when a live crop is detected; used to match the harvest freeze.
     -- liveGrowthState: growth state of the live crop, for the amendment-burn-risk check (#684).
     local liveFruitTypeIndex, liveGrowthState, cropName = self:_readLiveCrop(fieldId)
+    -- The fruit at the centre is cut or withered: AUTO reads it as no crop (#1227).
+    -- Stubble AUTO builds on: a supported arable crop, cut or withered. A cut
+    -- perennial or unsupported crop is not buildable there, so it keeps its row.
+    local onStubble = false
+    if liveFruitTypeIndex ~= nil then
+        local fruitDesc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(liveFruitTypeIndex)
+        onStubble = fruitDesc ~= nil and TargetFootprint ~= nil and TargetFootprint.isLivingCrop ~= nil
+            and self.targetApplication ~= nil
+            and self.targetApplication:cropKeyForDesc(fruitDesc) ~= nil
+            and not TargetFootprint.isLivingCrop(fruitDesc, liveGrowthState)
+    end
     -- Fall back to the just-seeded crop, then lastCrop, when no live fruit is detected.
     -- sownCrop bridges the window between drilling and the centroid actually carrying the
     -- crop, so a half-finished seeding pass shows the NEW crop instead of the previous one (#661).
@@ -8733,6 +8744,12 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         if targets then
             cropTargets = targets[string.lower(cropName)] or targets.default
         end
+    end
+    -- On stubble show the window AUTO builds to (the default P and K row), not the harvested
+    -- crop's row. AUTO reads cut or withered ground as no crop (TargetFootprint.isLivingCrop,
+    -- called by the witness) and builds to SF73_BARE_BUILD.targets (TargetApplication.lua:660) (#1227).
+    if onStubble and SoilConstants.SF73_BARE_BUILD then
+        cropTargets = SoilConstants.SF73_BARE_BUILD.targets
     end
 
     -- Grass/forage crops return weedFactor=0 from FS25's density map regardless

@@ -572,6 +572,13 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The P and K targets on stubble follow AUTO's build window (part of #1227) (2026-12-09)
+- [x] `SoilFertilitySystem:getFieldInfo`: when the fruit at the field centre is cut or withered (`TargetFootprint.isLivingCrop`, shared with the AUTO witness) and the crop has a target row (`targetApplication:cropKeyForDesc`, the witness's crop key), `cropTargets` is `SF73_BARE_BUILD.targets`. Bar 16/16; development fails 7.
+- [~] In game (owed): potato and wheat stubble on an owned field, then a growing potato; the cyan ticks of the field box and the rate panel.
+- [ ] Open, the rest of #1227: the N line on stubble still shows the default row's N (50) although AUTO never doses N there. Option: leave N out of the stubble targets. Every reader checked handles a missing N; the map tooltip N row would then read "No data: <crop>" (`SoilMapOverlay.lua:1383`).
+- [ ] Open: `getCropNutrientRelationship`'s field report (`TargetApplication:fieldCropKey`, no cut or withered test) still names the harvested crop on stubble (readers: `RfPdaSoilPanel.lua:909`, FarmTablet, DairyCore, SeasonalCropStress).
+- [ ] Open: `SoilMapOverlay.lua:1369` labels the value "Target (<crop>)" while on stubble it is now the build window. FarmTablet (`SoilNutrientApp.lua:345`, `:906`) reads `cropTargets` too, so its targets follow this change.
+- [ ] Open: a tilled field with no fruit still shows the last crop's row (`sownCrop or lastCrop`); the build window shows with the pre-plant build setting off; a crop drilled into stubble shows the build window until the drill reaches the field centre.
 ## The AUTO helper stop on ground with no crop says unplanted ground (#1207) (2026-12-09)
 
 - [x] `TargetApplication.lua`: a second AI message class, `SoilTargetBareGroundAIMessage`, registered after the boundary class; `stopHelper` picks it when the reason a player surface names (`C.primaryReason`) is `BARE_GROUND`. The fallback host notice follows the same choice. Two new keys in all 27 translation files. Bar rows E6.5 to E6.20 and 12 of 12 mutants killed. The helpers are `TA` fields, not file-level locals, because the test runner's joined chunk is at Lua's 200 local limit.

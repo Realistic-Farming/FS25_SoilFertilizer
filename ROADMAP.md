@@ -560,6 +560,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-09: the P and K targets on stubble follow AUTO's build window (part of #1227)
+
+- [x] On cut or withered ground the field info (`getFieldInfo`) now gives `cropTargets` as the default P and K window AUTO builds to, not the harvested crop's row. Before, potato stubble showed a potato K target of 80 points (320 ppm) on the HUD field box and rate panel while AUTO aimed at 39.6 points (about 158 ppm). Now the HUD target is 40 points (160 ppm). A growing crop keeps its own row. The stubble test is the one AUTO uses (`TargetFootprint.isLivingCrop`, moved out of the witness, not copied), and only for a supported arable crop, as AUTO builds only there (a cut grass field keeps its row).
+- [x] Bar: `SF-1227-stubble_hud_target_test.lua` (16 assertions, through the real `getFieldInfo`); development fails 7 of them. Full suite 11238 passed, 3 failed in `om_213_organic_premium_test.lua` (the same 3 fail on development: the local MarketDynamics checkout has no MD-16 files). Ten hand mutants, all killed.
+- [~] Not fixed: the N line on stubble. The build table carries the default row's N (50), so the HUD still shows an N target where AUTO refuses N (wheat stubble with urea).
+- [~] Not proved: in game (a test is written, not run), multiplayer, the HUD drawing itself.
 ## 2026-12-09: the AUTO helper stop on ground with no crop says unplanted ground (#1207)
 
 - [x] When AUTO target mode stops a helper because the ground under the boom has no crop, the message now says "target fertilizer paused on unplanted ground". It said "mixed, denied or unknown ground" for every refusal. A refusal that also carries a higher reason (denied access, unknown ground, mixed field or crop) keeps the general line.
