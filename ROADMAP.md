@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-10: `soilStatus` is a console command
+
+- [x] `soilStatus` was documented in the help text, the test notes and the translated dedicated-server help, but only existed as a global Lua function (`getfenv(0)["soilStatus"]`). Every other Soil command goes through `addConsoleCommand` in `SoilSettingsGUI:registerConsoleCommands`, and the engine console runs only registered commands. `soilStatus` is now registered there and returns the report that `soilStatus()` prints. The text is built once, in `soilStatusText()` in `src/main.lua`. Nothing is added to the report and the command writes nothing. It is not admin-gated, the same as `SoilShowSettings`: it only reads.
+- [x] Bar: `sf_soilstatus_console_test.lua` (13 assertions, from `registerConsoleCommands` through an engine call; development fails 9 of them). 13 hand mutants in `mutate_soilstatus_console.py`, all killed.
+- [~] Not proved: multiplayer client against a dedicated server.
 ## 2026-12-10: the per-square yield capture runs at the growth step, and the forecast shows what the harvest applies (#1206)
 
 - [x] The capture used to queue only when the farmland's region plan was current at the growth step. A daily N, P or K write with no farmland makes every plan stale, and the first steps after a load have none, so on a normal save the capture never ran and the 0.70 to 1.15 limit never applied. Now a farmland whose plan is missing or stale waits, the plan pass is asked to start, and the capture queues the moment the plan is current. A job that a new plan cancels is wanted again. Ground with no crop or no capture square waits for nothing.

@@ -572,6 +572,10 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## 2026-12-10: `soilStatus` is a console command
+- [x] `SoilSettingsGUI:registerConsoleCommands` registers `soilStatus`; `soilStatusText()` in `src/main.lua` builds the report that `soilStatus()` prints. Bar `sf_soilstatus_console_test.lua` (development fails 9 of 13), 13 mutants, all killed.
+- [~] Not proved: multiplayer client against a dedicated server.
+- [ ] Known gap, not part of this change: `soilEnable` and `soilDisable` are also only global functions, and `soilfertility` has both a global and a registered command.
 ## The per-square yield capture runs at the growth step (#1206) (2026-12-10)
 
 - [x] `ZoneYield` keeps a wait list for farmlands whose plan is missing or stale at the step (`_serveWanted`), asks `ViabilityMask:startPass` at most 4 times for a farmland, and queues the capture when the plan is current; a drifted job re-enters the list. `ZoneYield:limitedScalar` limits the field-average value to 0.70 to 1.15 when a capture is in force; the cutter fallback and `getFieldInfo.yieldEfficiency` both use it.
