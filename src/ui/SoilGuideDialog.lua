@@ -176,6 +176,7 @@ SoilGuideDialog.PAGE3 = {
     { t="H", k="sf_guide_p3_21", v="PRE-PLANTING CHECKLIST" },
     { t="B", k="sf_guide_p3_22", v="1. Check N level - depletes every harvest." },
     { t="B", k="sf_guide_p3_23", v="   Apply nitrogen if FAIR or POOR." },
+    { t="B", k="sf_guide_p3_23b", v="   Not for a standing soybean or pea." },
     { t="B", k="sf_guide_p3_24", v="2. Check P and K - change more slowly." },
     { t="B", k="sf_guide_p3_25", v="   Top up if below the fair threshold." },
     { t="B", k="sf_guide_p3_26", v="3. Check pH - lime if acidic, gypsum if alkaline." },
