@@ -9613,9 +9613,10 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 sessionCoverageCells  = {},
                 sessionLastProduct    = nil,
             }
-            -- #738: an old snapshot has no key: the flag stays nil (counts as false).
+            -- #738: the tillage flags; a block saved before they were stored has no key and the flag stays nil.
             if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end
             if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end
+
             -- An old snapshot has no key: the flag stays nil.
             if type(e.historyShiftedThisCycle) == "boolean" then
                 f.historyShiftedThisCycle = e.historyShiftedThisCycle

@@ -55,8 +55,10 @@ do
   T.ok("C2 old block: noTillActive stays nil", f.noTillActive == nil)
   T.near("C3 old block: nitrogen unchanged", f.nitrogen, 30)
   -- a field with neither flag set round-trips to false (the XML route gives false too)
-  local g = roundTrip(base({}))
-  T.eq("C4 unset flags save as false", g.noTillActive, false)
+  local g, gsnap = roundTrip(base({}))
+  T.eq("C4 unset flags save as false", gsnap.fields[1].noTillActive, false)
+  T.eq("C4b unset tilled flag saves as false", gsnap.fields[1].tilledSinceHarvest, false)
+  T.eq("C4c unset flags load as false", g.noTillActive, false)
   -- a junk value in a snapshot is ignored, not stored
   local d2 = newSys()
   d2:applySoilStateTable({ lastUpdateDay = 5, fields = { [3] = { nitrogen = 30, noTillActive = "yes", tilledSinceHarvest = 1 } } })
