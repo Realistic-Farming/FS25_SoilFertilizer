@@ -566,6 +566,20 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1196-crop_target_table_test.lua` (72 assertions; development fails 53). `mutate_sf1196_crop_target_table.py` killed 14 of 14 mutants.
 - [~] Must ship in the same release as the yield change of #1196: alone, today's yield rule still cuts these crops below 50.
 - [~] Not proved: multiplayer.
+## 2026-12-04: rain and irrigation leaching on game time (#1201)
+
+- [x] Rain and irrigation leaching used the real `dt` of the weather hook, so one game hour of the same rain removed 120 times more N, P, K and pH at 1x than at 120x, and almost none during sleep. The leach now uses `dt * getEffectiveTimeScale() / 30`, so a game hour of the same weather removes the same at every speed and during sleep. Paused: no leach. The irrigation pass also runs after one game hour. No new setting.
+- [x] Above 15 days per month each game hour leaches `15 / daysPerPeriod` of that, so a year's rain does not leach more on long months. The irrigation pass takes the same factor, so a crop cycle's total stays even.
+- [x] On the base maps' rain weights and the Normal short-month fill, a year is computed at about 2.9 N points at 1 day per month and 6.4 to 8.0 at 3 to 28 days (no SeasonalCropStress).
+- [x] Bars `sf_leach_game_time_test.lua` (49 assertions) and `sf_leach_month_length_test.lua` (36), through the real `onEnvironmentUpdate`. `mutate_sf_leach_game_time.py`: 23 of 23 mutants killed.
+- [x] In game, automated A/B in single player: N per game hour 1x against 120x was 119.9 (rain) and 121.5 (irrigation) on development, 1.000 and 1.01 with the change; sleep against 120x 0.026, now 1.005; the irrigation pass ran 0 times in 24 slept game hours, now 23; 28 days per month against 1 day, per game hour, 1.000, now 0.536; nothing leached while paused. One slept year at 1 day per month: 0.01 N points on development, 2.7 to 3.2 with the change in three runs (one sample of weather in each run).
+- [x] The maintainers decided this time base on #1201: `dt * getEffectiveTimeScale() / 30`, and `15 / daysPerPeriod` above 15 days per month.
+- [~] Not proved: multiplayer (a client's time scale while the server sleeps), a dedicated server, a played year at more than 1 day per month. Design origin: proposal #1201.
+
+## 2026-12-12: rain and irrigation leaching runs on the server only
+- [x] `environment.update` runs on every machine, so a multiplayer client leached its own copy of the field data (N, P, K, pH) between the server's syncs. `applyRainEffects` now returns when `g_server` is nil, which covers both callers (rain and the SeasonalCropStress irrigation pass). Single player, a listen-server host and a dedicated server have `g_server`, so they leach as before.
+- [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
+- [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
 
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
