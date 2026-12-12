@@ -560,6 +560,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-06: seven crop soil targets follow the extension guides (#1196, target table)
+
+- [x] Potato K 200 ppm on screen (was 320); sugar beet K 160 (was 340), P 24 (was 33) and N 165 (was 195, now the wheat target); soybean, pea and bean K 160 (were 220, 200 and 200). AUTO, the HUD, the treatment screens and the crop-need read for SeasonalCropStress and DairyCore follow them.
+- [x] Bar: `SF-1196-crop_target_table_test.lua` (72 assertions; development fails 53). `mutate_sf1196_crop_target_table.py` killed 14 of 14 mutants.
+- [~] Must ship in the same release as the yield change of #1196: alone, today's yield rule still cuts these crops below 50.
+- [~] Not proved: multiplayer.
 ## 2026-12-04: rain and irrigation leaching on game time (#1201)
 
 - [x] Rain and irrigation leaching used the real `dt` of the weather hook, so one game hour of the same rain removed 120 times more N, P, K and pH at 1x than at 120x, and almost none during sleep. The leach now uses `dt * getEffectiveTimeScale() / 30`, so a game hour of the same weather removes the same at every speed and during sleep. Paused: no leach. The irrigation pass also runs after one game hour. No new setting.

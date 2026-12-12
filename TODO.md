@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Seven crop soil targets follow the extension guides (#1196, target table) (2026-12-06)
+
+- [x] `CROP_NUTRIENT_TARGETS`: potato K {35, 50}; sugarbeet N {35, 55}, P {25, 40}, K {25, 40}; soybean, peas and beans K {25, 40}. The comment above the table gives each source. Bar 72/72, mutants 14/14.
+- [~] Owed: ship with the yield change of #1196 in one release.
+- [ ] Known gaps: a full beet harvest removes more K than the new target, so K clamps at 0 after one harvest (removal scale); beetroot, carrot and parsnip have no row and read `default`.
 ## Rain and irrigation leaching on game time (2026-12-04, #1201)
 - [x] `SoilFertilitySystem:onEnvironmentUpdate`: leach time = `dt * timeScale / LEACH_REFERENCE_SPEED` (30), 0 while paused (`_leachTimeFactor`, `_effectiveTimeScale`). The irrigation window adds leach time each frame and also fires after one game hour. `applyRainEffects` is unchanged.
 - [x] `_leachMonthFactor`: above `LEACH_FULL_DAYS_PER_MONTH` (15) days per month, times `15 / daysPerPeriod`.
