@@ -26,7 +26,7 @@
 --   X  the flag drives every surface here (AC 12): forced true on wheat, forced
 --      false on standing soybean
 --   L  land and farm cases (spec section 5)
---!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/settings/SoilSettingsGUI.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua
+--!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/settings/SoilSettingsGUI.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua
 
 SoilLogger.info = function() end
 SoilLogger.warning = function() end
