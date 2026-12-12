@@ -113,7 +113,7 @@ All three are visible in the HUD and the full Soil Report. Each can be toggled o
 
 | Product | Type | Primary benefit |
 |---|---|---|
-| UAN-32 / UAN-28 | Liquid nitrogen | Highest N/L of liquid sources |
+| UAN-32 / UAN-28 | Liquid nitrogen | Common liquid N; one pass carries about the N of one urea pass |
 | Anhydrous Ammonia | Liquid nitrogen | Maximum N concentration |
 | Starter 10-34-0 | Liquid P | In-furrow high-P starter |
 | Liquid Urea | Liquid N | Dissolved urea for sprayer application |

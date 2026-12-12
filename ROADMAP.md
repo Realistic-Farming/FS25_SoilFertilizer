@@ -560,6 +560,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-08: nitrogen fertilizers use one scale (#1205)
+
+- [x] Urea, AN, AMS, UAN32, UAN28, anhydrous, liquid urea and liquid AMS now give soil N points from the nitrogen they hold: 3 kg of N per hectare for one point. A 1.0x pass of urea, UAN, anhydrous or liquid urea gives about 26 points; AMS and liquid AMS about 12.
+- [x] The 1.0x rates of UAN32 (185 L/ha), UAN28 (215), anhydrous (155), liquid urea (350) and liquid AMS (385) follow. Their shop, helper and bulk prices follow the price for each kg of N: urea's, with the 2025 US retail ratios for UAN and anhydrous; liquid AMS follows dry AMS. Dry urea, AN and AMS keep their rates and prices.
+- [x] Bar: `SF-1205-nitrogen_one_scale_spec_test.lua` (118 assertions). `mutate_sf_1205_nitrogen_scale.py` killed 44 of 44 mutants. Whole suite 11,352 assertions, 0 failed.
+- [x] In game, 2026-12-08: 102 checks passed and 2 failed; both failures are the AUTO checks. A save made before the change loaded with the same soil values and tank litres (8 of 8).
+- [~] Not fixed here: in game, AUTO doses more than 1.0x, before and after this change (#1230). Not proved: a real multi-tank rig, multiplayer.
 ## 2026-12-12: the One Ground features read the Option-Scaling profile (SettingsHub dials)
 
 - [x] `GrowthBlock`, `GrowthCredit` and `ZoneYield` read the difficulty profile with `pcall(OptionScalingResolver.readProfile, OptionScalingResolver, hub)`. The vendored `readProfile(settingsHub)` takes the hub as its one argument, so the resolver table itself was handed in as the hub, found no `getValue`, and answered "no spine" (nil). Every change of the Agronomy dial was ignored by the growth hold's restore cap, the growth credit's threshold and the zone yield's variation scale; all three always ran at their neutral. The three reads now pass the hub only.

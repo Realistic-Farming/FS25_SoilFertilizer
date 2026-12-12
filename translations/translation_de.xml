@@ -150,15 +150,15 @@
     <e k="sf_fungicide_title" v="Fungizid" eh="e8512698" />
     <!-- liquid fertilizer -->
     <e k="sf_bigBag_uan32_name" v="AHL-32 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="Flüssiger Dünger mit 32 % N. Aufwandmenge: 60,8 l/ha (entspricht ca. 49 kg N/ha)." eh="8ab6b497" />
+    <e k="sf_bigBag_uan32_function" v="Flüssiger Dünger mit 32 % N. Aufwandmenge: 185 l/ha (entspricht ca. 78 kg N/ha)." eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="AHL-28 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="Flüssiger Dünger mit 28 % N. Aufwandmenge: 60,8 l/ha (entspricht ca. 43 kg N/ha)" eh="1936bc46" />
+    <e k="sf_bigBag_uan28_function" v="Flüssiger Dünger mit 28 % N. Aufwandmenge: 215 l/ha (entspricht ca. 77 kg N/ha)" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="Wasserfreies Ammoniak 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="Flüssiger Dünger mit 82 % N. Aufwandmenge: 28 l/ha (entspricht ca. 75 kg N/ha)." eh="3b8abc2e" />
+    <e k="sf_bigBag_anhydrous_function" v="Flüssiger Dünger mit 82 % N. Aufwandmenge: 155 l/ha (entspricht ca. 78 kg N/ha)." eh="f1455add" />
     <e k="sf_bigBag_liquid_urea_name" v="Flüssigharnstoff" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="Flüssiger Dünger mit 46 % N. Aufwandmenge: 168 l/ha (entspricht ca. 87 kg N/ha)." eh="5cc8784e" />
+    <e k="sf_bigBag_liquid_urea_function" v="Flüssiger Dünger mit 20 % N. Aufwandmenge: 350 l/ha (entspricht ca. 77 kg N/ha)." eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="Ammoniumsulfat" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="Flüssiger Dünger (SSA/AMS 21-0-0-24) mit 21 % N und 24 % S. Aufwandmenge: 168 l/ha (entspricht ca. 37 kg N/ha)." eh="1ac16a61" />
+    <e k="sf_bigBag_liquid_ams_function" v="Flüssiger Dünger (SSA/AMS-Lösung 8-0-0-9) mit 8 % N und 9 % S. Aufwandmenge: 385 l/ha (entspricht ca. 35 kg N/ha)." eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="MAP (Monoammonphosphat)" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="Flüssiger Dünger mit 11 % N und 52 % P2O5. Aufwandmenge: 225 l/ha (entspricht ca. 9 kg N/ha und 63 kg P2O5/ha)." eh="5003a806" />
     <e k="sf_bigBag_liquid_dap_name" v="DAP (Diammonphosphat)" eh="82fb3c06" />
@@ -169,11 +169,11 @@
     <e k="sf_bigBag_starter_function" v="Flüssiger Dünger mit 10 % N und 34 % P2O5. Aufwandmenge: 46,8 l/ha (entspricht ca. 10 kg N/ha und 19 kg P/ha)." eh="0b63e473" />
     <!-- solid fertilizer -->
     <e k="sf_bigBag_urea_name" v="Harnstoff 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="Fester Dünger mit 46 % N. Aufwandmenge: 168 kg/ha (entspricht ca. 78 kg N/ha)." eh="c62ae97e" />
+    <e k="sf_bigBag_urea_function" v="Fester Dünger mit 46 % N. Aufwandmenge: 168 kg/ha (entspricht ca. 77 kg N/ha)." eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="KAS (Kalkammonsalpeter) 34,5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="Fester Dünger mit 34,5 % N. Aufwandmenge: 200 kg/ha (entspricht ca. 68 kg N/ha)." eh="d5f6bb4d" />
+    <e k="sf_bigBag_an_function" v="Fester Dünger mit 34,5 % N. Aufwandmenge: 200 kg/ha (entspricht ca. 69 kg N/ha)." eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Ammoniumsulfat 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="Fester Dünger mit 21 % N und 24 % S. Aufwandmenge: 168 kg/ha (entspricht ca. 33 kg N/ha)." eh="17e21469" />
+    <e k="sf_bigBag_ams_function" v="Fester Dünger mit 21 % N und 24 % S. Aufwandmenge: 168 kg/ha (entspricht ca. 35 kg N/ha)." eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="MAP (Monoammonphosphat) 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="Fester Dünger mit 11 % N und 52 % P2O5. Aufwandmenge: 225 kg/ha (entspricht ca. 8 kg N/ha und 56 kg P2O5/ha)." eh="30ce16a7" />
     <e k="sf_bigBag_dap_name" v="DAP (Diammonphosphat) 18-46-0" eh="fb4e9987" />
