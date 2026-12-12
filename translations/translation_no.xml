@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Gjødsling av felt" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Påfør gjødsel med hvilken som helst standard spreder. Modden gjenkjenner alle typer fra grunnspillet pluss 9 egendefinerte typer (UAN-32, MAP, Kalium osv.). Hver type gjenoppretter ulike næringsstoffer - se kategorien for gjødseltyper for fullstendige profiler." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Uttømming ved høsting" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Hver innhøsting fjerner næringsstoffer fra feltet. Krevende avlinger (potet, sukkerbete, soya) tømmer jorda betydelig mer enn mindre krevende avlinger (bygg, havre). Sjekk HUD-en eller jordrapporten på nytt etter hver innhøstingssyklus." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Hver innhøsting fjerner næringsstoffer fra feltet. Krevende avlinger (potet, sukkerbete, raps) tømmer jorda betydelig mer enn mindre krevende avlinger (bygg, havre). Soyabønner og erter binder mye av sitt eget nitrogen, så de tar lite N fra jorda. Sjekk HUD-en eller jordrapporten på nytt etter hver innhøstingssyklus." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Vanskelighetsgrad" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tre vanskelighetsgrader" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Flytende kalk (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Vekstskifte" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Skiftebonus" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Dyrking av belgvekster (soyabønner, erter, bønner) etter en annen vekst gir en gratis nitrogenboost hver vår i 3 dager." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Etter en innhøsting av soyabønner, erter eller bønner tilfører neste vår nitrogen: opptil 4,5 poeng (13,5 ppm på HUD), halvparten etter grønne bønner. Mengden følger den delen av eiendommen der belgveksten sto. Hver innhøsting teller én gang. Krever vekstskifte." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Jordtretthet" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Planting av samme avling to sesonger på rad øker næringsuttaket med 15%. Vekstskifte anbefales for å unngå jordtretthet." eh="1613f3c6" />
 
@@ -939,7 +939,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

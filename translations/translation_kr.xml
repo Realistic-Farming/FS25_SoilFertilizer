@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="필드 비료 살포" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="표준 스프레이어나 살포기를 사용하여 비료를 살포하세요. 이 모드는 기본 게임의 모든 유형과 9가지 커스텀 유형(UAN-32, MAP, 칼리 등)을 인식합니다. 유형마다 보충하는 영양분이 다르므로 비료 카테고리의 프로필을 확인하세요." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="수확에 의한 고갈" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="수확할 때마다 필드의 영양분이 제거됩니다. 요구량이 많은 작물(감자, 사탕무, 대두)은 가벼운 작물(보리, 귀리)보다 훨씬 더 많이 고갈시킵니다. 수확 주기마다 HUD나 보고서를 다시 확인하세요." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="수확할 때마다 필드의 영양분이 제거됩니다. 요구량이 많은 작물(감자, 사탕무, 카놀라)은 가벼운 작물(보리, 귀리)보다 훨씬 더 많이 고갈시킵니다. 대두와 완두는 필요한 질소의 상당 부분을 스스로 고정하므로 토양에서 가져가는 질소가 적습니다. 수확 주기마다 HUD나 보고서를 다시 확인하세요." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="난이도" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="세 가지 난이도 수준" eh="52611188" />
@@ -356,7 +356,7 @@
     <e k="sf_liquidlime_title" v="액상 석회 (pH 상승)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="작물 순환" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="순환 보너스" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="비콩과 작물 다음에 콩과 작물(대두, 완두 등)을 심으면 매년 봄 3일 동안 무료 질소 보충 효과를 얻습니다." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="대두, 완두 또는 콩을 수확하면 다음 봄에 질소가 추가됩니다. 최대 4.5포인트(HUD에서 13.5 ppm)이며, 깍지콩 뒤에는 그 절반입니다. 양은 콩과 작물을 재배한 농지 비율에 따릅니다. 수확 한 번에 한 번만 지급됩니다. 윤작 설정이 필요합니다." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="작물 연작 피해" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="동일한 작물을 2년 연속 심으면 영양분 추출량이 15% 증가합니다. 토양 피로를 피하기 위해 작물을 순환하세요." eh="1613f3c6" />
 
@@ -938,7 +938,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

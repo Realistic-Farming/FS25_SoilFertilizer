@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertilizing Fields" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Apply fertilizer with any standard sprayer or spreader. The mod recognizes all base-game types plus 9 custom types (UAN-32, MAP, Potash, etc.). Each type restores different nutrients - see the Fertilizers category for full profiles." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Harvest Depletion" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Every harvest removes nutrients from the field. Demanding crops (potato, sugar beet, soybean) deplete significantly more than light feeders (barley, oats). Re-check the HUD or soil report after each harvest cycle." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Every harvest removes nutrients from the field. Demanding crops (potato, sugar beet, canola) deplete significantly more than light feeders (barley, oats). Soybeans and peas fix much of their own nitrogen, so they take little N from the soil. Re-check the HUD or soil report after each harvest cycle." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Difficulty" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Three Difficulty Levels" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Liquid Lime (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Crop Rotation" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Rotation Bonus" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Growing a legume crop (soybeans, peas, beans) after a non-legume adds a free nitrogen boost each spring for 3 days." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="After a soybean, pea or bean harvest, the next spring adds nitrogen: up to 4.5 points (13.5 ppm on the HUD), half that after green beans. The amount follows the share of the farmland that grew the legume. Each harvest pays once. Needs Crop Rotation." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Crop Fatigue" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Planting the same crop two seasons in a row increases nutrient extraction by 15%. Rotate crops to avoid soil fatigue." eh="1613f3c6" />
 
@@ -970,7 +970,7 @@
     <e k="sf_guide_p3_27" v="4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="   bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEASONAL NOTES" eh="bb392619" />

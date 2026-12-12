@@ -249,7 +249,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertilizando Campos" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Usa cualquier pulverizador o abonadora. El mod reconoce tipos base y 9 tipos personalizados (UAN-32, MAP, Potasa, etc.). Cada tipo restaura nutrientes diferentes." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Agotamiento por Cosecha" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Cada cosecha extrae nutrientes. Cultivos exigentes (papa, remolacha) agotan mucho más que los ligeros (cebada, avena). Revisa el informe tras cosechar." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Cada cosecha extrae nutrientes. Cultivos exigentes (papa, remolacha) agotan mucho más que los ligeros (cebada, avena). La soja y los guisantes fijan gran parte de su propio nitrógeno, así que sacan poco N del suelo. Revisa el informe tras cosechar." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Dificultad" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tres Niveles de Dificultad" eh="52611188" />
@@ -344,7 +344,7 @@
     <e k="sf_liquidlime_title" v="Cal Líquida (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Rotación de Cultivos" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bono de Rotación" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Sembrar una leguminosa (soja, guisantes, alubias) tras un cultivo no leguminoso aporta un extra de nitrógeno gratis cada primavera por 3 días." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Tras una cosecha de soja, guisantes o frijoles, la primavera siguiente añade nitrógeno: hasta 4,5 puntos (13,5 ppm en el HUD), la mitad tras ejotes. La cantidad sigue la parte del terreno que tuvo la leguminosa. Cada cosecha paga una vez. Requiere la rotación de cultivos." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Fatiga del Suelo" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Plantar el mismo cultivo dos temporadas seguidas aumenta la extracción de nutrientes un 15%. Rota cultivos para evitar fatiga." eh="1613f3c6" />
 
@@ -910,7 +910,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

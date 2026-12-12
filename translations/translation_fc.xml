@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertiliser les champs" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Appliquez de l'engrais avec n'importe quel pulvérisateur ou épandeur standard. Le mod reconnaît tous les types du jeu de base ainsi que 9 types personnalisés (UAN-32, MAP, Potasse, etc.). Chaque produit restaure des nutriments différents. Consultez la catégorie « Engrais » pour obtenir les caractéristiques détaillées." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Épuisement après récolte" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Chaque récolte retire des nutriments du sol. Les cultures exigeantes (pommes de terre, betteraves sucrières, soja) épuisent beaucoup plus le sol que les cultures peu gourmandes (orge, avoine). Consultez de nouveau le HUD ou le rapport du sol après chaque récolte." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Chaque récolte retire des nutriments du sol. Les cultures exigeantes (pommes de terre, betteraves sucrières, colza) épuisent beaucoup plus le sol que les cultures peu gourmandes (orge, avoine). Le soja et les pois fixent une grande partie de leur azote et en prélèvent donc peu dans le sol. Consultez de nouveau le HUD ou le rapport du sol après chaque récolte." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Difficulté" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Trois niveaux de difficulté" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Chaux liquide (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Rotation des cultures" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bonus de rotation" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Planter une légumineuse (soja, pois, haricots) après une culture non légumineuse ajoute un apport gratuit d’azote chaque printemps pendant 3 jours." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Après une récolte de soja, de pois ou de haricots, le printemps suivant ajoute de l’azote : jusqu’à 4,5 points (13,5 ppm sur le HUD), la moitié après des haricots verts. La quantité suit la part du terrain qui portait la légumineuse. Chaque récolte ne compte qu’une fois. Nécessite la rotation des cultures." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Fatigue des cultures" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Planter la même culture deux saisons consécutives augmente l’extraction de nutriments de 15%. Alternez les cultures pour éviter la fatigue du sol." eh="1613f3c6" />
 
@@ -970,7 +970,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEASONAL NOTES" eh="bb392619" />

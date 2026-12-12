@@ -249,7 +249,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Tarlaları Gübreleme" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Herhangi bir standart püskürtücü veya dağıtıcı ile gübre uygulayın. Mod, tüm ana oyun tiplerini ve 9 özel tipi (UAN-32, MAP, Potas vb.) tanır. Her tip farklı besinleri geri kazandırır - tam profiller için Gübreler kategorisine bakın." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Hasat Tükenmesi" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Her hasat tarladaki besinleri eksiltir. Zorlayıcı ürünler (patates, şeker pancarı, soya fasulyesi) hafif beslenenlerden (arpa, yulaf) önemli ölçüde daha fazla tüketir. Her hasat döngüsünden sonra HUD'ı veya toprak raporunu tekrar kontrol edin." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Her hasat tarladaki besinleri eksiltir. Zorlayıcı ürünler (patates, şeker pancarı, kanola) hafif beslenenlerden (arpa, yulaf) önemli ölçüde daha fazla tüketir. Soya fasulyesi ve bezelye azotunun büyük kısmını kendisi bağlar, bu yüzden topraktan az N alır. Her hasat döngüsünden sonra HUD'ı veya toprak raporunu tekrar kontrol edin." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Zorluk" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Üç Zorluk Seviyesi" eh="52611188" />
@@ -345,7 +345,7 @@
     <e k="sf_liquidlime_title" v="Sıvı Kireç (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Münavebe (Ekim Nöbeti)" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Münavebe Bonusu" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Baklagil olmayan bir üründen sonra baklagil (soya fasulyesi, bezelye, fasulye) yetiştirmek, her bahar 3 gün boyunca ücretsiz azot desteği sağlar." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Soya fasulyesi, bezelye veya fasulye hasadından sonraki ilkbahar azot ekler: en fazla 4,5 puan (HUD'da 13,5 ppm), taze fasulyeden sonra bunun yarısı. Miktar, arazinin baklagil yetiştirilen bölümüne göre belirlenir. Her hasat bir kez sayılır. Ürün Rotasyonu gerekir." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Ürün Yorgunluğu" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Üst üste iki sezon aynı ürünü ekmek, besin çekimini %15 artırır. Toprak yorgunluğunu önlemek için ürünleri münavebeli ekin." eh="1613f3c6" />
 
@@ -911,7 +911,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

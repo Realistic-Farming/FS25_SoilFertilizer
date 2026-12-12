@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Mezők műtrágyázása" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Juttasson ki műtrágyát bármilyen standard géppel. A mod felismeri az alapjáték típusait és 9 egyedi típust (UAN-32, MAP, Hamuzsír, stb.). Minden típus más tápanyagot pótol." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Betakarítási kimerülés" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Minden betakarítás tápanyagot von el. Az igényes növények (burgonya, cukorrépa, szója) jelentősen többet, mint a könnyűek (árpa, zab). Ellenőrizze a HUD-ot minden ciklus után." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Minden betakarítás tápanyagot von el. Az igényes növények (burgonya, cukorrépa, repce) jelentősen többet, mint a könnyűek (árpa, zab). A szója és a borsó a nitrogénje nagy részét maga köti meg, ezért kevés N-t von ki a talajból. Ellenőrizze a HUD-ot minden ciklus után." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Nehézség" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Három nehézségi szint" eh="52611188" />
@@ -358,7 +358,7 @@
     <e k="sf_liquidlime_title" v="Folyékony mész (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Vetésforgó" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Vetésforgó bónusz" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Pillangós növény (szója, borsó, bab) termesztése nem pillangós után ingyen nitrogén löketet ad minden tavasszal 3 napig." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Szója, borsó vagy bab betakarítása után a következő tavasz nitrogént ad: legfeljebb 4,5 pontot (13,5 ppm a HUD-on), zöldbab után ennek felét. A mennyiség azt követi, hogy a földterület mekkora részén termett a pillangós. Minden betakarítás egyszer számít. A vetésforgó szükséges hozzá." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Növényi fáradtság" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Ugyanazon növény termesztése két egymást követő évben 15%-kal növeli a tápanyag-kivonást. Forgassa a növényeket a talajfáradtság elkerülésére." eh="1613f3c6" />
 
@@ -930,7 +930,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

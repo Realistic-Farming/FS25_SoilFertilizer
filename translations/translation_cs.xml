@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="田地施肥操作" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="可用任意原版喷洒机/撒肥机作业，模组兼容所有原版肥料及9种定制肥料（UAN-32、磷酸一铵、钾肥等）。不同肥料补充不同养分，详见肥料分类说明。" eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="收获养分消耗" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收获都会消耗田地养分；高耗肥作物（土豆、甜菜、大豆）消耗远大于低耗肥作物（大麦、燕麦）。每次收获后建议查看悬浮窗或土壤报告。" eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收获都会消耗田地养分；高耗肥作物（土豆、甜菜、油菜）消耗远大于低耗肥作物（大麦、燕麦）。大豆和豌豆能固定自身所需的大部分氮，因此从土壤中带走的氮很少。每次收获后建议查看悬浮窗或土壤报告。" eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="难度设置" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="三档难度等级" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="液态石灰（调节酸碱度）" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="作物轮作" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="轮作增益效果" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="非豆科作物后种植豆科作物（大豆、豌豆、菜豆），每年春季可额外获得3天氮元素自然增幅。" eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="收获大豆、豌豆或菜豆后，下一个春季会增加氮：最多 4.5 点（HUD 上为 13.5 ppm），四季豆之后减半。数量取决于种植豆科作物的面积占该农田地块的比例。每次收获只给一次。需要开启作物轮作。" eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="连作土地衰减" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="连续两季种植同一种作物，养分消耗增加15%。合理轮作可避免土地衰减。" eh="1613f3c6" />
 
@@ -930,7 +930,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="收割后耕作要点" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. 种植豆科作物（大豆、三叶草）会自动为下一季节提供免费氮增益" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. 种植豆科作物（大豆、豌豆）会自动为下一季节提供免费氮增益" eh="b819da79" />
     <e k="sf_guide_p3_31" v="" eh="80169436" />
     <e k="sf_guide_p3_32" v="3. 定期施用粪肥、堆肥长期提升土壤有机质" eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="分季节耕作提示" eh="bb392619" />

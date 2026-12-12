@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertilização de Campos" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Aplique fertilizante com qualquer pulverizador ou distribuidor padrão. O mod reconhece todos os tipos base do jogo mais 9 tipos personalizados (UAN-32, MAP, Potassa, etc.). Cada tipo restaura diferentes nutrientes - veja a categoria Fertilizantes para os perfis completos." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Esgotamento na Colheita" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Cada colheita remove nutrientes do campo. Culturas exigentes (batata, beterraba sacarina, soja) esgotam significativamente mais do que culturas leves (cevada, aveia). Verifique novamente o HUD ou o relatório de solo após cada ciclo de colheita." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Cada colheita remove nutrientes do campo. Culturas exigentes (batata, beterraba sacarina, colza) esgotam significativamente mais do que culturas leves (cevada, aveia). A soja e a ervilha fixam grande parte do seu próprio azoto, por isso retiram pouco N do solo. Verifique novamente o HUD ou o relatório de solo após cada ciclo de colheita." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Dificuldade" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Três Níveis de Dificuldade" eh="52611188" />
@@ -358,7 +358,7 @@
     <e k="sf_liquidlime_title" v="Cal Líquida (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Rotação de Culturas" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bónus de Rotação" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Cultivar uma leguminosa (soja, ervilha, feijão) após uma não-leguminosa adiciona um impulso gratuito de nitrogénio em cada primavera durante 3 dias." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Após uma colheita de soja, ervilha ou feijão, a primavera seguinte acrescenta azoto: até 4,5 pontos (13,5 ppm no HUD), metade disso após feijão-verde. A quantidade segue a parte do terreno agrícola que teve a leguminosa. Cada colheita paga uma vez. Requer Rotação de Culturas." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Fadiga de Cultura" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Plantar a mesma cultura duas estações seguidas aumenta a extração de nutrientes em 15%. Rode as culturas para evitar a fadiga do solo." eh="1613f3c6" />
 
@@ -958,7 +958,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />

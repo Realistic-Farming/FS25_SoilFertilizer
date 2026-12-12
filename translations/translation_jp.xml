@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="フィールドへの施肥" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="標準のスプレイヤーやスプレッダーで肥料を散布します。Mod はバニラの肥料に加え、9 つのカスタムタイプ（UAN-32、MAP、塩化カリなど）を認識します。タイプごとに回復する養分が異なります。" eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="収穫による消耗" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="収穫ごとにフィールドから養分が取り除かれます。要求量の多い作物（ジャガイモ、テンサイ、大豆）は、軽い作物（大麦、オーツ麦）よりも大幅に養分を消費します。収穫ごとにレポートを確認しましょう。" eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="収穫ごとにフィールドから養分が取り除かれます。要求量の多い作物（ジャガイモ、テンサイ、キャノーラ）は、軽い作物（大麦、オーツ麦）よりも大幅に養分を消費します。大豆とエンドウは窒素の多くを自ら固定するため、土壌から奪う窒素はわずかです。収穫ごとにレポートを確認しましょう。" eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="難易度" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="3 つの難易度レベル" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="液体石灰 (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="輪作" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="輪作ボーナス" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="マメ科作物（大豆、エンドウ、インゲンなど）を非マメ科の後に栽培すると、毎春 3 日間、無料の窒素ブーストが得られます。" eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="大豆、エンドウ、豆類を収穫すると、次の春に窒素が加わります。最大 4.5 ポイント（HUD では 13.5 ppm）で、サヤインゲンの後はその半分です。量は、その農地のうちマメ科作物を栽培した割合で決まります。1 回の収穫につき 1 度だけです。輪作の設定が必要です。" eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="連作障害" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="同じ作物を 2 シーズン連続で植えると、養分の抽出量が 15% 増加します。土壌の疲弊を避けるために輪作を行いましょう。" eh="1613f3c6" />
 
@@ -937,7 +937,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />
