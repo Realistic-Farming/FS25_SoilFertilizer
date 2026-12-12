@@ -304,7 +304,7 @@ function SoilNetworkSyncBridge._onReadState(arr)
         if pureClient then
             local layerSys = soilSys.layerSystem
             if layerSys and layerSys.available then
-                local fsField = g_fieldManager and g_fieldManager.fields and g_fieldManager.fields[fieldId]
+                local fsField = SoilUtils.getFieldByFarmlandId(fieldId)
                 layerSys:writeFieldToLayers(fieldId, newField, fsField)
             end
         end

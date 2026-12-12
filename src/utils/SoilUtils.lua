@@ -6,6 +6,28 @@
 
 SoilUtils = SoilUtils or {}
 
+--- The engine Field whose farmland has this id, or nil. Soil's fieldData is keyed by
+--- FARMLAND id (see SoilFertilityManager:seedGRLEFromFieldData and
+--- SoilFertilitySystem:_fsFieldFor), while g_fieldManager.fields is an array in the map's
+--- own order, so fields[farmlandId] is a different Field whenever the two numberings
+--- differ (and on a map with a split or skipped farmland, they do). A client that
+--- indexed the array painted another field's polygon into the soil layers. This search
+--- never falls back to the array index, and pairs() keeps it right on maps whose
+--- fields table has holes.
+---@param farmlandId number
+---@return table|nil field
+function SoilUtils.getFieldByFarmlandId(farmlandId)
+    if farmlandId == nil then return nil end
+    local fields = g_fieldManager and g_fieldManager.fields
+    if not fields then return nil end
+    for _, f in pairs(fields) do
+        if f and f.farmland and f.farmland.id == farmlandId then
+            return f
+        end
+    end
+    return nil
+end
+
 --- The vehicle the LOCAL player is in (driving or riding), or nil. FS25 has no
 --- g_currentMission.controlledVehicle: nothing in the 1.24 scripts assigns it, so a
 --- read of it is always nil. The engine asks the player instead

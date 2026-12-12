@@ -1088,8 +1088,7 @@ function SoilFieldBatchSyncEvent:run(connection)
             local layerSys = soilSystem.layerSystem
             if layerSys and layerSys.available then
                 for fieldId, field in pairs(soilSystem.fieldData) do
-                    local fsField = g_fieldManager and g_fieldManager.fields
-                                 and g_fieldManager.fields[fieldId]
+                    local fsField = SoilUtils.getFieldByFarmlandId(fieldId)
                     layerSys:writeFieldToLayers(fieldId, field, fsField)
                 end
                 local sfm = g_SoilFertilityManager
@@ -1398,8 +1397,7 @@ function SoilFieldUpdateEvent:run(connection)
         if g_server == nil then
             local layerSys = soilSys.layerSystem
             if layerSys and layerSys.available then
-                local fsField = g_fieldManager and g_fieldManager.fields
-                             and g_fieldManager.fields[self.fieldId]
+                local fsField = SoilUtils.getFieldByFarmlandId(self.fieldId)
                 layerSys:writeFieldToLayers(self.fieldId, newField, fsField)
                 local sfm = g_SoilFertilityManager
                 if sfm and sfm.soilMinimapLayer then sfm.soilMinimapLayer:markDirty() end
