@@ -552,7 +552,7 @@
 
 - [x] `HookManager:installEffectTypeHook` swaps after the lookup and restores on every path. Bar 40/40.
 - [~] In game (owed): a regression pass with a custom liquid (UAN32): the tank goes down, N goes up, no `HookManager.lua` error.
-- [ ] Open: the `getSharedMotionPathEffect` swap has no `pcall`, and `inverseRemap` is not refreshed on reapply.
+- [ ] Open: `inverseRemap` is not refreshed on reapply. (The `getSharedMotionPathEffect` swap now restores on an error: see the 2026-12-10 entry.)
 
 ## A pea crop counts as a legume (#1190) (2026-12-02)
 
@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The shared motion path backup lookup restores the effect's fill type when the retry fails (2026-12-10)
+
+- [x] `HookManager:installEffectTypeHook`: the retry of `origGetShared` runs in `pcall`; the custom index is written back before the error is raised again. Bar `SF-motionpath_retry_restore_test.lua` (34 rows; development fails 6) and 13 hand mutants, all killed.
+- [~] In game (owed): a regression pass with a custom liquid (UAN32): the spray visual shows, no `HookManager.lua` error.
+- [ ] Open: `inverseRemap` is not refreshed on reapply (see #1189).
 ## The walked-mask own-file fallback rejects an XML handle of 0 (2026-12-10)
 
 - [x] `SoilScoutingBridge.loadFallback` and `saveFallback`: `xmlFile == nil or xmlFile == 0` returns with one warning line. Bar `SF-scouting_zero_handle_test.lua` (30 rows; development fails 10) and 17 hand mutants, all killed.

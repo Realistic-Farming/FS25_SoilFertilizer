@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-10: the shared motion path backup lookup restores the effect's fill type when the retry fails
+
+- [x] The backup wrapper on `g_motionPathEffectManager:getSharedMotionPathEffect` wrote the vanilla index into the effect object, called the vanilla lookup, and wrote the custom index back. The call had no `pcall`, so an error in it left the vanilla index on the effect object. Now the custom index is written back first, then the same error is raised again (`error(err, 0)`). This was the "Limits" item of #1189.
+- [x] Bar: `SF-motionpath_retry_restore_test.lua` (34 rows); development fails 6 of them. `mutate_motionpath_retry.py` kills 13 of 13 mutants.
+- [~] Not proved: the game itself (an error inside the vanilla lookup cannot be caused on purpose).
 ## 2026-12-10: the walked-mask own-file fallback rejects an XML handle of 0
 
 - [x] `SoilScoutingBridge.loadFallback` and `saveFallback` only tested the handle for nil. `loadXMLFile` and `createXMLFile` return 0 when they fail, and 0 is true in Lua, so a failed file was read, written and deleted as if it were good. Both now reject 0 and nil and log one line. This is the follow-up the review of #1187 named.
