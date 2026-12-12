@@ -560,6 +560,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-08: AUTO no longer stops a Courseplay planter, drill or fertilizing cultivator with a full tank (#1228)
+
+- [x] AUTO does not take a planter, drill or fertilizing cultivator (this includes slurry injection tools of that type). It fertilizes at the rate step, with Courseplay, with a game helper and by hand, and AUTO no longer stops a Courseplay job on a full tank. This replaces the rule that AUTO puts no fertilizer on these machines.
+- [x] With "helper buys fertilizer" on and AUTO on, a helper now buys and applies fertilizer on these machines, as it does with AUTO off.
+- [x] Bar: `SF-73-target_entry_point_test.lua` group E15 and `SF-73-W1a-hud_target_block_spec_test.lua` C10 and C11; `development` fails 26 of these assertions. `mutate_sf_auto_ground_tools.py` (6 of 6) and `mutate_sf_auto_ground_tools_hud.py` (1 of 1) killed.
+- [x] In game, a Courseplay 8.1.0.3 planter on an own field with AUTO on: `development` 12 pass 2 fail (the job stopped at once with Soil's "target fertilizer paused" message), this change 14 pass 0 fail. Maize, with seasonal growth off.
+- [~] Not proved: in game a drill, a fertilizing cultivator, a game helper and contract land; multiplayer; and a drill with its fertilizer in a separate tank.
 ## 2026-12-07: variable rate weights use the full range again (#1226)
 
 - [x] Variable rate and the See and Spray graduated rate now blend each section from its own earlier rate for the same product. Before, both hooks cleared the stored weights first and then read 1.0 as the last value. So each tick started from 1.0: the lowest weight (0.30) showed as 0.72 and the highest (1.50) as 1.20.
