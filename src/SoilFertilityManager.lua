@@ -1261,6 +1261,15 @@ function SoilFertilityManager:saveSoilData(missionInfo)
         return
     end
 
+    -- [T16] A system that never initialized this session (the mod is off in the settings,
+    -- or Precision Farming forced it off) never ran loadSoilData, so its fieldData is empty.
+    -- Writing it would put an empty soilData.xml and empty value layers over the saved
+    -- history. Nothing to save: leave the files alone.
+    if self.soilSystem.isInitialized ~= true then
+        SoilLogger.info("saveSoilData: the soil system did not start this session, so soilData.xml is not written")
+        return
+    end
+
     -- Count fields with data
     local fieldCount = 0
     if self.soilSystem.fieldData then

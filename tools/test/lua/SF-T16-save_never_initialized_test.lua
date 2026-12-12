@@ -1,0 +1,86 @@
+-- SF-T16-save_never_initialized_test.lua: a save while the soil system never started must not
+-- write soilData.xml or the value layers.
+--
+-- THE BUG (audit row T16). SoilFertilityManager.new builds the soil system, but only
+-- activateSoilSystem (initialize + loadSoilData) fills it, and that is skipped when the mod is
+-- off in the settings or Precision Farming forced it off. The career save hook still called
+-- saveSoilData, which wrote the empty fieldData over the saved soilData.xml and wrote the value
+-- layers. The guard is on "never initialized", NOT on settings.enabled: a mod switched off
+-- during the session (SoilDisable) holds its loaded data and must still save it.
+--
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/hooks/HookManager.lua, src/SoilFertilityManager.lua
+
+local saved = {
+  createXMLFile = createXMLFile, setXMLString = setXMLString, saveXMLFile = saveXMLFile, delete = delete,
+  CD15Save = CD15Save, FieldSentry_API = FieldSentry_API, GroundConditionSave = GroundConditionSave,
+  SoilStateLedgerBridge = SoilStateLedgerBridge, SoilMaterialDownBridge = SoilMaterialDownBridge,
+  missionInfo = g_currentMission.missionInfo, logInfo = SoilLogger.info,
+}
+local created, layerSaves, sysSaves
+createXMLFile = function(_n, path) created[#created + 1] = path return 5 end
+setXMLString = function() end
+saveXMLFile = function() return true end
+delete = function() end
+SoilLogger.info = function() end
+CD15Save, FieldSentry_API, GroundConditionSave, SoilStateLedgerBridge, SoilMaterialDownBridge = nil, nil, nil, nil, nil
+g_currentMission.missionInfo = { savegameDirectory = "/save" }
+
+local function manager(opts)
+  created, layerSaves, sysSaves = {}, 0, 0
+  local settings = { enabled = opts.enabled ~= false }
+  local sys = SoilFertilitySystem.new(settings)
+  sys.isInitialized = opts.initialized
+  sys.saveToXMLFile = function() sysSaves = sysSaves + 1 end
+  sys.valueMaps = { saveToSavegame = function() layerSaves = layerSaves + 1 return true, {} end }
+  return setmetatable({ soilSystem = sys, settings = settings, lastSeenVersion = "1" },
+                      { __index = SoilFertilityManager })
+end
+
+-- A. mod off in the settings at load: activateSoilSystem never ran (isInitialized false).
+do
+  local m = manager({ enabled = false, initialized = false })
+  local ok, err = pcall(m.saveSoilData, m)
+  T.ok("A0: saveSoilData runs (" .. tostring(err) .. ")", ok)
+  T.eq("A1: soilData.xml is not created", #created, 0)
+  T.eq("A2: the system does not write itself", sysSaves, 0)
+  T.eq("A3: the value layers are not saved", layerSaves, 0)
+end
+
+-- B. Precision Farming forced it off: settings.enabled false in memory, never initialized.
+do
+  local m = manager({ enabled = false, initialized = nil })
+  pcall(m.saveSoilData, m)
+  T.eq("B1: an unset flag counts as never initialized: nothing written", #created + sysSaves + layerSaves, 0)
+end
+
+-- C. control: a started system saves.
+do
+  local m = manager({ enabled = true, initialized = true })
+  pcall(m.saveSoilData, m)
+  T.eq("C1: soilData.xml is created", created[1], "/save/soilData.xml")
+  T.eq("C2: the system writes itself", sysSaves, 1)
+  T.eq("C3: the value layers are saved", layerSaves, 1)
+end
+
+-- D. switched off during the session (SoilDisable): data is loaded and must still be saved.
+do
+  local m = manager({ enabled = false, initialized = true })
+  pcall(m.saveSoilData, m)
+  T.eq("D1: a started system switched off in the session still writes soilData.xml", #created, 1)
+  T.eq("D2: and its layers", layerSaves, 1)
+end
+
+-- E. a second save after a never-initialized one still behaves per state (no sticky flag).
+do
+  local m = manager({ enabled = false, initialized = false })
+  pcall(m.saveSoilData, m)
+  m.soilSystem.isInitialized = true
+  pcall(m.saveSoilData, m)
+  T.eq("E1: once the system starts, the next save writes", #created, 1)
+end
+
+createXMLFile, setXMLString, saveXMLFile, delete = saved.createXMLFile, saved.setXMLString, saved.saveXMLFile, saved.delete
+CD15Save, FieldSentry_API, GroundConditionSave = saved.CD15Save, saved.FieldSentry_API, saved.GroundConditionSave
+SoilStateLedgerBridge, SoilMaterialDownBridge = saved.SoilStateLedgerBridge, saved.SoilMaterialDownBridge
+g_currentMission.missionInfo = saved.missionInfo
+SoilLogger.info = saved.logInfo
