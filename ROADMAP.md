@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-10: the walked-mask own-file fallback rejects an XML handle of 0
+
+- [x] `SoilScoutingBridge.loadFallback` and `saveFallback` only tested the handle for nil. `loadXMLFile` and `createXMLFile` return 0 when they fail, and 0 is true in Lua, so a failed file was read, written and deleted as if it were good. Both now reject 0 and nil and log one line. This is the follow-up the review of #1187 named.
+- [x] Bar: `SF-scouting_zero_handle_test.lua` (30 rows); development fails 10 of them. `mutate_scouting_zero_handle.py` kills 17 of 17 mutants.
+- [~] Not proved: the game itself. `saveFallback` has no caller in `src`, and `loadFallback` reads a file only when StateLedger is absent and the file exists.
 ## 2026-12-10: the organic matter map keeps a pass smaller than one raw step (#1219)
 
 - [x] The organic matter value map has 8 bits over 0 to 10, so one raw step is 0.0394 OM. The sprayer pass write rounded each pixel to the nearest step, so a pass under 0.0197 OM a pixel wrote 0. Now the remainder below a step moves from pixel to pixel and from tick to tick of the pass (error diffusion, no random numbers), so the sum over the pixels is the dose. The narrow-tool dot and the PositionalPH-absent strip keep the remainder on the field.
