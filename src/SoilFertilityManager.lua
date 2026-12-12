@@ -412,19 +412,31 @@ SoilFertilityManager.GUI_RETRY_ON_OPEN = { settingsPanel = true, tuningPanel = t
 --- onMouseEvent and enterEditMode do nothing: only the monitor itself is off.
 function SoilFertilityManager:onMissionLoaded()
     if not self.settings.enabled then return end
+    self:initGuiParts()
+end
+
+--- The init pass over the HUD and the panels (the body of onMissionLoaded), run ONCE per
+--- manager. onMissionLoaded skips it while the mod is off, so a save that loaded with the
+--- mod disabled never ran it, and SoilEnable mid-session left the Soil Monitor and the
+--- panels uninitialized. activateSoilSystem calls it too. The second and later
+--- calls return at once, so the normal start (onMissionLoaded, then activateSoilSystem) and
+--- a repeated SoilEnable do not initialize or log a failure twice.
+function SoilFertilityManager:initGuiParts()
+    if self._guiPartsInitialized then return end
+    self._guiPartsInitialized = true
 
     for _, key in ipairs(SoilFertilityManager.GUI_INIT_ORDER) do
         local part = self[key]
         if part ~= nil and type(part.initialize) == "function" then
             local ok, err = pcall(part.initialize, part)
             if not ok and key == "soilHUD" then
-                SoilLogger.error("Error during mission load - the Soil Monitor failed to initialize and is hidden for this session (the soil simulation, auto-rate, scout and handful keep running): %s",
+                SoilLogger.error("Error during HUD init - the Soil Monitor failed to initialize and is hidden for this session (the soil simulation, auto-rate, scout and handful keep running): %s",
                     tostring(err))
             elseif not ok and SoilFertilityManager.GUI_RETRY_ON_OPEN[key] then
-                SoilLogger.error("Error during mission load - %s failed to initialize; it will retry when opened. The soil simulation keeps running: %s",
+                SoilLogger.error("Error during HUD init - %s failed to initialize; it will retry when opened. The soil simulation keeps running: %s",
                     key, tostring(err))
             elseif not ok then
-                SoilLogger.error("Error during mission load - %s failed to initialize and is off for this session (the soil simulation keeps running): %s",
+                SoilLogger.error("Error during HUD init - %s failed to initialize and is off for this session (the soil simulation keeps running): %s",
                     key, tostring(err))
                 self:_retireGuiPart(key)
             end
@@ -593,6 +605,10 @@ function SoilFertilityManager:activateSoilSystem()
     if not ok then
         SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
     end
+
+    -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.
+    -- Idempotent, and it never raises (each part is guarded inside).
+    self:initGuiParts()
 
     -- [MAINTENANCE row 195] The ground family's mission start runs HERE, after the arm
     -- chain in initialize() and after loadSoilData: both owners' starts are inert while
@@ -1240,6 +1256,48 @@ function SoilFertilityManager.isFertilizerApplicator(vehicle)
     return isApplicator
 end
 
+--- [T16] Copy the soil files of the real save folder into the staging folder of a save, for a
+--- session in which the soil system never started. Only the soil files are
+--- copied (over a staged file of the same name). Returns the number of files copied.
+---@param stagingDir string  the folder this save is written to (missionInfo.savegameDirectory)
+---@return number copied
+function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
+    local mi = g_currentMission and g_currentMission.missionInfo
+    if mi == nil or mi.savegameIndex == nil or getUserProfileAppPath == nil
+       or Files == nil or Files.new == nil or copyFile == nil then
+        SoilLogger.warning("saveSoilData: the saved soil files cannot be carried forward (no save index or file functions)")
+        return 0
+    end
+    local liveDir = getUserProfileAppPath() .. "savegame" .. tostring(mi.savegameIndex)
+    if liveDir == stagingDir then return 0 end
+    local okList, files = pcall(Files.new, liveDir)
+    if not okList or type(files) ~= "table" or type(files.files) ~= "table" then return 0 end
+    local copied, failed, matched = 0, 0, 0
+    for _, f in ipairs(files.files) do
+        local name = f.filename
+        if type(name) == "string" and not f.isDirectory
+           and (name == "soilData.xml" or name == "soilDisease.xml" or name == "sfMaterialDown.xml"
+                or name == "sfSpatialScouting.xml" or name:match("^sfSoilMap_.*%.grle$")) then
+            matched = matched + 1
+            -- Overwrite: this session never loaded soil data, so nothing staged under these
+            -- names can be newer than the saved file.
+            local target = stagingDir .. "/" .. name
+            local okCopy, res = pcall(copyFile, liveDir .. "/" .. name, target, true)
+            if okCopy and res ~= false and (fileExists == nil or fileExists(target)) then
+                copied = copied + 1
+            else
+                failed = failed + 1
+                SoilLogger.warning("saveSoilData: could not carry %s forward from %s", name, liveDir)
+            end
+        end
+    end
+    if matched == 0 then
+        SoilLogger.warning("saveSoilData: no soil files found in %s to carry forward", liveDir)
+    end
+    SoilLogger.info("saveSoilData: %d soil file(s) carried forward from %s", copied, liveDir)
+    return copied
+end
+
 --- Save soil data to XML file
 --- Only runs on server in multiplayer, always in singleplayer
 --- Saves to {savegame}/soilData.xml
@@ -1258,6 +1316,17 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     local savegamePath = g_currentMission.missionInfo.savegameDirectory
     if not savegamePath then
         SoilLogger.error("saveSoilData: savegameDirectory is nil")
+        return
+    end
+
+    -- [T16] A system that never initialized this session (the mod is off in the settings,
+    -- or Precision Farming forced it off) never ran loadSoilData, so its fieldData is empty.
+    -- Writing it would put an empty soilData.xml and empty value layers over the saved
+    -- history. But the save is written to a staging folder and then replaces the save
+    -- folder, so a file not written there is gone. Carry the saved files forward instead.
+    if self.soilSystem.isInitialized ~= true then
+        SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")
+        self:_carryForwardSoilFiles(savegamePath)
         return
     end
 
