@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Option-Scaling profile read (2026-12-12)
+- [x] `GrowthBlock:_readProfile`, `GrowthCredit:_readProfile`, `ZoneYield:_readProfile`: `pcall(OptionScalingResolver.readProfile, hub)`.
+- [x] Bar `read_profile_argument_test.lua` (38 assertions; development fails 16) and battery `mutate_read_profile_argument.py`.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: `SpatialNutrients:severityMult` looks the resolver up as `g_currentMission.optionScalingResolver` or a global that neither this mod nor SettingsHub sets, so the water-driven rates still ignore the dial.
 ## SoilDisable stops the whole mod (2026-12-11)
 - [x] Gates on `settings.enabled == false` in the Time Guard `onSettle` bodies (`EstablishmentFailure`, `ViabilityMask`, `GrowthCredit`, `SoilMaterialDownBridge` x5, `SoilScoutingBridge`, `CompostManager` and its fallback clock), in `HookManager` (`modSwitchedOff`: rate multiplier, section sensor, See and Spray, variable rate, overlap prevention) and in `DogEarlyWarning:update`.
 - [x] Two bars (82 assertions; development fails 20) and 26 hand mutants, all killed.
