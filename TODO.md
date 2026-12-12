@@ -572,6 +572,14 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Rain and irrigation leaching on game time (2026-12-04, #1201)
+- [x] `SoilFertilitySystem:onEnvironmentUpdate`: leach time = `dt * timeScale / LEACH_REFERENCE_SPEED` (30), 0 while paused (`_leachTimeFactor`, `_effectiveTimeScale`). The irrigation window adds leach time each frame and also fires after one game hour. `applyRainEffects` is unchanged.
+- [x] `_leachMonthFactor`: above `LEACH_FULL_DAYS_PER_MONTH` (15) days per month, times `15 / daysPerPeriod`.
+- [x] Two bars (49 and 36 assertions), 23 of 23 mutants killed, one version dialog entry (three lines).
+- [x] In game (single player): rain, irrigation, sleep, a slept year at 1 day per month, the change to 28 days per month, pause; A/B against development.
+- [~] Owed: multiplayer (client time scale during the server's sleep), dedicated server. Not run on a second machine.
+- [ ] Known gaps, not part of this change: N loss does not depend on the N in the soil; the pH drop from rain is high from 3 days per month, and below that the daily pH drift is larger than it; the irrigation coefficient is not calibrated; short months add no irrigation leaching; a later season rule must know that the short-month fill (#740) already adds the rain.
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
