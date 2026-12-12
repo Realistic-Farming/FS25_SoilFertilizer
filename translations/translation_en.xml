@@ -1613,5 +1613,10 @@
     <e k="sf_inoc_class_R" v="Survives on residue; ploughing buries most of it." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Survives in the soil for years; ploughing does not help." eh="f04ac623" />
     <e k="sf_treat_no_host" v="No crop on this field. A fungicide does not reduce the inoculum." eh="8771c1ad" />
+
+    <e k="sf_n_fixed_by_crop" v="Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="   Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 </l10n>

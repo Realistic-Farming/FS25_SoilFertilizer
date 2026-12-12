@@ -1545,5 +1545,10 @@
     <e k="sf_inoc_class_R" v="Overlever på planterester; pløjning nedmulder det meste." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="Overlever i jorden i årevis; pløjning hjælper ikke." eh="f04ac623" />
     <e k="sf_treat_no_host" v="Ingen afgrøde på denne mark. Et svampemiddel reducerer ikke smitstoffet." eh="8771c1ad" />
+
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 </l10n>

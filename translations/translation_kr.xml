@@ -1576,6 +1576,11 @@
     <e k="sf_inoc_class_R" v="작물 잔재에서 살아남습니다. 쟁기질은 대부분을 묻습니다." eh="baffd42f" />
     <e k="sf_inoc_class_S" v="토양에서 수년간 살아남습니다. 쟁기질은 도움이 되지 않습니다." eh="f04ac623" />
     <e k="sf_treat_no_host" v="이 밭에는 작물이 없습니다. 살균제는 전염원을 줄이지 않습니다." eh="8771c1ad" />
+
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 
