@@ -152,6 +152,7 @@ local function world(dir, opts)
     local settings = {}
     for k, v in pairs(SETTINGS) do settings[k] = v end
     local sys = SoilFertilitySystem.new(settings)
+    sys.isInitialized = true  -- an activated system (T16: a never-initialized one is not saved)
     local vm, age = ENGINE.newValueMaps()
     vm.applyRawDeltaToLayer = function() return nil end
     vm.setPolygonWhere = function() return false end
