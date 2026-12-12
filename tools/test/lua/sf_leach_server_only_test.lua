@@ -88,16 +88,16 @@ do
   g_server = nil; local c = sys(); frames(c, env, 100, 16)
   g_server = {};  local h = sys(); frames(h, env, 100, 16)
   T.eq("C1 same frames: the client copy is the start", snap(c), START)
-  T.ok("C2 same frames: the server copy moved", snap(h) ~= START)
+  T.ok("C2 same frames: the server copy lost N, K, P and pH", h.fieldData[1].nitrogen < 80 and h.fieldData[1].potassium < 80 and h.fieldData[1].phosphorus < 80 and h.fieldData[1].pH < 6.5)
 end
 
--- ── D. a sync event still lands on a client; the leach does not undo it ──
+-- ── D. a value a sync wrote into a client copy is not leached away ──
 do
   g_server = nil
   local env = mission({ rain = 0.5 }); local s = sys()
   s.fieldData[1].nitrogen = 55   -- what a sync wrote
   frames(s, env, 100, 16)
-  T.eq("D1 client: a synced N of 55 stays 55 through rain frames", s.fieldData[1].nitrogen, 55)
+  T.eq("D1 client: an N of 55 (as a sync wrote it) stays 55 through rain frames", s.fieldData[1].nitrogen, 55)
 end
 
 g_server = nil

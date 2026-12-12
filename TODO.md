@@ -584,4 +584,5 @@
 - [x] `SoilFertilitySystem:applyRainEffects`: returns when `g_server` is nil (one line, after the settings check).
 - [x] One new bar (11 assertions) and 13 of 13 mutants killed; seven older leach bars set `g_server = {}` at the top.
 - [~] Owed: a real multiplayer session (a client that joins during rain, and the next sync).
-- [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here.
+- [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
+- [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
