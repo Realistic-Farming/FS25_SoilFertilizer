@@ -7,6 +7,7 @@
 --   The state saves on the XML root and in the StateLedger table.
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/FrozenGround.lua, src/SoilFertilitySystem.lua
 --!text: src/main.lua
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 SoilLogger.info = function() end
 SoilLogger.debug = function() end
@@ -455,6 +456,7 @@ do
     soilStatus()
     g_server = nil
     soilStatus()
+    g_server = {}
     print = realPrint
     T.ok("soilStatus: the server shows the ground line",
          out[1] ~= nil and out[1]:find("Ground: frozen, leaching paused (1/2 warm days to thaw)\n", 1, true) ~= nil)

@@ -436,7 +436,24 @@ SoilConstants.PH_NORMALIZATION = {
 -- ========================================
 -- Adjusted for 0-100 nutrient scale
 SoilConstants.RAIN = {
-    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per dt per rainScale (÷12 for scale adjustment)
+    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per ms of leach time per rainScale (÷12 for scale adjustment)
+    -- Leach time. The engine gives environment.update REAL ms and moves the game clock by
+    -- dt * getEffectiveTimeScale() (in-game probe at 1x, 5x, 120x and in sleep). The leach
+    -- uses dt * timeScale / LEACH_REFERENCE_SPEED, so one game hour leaches the same at
+    -- every speed: 1.44 / 30 = 0.048 N points per game hour of rain at rainScale 1.
+    -- Why 30: with the base maps' rain table and the Normal short-month fill, a year then
+    -- leaches about 6 to 8 N points at 3 to 15 days per month, and about 3 at 1 day.
+    -- Real fertilized humid fields lose about 20-50 kg N/ha a year. SF's N point is about
+    -- 3 kg N/ha on the fertilizer scale (urea 168 kg/ha = 26 points) and about 7 on the
+    -- removal scale (wheat 8,000 L = 16 points), so 6 to 8 points is about 18-56 kg.
+    LEACH_REFERENCE_SPEED      = 30,
+    -- Long months. The loss above is per game hour, so a 28-day month, with 28/15 of the
+    -- rain hours of a 15-day month, would leach that much more for the same crop cycle
+    -- (about 15 N points a year instead of 8). Below 15 days the short-month fill (#740,
+    -- SHORT_MONTH_FILL) tops up the sky; from 15 days up it is off. So above 15 days the
+    -- leach time is multiplied by 15 / daysPerPeriod. A later season rule must replace
+    -- this knowing that short months are already filled.
+    LEACH_FULL_DAYS_PER_MONTH  = 15,
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
     -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
     -- P/K build holds for years like real soil; N is unchanged (still the mobile one).
@@ -465,7 +482,10 @@ SoilConstants.RAIN = {
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
-    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated dt)
+    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated real ms)
+    -- The pass also runs once this much GAME time has passed (checked each frame), so
+    -- moisture is read about once per game hour (in sleep, 30 real s is about 42 game hours).
+    IRRIGATION_LEACH_MAX_GAME_MS = 3600000,
     -- #740 filled-day irrigation: on a short-month FILLED-wet day SF supplies the
     -- precipitation, so SCS's rain-reflecting moisture LEVEL is not counted (it would
     -- double-count). Real irrigation is still counted, read as the irrigation-only RATE

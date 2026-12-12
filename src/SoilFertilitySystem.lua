@@ -2892,23 +2892,92 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
     -- landing day's fill roll (per-day deterministic hash, scaled by elapsed) - no worse
     -- than the real-weather replay, and no new persisted state (CC-D, simple option).
     if self.settings.rainEffects then
+        -- dt is REAL ms. The leach takes "leach time", so one game hour leaches the
+        -- same at every game speed (see _leachTimeFactor).
+        local factor, ts = self:_leachTimeFactor()
+        local leachMs = dt * factor
         local rainScale = self:getEffectiveRainScale()
         if rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD then
             -- Raining: per-frame leach (existing cadence), now moisture-aware per field.
-            self:applyRainEffects(dt, rainScale)
+            self:applyRainEffects(leachMs, rainScale)
             self._irrigLeachAccumMs = 0
+            self._irrigLeachAccumLeachMs = 0
+            self._irrigLeachAccumGameMs = 0
         elseif g_currentMission and g_currentMission.cropStressManager then
             -- No rain, but SeasonalCropStress is loaded: irrigation can still leach a
             -- pivot-watered field. Throttled (accumulate dt, fire every interval) so this
             -- never becomes a permanent per-frame full-field loop. Zero cost when SCS absent.
+            -- The throttle counts real ms; the amount counts leach time, converted each
+            -- frame, so a speed change inside the window is exact. The pass also runs
+            -- once a game hour has passed, so that sleep reads the moisture about hourly.
+            local rain = SoilConstants.RAIN
             self._irrigLeachAccumMs = (self._irrigLeachAccumMs or 0) + dt
-            if self._irrigLeachAccumMs >= SoilConstants.RAIN.IRRIGATION_LEACH_INTERVAL_MS then
-                local accumDt = self._irrigLeachAccumMs
+            self._irrigLeachAccumLeachMs = (self._irrigLeachAccumLeachMs or 0) + leachMs
+            self._irrigLeachAccumGameMs = (self._irrigLeachAccumGameMs or 0) + dt * (ts or 0)
+            if self._irrigLeachAccumMs >= rain.IRRIGATION_LEACH_INTERVAL_MS
+               or self._irrigLeachAccumGameMs >= rain.IRRIGATION_LEACH_MAX_GAME_MS then
+                local accumLeachMs = self._irrigLeachAccumLeachMs
                 self._irrigLeachAccumMs = 0
-                self:applyRainEffects(accumDt, 0)  -- rainScale 0; per-field SCS moisture drives it
+                self._irrigLeachAccumLeachMs = 0
+                self._irrigLeachAccumGameMs = 0
+                self:applyRainEffects(accumLeachMs, 0)  -- rainScale 0; per-field SCS moisture drives it
             end
         end
     end
+end
+
+--- The effective time scale (game ms per real ms), or nil when it is not known.
+--- getEffectiveTimeScale first (it includes sleep: 5000 in the in-game probe), then
+--- missionInfo.timeScale. A value that is not a finite number >= 0 counts as not known
+--- (NaN fails every comparison, so the range check also refuses it).
+--- Paused: 0. The game clock does not move while paused, but getEffectiveTimeScale
+--- still returns the set speed (in-game probe), so it cannot be used alone.
+--- A method, not a file local: the test bench joins this file with others into one
+--- chunk, which is close to Lua's 200-local limit.
+---@return number|nil
+function SoilFertilitySystem:_effectiveTimeScale()
+    local mission = g_currentMission
+    if mission == nil then return nil end
+    if mission.paused == true then return 0 end
+    local ts = nil
+    if type(mission.getEffectiveTimeScale) == "function" then
+        local ok, v = pcall(mission.getEffectiveTimeScale, mission)
+        if ok then ts = v end
+    end
+    if not (type(ts) == "number" and ts >= 0 and ts < math.huge)
+       and mission.missionInfo ~= nil then
+        ts = mission.missionInfo.timeScale
+    end
+    if type(ts) == "number" and ts >= 0 and ts < math.huge then return ts end
+    return nil
+end
+
+--- The month-length part of the leach time: 1 up to LEACH_FULL_DAYS_PER_MONTH days per
+--- month, then LEACH_FULL_DAYS_PER_MONTH / daysPerPeriod. A value that is not a finite
+--- number above the limit gives 1 (NaN fails the comparison).
+---@return number
+function SoilFertilitySystem:_leachMonthFactor()
+    local full = SoilConstants.RAIN.LEACH_FULL_DAYS_PER_MONTH
+    local env = g_currentMission and g_currentMission.environment
+    local dpm = env and env.daysPerPeriod
+    if type(dpm) == "number" and dpm > full and dpm < math.huge then
+        return full / dpm
+    end
+    return 1.0
+end
+
+--- Leach time per real ms: timeScale / SoilConstants.RAIN.LEACH_REFERENCE_SPEED, times
+--- the month-length part. If no time scale is known, the speed part is 1: the amount of
+--- the reference speed.
+---@return number factor
+---@return number|nil ts  the time scale read (nil if not known)
+function SoilFertilitySystem:_leachTimeFactor()
+    local ts = self:_effectiveTimeScale()
+    local speed = 1.0
+    if ts ~= nil then
+        speed = ts / SoilConstants.RAIN.LEACH_REFERENCE_SPEED
+    end
+    return speed * self:_leachMonthFactor(), ts
 end
 
 -- Logging helpers
@@ -5979,8 +6048,14 @@ local RWE_LEACH_MULTIPLIERS = {
 -- into the same leach factor, so watering is a trade-off rather than a free yield lever.
 -- Firewall: SF is the sole writer of its N/P/K; it only READS SCS moisture, never writes it.
 -- When SCS is absent (moisture nil) this is byte-identical to the original rain-only leach.
+-- dt is LEACH time in ms: onEnvironmentUpdate converts the frame's real ms with
+-- _leachTimeFactor.
 function SoilFertilitySystem:applyRainEffects(dt, rainScale)
     if not self.settings.enabled or not self.settings.rainEffects then return end
+    -- Server only (single player and a listen-server host have g_server): a multiplayer
+    -- client holds a copy of fieldData that the server's sync events replace, so a local
+    -- leach would change the copy between syncs and drift from the server.
+    if g_server == nil then return end
     -- #1177: frozen ground takes in no water. Covers both callers (rain, SCS moisture).
     if self.frozenGround ~= nil and self.frozenGround:isFrozen() then return end
     rainScale = rainScale or 0
