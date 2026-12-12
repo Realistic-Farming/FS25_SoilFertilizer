@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus Aratura" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Attiva/disattiva benefici aratura per fertilità suolo (miglior azoto e materia organica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporamento residui" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Attiva/disattiva il rilascio di nutrienti dai residui colturali incorporati nel suolo dagli strumenti di lavorazione (coltivatori, aratri, strip-till, semina diretta)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Attiva/disattiva la sostanza organica dai residui colturali che gli attrezzi di lavorazione e le seminatrici dirette incorporano nel suolo. Le stoppie la aggiungono una sola volta, al primo passaggio, senza N, P o K. Una coltura di copertura o un sovescio incorporato aggiunge anche N, P e K. Se disattivato, anche i coltivatori non causano perdita di sostanza organica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pressione infestanti" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Attiva/disattiva la crescita dinamica delle erbe infestanti e l'impatto sulla resa" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pressione parassiti" eh="18a7c2be" />
@@ -674,7 +674,7 @@
     <e k="sf_desc_seasonalEffects" v="Cambiamenti del suolo basati sulle stagioni" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="La pioggia causa il lisciviamento dei nutrienti" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus aratura per il recupero del suolo" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="La lavorazione del terreno rilascia i nutrienti dai residui" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="La lavorazione incorpora le stoppie come sostanza organica, una sola volta" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Monitora e penalizza la diffusione delle erbacce" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Monitora l'infestazione di insetti nocivi" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Monitora le malattie fungine delle colture" eh="0858395f" />

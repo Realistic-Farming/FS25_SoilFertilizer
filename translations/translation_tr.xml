@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Sürme Bonusu" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Toprak verimliliğine sürme faydalarını etkinleştir/devre dışı bırak (iyileştirilmiş azot ve organik madde)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Anız Karıştırma" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Toprak işleme aletleri (kültivatörler, pulluklar, şeritvari işleme, doğrudan ekim makineleri) tarafından toprağa karıştırılan ürün artıklarından besin salınımını etkinleştir/devre dışı bırak" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Toprak işleme aletlerinin ve doğrudan ekim makinelerinin toprağa karıştırdığı ürün artıklarından gelen organik maddeyi etkinleştir/devre dışı bırak. Anız bunu ilk geçişte bir kez, N, P veya K olmadan ekler. Toprağa karıştırılan bir örtü bitkisi veya yeşil gübre N, P ve K de ekler. Kapalıyken kültivatörler de organik madde kaybına neden olmaz." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Yabancı Ot Baskısı" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Dinamik yabancı ot büyümesini ve verim etkisini etkinleştir/devre dışı bırak" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Zararlı Baskısı" eh="18a7c2be" />
@@ -637,7 +637,7 @@
     <e k="sf_desc_seasonalEffects" v="Mevsim kaynaklı toprak değişiklikleri" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Yağmur besin yıkanmasına neden olur" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Toprak iyileşmesi için pulluk sürüm bonusu" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Toprak işleme, anızdaki besinleri salar" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Toprak işleme anızı bir kez organik madde olarak karıştırır" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Yabancı ot yayılımını takip edin ve cezalandırın" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Böcek zararlı istilasını takip edin" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Mantar kökenli ürün hastalıklarını takip edin" eh="0858395f" />

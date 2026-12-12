@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus de Arat" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Activează/dezactivează beneficiile aratului pentru fertilitatea solului (îmbunătățirea azotului și a materiei organice)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Încorporarea Reziduurilor" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Activează/dezactivează eliberarea nutrienților din reziduurile de cultură încorporate în sol de uneltele de prelucrare (cultivatoare, pluguri, strip-till, semănători directe)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Activează/dezactivează materia organică din reziduurile de cultură pe care uneltele de prelucrare și semănătorile directe le încorporează în sol. Miriștea o adaugă o singură dată, la prima trecere, fără N, P sau K. O cultură de acoperire sau un îngrășământ verde încorporat adaugă și N, P și K. Dezactivat, nici cultivatoarele nu provoacă pierdere de materie organică." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Presiunea Buruienilor" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Activează/dezactivează creșterea dinamică a buruienilor și impactul asupra recoltei" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Presiunea Dăunătorilor" eh="18a7c2be" />
@@ -675,7 +675,7 @@
     <e k="sf_desc_seasonalEffects" v="Modificări ale solului în funcție de sezon" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Ploaia cauzează spălarea nutrienților" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus de plug pentru recuperarea solului" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Prelucrarea solului eliberează nutrienții din reziduuri" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Prelucrarea încorporează miriștea ca materie organică, o singură dată" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Urmărește și penalizează răspândirea buruienilor" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Urmărește infestarea cu insecte dăunători" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Urmărește bolile fungice ale culturilor" eh="0858395f" />

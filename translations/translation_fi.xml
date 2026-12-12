@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Kyntöbonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Ota käyttöön/poista käytöstä kynnön hyödyt maaperän hedelmällisyydelle (parantunut typpi ja orgaaninen aines)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Kasvijätteen muokkaus" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Ota käyttöön/poista käytöstä ravinteiden vapautuminen maahan muokatuista kasvijätteistä" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Ota käyttöön/poista käytöstä orgaaninen aines kasvijätteistä, jotka muokkaimet ja suorakylvökoneet sekoittavat maahan. Sänki lisää sen kerran, ensimmäisellä ajolla, ilman N:ää, P:tä tai K:ta. Maahan muokattu peitekasvi tai viherlannoitus lisää myös N:ää, P:tä ja K:ta. Pois päältä myöskään kultivaattorit eivät aiheuta orgaanisen aineksen menetystä." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Rikkakasvipaine" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Ota käyttöön/poista käytöstä dynaaminen rikkakasvien kasvu ja satovaikutus" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Tuholaispaine" eh="18a7c2be" />
@@ -637,7 +637,7 @@
     <e k="sf_desc_seasonalEffects" v="Vuodenaikojen mukaiset muutokset" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Sade huuhtoo ravinteita maasta" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Kyntö parantaa maan palautumista" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Muokkaus vapauttaa ravinteita kasvijätteestä" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Muokkaus sekoittaa sängen maahan orgaanisena aineksena kerran" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Seuraa rikkakasvien leviämistä" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Seuraa tuholaisten esiintymistä" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Seuraa kasvitautien esiintymistä" eh="0858395f" />
