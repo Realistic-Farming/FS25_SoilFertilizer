@@ -560,6 +560,15 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-06: Smart Sensor, variable rate, See and Spray and the auto-rate index follow standing soybean and pea (#1192)
+
+- [x] Where soybean or pea stands (growth state 2 to the last harvest-ready state), N counts as met for the player tools. Each tool reads the crop at its own point: the centre of a section, or the read point ahead of a nozzle.
+- [x] Smart Sensor turns off a section of an N-only product (urea, UAN32) over standing soybean or pea. P and K products keep their rule.
+- [x] Variable rate gives an N-only product the minimum weight there, and a product with N, P and K follows min(P, K). Variable rate shares the N credit across the sections; it does not change the product used.
+- [x] See and Spray's nutrient pass counts N as adequate at the read point. UAN32 closes; a product with P stays open where P is short. Closed nozzles cut the usage and switch the section's work area off.
+- [x] The auto-rate index on a field where `getFieldInfo` says `nitrogenExempt` (#1200) drops N from the weights. An N-only product keeps the index that is set now; it is not reset to 1.10x or more.
+- [x] Bar: `SF-1192-legume_tools_test.lua`. `mutate_sf1192_legume_tools.py` kills 18 of 18 mutants.
+- [~] Not proved: multiplayer and a dedicated server; the auto-rate part is live only after #1200.
 ## 2026-12-06: seven crop soil targets follow the extension guides (#1196, target table)
 
 - [x] Potato K 200 ppm on screen (was 320); sugar beet K 160 (was 340), P 24 (was 33) and N 165 (was 195, now the wheat target); soybean, pea and bean K 160 (were 220, 200 and 200). AUTO, the HUD, the treatment screens and the crop-need read for SeasonalCropStress and DairyCore follow them.
