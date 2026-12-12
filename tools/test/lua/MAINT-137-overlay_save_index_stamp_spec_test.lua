@@ -105,6 +105,7 @@ local function world(dir, opts)
     MDB.ledgerActive = false
     local settings = { enabled = true }
     local sys = SoilFertilitySystem.new(settings)
+    sys.isInitialized = true  -- an activated system (T16: a never-initialized one is not saved)
     local vmOpts = opts.loaded and { membershipLoaded = true, conditionLoaded = true } or nil
     local vm, age, wet, member = ENGINE.newValueMaps(vmOpts)
     vm.applyRawDeltaToLayer = function() return nil end
