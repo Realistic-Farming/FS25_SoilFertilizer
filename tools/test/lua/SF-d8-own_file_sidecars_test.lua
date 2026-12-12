@@ -230,7 +230,7 @@ do
   water.appliedThroughDay = 7
   g_CompostManager = newCompost(); g_CompostManager._markDirty = function() end
   g_CompostManager:startBatch(1, { MANURE = 100 })
-  local sys = { fieldData = {}, spatialScouting = mask, materialWetness = water }
+  local sys = { isInitialized = true, fieldData = {}, spatialScouting = mask, materialWetness = water }
   sys.saveToXMLFile = function() end
   local mgr = setmetatable({ soilSystem = sys }, { __index = SoilFertilityManager })
   local ok, err = pcall(SoilFertilityManager.saveSoilData, mgr, g_currentMission.missionInfo)
