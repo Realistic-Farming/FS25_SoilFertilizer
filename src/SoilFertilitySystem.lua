@@ -854,12 +854,23 @@ function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
 end
 
 function SoilFertilitySystem:onHarvest(fieldId, fruitTypeIndex, liters, strawRatio, area)
-    -- Harvest-time state resets: pest population disperses when crop is cleared
+    -- Harvest-time state resets: pest population disperses when crop is cleared.
+    -- onHarvest runs once per frame of cutting, so the reset is applied at the first
+    -- cut of a crop cycle only: pestHarvestResetDone is set here and cleared in
+    -- onSowing, the same cycle boundary as the #598 yield freeze. Without the flag,
+    -- one harvest multiplied the pressure by HARVEST_RESET_FRACTION on each frame
+    -- (2,970 calls for a 0.96 ha field), so every harvest set it to 0. A field that
+    -- no sowing hook reaches between two harvests keeps the flag, so its next
+    -- harvest gets no reset. (The #598 freeze is also cleared only at sowing, but it
+    -- is keyed by crop too, so a harvest of another crop gets a new freeze.)
     if self.settings.pestPressure and SoilConstants.PEST_PRESSURE then
         local field = self.fieldData[fieldId]
         if field then
             local pp = SoilConstants.PEST_PRESSURE
-            field.pestPressure    = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION
+            if field.pestHarvestResetDone ~= true then
+                field.pestPressure = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION
+                field.pestHarvestResetDone = true
+            end
             field.insecticideDaysLeft = 0
         end
     end
@@ -1199,7 +1210,12 @@ function SoilFertilitySystem:_seedbedWeightAtLastSow()
     return w
 end
 
-function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass)
+---@param fieldId number
+---@param area number Area sown this tick, in ha
+---@param seedsFruitType number|nil Fruit type index of the seed
+---@param cropBiomass number|nil Crop biomass factor 0..1 of a standing crop drilled through (#778)
+---@param residueHa number|nil Harvest residue area the drill worked this tick, in ha (#1211)
+function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass, residueHa)
     if not fieldId or fieldId <= 0 then return end
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
@@ -1212,6 +1228,8 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.frozenYieldModifier  = nil
     field.frozenYieldFruitType = nil
     field.zoneYieldCaptureReady = nil
+    -- A new crop cycle: its first harvest cut applies the pest reset one time (onHarvest).
+    field.pestHarvestResetDone = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
     field.harvestUnderwriteProvenance = nil
     -- A new crop cycle: its first harvest shifts the crop history.
@@ -1295,48 +1313,21 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
         changed = true
     end
 
-    -- Direct-drill residue incorporation: seed openers disturb a small fraction of
-    -- surface residue, releasing a minimal nutrient pulse. This models the reality
-    -- that no-till/direct seeders still cause some residue breakdown at the opener slot.
-    if self.settings.residueIncorporation and SoilConstants.RESIDUE_INCORPORATION then
-        local ri     = SoilConstants.RESIDUE_INCORPORATION.DIRECT_DRILL
-        local limits = SoilConstants.NUTRIENT_LIMITS
-        local omBefore = field.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
-        local omAfter  = math.min(limits.ORGANIC_MATTER_MAX, omBefore + (ri.OM * factor))
-        if omAfter > omBefore then
-            field.organicMatter = omAfter
-            changed = true
-        end
+    -- #1211: the residue the drill worked this tick (stubble its openers cleared), paid once
+    -- with the same amount as any other tool. A drill into bare or worked ground pays none.
+    if self:_applyResidueCredit(fieldId, field, residueHa) then changed = true end
 
-        local dN, dP, dK = ri.N * factor, ri.P * factor, ri.K * factor
-        field.nitrogen   = math.min(limits.MAX, (field.nitrogen   or 0) + dN)
-        field.phosphorus = math.min(limits.MAX, (field.phosphorus or 0) + dP)
-        field.potassium  = math.min(limits.MAX, (field.potassium  or 0) + dK)
-        changed = true
-        SoilLogger.debug("Residue incorporation (sowing) field %d: +N%.4f +P%.4f +K%.4f (factor %.4f)",
-            fieldId, dN, dP, dK, factor)
-
-        -- REFINED: local per-pixel bump at the seeder position on the value maps
-        local tx, tz = self._lastTillageX, self._lastTillageZ
-        if tx and tz then
-            local zone = SoilConstants.ZONE
-            local cellFactor = areaHa / zone.CELL_AREA_HA
-            self:vmLocalBump(tx, tz, {
-                nitrogen      = ri.N  * cellFactor,
-                phosphorus    = ri.P  * cellFactor,
-                potassium     = ri.K  * cellFactor,
-                organicMatter = ri.OM * cellFactor,
-            }, zone.CELL_SIZE * 0.5)
-
-            -- Weed reduction per zone cell (pressures stay on the coarse grid)
-            if self.settings.weedPressure then
-                local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
-                if not field.zoneData then field.zoneData = {} end
-                local cell = field.zoneData[cellKey]
-                if cell and cell.weedPressure then
-                    cell.weedPressure = math.max(0, cell.weedPressure - (cell.weedPressure * cellFactor))
-                end
-            end
+    -- Seeding disrupts weed seedlings in the local zone cell too (pressures stay on the
+    -- coarse grid). #1211: outside the residue block, as on the tillage paths.
+    local tx, tz = self._lastTillageX, self._lastTillageZ
+    if tx and tz and self.settings.weedPressure then
+        local zone = SoilConstants.ZONE
+        local cellFactor = areaHa / zone.CELL_AREA_HA
+        local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
+        if not field.zoneData then field.zoneData = {} end
+        local cell = field.zoneData[cellKey]
+        if cell and cell.weedPressure then
+            cell.weedPressure = math.max(0, cell.weedPressure - (cell.weedPressure * cellFactor))
         end
     end
 
@@ -1352,18 +1343,7 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
         end
     end
 
-    if changed and g_server and g_currentMission and g_currentMission.missionDynamicInfo
-        and g_currentMission.missionDynamicInfo.isMultiplayer then
-        if SoilFieldUpdateEvent then
-            local now = g_currentMission.time or 0
-            if not self._tillBroadcastTime then self._tillBroadcastTime = {} end
-            local last = self._tillBroadcastTime[fieldId] or 0
-            if (now - last) >= 5000 then
-                self._tillBroadcastTime[fieldId] = now
-                SoilNetworkEvents_BroadcastFieldUpdate(fieldId, field)
-            end
-        end
-    end
+    if changed then self:_broadcastTillageUpdate(fieldId, field) end
 end
 
 --- Resets session spray coverage (pass %) for a field.
@@ -1461,13 +1441,69 @@ function SoilFertilitySystem:_applyTillageOxidation(field, oxid, factor, areaHa)
     return true
 end
 
+--- #1211: pay the residue credit for the harvest residue a pass worked this tick.
+--- residueHa is the stubble area the tool cleared this tick (HookManager's start-minus-end
+--- count); 0 or nil on bare or already-worked ground. One OM amount per residue, whatever
+--- the tool; no N, P or K (SoilConstants.RESIDUE_INCORPORATION). Not bound by the per-day
+--- tillage cap: the count is the limit, because a worked pixel holds no residue for the
+--- next pass. Gated by the residueIncorporation setting. Returns true if the field changed.
+---@param fieldId number
+---@param field table The field data table
+---@param residueHa number|nil Residue area worked this tick, in hectares
+---@return boolean changed
+function SoilFertilitySystem:_applyResidueCredit(fieldId, field, residueHa)
+    if not self.settings.residueIncorporation or not field then return false end
+    local ri = SoilConstants.RESIDUE_INCORPORATION
+    if not ri or not ri.OM or ri.OM <= 0 then return false end
+    if type(residueHa) ~= "number" or residueHa <= 0 then return false end
+
+    local fieldAreaHa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+    local factor = math.min(1, residueHa / fieldAreaHa)
+    local limits = SoilConstants.NUTRIENT_LIMITS
+    local omBefore = field.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
+    local omAfter  = math.min(limits.ORGANIC_MATTER_MAX, omBefore + ri.OM * factor)
+    if omAfter <= omBefore then return false end
+    field.organicMatter = omAfter
+
+    -- The value map: the same per-pixel bump at the tool position as the other tillage
+    -- writes, sized on the residue area of this tick.
+    local tx, tz = self._lastTillageX, self._lastTillageZ
+    if tx and tz then
+        local zone = SoilConstants.ZONE
+        self:vmLocalBump(tx, tz, { organicMatter = ri.OM * residueHa / zone.CELL_AREA_HA }, zone.CELL_SIZE * 0.5)
+    end
+    SoilLogger.debug("Residue incorporation field %d: +OM%.5f (residue %.5f ha)", fieldId or -1, omAfter - omBefore, residueHa)
+    return true
+end
+
+--- Throttled multiplayer broadcast of a field after a tillage or sowing pass: one send
+--- per field every 5 s (the server computes; clients get the field update).
+---@param fieldId number
+---@param field table
+function SoilFertilitySystem:_broadcastTillageUpdate(fieldId, field)
+    if g_server and g_currentMission and g_currentMission.missionDynamicInfo
+        and g_currentMission.missionDynamicInfo.isMultiplayer then
+        if SoilFieldUpdateEvent then
+            local now = g_currentMission.time or 0
+            if not self._tillBroadcastTime then self._tillBroadcastTime = {} end
+            local last = self._tillBroadcastTime[fieldId] or 0
+            if (now - last) >= 5000 then
+                self._tillBroadcastTime[fieldId] = now
+                SoilNetworkEvents_BroadcastFieldUpdate(fieldId, field)
+            end
+        end
+    end
+end
+
 --- Hook delegate: called by HookManager when plowing occurs
---- Increases organic matter and normalizes pH
+--- OM oxidation, pH normalisation and the pressure reductions on the changed area
+--- (per-day cap), and the residue credit on the residue area (#1211, no cap).
 ---@param fieldId number The field being plowed
 ---@param area number Area processed in hectares (e.g. from lastStatsArea)
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
-function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass)
+---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
+function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass, residueHa)
     if not fieldId or fieldId <= 0 then return end
 
     local field = self:getOrCreateField(fieldId, true)
@@ -1480,11 +1516,15 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         self:resetSessionCoverage(fieldId, "plowing")
     end
 
+    -- #1211: the residue the plough worked this tick. Before the day cap: the count
+    -- itself is the limit (a worked pixel holds no residue for the next pass).
+    local residueChanged = self:_applyResidueCredit(fieldId, field, residueHa)
+
     local areaHa = area or 0.001
     local fieldAreaHa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
 
-    -- Per-day area accumulation cap: total effect across all ticks cannot exceed
-    -- one full-field-equivalent per day. Prevents double-counting on repeated passes.
+    -- Per-day area accumulation cap on the changed-area effects (oxidation, pH, the
+    -- pressure reductions): one full-field-equivalent per day.
     local today = (g_currentMission and g_currentMission.environment and
                    g_currentMission.environment.currentDay) or 0
     if not self._plowAreaToday then self._plowAreaToday = {} end
@@ -1494,11 +1534,19 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         self._plowAreaToday[fieldId] = entry
     end
     local clampedArea = math.min(areaHa, math.max(0, fieldAreaHa - entry.used))
-    if clampedArea <= 0 then return end
+    if clampedArea <= 0 then
+        if residueChanged then
+            -- The pass worked stubble (#738: the field is tilled since the harvest).
+            field.tilledSinceHarvest = true
+            field.noTillActive       = false
+            self:_broadcastTillageUpdate(fieldId, field)
+        end
+        return
+    end
     entry.used = entry.used + clampedArea
     local factor = clampedArea / fieldAreaHa
 
-    local changed = false
+    local changed = residueChanged
 
     -- Tilling mixes the soil and ends the crop - void any pending amendment burn.
     if self:clearAmendmentBurn(field, fieldId, "plowing") then changed = true end
@@ -1512,9 +1560,9 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
     -- Plowing effects 1 & 2: OM oxidation loss and pH normalization (only if plowingBonus enabled)
     if self.settings.plowingBonus then
         -- Deep inversion exposes buried humus to air, oxidising it - plowing COSTS organic
-        -- matter rather than adding it (#695, reversed from the old +0.5/pass bonus). Residue
-        -- incorporation below (gated separately) can offset this when straw/green matter is
-        -- actually worked in, so a residue-rich plow can still net positive.
+        -- matter rather than adding it (#695, reversed from the old +0.5/pass bonus). The residue
+        -- credit (gated separately; #1211: paid once, for the stubble the plough works)
+        -- offsets it on the first pass over stubble.
         -- #738: plough oxidation via the shared per-tillage gradient (positional VM
         -- write + floored scalar). Steepest of the gradient - deep inversion burns the
         -- most buried humus, so a residue-poor plough nets slightly negative on OM.
@@ -1582,65 +1630,39 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         changed = true
     end
 
-    -- Plowing benefit 6: Residue incorporation - straw stubble worked in releases OM and NPK
-    -- Gated by residueIncorporation setting (separate from plowingBonus so OM/pH and
-    -- residue nutrient release can be toggled independently).
-    if self.settings.residueIncorporation and SoilConstants.RESIDUE_INCORPORATION then
-        local ri     = SoilConstants.RESIDUE_INCORPORATION.PLOW
-        local limits = SoilConstants.NUTRIENT_LIMITS
-        local omBefore = field.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
-        local omAfter  = math.min(limits.ORGANIC_MATTER_MAX, omBefore + (ri.OM * factor))
-        if omAfter > omBefore then
-            field.organicMatter = omAfter
-            changed = true
+    -- Plowing benefit 6: the per-cell pressure reductions on the coarse zone grid, at the
+    -- plough position, sized on the area this tick changed (under the day cap above).
+    -- #1211: these no longer sit inside the residue block - the residue credit is paid
+    -- on the residue area (top of this function), and bare ground still loses its weeds,
+    -- pests and disease here.
+    local tx, tz = self._lastTillageX, self._lastTillageZ
+    if tx and tz then
+        local zone = SoilConstants.ZONE
+        -- Cell-factor: area processed in THIS tick relative to one cell area (usually 0.01 ha)
+        local cellFactor = areaHa / zone.CELL_AREA_HA
+        local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
+        if not field.zoneData then field.zoneData = {} end
+        if not field.zoneData[cellKey] then
+            field.zoneData[cellKey] = {
+                weedPressure = field.weedPressure, pestPressure = field.pestPressure,
+                diseasePressure = field.diseasePressure, compaction = field.compaction
+            }
         end
-
-        local dN, dP, dK = ri.N * factor, ri.P * factor, ri.K * factor
-        field.nitrogen   = math.min(limits.MAX, (field.nitrogen   or 0) + dN)
-        field.phosphorus = math.min(limits.MAX, (field.phosphorus or 0) + dP)
-        field.potassium  = math.min(limits.MAX, (field.potassium  or 0) + dK)
-        changed = true
-        SoilLogger.debug("Residue incorporation (plowing) field %d: +N%.4f +P%.4f +K%.4f (factor %.4f)",
-            fieldId, dN, dP, dK, factor)
-
-        -- REFINED: local per-pixel bump at the plow position on the value maps;
-        -- pressure reductions stay on the coarse zone grid.
-        local tx, tz = self._lastTillageX, self._lastTillageZ
-        if tx and tz then
-            local zone = SoilConstants.ZONE
-            -- Cell-factor: area processed in THIS tick relative to one cell area (usually 0.01 ha)
-            local cellFactor = areaHa / zone.CELL_AREA_HA
-            self:vmLocalBump(tx, tz, {
-                nitrogen      = ri.N  * cellFactor,
-                phosphorus    = ri.P  * cellFactor,
-                potassium     = ri.K  * cellFactor,
-                organicMatter = ri.OM * cellFactor,
-            }, zone.CELL_SIZE * 0.5)
-
-            local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
-            if not field.zoneData then field.zoneData = {} end
-            if not field.zoneData[cellKey] then
-                field.zoneData[cellKey] = {
-                    weedPressure = field.weedPressure, pestPressure = field.pestPressure,
-                    diseasePressure = field.diseasePressure, compaction = field.compaction
-                }
-            end
-            local cell = field.zoneData[cellKey]
-            if self.settings.weedPressure then
-                cell.weedPressure = math.max(0, (cell.weedPressure or field.weedPressure or 0) - (field.weedPressure or 0) * cellFactor)
-            end
-            if self.settings.pestPressure and SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION then
-                cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION * cellFactor)
-            end
-            if self.settings.diseasePressure and SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION then
-                cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION * cellFactor)
-            end
+        local cell = field.zoneData[cellKey]
+        if self.settings.weedPressure then
+            cell.weedPressure = math.max(0, (cell.weedPressure or field.weedPressure or 0) - (field.weedPressure or 0) * cellFactor)
+        end
+        if self.settings.pestPressure and SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION then
+            cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION * cellFactor)
+        end
+        if self.settings.diseasePressure and SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION then
+            cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION * cellFactor)
         end
     end
 
     -- Plowing benefit 7 (#674): green-manure incorporation - plowing in a STANDING or
-    -- dead crop (cover crop, failed/burned crop, tall stubble) returns its biomass to the
-    -- soil as a large OM + N boost, far above the bare-stubble residue release above.
+    -- dead crop (cover crop, failed/burned crop; not harvest stubble, #1211) returns its biomass to the
+    -- soil as a large OM + N boost, far above the stubble residue credit.
     if self.settings.residueIncorporation and cropBiomass and cropBiomass > 0
        and SoilConstants.CROP_INCORPORATION then
         if self:_applyCropIncorporation(fieldId, field, SoilConstants.CROP_INCORPORATION.PLOW,
@@ -1649,17 +1671,7 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         end
     end
 
-    if changed and g_server and g_currentMission and g_currentMission.missionDynamicInfo and g_currentMission.missionDynamicInfo.isMultiplayer then
-        if SoilFieldUpdateEvent then
-            local now = g_currentMission.time or 0
-            if not self._tillBroadcastTime then self._tillBroadcastTime = {} end
-            local last = self._tillBroadcastTime[fieldId] or 0
-            if (now - last) >= 5000 then
-                self._tillBroadcastTime[fieldId] = now
-                SoilNetworkEvents_BroadcastFieldUpdate(fieldId, field)
-            end
-        end
-    end
+    if changed then self:_broadcastTillageUpdate(fieldId, field) end
 end
 
 --- Called when a shallow cultivator passes over a field.
@@ -1668,7 +1680,8 @@ end
 ---@param area number Area processed in hectares (e.g. from lastStatsArea)
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
-function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass)
+---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
+function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass, residueHa)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.CULTIVATION then return end
 
@@ -1680,10 +1693,13 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         self:resetSessionCoverage(fieldId, "cultivation")
     end
 
+    -- #1211: the residue the cultivator worked this tick, before the day cap (see onPlowing).
+    local residueChanged = self:_applyResidueCredit(fieldId, field, residueHa)
+
     local areaHa = area or 0.001
     local fieldAreaHa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
 
-    -- Per-day area accumulation cap (same rationale as onPlowing).
+    -- Per-day area accumulation cap on the changed-area effects (same as onPlowing).
     local today = (g_currentMission and g_currentMission.environment and
                    g_currentMission.environment.currentDay) or 0
     if not self._cultivAreaToday then self._cultivAreaToday = {} end
@@ -1693,11 +1709,19 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         self._cultivAreaToday[fieldId] = centry
     end
     local cclampedArea = math.min(areaHa, math.max(0, fieldAreaHa - centry.used))
-    if cclampedArea <= 0 then return end
+    if cclampedArea <= 0 then
+        if residueChanged then
+            -- The pass worked stubble (#738: the field is tilled since the harvest).
+            field.tilledSinceHarvest = true
+            field.noTillActive       = false
+            self:_broadcastTillageUpdate(fieldId, field)
+        end
+        return
+    end
     centry.used = centry.used + cclampedArea
     local factor = cclampedArea / fieldAreaHa
 
-    local changed = false
+    local changed = residueChanged
     local c = SoilConstants.CULTIVATION
 
     -- Tilling mixes the soil and ends the crop - void any pending amendment burn.
@@ -1729,64 +1753,40 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         changed = true
     end
 
-    -- Residue incorporation: shallow cultivation mixes surface straw residue into topsoil.
-    -- Releases smaller amounts than deep plowing (only topsoil mixing, no burial).
-    if self.settings.residueIncorporation and SoilConstants.RESIDUE_INCORPORATION then
-        local ri     = SoilConstants.RESIDUE_INCORPORATION.CULTIVATOR
-        local limits = SoilConstants.NUTRIENT_LIMITS
-        local omBefore = field.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
-        local omAfter  = math.min(limits.ORGANIC_MATTER_MAX, omBefore + (ri.OM * factor))
-        if omAfter > omBefore then
-            field.organicMatter = omAfter
-            changed = true
-        end
-
-        local dN, dP, dK = ri.N * factor, ri.P * factor, ri.K * factor
-        field.nitrogen   = math.min(limits.MAX, (field.nitrogen   or 0) + dN)
-        field.phosphorus = math.min(limits.MAX, (field.phosphorus or 0) + dP)
-        field.potassium  = math.min(limits.MAX, (field.potassium  or 0) + dK)
-        changed = true
-        SoilLogger.debug("Residue incorporation (cultivation) field %d: +N%.4f +P%.4f +K%.4f (factor %.4f)",
-            fieldId, dN, dP, dK, factor)
-
-        -- #738: cultivator oxidation (topsoil mixing aerates humus). Netted against the
-        -- residue gain above, cultivation still adds OM but less than strip-till/no-till.
+    -- #738: cultivator oxidation (topsoil mixing aerates humus), on the changed area
+    -- under the day cap. Gated by the residueIncorporation setting, as before #1211 (with
+    -- the setting off there is no cultivator oxidation).
+    if self.settings.residueIncorporation then
         local omDyn = SoilConstants.OM_DYNAMICS
         if self:_applyTillageOxidation(field, omDyn and omDyn.OXIDATION and omDyn.OXIDATION.CULTIVATOR, factor, areaHa) then
             changed = true
         end
+    end
 
-        -- REFINED: local per-pixel bump at the cultivator position on the value
-        -- maps; pressure reductions stay on the coarse zone grid.
-        local tx, tz = self._lastTillageX, self._lastTillageZ
-        if tx and tz then
-            local zone = SoilConstants.ZONE
-            local cellFactor = areaHa / zone.CELL_AREA_HA
-            self:vmLocalBump(tx, tz, {
-                nitrogen      = ri.N  * cellFactor,
-                phosphorus    = ri.P  * cellFactor,
-                potassium     = ri.K  * cellFactor,
-                organicMatter = ri.OM * cellFactor,
-            }, zone.CELL_SIZE * 0.5)
-
-            local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
-            if not field.zoneData then field.zoneData = {} end
-            if not field.zoneData[cellKey] then
-                field.zoneData[cellKey] = {
-                    weedPressure = field.weedPressure, pestPressure = field.pestPressure,
-                    diseasePressure = field.diseasePressure, compaction = field.compaction
-                }
-            end
-            local cell = field.zoneData[cellKey]
-            if self.settings.weedPressure and c.WEED_PRESSURE_REDUCTION then
-                cell.weedPressure = math.max(0, (cell.weedPressure or field.weedPressure or 0) - c.WEED_PRESSURE_REDUCTION * cellFactor)
-            end
-            if self.settings.pestPressure and c.PEST_PRESSURE_REDUCTION then
-                cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - c.PEST_PRESSURE_REDUCTION * cellFactor)
-            end
-            if self.settings.diseasePressure and c.DISEASE_PRESSURE_REDUCTION then
-                cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - c.DISEASE_PRESSURE_REDUCTION * cellFactor)
-            end
+    -- The per-cell pressure reductions on the coarse zone grid, at the cultivator
+    -- position, sized on the area this tick changed. #1211: outside the residue block,
+    -- so bare ground still loses its weeds, pests and disease here.
+    local tx, tz = self._lastTillageX, self._lastTillageZ
+    if tx and tz then
+        local zone = SoilConstants.ZONE
+        local cellFactor = areaHa / zone.CELL_AREA_HA
+        local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
+        if not field.zoneData then field.zoneData = {} end
+        if not field.zoneData[cellKey] then
+            field.zoneData[cellKey] = {
+                weedPressure = field.weedPressure, pestPressure = field.pestPressure,
+                diseasePressure = field.diseasePressure, compaction = field.compaction
+            }
+        end
+        local cell = field.zoneData[cellKey]
+        if self.settings.weedPressure and c.WEED_PRESSURE_REDUCTION then
+            cell.weedPressure = math.max(0, (cell.weedPressure or field.weedPressure or 0) - c.WEED_PRESSURE_REDUCTION * cellFactor)
+        end
+        if self.settings.pestPressure and c.PEST_PRESSURE_REDUCTION then
+            cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - c.PEST_PRESSURE_REDUCTION * cellFactor)
+        end
+        if self.settings.diseasePressure and c.DISEASE_PRESSURE_REDUCTION then
+            cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - c.DISEASE_PRESSURE_REDUCTION * cellFactor)
         end
     end
 
@@ -1800,17 +1800,7 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         end
     end
 
-    if changed and g_server and g_currentMission and g_currentMission.missionDynamicInfo and g_currentMission.missionDynamicInfo.isMultiplayer then
-        if SoilFieldUpdateEvent then
-            local now = g_currentMission.time or 0
-            if not self._tillBroadcastTime then self._tillBroadcastTime = {} end
-            local last = self._tillBroadcastTime[fieldId] or 0
-            if (now - last) >= 5000 then
-                self._tillBroadcastTime[fieldId] = now
-                SoilNetworkEvents_BroadcastFieldUpdate(fieldId, field)
-            end
-        end
-    end
+    if changed then self:_broadcastTillageUpdate(fieldId, field) end
 end
 
 --- Hook delegate (#674): called by HookManager when a mulcher actively chops crop/stubble.
@@ -1866,10 +1856,12 @@ end
 --- Called when a ridge tiller / strip-till implement passes over a field.
 --- Strip-till tills narrow deep knife-bands (~30% surface coverage), so
 --- weed control is partial but pest disruption is deeper than cultivation.
---- No pH normalization (no soil-layer inversion). Small OM boost.
+--- No pH normalization (no soil-layer inversion). Light OM oxidation; the residue
+--- credit (#1211) only for the residue area a caller counts.
 ---@param fieldId number
 ---@param area number Area processed in hectares
-function SoilFertilitySystem:onStripTill(fieldId, area)
+---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
+function SoilFertilitySystem:onStripTill(fieldId, area, residueHa)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.STRIP_TILL then return end
 
@@ -1909,50 +1901,22 @@ function SoilFertilitySystem:onStripTill(fieldId, area)
         changed = true
     end
 
-    -- Residue incorporation: strip-till knifes work only tilled strips (~30% of surface),
-    -- so residue nutrient release is the smallest of all tillage types.
-    if self.settings.residueIncorporation and SoilConstants.RESIDUE_INCORPORATION then
-        local ri     = SoilConstants.RESIDUE_INCORPORATION.STRIP_TILL
-        local limits = SoilConstants.NUTRIENT_LIMITS
+    -- #1211: the residue credit, for the residue area the caller counted (none uncounted).
+    if self:_applyResidueCredit(fieldId, field, residueHa) then changed = true end
 
-        -- #738: strip-till residue OM now lands on the field average too (previously only
-        -- the VM got it, while the retired OM_BOOST carried the scalar). One gain term.
-        local omBefore = field.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
-        local omAfter  = math.min(limits.ORGANIC_MATTER_MAX, omBefore + (ri.OM * factor))
-        if omAfter > omBefore then
-            field.organicMatter = omAfter
-            changed = true
-        end
-
+    if self.settings.residueIncorporation then
         -- #738: strip-till oxidation (lightest of the tilling types - only narrow knife
-        -- bands are disturbed). Netted with the residue gain, strip-till nets clearly
-        -- positive, second only to no-till on the season OM trajectory.
+        -- bands are disturbed). Gated by the residueIncorporation setting, as before #1211.
         local omDyn = SoilConstants.OM_DYNAMICS
         if self:_applyTillageOxidation(field, omDyn and omDyn.OXIDATION and omDyn.OXIDATION.STRIP_TILL, factor, areaHa) then
             changed = true
         end
-
-        local dN, dP, dK = ri.N * factor, ri.P * factor, ri.K * factor
-        field.nitrogen   = math.min(limits.MAX, (field.nitrogen   or 0) + dN)
-        field.phosphorus = math.min(limits.MAX, (field.phosphorus or 0) + dP)
-        field.potassium  = math.min(limits.MAX, (field.potassium  or 0) + dK)
-        changed = true
-        SoilLogger.debug("Residue incorporation (strip-till) field %d: +N%.4f +P%.4f +K%.4f (factor %.4f)",
-            fieldId, dN, dP, dK, factor)
 
         -- Local zoneData update for HUD/PDA visibility
         local tx, tz = self._lastTillageX, self._lastTillageZ
         if tx and tz then
             local zone = SoilConstants.ZONE
             local cellFactor = areaHa / zone.CELL_AREA_HA
-            -- REFINED: local per-pixel bump at the strip-till position
-            self:vmLocalBump(tx, tz, {
-                nitrogen      = ri.N  * cellFactor,
-                phosphorus    = ri.P  * cellFactor,
-                potassium     = ri.K  * cellFactor,
-                organicMatter = ri.OM * cellFactor,
-            }, zone.CELL_SIZE * 0.5)
-
             local cellKey = tostring(math.floor(tx / zone.CELL_SIZE) * 10000 + math.floor(tz / zone.CELL_SIZE))
             if not field.zoneData then field.zoneData = {} end
             if not field.zoneData[cellKey] then
@@ -2933,23 +2897,92 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
     -- landing day's fill roll (per-day deterministic hash, scaled by elapsed) - no worse
     -- than the real-weather replay, and no new persisted state (CC-D, simple option).
     if self.settings.rainEffects then
+        -- dt is REAL ms. The leach takes "leach time", so one game hour leaches the
+        -- same at every game speed (see _leachTimeFactor).
+        local factor, ts = self:_leachTimeFactor()
+        local leachMs = dt * factor
         local rainScale = self:getEffectiveRainScale()
         if rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD then
             -- Raining: per-frame leach (existing cadence), now moisture-aware per field.
-            self:applyRainEffects(dt, rainScale)
+            self:applyRainEffects(leachMs, rainScale)
             self._irrigLeachAccumMs = 0
+            self._irrigLeachAccumLeachMs = 0
+            self._irrigLeachAccumGameMs = 0
         elseif g_currentMission and g_currentMission.cropStressManager then
             -- No rain, but SeasonalCropStress is loaded: irrigation can still leach a
             -- pivot-watered field. Throttled (accumulate dt, fire every interval) so this
             -- never becomes a permanent per-frame full-field loop. Zero cost when SCS absent.
+            -- The throttle counts real ms; the amount counts leach time, converted each
+            -- frame, so a speed change inside the window is exact. The pass also runs
+            -- once a game hour has passed, so that sleep reads the moisture about hourly.
+            local rain = SoilConstants.RAIN
             self._irrigLeachAccumMs = (self._irrigLeachAccumMs or 0) + dt
-            if self._irrigLeachAccumMs >= SoilConstants.RAIN.IRRIGATION_LEACH_INTERVAL_MS then
-                local accumDt = self._irrigLeachAccumMs
+            self._irrigLeachAccumLeachMs = (self._irrigLeachAccumLeachMs or 0) + leachMs
+            self._irrigLeachAccumGameMs = (self._irrigLeachAccumGameMs or 0) + dt * (ts or 0)
+            if self._irrigLeachAccumMs >= rain.IRRIGATION_LEACH_INTERVAL_MS
+               or self._irrigLeachAccumGameMs >= rain.IRRIGATION_LEACH_MAX_GAME_MS then
+                local accumLeachMs = self._irrigLeachAccumLeachMs
                 self._irrigLeachAccumMs = 0
-                self:applyRainEffects(accumDt, 0)  -- rainScale 0; per-field SCS moisture drives it
+                self._irrigLeachAccumLeachMs = 0
+                self._irrigLeachAccumGameMs = 0
+                self:applyRainEffects(accumLeachMs, 0)  -- rainScale 0; per-field SCS moisture drives it
             end
         end
     end
+end
+
+--- The effective time scale (game ms per real ms), or nil when it is not known.
+--- getEffectiveTimeScale first (it includes sleep: 5000 in the in-game probe), then
+--- missionInfo.timeScale. A value that is not a finite number >= 0 counts as not known
+--- (NaN fails every comparison, so the range check also refuses it).
+--- Paused: 0. The game clock does not move while paused, but getEffectiveTimeScale
+--- still returns the set speed (in-game probe), so it cannot be used alone.
+--- A method, not a file local: the test bench joins this file with others into one
+--- chunk, which is close to Lua's 200-local limit.
+---@return number|nil
+function SoilFertilitySystem:_effectiveTimeScale()
+    local mission = g_currentMission
+    if mission == nil then return nil end
+    if mission.paused == true then return 0 end
+    local ts = nil
+    if type(mission.getEffectiveTimeScale) == "function" then
+        local ok, v = pcall(mission.getEffectiveTimeScale, mission)
+        if ok then ts = v end
+    end
+    if not (type(ts) == "number" and ts >= 0 and ts < math.huge)
+       and mission.missionInfo ~= nil then
+        ts = mission.missionInfo.timeScale
+    end
+    if type(ts) == "number" and ts >= 0 and ts < math.huge then return ts end
+    return nil
+end
+
+--- The month-length part of the leach time: 1 up to LEACH_FULL_DAYS_PER_MONTH days per
+--- month, then LEACH_FULL_DAYS_PER_MONTH / daysPerPeriod. A value that is not a finite
+--- number above the limit gives 1 (NaN fails the comparison).
+---@return number
+function SoilFertilitySystem:_leachMonthFactor()
+    local full = SoilConstants.RAIN.LEACH_FULL_DAYS_PER_MONTH
+    local env = g_currentMission and g_currentMission.environment
+    local dpm = env and env.daysPerPeriod
+    if type(dpm) == "number" and dpm > full and dpm < math.huge then
+        return full / dpm
+    end
+    return 1.0
+end
+
+--- Leach time per real ms: timeScale / SoilConstants.RAIN.LEACH_REFERENCE_SPEED, times
+--- the month-length part. If no time scale is known, the speed part is 1: the amount of
+--- the reference speed.
+---@return number factor
+---@return number|nil ts  the time scale read (nil if not known)
+function SoilFertilitySystem:_leachTimeFactor()
+    local ts = self:_effectiveTimeScale()
+    local speed = 1.0
+    if ts ~= nil then
+        speed = ts / SoilConstants.RAIN.LEACH_REFERENCE_SPEED
+    end
+    return speed * self:_leachMonthFactor(), ts
 end
 
 -- Logging helpers
@@ -4720,6 +4753,28 @@ function SoilFertilitySystem:vmLocalBump(worldX, worldZ, deltas, radius, fieldId
     end
 end
 
+--- [OM map precision] One strip write of organic matter that keeps the part below a raw
+--- step. The OM layer has 8 bits (0.0394 OM a step) and addPaintStrip floors, so a dose of
+--- an organic product (a few thousandths) was lost on every call. The remainder stays on
+--- the field (field._omMapBank, semantic OM, never saved: it is below one step) and joins
+--- the next write. Used by the two OM strip writes that have no pixel loop to spread over.
+---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
+function SoilFertilitySystem:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, delta)
+    local vm = self.valueMaps
+    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry("organicMatter") or nil
+    local def = entry ~= nil and entry.def or nil
+    local rawSpan = SoilValueMaps ~= nil and SoilValueMaps.RAW_SPAN or nil
+    if field == nil or def == nil or def.maxVal == nil or def.minVal == nil or rawSpan == nil then
+        return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, delta)
+    end
+    local upr = (def.maxVal - def.minVal) / rawSpan
+    local total = (field._omMapBank or 0) + delta
+    local n = total >= 0 and math.floor(total / upr) or -math.floor(-total / upr)
+    field._omMapBank = total - n * upr
+    if n == 0 then return 0 end
+    return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
+end
+
 --- [SF-2m] The value-map keys the sprayer pass writes once per pixel (_nutrientPassStrip).
 SoilFertilitySystem.PASS_NUTRIENT_KEYS = { "nitrogen", "phosphorus", "potassium", "organicMatter" }
 
@@ -4748,6 +4803,7 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     if anchor == nil then
         pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
         pass.carry = {}
+        pass.omRemainder = nil
         return 'seeded'
     end
 
@@ -4765,6 +4821,7 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     if travel > boomLen * 3 then
         pass.anchor = { ax = ax, az = az, bx = bx, bz = bz }
         pass.carry = {}
+        pass.omRemainder = nil
         return 'reset'
     end
 
@@ -4800,17 +4857,42 @@ function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomL
     for _, key in ipairs(SoilFertilitySystem.PASS_NUTRIENT_KEYS) do
         local value = (carry[key] or 0) * perArea
         if value ~= 0 then
-            -- Round each pixel's write to the nearest raw step (2026-10-16):
-            -- addPaintStrip floors toward zero, which under-applied every pass by up to
-            -- one step. Half a step added away from zero turns that floor into rounding.
             local entry = rawSpan ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry(key) or nil
             local def = entry ~= nil and entry.def or nil
-            if def ~= nil and def.maxVal ~= nil and def.minVal ~= nil then
-                local half = 0.5 * (def.maxVal - def.minVal) / rawSpan
-                value = value + (value > 0 and half or -half)
-            end
-            for _, c in ipairs(cells) do
-                vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, value)
+            local hasDef = def ~= nil and def.maxVal ~= nil and def.minVal ~= nil
+            local upr = hasDef and (def.maxVal - def.minVal) / rawSpan or nil
+            if key == "organicMatter" and hasDef then
+                -- [OM map precision] The organic matter layer has 8 bits: one raw step is
+                -- 10 / 254 = 0.0394 OM. A pass of an organic product adds well under half a
+                -- step to a pixel, so rounding every pixel to the nearest step wrote 0 and
+                -- the map never showed the pass. Spread the dose over the pixels instead
+                -- (error diffusion): each pixel still gets whole steps, and the remainder
+                -- moves on to the next pixel and the next tick of the pass. The sum over the
+                -- pixels is the dose, with no random numbers. Storage, unit and range stay.
+                local acc = pass.omRemainder or 0
+                local perCell = value / upr
+                for _, c in ipairs(cells) do
+                    acc = acc + perCell
+                    local n = acc >= 0 and math.floor(acc) or -math.floor(-acc)
+                    acc = acc - n
+                    if n ~= 0 then
+                        -- n + 0.5 steps: addPaintStrip floors, so this lands n steps
+                        -- exactly and cannot lose one to floating point.
+                        local d = (n > 0 and (n + 0.5) or (n - 0.5)) * upr
+                        vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, d)
+                    end
+                end
+                pass.omRemainder = acc
+            else
+                -- Round each pixel's write to the nearest raw step (2026-10-16):
+                -- addPaintStrip floors toward zero, which under-applied every pass by up to
+                -- one step. Half a step added away from zero turns that floor into rounding.
+                if hasDef then
+                    value = value + (value > 0 and 0.5 or -0.5) * upr
+                end
+                for _, c in ipairs(cells) do
+                    vm:addPaintStrip(key, c.x - r, c.z - r, c.x + r, c.z - r, c.x - r, c.z + r, value)
+                end
             end
         end
     end
@@ -4949,7 +5031,7 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
         if sd.dPH ~= 0 then
             vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, sd.dPH * scale)
         end
-        if sd.dOM ~= 0 then vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, sd.dOM * scale) end
+        if sd.dOM ~= 0 then self:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, sd.dOM * scale) end
 
         -- Advance the anchor to the line this quad actually painted.
         field._vmLastBoomLine = { ax = ax, az = az, bx = bx, bz = bz }
@@ -6024,8 +6106,14 @@ local RWE_LEACH_MULTIPLIERS = {
 -- into the same leach factor, so watering is a trade-off rather than a free yield lever.
 -- Firewall: SF is the sole writer of its N/P/K; it only READS SCS moisture, never writes it.
 -- When SCS is absent (moisture nil) this is byte-identical to the original rain-only leach.
+-- dt is LEACH time in ms: onEnvironmentUpdate converts the frame's real ms with
+-- _leachTimeFactor.
 function SoilFertilitySystem:applyRainEffects(dt, rainScale)
     if not self.settings.enabled or not self.settings.rainEffects then return end
+    -- Server only (single player and a listen-server host have g_server): a multiplayer
+    -- client holds a copy of fieldData that the server's sync events replace, so a local
+    -- leach would change the copy between syncs and drift from the server.
+    if g_server == nil then return end
     -- #1177: frozen ground takes in no water. Covers both callers (rain, SCS moisture).
     if self.frozenGround ~= nil and self.frozenGround:isFrozen() then return end
     rainScale = rainScale or 0
@@ -6921,7 +7009,7 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
             elseif dotPH ~= 0 then
                 vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, dotPH)
             end
-            if dotOM ~= 0 then vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, dotOM) end
+            if dotOM ~= 0 then self:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, dotOM) end
             local minimapLayer = g_SoilFertilityManager and g_SoilFertilityManager.soilMinimapLayer
             if minimapLayer then minimapLayer:markDirty() end
         end
@@ -8669,6 +8757,17 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     -- liveFruitTypeIndex: set when a live crop is detected; used to match the harvest freeze.
     -- liveGrowthState: growth state of the live crop, for the amendment-burn-risk check (#684).
     local liveFruitTypeIndex, liveGrowthState, cropName = self:_readLiveCrop(fieldId)
+    -- The fruit at the centre is cut or withered: AUTO reads it as no crop (#1227).
+    -- Stubble AUTO builds on: a supported arable crop, cut or withered. A cut
+    -- perennial or unsupported crop is not buildable there, so it keeps its row.
+    local onStubble = false
+    if liveFruitTypeIndex ~= nil then
+        local fruitDesc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(liveFruitTypeIndex)
+        onStubble = fruitDesc ~= nil and TargetFootprint ~= nil and TargetFootprint.isLivingCrop ~= nil
+            and self.targetApplication ~= nil
+            and self.targetApplication:cropKeyForDesc(fruitDesc) ~= nil
+            and not TargetFootprint.isLivingCrop(fruitDesc, liveGrowthState)
+    end
     -- Fall back to the just-seeded crop, then lastCrop, when no live fruit is detected.
     -- sownCrop bridges the window between drilling and the centroid actually carrying the
     -- crop, so a half-finished seeding pass shows the NEW crop instead of the previous one (#661).
@@ -8694,6 +8793,12 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         if targets then
             cropTargets = targets[string.lower(cropName)] or targets.default
         end
+    end
+    -- On stubble show the window AUTO builds to (the default P and K row), not the harvested
+    -- crop's row. AUTO reads cut or withered ground as no crop (TargetFootprint.isLivingCrop,
+    -- called by the witness) and builds to SF73_BARE_BUILD.targets (TargetApplication.lua:660) (#1227).
+    if onStubble and SoilConstants.SF73_BARE_BUILD then
+        cropTargets = SoilConstants.SF73_BARE_BUILD.targets
     end
 
     -- Grass/forage crops return weedFactor=0 from FS25's density map regardless
@@ -9061,6 +9166,11 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             if field.zoneYieldCaptureReady == true then
                 setXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady", true)
             end
+            -- The pest harvest reset of this crop cycle is done: written only while
+            -- set, so a save in the middle of a harvest does not reset a second time.
+            if field.pestHarvestResetDone == true then
+                setXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone", true)
+            end
             -- RSF-741 item 10: the harvest-underwrite record (seven attributes), written
             -- only while a valid armed record exists.
             if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.saveRecordXML) == "function" then
@@ -9217,6 +9327,7 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             frozenYieldModifier  = getXMLFloat(xmlFile, fieldKey .. "#frozenYieldModifier") or nil,
             frozenYieldFruitType = getXMLInt(xmlFile, fieldKey .. "#frozenYieldFruitType") or nil,
             zoneYieldCaptureReady = (getXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady") == true) or nil,
+            pestHarvestResetDone = (getXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone") == true) or nil,
             -- RSF-741 item 10: absent or invalid keys load as no record (vanilla).
             harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
                 and type(HarvestContractUnderwrite.loadRecordXML) == "function")
@@ -9521,6 +9632,10 @@ function SoilFertilitySystem:getSoilStateTable()
             if field.zoneYieldCaptureReady == true then
                 e.zoneYieldCaptureReady = true
             end
+            -- Pest harvest reset of this crop cycle done (matches XML save).
+            if field.pestHarvestResetDone == true then
+                e.pestHarvestResetDone = true
+            end
             -- RSF-741 item 10: the harvest-underwrite record (matches the XML save).
             if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.recordToFlat) == "function" then
                 HarvestContractUnderwrite.recordToFlat(field.harvestUnderwriteProvenance, e)
@@ -9672,6 +9787,7 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 frozenYieldModifier   = e.frozenYieldModifier,
                 frozenYieldFruitType  = e.frozenYieldFruitType,
                 zoneYieldCaptureReady = e.zoneYieldCaptureReady == true and true or nil,
+                pestHarvestResetDone  = e.pestHarvestResetDone == true and true or nil,
                 -- RSF-741 item 10: absent keys (an older snapshot) or an invalid set is no record.
                 harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
                     and type(HarvestContractUnderwrite.recordFromFlat) == "function")
