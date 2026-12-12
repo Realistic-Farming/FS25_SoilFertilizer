@@ -2047,18 +2047,7 @@ function SoilFertilitySystem:applyWeedMapState(fieldId, targetState)
 
     -- fieldId is the farmland ID - getFieldById uses field's own internal ID (different).
     -- Search by farmland.id instead, matching the pattern used in the daily update.
-    local fsField = nil
-    if g_fieldManager and g_fieldManager.fields then
-        fsField = g_fieldManager.fields[fieldId]
-        if not fsField or not fsField.farmland then
-            for _, f in pairs(g_fieldManager.fields) do
-                if f and f.farmland and f.farmland.id == fieldId then
-                    fsField = f
-                    break
-                end
-            end
-        end
-    end
+    local fsField = SoilUtils.getFieldByFarmlandId(fieldId)
     if not fsField then
         self:log("[WeedMap] SKIP: could not find field object for farmlandId=%s (fields count=%s)",
             tostring(fieldId), tostring(g_fieldManager and g_fieldManager.fields and #g_fieldManager.fields or "nil"))
@@ -2141,15 +2130,7 @@ function SoilFertilitySystem:restoreGrassSward(farmlandId, fruitIndex, growthSta
     self._grassRestoreLast[farmlandId] = nowMs
 
     -- Find the field object by farmland id (same search applyWeedMapState uses).
-    local fsField = nil
-    if g_fieldManager and g_fieldManager.fields then
-        fsField = g_fieldManager.fields[farmlandId]
-        if not fsField or not fsField.farmland then
-            for _, f in pairs(g_fieldManager.fields) do
-                if f and f.farmland and f.farmland.id == farmlandId then fsField = f; break end
-            end
-        end
-    end
+    local fsField = SoilUtils.getFieldByFarmlandId(farmlandId)
     if not fsField then return end
 
     local ok, err = pcall(function()
@@ -2385,13 +2366,7 @@ end
 ---@param fieldId number farmland id
 ---@return table|nil fsField
 function SoilFertilitySystem:_findFieldObject(fieldId)
-    if not (g_fieldManager and g_fieldManager.fields) then return nil end
-    local fsField = g_fieldManager.fields[fieldId]
-    if fsField and fsField.farmland and fsField.farmland.id == fieldId then return fsField end
-    for _, f in pairs(g_fieldManager.fields) do
-        if f and f.farmland and f.farmland.id == fieldId then return f end
-    end
-    return fsField
+    return SoilUtils.getFieldByFarmlandId(fieldId)
 end
 
 --- Best-effort live growth-stage fraction (0..1) for a field, or nil when unknown.
