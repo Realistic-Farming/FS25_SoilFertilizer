@@ -1497,6 +1497,8 @@
     <e k="sf_report_rotation_na" v="I/T" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s stoppet: målgjødsling satt på pause på blandet, nektet eller ukjent jord. Manuell spredning er fortsatt mulig." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="En hjelper stoppet: målgjødsling satt på pause på blandet, nektet eller ukjent jord. Manuell spredning er fortsatt mulig." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s stoppet: målgjødsling satt på pause på usådd jord. Manuell spredning er fortsatt mulig." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="En hjelper stoppet: målgjødsling satt på pause på usådd jord. Manuell spredning er fortsatt mulig." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Målgjødsling" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Felt %d: produktet ble brukt, men det lokale N/P/K-resultatet er ikke bekreftet. Målautomatikken er stoppet; manuell spredning er fortsatt mulig." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Siste AUTO-runde" eh="831631b1" />

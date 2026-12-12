@@ -572,6 +572,12 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The AUTO helper stop on ground with no crop says unplanted ground (#1207) (2026-12-09)
+
+- [x] `TargetApplication.lua`: a second AI message class, `SoilTargetBareGroundAIMessage`, registered after the boundary class; `stopHelper` picks it when the reason a player surface names (`C.primaryReason`) is `BARE_GROUND`. The fallback host notice follows the same choice. Two new keys in all 27 translation files. Bar rows E6.5 to E6.20 and 12 of 12 mutants killed. The helpers are `TA` fields, not file-level locals, because the test runner's joined chunk is at Lua's 200 local limit.
+- [~] In game (owed): the TESTING row for this PR, and a client in multiplayer reading the second class index.
+- [~] Owed: native review of the machine-translated lines (26 files, two keys each).
+- [ ] Known gap, not part of this change: the other refusals (crop boundary, no growing crop, field boundary) still share the general line.
 ## AUTO no longer stops a Courseplay planter or fertilizing cultivator with a full tank (#1228) (2026-12-08)
 - [x] `TargetApplication`: `isGroundTool` (a sowing machine or a cultivator) is outside target mode; the two class refusals are gone. `SoilHUD:buildTargetView`: no waiting block for these machines on a client.
 - [x] Bar: E15, C10, C11; two mutation batteries, 7 of 7 killed. E7.1, E7.2, E7.7 and E7.8 asserted the old rule and are removed.
