@@ -412,19 +412,31 @@ SoilFertilityManager.GUI_RETRY_ON_OPEN = { settingsPanel = true, tuningPanel = t
 --- onMouseEvent and enterEditMode do nothing: only the monitor itself is off.
 function SoilFertilityManager:onMissionLoaded()
     if not self.settings.enabled then return end
+    self:initGuiParts()
+end
+
+--- The init pass over the HUD and the panels (the body of onMissionLoaded), run ONCE per
+--- manager. onMissionLoaded skips it while the mod is off, so a save that loaded with the
+--- mod disabled never ran it, and SoilEnable mid-session left the Soil Monitor and the
+--- panels uninitialized. activateSoilSystem calls it too. The second and later
+--- calls return at once, so the normal start (onMissionLoaded, then activateSoilSystem) and
+--- a repeated SoilEnable do not initialize or log a failure twice.
+function SoilFertilityManager:initGuiParts()
+    if self._guiPartsInitialized then return end
+    self._guiPartsInitialized = true
 
     for _, key in ipairs(SoilFertilityManager.GUI_INIT_ORDER) do
         local part = self[key]
         if part ~= nil and type(part.initialize) == "function" then
             local ok, err = pcall(part.initialize, part)
             if not ok and key == "soilHUD" then
-                SoilLogger.error("Error during mission load - the Soil Monitor failed to initialize and is hidden for this session (the soil simulation, auto-rate, scout and handful keep running): %s",
+                SoilLogger.error("Error during HUD init - the Soil Monitor failed to initialize and is hidden for this session (the soil simulation, auto-rate, scout and handful keep running): %s",
                     tostring(err))
             elseif not ok and SoilFertilityManager.GUI_RETRY_ON_OPEN[key] then
-                SoilLogger.error("Error during mission load - %s failed to initialize; it will retry when opened. The soil simulation keeps running: %s",
+                SoilLogger.error("Error during HUD init - %s failed to initialize; it will retry when opened. The soil simulation keeps running: %s",
                     key, tostring(err))
             elseif not ok then
-                SoilLogger.error("Error during mission load - %s failed to initialize and is off for this session (the soil simulation keeps running): %s",
+                SoilLogger.error("Error during HUD init - %s failed to initialize and is off for this session (the soil simulation keeps running): %s",
                     key, tostring(err))
                 self:_retireGuiPart(key)
             end
@@ -593,6 +605,10 @@ function SoilFertilityManager:activateSoilSystem()
     if not ok then
         SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
     end
+
+    -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.
+    -- Idempotent, and it never raises (each part is guarded inside).
+    self:initGuiParts()
 
     -- [MAINTENANCE row 195] The ground family's mission start runs HERE, after the arm
     -- chain in initialize() and after loadSoilData: both owners' starts are inert while
