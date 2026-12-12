@@ -37,6 +37,14 @@ local function getTimeGuard()
     return (g_currentMission ~= nil and g_currentMission.timeGuard) or nil
 end
 
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+function SoilScoutingBridge.modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 --- Register the aging accrual. Server only (the mask is server-authoritative).
 --- firstPeriodPolicy = "skip": the scheduler's silent default is "prorate",
 --- which would retroactively age cells the mod happened to load in with.
@@ -60,6 +68,7 @@ function SoilScoutingBridge.registerAccruals(spatialScouting)
             firstPeriodPolicy = "skip",
             priority          = SoilScoutingBridge.PRIORITY_AGE,
             onSettle          = function(ctx)
+                if SoilScoutingBridge.modSwitchedOff() then return end
                 spatialScouting:age(ctx and tonumber(ctx.monotonicDay))
             end,
         })
