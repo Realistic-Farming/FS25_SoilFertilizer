@@ -1568,6 +1568,10 @@
     <e k="sf_tgt_pda_scope" v="작업 흔적 하나, 필드 전체 아님" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="더 쓰면 %s 초과" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="수동 계획 목표" eh="e44e77d3" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 
