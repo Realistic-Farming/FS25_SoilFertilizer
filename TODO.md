@@ -572,6 +572,9 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Organic transition fallback month is 15 days (Time Guard #11) (2026-12-10)
+- [x] `OrganicCertification:getTransitionDays`: the no-Time-Guard month is 15 days, the suite reference. Bar `SF-ref15-organic_fallback_test.lua` (13 assertions), 13 of 13 mutants killed.
+- [~] In game (owed): none run; the Time Guard absent case is the only one that changes.
 ## The shared motion path backup lookup restores the effect's fill type when the retry fails (2026-12-10)
 
 - [x] `HookManager:installEffectTypeHook`: the retry of `origGetShared` runs in `pcall`; the custom index is written back before the error is raised again. Bar `SF-motionpath_retry_restore_test.lua` (34 rows; development fails 6) and 13 hand mutants, all killed.
