@@ -114,7 +114,7 @@ All three are visible in the HUD and the full Soil Report. Each can be toggled o
 
 | Product | Type | Primary benefit |
 |---|---|---|
-| UAN-32 / UAN-28 | Liquid nitrogen | Highest N/L of liquid sources |
+| UAN-32 / UAN-28 | Liquid nitrogen | Common liquid N; one pass carries about the N of one urea pass |
 | Anhydrous Ammonia | Liquid nitrogen | Maximum N concentration |
 | Starter 10-34-0 | Liquid P | In-furrow high-P starter |
 | Liquid Urea | Liquid N | Dissolved urea for sprayer application |
@@ -361,6 +361,7 @@ Open the developer console with **`~`** and type `soilfertility` for the full li
 | `SoilFieldForecast` | `<fieldId>` | Yield forecast and treatment recommendations for one field |
 | `SoilListFields` | - | List all tracked fields with current soil values |
 | `SoilShowSettings` | - | Print current settings to log |
+| `soilStatus` | - | Read-only mod status: mode, role, enabled, settings and the frozen-ground line. Works on a server, a client and in single player |
 | `SoilResetSettings` | - | Reset everything to defaults |
 | `SoilSaveData` | - | Force-save soil state now |
 | `SoilDebug` | - | Toggle verbose debug logging |

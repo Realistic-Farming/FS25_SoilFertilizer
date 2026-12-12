@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus za orbu" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Povolit/zakázat přínos orby pro úrodnost půdy (zlepšení dusíku a organické hmoty)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Zapracování posklizňových zbytků" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Povolit/zakázat uvolňování živin z posklizňových zbytků zapracovaných kultivačními stroji (kultivátory, pluhy, strip-till, přímé setí)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Povolit/zakázat organickou hmotu z posklizňových zbytků, které kultivační stroje a secí stroje pro přímé setí zapracují do půdy. Strniště ji přidá jednou, při prvním přejezdu, bez N, P a K. Zapracovaná meziplodina nebo zelené hnojení přidá také N, P a K. Pokud je vypnuto, kultivátory také nezpůsobují ztrátu organické hmoty." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Růst plevele" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Povolit/zakázat dynamický růst plevele a jeho vliv na úrodu" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Výskyt škůdců" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Insekticid" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Fungicid" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="Dusíkaté hnojivo (tekuté) - +44N ppm/ha @ 60.8 L/ha" eh="8ab6b497" />
+    <e k="sf_bigBag_uan32_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="Dusíkaté hnojivo (tekuté) - +38N ppm/ha @ 60.8 L/ha" eh="1936bc46" />
+    <e k="sf_bigBag_uan28_function" v="Dusíkaté hnojivo (tekuté) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Bezvodý amoniak 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="Dusíkaté hnojivo (tekuté) - +67N ppm/ha @ 28 L/ha" eh="3b8abc2e" />
+    <e k="sf_bigBag_anhydrous_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Big Bag Močovina 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="Dusíkaté hnojivo (sypké) - +78N ppm/ha @ 168 kg/ha" eh="c62ae97e" />
+    <e k="sf_bigBag_urea_function" v="Dusíkaté hnojivo (sypké) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Big Bag AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="Dusíkaté hnojivo (sypké) - +68N ppm/ha @ 200 kg/ha" eh="d5f6bb4d" />
+    <e k="sf_bigBag_an_function" v="Dusíkaté hnojivo (sypké) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Big Bag AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="Dusíkaté hnojivo (sypké) - +33N ppm/ha @ 168 kg/ha" eh="17e21469" />
+    <e k="sf_bigBag_ams_function" v="Dusíkaté hnojivo (sypké) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Big Bag MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="Fosforečné hnojivo (sypké) - +8N +56P ppm/ha @ 225 kg/ha" eh="30ce16a7" />
     <e k="sf_bigBag_dap_name" v="Big Bag DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="NPK hnojivo (sypké) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="be40f0f6" />
     <e k="sf_bigBag_liquid_urea_name" v="IBC Tekutá močovina" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 168 L/ha" eh="5cc8784e" />
+    <e k="sf_bigBag_liquid_urea_function" v="Dusíkaté hnojivo (tekuté) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="IBC Tekutý AMS" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="Dusíkaté hnojivo (tekuté) - +33N ppm/ha @ 168 L/ha" eh="1ac16a61" />
+    <e k="sf_bigBag_liquid_ams_function" v="Dusíkaté hnojivo (tekuté) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="IBC Tekuté MAP" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="Fosforečné hnojivo (tekuté) - +8N +56P ppm/ha @ 225 L/ha" eh="5003a806" />
     <e k="sf_bigBag_liquid_dap_name" v="IBC Tekuté DAP" eh="82fb3c06" />
@@ -677,7 +677,7 @@
     <e k="sf_desc_seasonalEffects" v="Sezónní změny půdy" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Déšť způsobujevyplavování živin" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus za orbu pro obnovu půdy" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Kultivace uvolňuje živiny ze posklizňových zbytků" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Kultivace zapracuje strniště jako organickou hmotu, jednou" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Sledování a penalizace šíření plevele" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Sledování zamoření hmyzími škůdci" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Sledování houbových chorob plodin" eh="0858395f" />
@@ -1527,6 +1527,8 @@
     <e k="sf_report_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_target_ai_boundary" v="%s zastaven: cílené hnojení pozastaveno na smíšené, zakázané nebo neznámé půdě. Ruční aplikace zůstává dostupná." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Pomocník se zastavil: cílené hnojení pozastaveno na smíšené, zakázané nebo neznámé půdě. Ruční aplikace zůstává dostupná." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s zastaven: cílené hnojení pozastaveno na neosetém poli. Ruční aplikace zůstává dostupná." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Pomocník se zastavil: cílené hnojení pozastaveno na neosetém poli. Ruční aplikace zůstává dostupná." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Cílené hnojení" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Pole %d: produkt byl spotřebován, ale místní výsledek N/P/K není potvrzen. Cílená automatika byla zastavena; ruční aplikace zůstává dostupná." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Poslední průjezd AUTO" eh="831631b1" />
