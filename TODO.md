@@ -571,3 +571,7 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## The StateLedger table keeps the tillage flags (2026-12-12)
+- [x] `SoilFertilitySystem:getSoilStateTable` and `applySoilStateTable` carry `tilledSinceHarvest` and `noTillActive`. Bar 18/18; development fails 12. 13 mutants killed (`tools/test/mutate_t9_ledger_tillage_flags.py`).
+- [~] In game (owed): a ploughed field reloaded with StateLedger installed shows no no-till credit.
