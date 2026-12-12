@@ -79,6 +79,65 @@ do
   T.eq("E1: once the system starts, the next save writes", #created, 1)
 end
 
+
+-- F. the carry-forward: the save writes to a staging folder that replaces the save folder, so the
+--    soil files of the real folder must be copied into the staging folder (and never over a file
+--    already there).
+do
+  local sv = { gup = getUserProfileAppPath, Files = Files, copyFile = copyFile, fileExists = fileExists, mi = g_currentMission.missionInfo }
+  local copies, present
+  getUserProfileAppPath = function() return "/profile/" end
+  Files = { new = function(dir)
+    local list = {}
+    for _, n in ipairs({ "soilData.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
+      list[#list + 1] = { filename = n, isDirectory = (n == "sfSoilMap_Dir.grle") }
+    end
+    return { files = list }
+  end }
+  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } return true end
+  fileExists = function(path) return present[path] == true end
+  g_currentMission.missionInfo = { savegameDirectory = "/profile/tempsavegame", savegameIndex = 20 }
+
+  copies, present = {}, {}
+  local m = manager({ enabled = false, initialized = false })
+  pcall(m.saveSoilData, m)
+  local byName = {}
+  for _, c in ipairs(copies) do byName[c[2]] = c end
+  T.eq("F1: soilData.xml is carried into the staging folder", byName["/profile/tempsavegame/soilData.xml"] ~= nil and byName["/profile/tempsavegame/soilData.xml"][1], "/profile/savegame20/soilData.xml")
+  T.ok("F2: the value layers are carried", byName["/profile/tempsavegame/sfSoilMap_N.grle"] ~= nil and byName["/profile/tempsavegame/sfSoilMap_PH.grle"] ~= nil)
+  T.ok("F3: soilDisease.xml is carried", byName["/profile/tempsavegame/soilDisease.xml"] ~= nil)
+  T.ok("F4: files that are not the soil files, and folders, are not copied", byName["/profile/tempsavegame/farms.xml"] == nil and byName["/profile/tempsavegame/sfSoilMap_x.png"] == nil and byName["/profile/tempsavegame/sfSoilMap_Dir.grle"] == nil)
+  T.eq("F5: four files copied", #copies, 4)
+  T.ok("F6: nothing is overwritten", byName["/profile/tempsavegame/soilData.xml"] ~= nil and byName["/profile/tempsavegame/soilData.xml"][3] == false)
+  T.eq("F7: nothing is created by the guard", #created, 0)
+
+  copies, present = {}, { ["/profile/tempsavegame/soilData.xml"] = true }
+  pcall(m.saveSoilData, m)
+  T.eq("F8: a file already in the staging folder is left alone", #copies, 3)
+
+  -- the live folder is the staging folder: nothing to carry
+  copies, present = {}, {}
+  g_currentMission.missionInfo = { savegameDirectory = "/profile/savegame20", savegameIndex = 20 }
+  pcall(m.saveSoilData, m)
+  T.eq("F9: the same folder is not copied onto itself", #copies, 0)
+
+  -- no save index (a client or a console save): no copy, no error
+  g_currentMission.missionInfo = { savegameDirectory = "/profile/tempsavegame" }
+  copies = {}
+  local okNoIdx = pcall(m.saveSoilData, m)
+  T.ok("F10: no save index: no copy and no error", okNoIdx and #copies == 0)
+
+  -- a started system never carries (it writes)
+  g_currentMission.missionInfo = { savegameDirectory = "/profile/tempsavegame", savegameIndex = 20 }
+  copies = {}
+  local started = manager({ enabled = true, initialized = true })
+  pcall(started.saveSoilData, started)
+  T.eq("F11: a started system writes and does not carry", #copies, 0)
+
+  getUserProfileAppPath, Files, copyFile, fileExists = sv.gup, sv.Files, sv.copyFile, sv.fileExists
+  g_currentMission.missionInfo = sv.mi
+end
+
 createXMLFile, setXMLString, saveXMLFile, delete = saved.createXMLFile, saved.setXMLString, saved.saveXMLFile, saved.delete
 CD15Save, FieldSentry_API, GroundConditionSave = saved.CD15Save, saved.FieldSentry_API, saved.GroundConditionSave
 SoilStateLedgerBridge, SoilMaterialDownBridge = saved.SoilStateLedgerBridge, saved.SoilMaterialDownBridge

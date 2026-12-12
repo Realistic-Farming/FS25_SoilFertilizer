@@ -1240,6 +1240,38 @@ function SoilFertilityManager.isFertilizerApplicator(vehicle)
     return isApplicator
 end
 
+--- [T16] Copy the soil files of the real save folder into the staging folder of a save, for a
+--- session in which the soil system never started. Only files the staging folder lacks are
+--- copied; nothing is overwritten. Returns the number of files copied.
+---@param stagingDir string  the folder this save is written to (missionInfo.savegameDirectory)
+---@return number copied
+function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
+    local mi = g_currentMission and g_currentMission.missionInfo
+    if mi == nil or mi.savegameIndex == nil or getUserProfileAppPath == nil
+       or Files == nil or Files.new == nil or copyFile == nil or fileExists == nil then
+        SoilLogger.warning("saveSoilData: the saved soil files cannot be carried forward (no save index or file functions)")
+        return 0
+    end
+    local liveDir = getUserProfileAppPath() .. "savegame" .. tostring(mi.savegameIndex)
+    if liveDir == stagingDir then return 0 end
+    local okList, files = pcall(Files.new, liveDir)
+    if not okList or type(files) ~= "table" or type(files.files) ~= "table" then return 0 end
+    local copied = 0
+    for _, f in ipairs(files.files) do
+        local name = f.filename
+        if type(name) == "string" and not f.isDirectory
+           and (name == "soilData.xml" or name == "soilDisease.xml" or name:match("^sfSoilMap_.*%.grle$")) then
+            local target = stagingDir .. "/" .. name
+            if not fileExists(target) then
+                local okCopy = pcall(copyFile, liveDir .. "/" .. name, target, false)
+                if okCopy then copied = copied + 1 end
+            end
+        end
+    end
+    SoilLogger.info("saveSoilData: %d soil file(s) carried forward from %s", copied, liveDir)
+    return copied
+end
+
 --- Save soil data to XML file
 --- Only runs on server in multiplayer, always in singleplayer
 --- Saves to {savegame}/soilData.xml
@@ -1264,9 +1296,11 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     -- [T16] A system that never initialized this session (the mod is off in the settings,
     -- or Precision Farming forced it off) never ran loadSoilData, so its fieldData is empty.
     -- Writing it would put an empty soilData.xml and empty value layers over the saved
-    -- history. Nothing to save: leave the files alone.
+    -- history. But the save is written to a staging folder and then replaces the save
+    -- folder, so a file not written there is gone. Carry the saved files forward instead.
     if self.soilSystem.isInitialized ~= true then
-        SoilLogger.info("saveSoilData: the soil system did not start this session, so soilData.xml is not written")
+        SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")
+        self:_carryForwardSoilFiles(savegamePath)
         return
     end
 

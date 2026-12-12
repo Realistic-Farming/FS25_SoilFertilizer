@@ -15,15 +15,16 @@ def p(rel): return os.path.join(ROOT, rel)
 
 MGR = "src/SoilFertilityManager.lua"
 GUARD = "    if self.soilSystem.isInitialized ~= true then\n"
-GUARD_BLOCK = (GUARD + '        SoilLogger.info("saveSoilData: the soil system did not start this session, so soilData.xml is not written")\n'
-               "        return\n    end\n")
+CARRY = "        self:_carryForwardSoilFiles(savegamePath)\n"
+GUARD_BLOCK = (GUARD + '        SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")\n'
+               + CARRY + "        return\n    end\n")
 
 MUTATIONS = [
  ("M01-guard-removed", MGR, [(GUARD_BLOCK, "", 1)], "a never-started system saves its empty data over the file"),
  ("M02-false-counts-started", MGR, [(GUARD, "    if self.soilSystem.isInitialized == nil then\n", 1)], "an explicit false passes the guard"),
  ("M03-nil-counts-started", MGR, [(GUARD, "    if self.soilSystem.isInitialized == false then\n", 1)], "an unset flag passes the guard"),
  ("M04-guard-on-enabled", MGR, [(GUARD, "    if self.settings == nil or self.settings.enabled ~= true then\n", 1)], "a mod switched off in the session no longer saves its loaded data"),
- ("M05-no-return", MGR, [('is not written")\n        return\n    end\n', 'is not written")\n    end\n', 1)], "the guard logs and goes on to write"),
+ ("M05-no-return", MGR, [(CARRY + "        return\n", CARRY, 1)], "the guard logs and goes on to write"),
  ("M06-inverted", MGR, [(GUARD, "    if self.soilSystem.isInitialized == true then\n", 1)], "a started system is the one skipped"),
  ("M07-empty-data-heuristic", MGR, [(GUARD, "    if next(self.soilSystem.fieldData or {}) == nil then\n", 1)], "skips on empty fieldData: a started system with no fields is skipped"),
  ("M08-guard-after-create", MGR,
@@ -38,6 +39,15 @@ MUTATIONS = [
  ("M10-wrong-field", MGR, [(GUARD, "    if self.soilSystem.initialized ~= true then\n", 1)], "the guard reads a flag the system never sets"),
  ("M11-not-nil-counts-started", MGR, [(GUARD, "    if self.soilSystem.isInitialized ~= nil then\n", 1)], "any set flag is skipped, even true"),
  ("M12-server-only", MGR, [(GUARD, "    if g_server == nil then\n", 1)], "the guard tests the wrong thing (server) and skips a started system on a bench"),
+ ("M13-no-carry", MGR, [(CARRY, "", 1)], "the guard skips the write but copies nothing: the file is lost (the in-game result)"),
+ ("M14-no-layers", MGR, [(' or name:match("^sfSoilMap_.*%.grle$")', "", 1)], "soilData.xml is kept but the value layers are lost"),
+ ("M15-no-xml", MGR, [('name == "soilData.xml" or ', "", 1)], "the layers are kept but soilData.xml is lost"),
+ ("M16-overwrite", MGR, [("target, false)", "target, true)", 1)], "a file already in the staging folder is overwritten"),
+ ("M17-no-exists-check", MGR, [("            if not fileExists(target) then\n", "            if true then\n", 1)], "the copy ignores a file already staged"),
+ ("M18-copies-folders", MGR, [("type(name) == \"string\" and not f.isDirectory\n", "type(name) == \"string\"\n", 1)], "a folder named like a layer is copied"),
+ ("M19-copies-all", MGR, [('           and (name == "soilData.xml" or name == "soilDisease.xml" or name:match("^sfSoilMap_.*%.grle$")) then', "           then", 1)], "every file of the save is copied, not only the soil files"),
+ ("M20-same-dir", MGR, [("    if liveDir == stagingDir then return 0 end\n", "", 1)], "the real folder is copied onto itself"),
+ ("M21-wrong-folder", MGR, [('"savegame" .. tostring(mi.savegameIndex)', '"savegame"', 1)], "the real folder is built without the save index"),
 ]
 
 def sha(b): return hashlib.sha256(b).hexdigest()
