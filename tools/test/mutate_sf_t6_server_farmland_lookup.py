@@ -2,7 +2,7 @@
 # Rows live in tools/test/lua/SF-T6-server_farmland_field_lookup_spec_test.lua.
 # Each mutant is proved to LAND (exact occurrence count), run on the tests that reach the mutated file,
 # and the file is restored and proved by a hash. KILLED* means killed only by a Lua error.
-# Usage (repo root):  py tools/test/mutate_sf_t5_client_farmland_lookup.py [--check | --baseline | --list | <id>]
+# Usage (repo root):  py tools/test/mutate_sf_t6_server_farmland_lookup.py [--check | --baseline | --list | <id>]
 import hashlib, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
