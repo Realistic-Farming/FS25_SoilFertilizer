@@ -737,6 +737,14 @@ end
 -- class, priority after the moisture store. Time Guard absent: SF's own day
 -- tracking (onEnvironmentUpdate monotonicDay catch-up) drives the fallback.
 -- ============================================================
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+local function modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 function EstablishmentFailure:registerDailyAccrual()
     if self._tgAccrualRegistered then return true end
     local tg = (g_currentMission ~= nil and g_currentMission.timeGuard) or g_timeGuard
@@ -763,6 +771,7 @@ function EstablishmentFailure:registerDailyAccrual()
             firstPeriodPolicy = "skip",
             priority = EstablishmentFailure.DAILY_ACCURAL_PRIORITY,
             onSettle = function(ctx)
+                if modSwitchedOff() then return end
                 local days = (ctx ~= nil and ctx.boundariesCrossed) or 1
                 self:dailyKillCheck(days)
             end,

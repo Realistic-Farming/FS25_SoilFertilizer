@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Thưởng khi cày" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Bật/tắt lợi ích của việc cày đối với độ phì nhiêu của đất (cải thiện đạm và chất hữu cơ)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Vùi phụ phẩm" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Bật/tắt giải phóng chất dinh dưỡng từ tàn dư cây trồng được đưa vào đất bằng các công cụ làm đất (máy xới, máy cày, máy gieo hạt trực tiếp)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Bật/tắt chất hữu cơ từ tàn dư cây trồng mà công cụ làm đất và máy gieo thẳng vùi vào đất. Gốc rạ chỉ thêm một lần, ở lượt đầu tiên, không có N, P hoặc K. Cây che phủ hoặc phân xanh được vùi vào cũng thêm N, P và K. Khi tắt, máy xới cũng không gây mất chất hữu cơ." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Áp lực cỏ dại" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Bật/tắt sự phát triển của cỏ dại và tác động đến năng suất" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Áp lực sâu bệnh" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Thuốc trừ sâu" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Thuốc trừ nấm" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="db7dfc87" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="ceca3b39" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Amoniac khan 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="d8eec5de" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Túi Urê 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="a2d905dc" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Túi AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="7ac87840" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Túi AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="52cbe4bc" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Túi MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="a8c90d06" />
     <e k="sf_bigBag_dap_name" v="Túi DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="[EN] Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="d6a84718" />
     <e k="sf_bigBag_liquid_urea_name" v="IBC Urê lỏng" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="2cb4eeeb" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="IBC AMS lỏng" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="73a75155" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="IBC MAP lỏng" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="de3da62c" />
     <e k="sf_bigBag_liquid_dap_name" v="IBC DAP lỏng" eh="82fb3c06" />
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Thay đổi đất đai theo mùa" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Mưa gây rửa trôi chất dinh dưỡng" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Thưởng khi cày để phục hồi đất" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Làm đất giải phóng dinh dưỡng từ phụ phẩm" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Làm đất vùi gốc rạ thành chất hữu cơ, một lần" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Theo dõi và phạt khi cỏ dại lan rộng" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Theo dõi sự xâm nhiễm của sâu bệnh" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Theo dõi các bệnh hại cây trồng do nấm" eh="0858395f" />
@@ -1468,6 +1468,8 @@
     <e k="sf_report_rotation_na" v="Không có" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s đã dừng: bón phân theo mục tiêu tạm dừng trên đất hỗn hợp, bị từ chối hoặc không xác định. Vẫn có thể bón thủ công." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Một người giúp việc đã dừng: bón phân theo mục tiêu tạm dừng trên đất hỗn hợp, bị từ chối hoặc không xác định. Vẫn có thể bón thủ công." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s đã dừng: bón phân theo mục tiêu tạm dừng trên đất chưa gieo trồng. Vẫn có thể bón thủ công." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Một người giúp việc đã dừng: bón phân theo mục tiêu tạm dừng trên đất chưa gieo trồng. Vẫn có thể bón thủ công." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Bón phân theo mục tiêu" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Cánh đồng %d: sản phẩm đã được sử dụng, nhưng kết quả N/P/K tại chỗ chưa được xác nhận. Chế độ tự động theo mục tiêu đã dừng; vẫn có thể bón thủ công." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Lượt TỰ ĐỘNG gần nhất" eh="831631b1" />

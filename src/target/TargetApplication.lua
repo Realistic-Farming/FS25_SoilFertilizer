@@ -44,6 +44,7 @@ TA.RESULT_EXPIRY_MS   = 1000    -- two missed intervals while active
 TA.WIDTH_TOLERANCE    = 0.05    -- a width change beyond 5 % re-primes
 TA.REMOVAL_TOLERANCE  = 1e-4    -- litres: a removal shorter than this is short
 TA.AI_MESSAGE_NAME    = "SOIL_TARGET_BOUNDARY"
+TA.AI_BARE_MESSAGE_NAME = "SOIL_TARGET_BARE_GROUND"
 TA.CELL_CACHE_LIMIT   = 20000   -- classified cells kept per vehicle across closures
 
 -- Reasons that never count toward the helper's no-progress stop (section 3).
@@ -75,13 +76,24 @@ function TA.new(soilSystem)
     self.lastPauseByField = {}   -- fieldId -> { result, at, fieldCrop }: display only (PDA), never saved
     self.epochCounter = 0
     self.aiMessageClass = nil
+    self.aiBareMessageClass = nil
     return self
 end
 
 -- ── mode ───────────────────────────────────────────────────────────
 
+--- A planter, drill or cultivator that also fertilizes. AUTO does not take these: it has no
+--- target for them (no sowability witness, no crop under a cultivator), so they run on the
+--- tractor's rate step, as with AUTO off (with AUTO on, updateAutoRates still picks that
+--- step from the field while the player sits in the tractor). A refused AUTO cycle is not an
+--- option: it writes sprayFillLevel 0, which Courseplay reads as an empty tank and stops
+--- the job.
+function TA.isGroundTool(sprayer)
+    return sprayer.spec_sowingMachine ~= nil or sprayer.spec_cultivator ~= nil
+end
+
 function TA:isTargetMode(sprayer)
-    if g_server == nil or sprayer == nil or not sprayer.isServer then return false end
+    if g_server == nil or sprayer == nil or not sprayer.isServer or TA.isGroundTool(sprayer) then return false end
     local sfm = g_SoilFertilityManager
     local settings = sfm and sfm.settings
     if settings == nil or settings.enabled == false or settings.autoRateControl == false then return false end
@@ -351,12 +363,7 @@ end
 
 --- Refusals that follow from the actor class, before anything is read.
 function TA:classRefusal(sprayer)
-    if sprayer.spec_cultivator ~= nil then return C.REASON.CULTIVATION_NO_TARGET, C.STATE.INACTIVE end
     if hasHoseContract(sprayer) then return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE end
-    -- A fertilizing seeder may target only with a whole-area sowability witness,
-    -- which this build does not construct: target fertilizer is withheld and the
-    -- seeding itself carries on.
-    if sprayer.spec_sowingMachine ~= nil then return C.REASON.SOWABILITY_UNKNOWN, C.STATE.UNDETERMINED end
     if not self:usageSlotOwned(sprayer) then
         -- a later occupant wraps the owned slot: its quantity semantics are unproved
         return C.REASON.SOURCE_CONTRACT_UNAVAILABLE, C.STATE.INACTIVE
@@ -1381,6 +1388,12 @@ end
 
 SoilTargetBoundaryAIMessage = SoilTargetBoundaryAIMessage or {}
 local SoilTargetBoundaryAIMessage_mt = nil
+-- The stop on ground with no crop has its own class: AIJobStopEvent sends the class index,
+-- so each peer builds the text from the class, and an instance field would not travel.
+-- Its helpers are TA fields, not file-level locals: the test runner joins sources into one
+-- Lua chunk, which is at the 200 local limit (the main chunk).
+SoilTargetBareGroundAIMessage = SoilTargetBareGroundAIMessage or {}
+TA.bareGroundMt = nil
 
 --- The class metatable, made once AIMessage exists (the engine's own shape,
 --- AIMessageErrorUnknown.lua:1-6: Class(child, AIMessage), new through AIMessage.new).
@@ -1401,33 +1414,64 @@ function SoilTargetBoundaryAIMessage:getI18NText()
     return g_i18n:getText("sf_target_ai_boundary")
 end
 
+function TA.bareGroundMessageMt()
+    if TA.bareGroundMt == nil and AIMessage ~= nil then
+        TA.bareGroundMt = Class(SoilTargetBareGroundAIMessage, AIMessage)
+    end
+    return TA.bareGroundMt
+end
+
+function SoilTargetBareGroundAIMessage.new(customMt)
+    local mt = customMt or TA.bareGroundMessageMt()
+    if AIMessage == nil or mt == nil then return nil end
+    return AIMessage.new(mt)
+end
+
+function SoilTargetBareGroundAIMessage:getI18NText()
+    return g_i18n:getText("sf_target_ai_bare_ground")
+end
+
+--- True when the reason a player surface names for this refusal is bare ground, so the
+--- stop says "unplanted ground" only when that is the reason that applies.
+function TA.stopsOnBareGround(plan)
+    return plan ~= nil and C.primaryReason({ reasons = plan.reasons }) == C.REASON.BARE_GROUND
+end
+
 --- Register the Soil boundary message class on THIS peer. Called on every peer
 --- after the mission's AIMessageManager:loadMapData, in the same place each time,
---- because AIJobStopEvent sends the class index (AIMessageManager.lua:76-107).
+--- because AIJobStopEvent sends the class index (AIMessageManager.lua:106, AIJobStopEvent.lua:52-56).
 function TA:registerAIMessage()
     self.aiMessageClass = nil
+    self.aiBareMessageClass = nil
     local mgr = g_currentMission and g_currentMission.aiMessageManager
     if mgr == nil or type(mgr.registerMessage) ~= "function" or boundaryMessageMt() == nil then return false end
-    if type(mgr.getMessageIndex) == "function" then
-        local okIdx, idx = pcall(mgr.getMessageIndex, mgr, SoilTargetBoundaryAIMessage.new())
-        if okIdx and idx ~= nil then
-            self.aiMessageClass = SoilTargetBoundaryAIMessage
-            return true
+    local function register(name, class)
+        if type(mgr.getMessageIndex) == "function" then
+            local okIdx, idx = pcall(mgr.getMessageIndex, mgr, class.new())
+            if okIdx and idx ~= nil then return true end
         end
+        local ok, entry = pcall(mgr.registerMessage, mgr, name, class)
+        return ok and entry ~= nil
     end
-    local ok, entry = pcall(mgr.registerMessage, mgr, TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage)
-    if ok and entry ~= nil then
-        self.aiMessageClass = SoilTargetBoundaryAIMessage
-        return true
+    if not register(TA.AI_MESSAGE_NAME, SoilTargetBoundaryAIMessage) then return false end
+    self.aiMessageClass = SoilTargetBoundaryAIMessage
+    -- the second class follows the first on every peer, in this order (the index is on the wire)
+    if TA.bareGroundMessageMt() ~= nil and register(TA.AI_BARE_MESSAGE_NAME, SoilTargetBareGroundAIMessage) then
+        self.aiBareMessageClass = SoilTargetBareGroundAIMessage
+    else
+        logDebug("[SF-1207] the bare ground stop message did not register; a stop on bare ground shows the general line")
     end
-    return false
+    return true
 end
 
 function TA:stopHelper(sprayer, plan)
     local root = sprayer.rootVehicle or sprayer
     if root == nil or type(root.stopCurrentAIJob) ~= "function" then return end
     local message
-    if self.aiMessageClass ~= nil then
+    local bare = TA.stopsOnBareGround(plan)
+    if bare and self.aiBareMessageClass ~= nil then
+        message = self.aiBareMessageClass.new()
+    elseif self.aiMessageClass ~= nil then
         message = self.aiMessageClass.new()
     elseif AIMessageErrorUnknown ~= nil then
         -- registration failed: the native registered class, and the host reason shown
@@ -1435,7 +1479,8 @@ function TA:stopHelper(sprayer, plan)
         local ss = self.soilSystem
         if ss ~= nil and type(ss.showNotification) == "function" then
             pcall(function()
-                ss:showNotification(g_i18n:getText("sf_target_failed_title"), g_i18n:getText("sf_target_ai_boundary_host"))
+                ss:showNotification(g_i18n:getText("sf_target_failed_title"),
+                    g_i18n:getText(bare and "sf_target_ai_bare_ground_host" or "sf_target_ai_boundary_host"))
             end)
         end
     end
