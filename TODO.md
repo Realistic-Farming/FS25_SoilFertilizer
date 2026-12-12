@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Tillage pays the residue credit once, only for the stubble it works (#1211) (2026-12-06)
+
+- [x] `HookManager.lua`, section "Residue count": the residue count (start and end of each tool tick, the union of the work areas, cut-state fruit on harvested ground with raw ground values). `onPlowing`, `onCultivation`, `onSowing` and `onStripTill` take a residue area; `RESIDUE_INCORPORATION` is one OM amount. Bar 108/108, mutants 35/35.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps: the plough's count reaches about 75 % of the stubble it clears; mulched stubble pays nothing (three routes in #1211); at a field edge where the tool's root is off the field, that tick's residue is lost; wheel tracks in a ripe crop count as stubble.
 ## A harvest resets the pest pressure one time, not on each cut (2026-12-06)
 
 - [x] `onHarvest` applies `HARVEST_RESET_FRACTION` only while `pestHarvestResetDone` is clear and then sets it; `onSowing` clears it beside the #598 freeze clear; saved in `soilData.xml` and the ledger table. Bar 39/39, mutants 14/14.

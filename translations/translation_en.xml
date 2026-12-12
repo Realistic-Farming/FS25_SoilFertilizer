@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Plowing Bonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Enable/disable plowing benefits to soil fertility (improved nitrogen and organic matter)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Residue Incorporation" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Enable/disable nutrient release from crop residue worked into soil by tillage tools (cultivators, plows, strip-till, direct drills)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Enable/disable organic matter from crop residue that tillage tools and direct drills work into the soil. Harvest stubble adds it one time, at the first pass, with no N, P or K. A cover crop or green crop that is worked in also adds N, P and K. When off, cultivators also cause no organic matter loss." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Weed Pressure" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Enable/disable dynamic weed growth and yield impact" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pest Pressure" eh="18a7c2be" />
@@ -677,7 +677,7 @@
     <e k="sf_desc_seasonalEffects" v="Season-driven soil changes" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Rain causes nutrient leaching" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Plow bonus for soil recovery" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Tillage releases residue nutrients" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Tillage works stubble into the soil as organic matter, one time" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Track and penalize weed spread" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Track insect pest infestation" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Track fungal crop diseases" eh="0858395f" />

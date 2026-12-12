@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Thưởng khi cày" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Bật/tắt lợi ích của việc cày đối với độ phì nhiêu của đất (cải thiện đạm và chất hữu cơ)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Vùi phụ phẩm" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Bật/tắt giải phóng chất dinh dưỡng từ tàn dư cây trồng được đưa vào đất bằng các công cụ làm đất (máy xới, máy cày, máy gieo hạt trực tiếp)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Bật/tắt chất hữu cơ từ tàn dư cây trồng mà công cụ làm đất và máy gieo thẳng vùi vào đất. Gốc rạ chỉ thêm một lần, ở lượt đầu tiên, không có N, P hoặc K. Cây che phủ hoặc phân xanh được vùi vào cũng thêm N, P và K. Khi tắt, máy xới cũng không gây mất chất hữu cơ." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Áp lực cỏ dại" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Bật/tắt sự phát triển của cỏ dại và tác động đến năng suất" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Áp lực sâu bệnh" eh="18a7c2be" />
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Thay đổi đất đai theo mùa" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Mưa gây rửa trôi chất dinh dưỡng" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Thưởng khi cày để phục hồi đất" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Làm đất giải phóng dinh dưỡng từ phụ phẩm" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Làm đất vùi gốc rạ thành chất hữu cơ, một lần" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Theo dõi và phạt khi cỏ dại lan rộng" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Theo dõi sự xâm nhiễm của sâu bệnh" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Theo dõi các bệnh hại cây trồng do nấm" eh="0858395f" />

@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Plogningsbonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Aktivera/inaktivera fördelar med plogning för markens bördighet (förbättrat kväve och organiskt material)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Residuinblandning" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Aktivera/inaktivera frisättning av näring från skörderester som arbetas in i marken av jordbearbetningsredskap (kultivatorer, plogar, strip-till, direktsåmaskiner)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Aktivera/inaktivera organiskt material från skörderester som jordbearbetningsredskap och direktsåmaskiner arbetar in i marken. Stubb lägger till det en gång, vid första överfarten, utan N, P eller K. En inarbetad fånggröda eller gröngödsling lägger också till N, P och K. När den är av ger inte heller kultivatorer någon förlust av organiskt material." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Ogrästryck" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Aktivera/inaktivera dynamisk ogrästillväxt och dess påverkan på skörden" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Skadedjurstryck" eh="18a7c2be" />
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Säsongsdrivna markförändringar" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Regn orsakar näringsläckage" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Plogningsbonus för markens återhämtning" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Jordbearbetning frigör näring från rester" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Jordbearbetning arbetar in stubb som organiskt material, en gång" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Spåra och bestraffa ogrässpridning" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Spåra insekts- och skadedjursangrepp" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Spåra svamp- och grödosjukdomar" eh="0858395f" />
