@@ -43,10 +43,10 @@ T.eq("easy (2y) at 30-day month = 720 days", o:getTransitionDays(), 720)
 g_SoilFertilityManager.settings.difficulty = 3
 T.eq("hard (5y) at 30-day month = 1800 days", o:getTransitionDays(), 1800)
 
--- 3. TIME GUARD ABSENT: degrades to the reference 30-day month, never a crash.
+-- 3. TIME GUARD ABSENT: degrades to the suite's 15-day reference month, never a crash.
 g_SoilFertilityManager.settings.difficulty = 2
 setDpm(nil)
-T.eq("no Time Guard -> 30-day reference (1080)", o:getTransitionDays(), 1080)
+T.eq("no Time Guard -> 15-day reference (540)", o:getTransitionDays(), 540)
 
 -- 4. THE THRESHOLD TRACKS A MID-SAVE CHANGE (re-normalises from the next period).
 setDpm(30)

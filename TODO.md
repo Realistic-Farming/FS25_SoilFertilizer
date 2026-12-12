@@ -552,7 +552,7 @@
 
 - [x] `HookManager:installEffectTypeHook` swaps after the lookup and restores on every path. Bar 40/40.
 - [~] In game (owed): a regression pass with a custom liquid (UAN32): the tank goes down, N goes up, no `HookManager.lua` error.
-- [ ] Open: the `getSharedMotionPathEffect` swap has no `pcall`, and `inverseRemap` is not refreshed on reapply.
+- [ ] Open: `inverseRemap` is not refreshed on reapply. (The `getSharedMotionPathEffect` swap now restores on an error: see the 2026-12-10 entry.)
 
 ## A pea crop counts as a legume (#1190) (2026-12-02)
 
@@ -576,6 +576,88 @@
 - [x] `MaterialWetness:readRainToday` reads `getForecastDayRain(0)` and falls back to `getEffectiveRain(0)` only when Weather Guard has no day reads. Bar `SF-WG12-material_wetness_day_read_test.lua` (42 assertions), battery 13 of 13 killed.
 - [~] In game (owed): see the PR body.
 - [ ] Known gap, not part of this change: a day read taken after the day began covers only the rest of the day (`coveredHours` below 24); the accrual runs at the day change, so this shows only on a catch-up or a load mid-day.
+## Organic transition fallback month is 15 days (Time Guard #11) (2026-12-10)
+- [x] `OrganicCertification:getTransitionDays`: the no-Time-Guard month is 15 days, the suite reference. Bar `SF-ref15-organic_fallback_test.lua` (13 assertions), 13 of 13 mutants killed.
+- [~] In game (owed): none run; the Time Guard absent case is the only one that changes.
+## The shared motion path backup lookup restores the effect's fill type when the retry fails (2026-12-10)
+
+- [x] `HookManager:installEffectTypeHook`: the retry of `origGetShared` runs in `pcall`; the custom index is written back before the error is raised again. Bar `SF-motionpath_retry_restore_test.lua` (34 rows; development fails 6) and 13 hand mutants, all killed.
+- [~] In game (owed): a regression pass with a custom liquid (UAN32): the spray visual shows, no `HookManager.lua` error.
+- [ ] Open: `inverseRemap` is not refreshed on reapply (see #1189).
+## The walked-mask own-file fallback rejects an XML handle of 0 (2026-12-10)
+
+- [x] `SoilScoutingBridge.loadFallback` and `saveFallback`: `xmlFile == nil or xmlFile == 0` returns with one warning line. Bar `SF-scouting_zero_handle_test.lua` (30 rows; development fails 10) and 17 hand mutants, all killed.
+- [~] In game (owed): not reachable in a normal save (see the PR).
+- [ ] Known gap, not part of this change: nothing calls `saveFallback`, and both fallbacks call methods (`xmlFile:getInt`, `xmlFile:createChild`) on what the engine returns as a plain number handle. Whether that works in the game is not checked.
+## The organic matter map keeps a pass smaller than one raw step (2026-12-10)
+
+- [x] `_nutrientPassStrip` spreads the organic matter dose over the pixels of the pass (error diffusion, the remainder carried in `field._nutrientPass.omRemainder`); `_addOMStripBanked` keeps the sub-step part of the two OM strip writes with no pixel loop (`field._omMapBank`, not saved).
+- [x] Bar `SF-OM-map_sub_step_pass_test.lua` (development fails 14 rows) and 15 hand mutants, all killed. The SF-2m bar takes one raw step either side for OM and 3 dot calls.
+- [~] Known gap, not part of this change: N, P and K doses under half a raw step are still rounded away, and pH has its own writer. Their doses today are tens of steps.
+## The P and K targets on stubble follow AUTO's build window (part of #1227) (2026-12-09)
+- [x] `SoilFertilitySystem:getFieldInfo`: when the fruit at the field centre is cut or withered (`TargetFootprint.isLivingCrop`, shared with the AUTO witness) and the crop has a target row (`targetApplication:cropKeyForDesc`, the witness's crop key), `cropTargets` is `SF73_BARE_BUILD.targets`. Bar 16/16; development fails 7.
+- [~] In game (owed): potato and wheat stubble on an owned field, then a growing potato; the cyan ticks of the field box and the rate panel.
+- [ ] Open, the rest of #1227: the N line on stubble still shows the default row's N (50) although AUTO never doses N there. Option: leave N out of the stubble targets. Every reader checked handles a missing N; the map tooltip N row would then read "No data: <crop>" (`SoilMapOverlay.lua:1383`).
+- [ ] Open: `getCropNutrientRelationship`'s field report (`TargetApplication:fieldCropKey`, no cut or withered test) still names the harvested crop on stubble (readers: `RfPdaSoilPanel.lua:909`, FarmTablet, DairyCore, SeasonalCropStress).
+- [ ] Open: `SoilMapOverlay.lua:1369` labels the value "Target (<crop>)" while on stubble it is now the build window. FarmTablet (`SoilNutrientApp.lua:345`, `:906`) reads `cropTargets` too, so its targets follow this change.
+- [ ] Open: a tilled field with no fruit still shows the last crop's row (`sownCrop or lastCrop`); the build window shows with the pre-plant build setting off; a crop drilled into stubble shows the build window until the drill reaches the field centre.
+## The AUTO helper stop on ground with no crop says unplanted ground (#1207) (2026-12-09)
+
+- [x] `TargetApplication.lua`: a second AI message class, `SoilTargetBareGroundAIMessage`, registered after the boundary class; `stopHelper` picks it when the reason a player surface names (`C.primaryReason`) is `BARE_GROUND`. The fallback host notice follows the same choice. Two new keys in all 27 translation files. Bar rows E6.5 to E6.20 and 12 of 12 mutants killed. The helpers are `TA` fields, not file-level locals, because the test runner's joined chunk is at Lua's 200 local limit.
+- [~] In game (owed): the TESTING row for this PR, and a client in multiplayer reading the second class index.
+- [~] Owed: native review of the machine-translated lines (26 files, two keys each).
+- [ ] Known gap, not part of this change: the other refusals (crop boundary, no growing crop, field boundary) still share the general line.
+## AUTO no longer stops a Courseplay planter or fertilizing cultivator with a full tank (#1228) (2026-12-08)
+- [x] `TargetApplication`: `isGroundTool` (a sowing machine or a cultivator) is outside target mode; the two class refusals are gone. `SoilHUD:buildTargetView`: no waiting block for these machines on a client.
+- [x] Bar: E15, C10, C11; two mutation batteries, 7 of 7 killed. E7.1, E7.2, E7.7 and E7.8 asserted the old rule and are removed.
+- [x] In game: a Courseplay planter with AUTO on, "helper buys fertilizer" off, own field: 14 pass 0 fail (`development` 12 pass 2 fail).
+- [~] In game (owed): a drill, a fertilizing cultivator, a game helper, "helper buys fertilizer" on, contract land; multiplayer.
+- [ ] Known gap, not part of this change: nothing produces `SOWABILITY_UNKNOWN` or `CULTIVATION_NO_TARGET` now, and `primaryProgress` can only return false. A product Soil refuses to apply at all still gets `sprayFillLevel = 0`, and Courseplay stops that job.
+## Variable rate weights use the full range again (#1226) (2026-12-07)
+
+- [x] `SoilSensorManager:clearSectionRates(vehicleId, source)` returns the cleared table when the same product (`source`, the fill type index) stored it. `installVariableRateHook` and `installSeeAndSprayHook` blend from that table. A section with no value takes the new rate.
+- [x] `SoilSensorManager:getCurrentSectionRates(vehicleId, source)`: the rates stored on this tick (`g_currentMission.time`) for this product. `installSprayerAreaHook` reads only these. A section with no weight takes the mean of the stored weights. A second tank gets even shares. `SoilVariableRatePanel` draws a section with no weight at that mean.
+- [x] Each hook clears the rates under its own id when the Variable Rate setting is off, when See and Spray's graduated rate is off, and when a See and Spray product meets rates of another product. On a trailed sprayer with a product that is not a See and Spray product, rates See and Spray left under the sprayer's id stay in the table; the area hook ignores them, but the panel (which reads the table at draw time, outside the tick) can still draw them.
+- [ ] The area hook keys on the fill type it resolves from the tank; the hooks key on `wap.sprayFillType`. Where the two differ, the shares are even (no weights).
+- [x] Bars `SF-section_rate_blend_spec_test.lua` and `SF-section_rate_weight_share_test.lua`, battery `mutate_sf_section_rate_blend.py` (counts in the PR).
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: the Variable Rate key switches the sprayer's own id (`onVariableRateInput`), but `installVariableRateHook` checks the root vehicle's id. So on a trailed or mounted sprayer the Variable Rate hook returns early and stores no weights. The See and Spray graduated rate uses the sprayer's id throughout and works there.
+- [ ] Known gap: the blend runs once per tick and does not use `dt`, so a step change settles in 10 ticks at any frame rate.
+## Tillage pays the residue credit once, only for the stubble it works (#1211) (2026-12-06)
+
+- [x] `HookManager.lua`, section "Residue count": the residue count (start and end of each tool tick, the union of the work areas, cut-state fruit on harvested ground with raw ground values). `onPlowing`, `onCultivation`, `onSowing` and `onStripTill` take a residue area; `RESIDUE_INCORPORATION` is one OM amount. Bar 108/108, mutants 35/35.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps: the plough's count reaches about 75 % of the stubble it clears; mulched stubble pays nothing (three routes in #1211); at a field edge where the tool's root is off the field, that tick's residue is lost; wheel tracks in a ripe crop count as stubble.
+## A harvest resets the pest pressure one time, not on each cut (2026-12-06)
+
+- [x] `onHarvest` applies `HARVEST_RESET_FRACTION` only while `pestHarvestResetDone` is clear and then sets it; `onSowing` clears it beside the #598 freeze clear; saved in `soilData.xml` and the ledger table. Bar 39/39, mutants 14/14.
+- [~] In game (owed): the single-player A/B cases (queued) and multiplayer.
+- [ ] Known gaps: no sowing through the hook between two harvests gives no reset; two fields on one farmland share one reset; a headland cut over a neighbouring farmland spends its reset early; a seeder on the same farmland during the harvest clears the flag, so later cuts reset again.
+## Player tools follow standing soybean and pea (#1192) (2026-12-06)
+
+- [x] `HookManager.nExemptAtWorld(x, z)`: `NExempt.isStanding` on the fruit and growth state at a world point. Smart Sensor and variable rate call it at the section centre; See and Spray pass 3 calls it at the read point, through `SFNozzleEffects.nExemptAt`, after every other criterion.
+- [x] `calculateAutoRateIndex` reads `fieldData.nitrogenExempt`: N leaves the weights; an N-only product returns nil, so `updateAutoRates` holds the index.
+- [~] Owed: multiplayer and a dedicated server.
+- [ ] Known gaps: a wheel track inside the crop reads as cut (state 9), so a See and Spray nozzle in line with a track can open; on a half-cut field the screens (field-centre flag) and the tools (per point) can disagree; variable rate weights are stored under the root vehicle id and read under the sprayer id, so a trailed or mounted sprayer does not use them (not part of this change).
+## Seven crop soil targets follow the extension guides (#1196, target table) (2026-12-06)
+
+- [x] `CROP_NUTRIENT_TARGETS`: potato K {35, 50}; sugarbeet N {35, 55}, P {25, 40}, K {25, 40}; soybean, peas and beans K {25, 40}. The comment above the table gives each source. Bar 72/72, mutants 14/14.
+- [~] Owed: ship with the yield change of #1196 in one release.
+- [ ] Known gaps: a full beet harvest removes more K than the new target, so K clamps at 0 after one harvest (removal scale); beetroot, carrot and parsnip have no row and read `default`.
+## Rain and irrigation leaching on game time (2026-12-04, #1201)
+- [x] `SoilFertilitySystem:onEnvironmentUpdate`: leach time = `dt * timeScale / LEACH_REFERENCE_SPEED` (30), 0 while paused (`_leachTimeFactor`, `_effectiveTimeScale`). The irrigation window adds leach time each frame and also fires after one game hour. `applyRainEffects` is unchanged.
+- [x] `_leachMonthFactor`: above `LEACH_FULL_DAYS_PER_MONTH` (15) days per month, times `15 / daysPerPeriod`.
+- [x] Two bars (49 and 36 assertions), 23 of 23 mutants killed, one version dialog entry (three lines).
+- [x] In game (single player): rain, irrigation, sleep, a slept year at 1 day per month, the change to 28 days per month, pause; A/B against development.
+- [~] Owed: multiplayer (client time scale during the server's sleep), dedicated server. Not run on a second machine.
+- [ ] Known gaps, not part of this change: N loss does not depend on the N in the soil; the pH drop from rain is high from 3 days per month, and below that the daily pH drift is larger than it; the irrigation coefficient is not calibrated; short months add no irrigation leaching; a later season rule must know that the short-month fill (#740) already adds the rain.
+
+## Rain and irrigation leaching on the server only (2026-12-12)
+- [x] `SoilFertilitySystem:applyRainEffects`: returns when `g_server` is nil (one line, after the settings check).
+- [x] One new bar (11 assertions) and 13 of 13 mutants killed; seven older leach bars set `g_server = {}` at the top.
+- [~] Owed: a real multiplayer session (a client that joins during rain, and the next sync).
+- [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
+- [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
 
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
