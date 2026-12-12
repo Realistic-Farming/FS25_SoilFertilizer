@@ -1915,12 +1915,21 @@ function SoilSettingsGUI:consoleCommandRerollFields()
         return "Re-roll must be run on the server/host (it owns the field data)."
     end
 
-    local count = g_SoilFertilityManager.soilSystem:rerollAllFields()
+    local soilSystem = g_SoilFertilityManager.soilSystem
+    local count, rerolledIds = soilSystem:rerollAllFields()
     g_SoilFertilityManager:saveSoilData()
+    -- Joined clients mirror fieldData: send them the re-rolled fields now instead of
+    -- leaving them on the old values until they rejoin (same as SoilRerollUnownedFields).
+    if SoilNetworkEvents_BroadcastFieldUpdate and type(rerolledIds) == "table" then
+        for _, fieldId in ipairs(rerolledIds) do
+            SoilNetworkEvents_BroadcastFieldUpdate(fieldId, soilSystem.fieldData[fieldId])
+        end
+    end
 
     return string.format(
         "Re-rolled starting soil (N, P, K, pH, OM) for %d fields and saved. " ..
-        "Fields now vary by region; reopen the soil map if it looks stale.", count)
+        "Fields now vary by region; reopen the soil map if it looks stale. " ..
+        "Joined players get the new field values now; their soil map layer refreshes when they rejoin.", count)
 end
 
 function SoilSettingsGUI:consoleCommandRerollUnownedFields()
