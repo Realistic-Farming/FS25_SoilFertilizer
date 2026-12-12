@@ -572,6 +572,9 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The scouting mask delta line is a debug line (2026-12-11)
+- [x] `SoilScoutingBridge.sendFarmDelta`: `SoilLogger.debug` instead of `SoilLogger.info` (#1241). Bar `SF-1241-mask_delta_log_test.lua` (11 assertions; development fails 4). Twelve hand mutants, all killed.
+- [~] In game: single player with two fake teammate connections; real multiplayer is not tested.
 ## 2026-12-10: `soilStatus` is a console command
 - [x] `SoilSettingsGUI:registerConsoleCommands` registers `soilStatus`; `soilStatusText()` in `src/main.lua` builds the report that `soilStatus()` prints. Bar `sf_soilstatus_console_test.lua` (development fails 9 of 13), 13 mutants, all killed.
 - [~] Not proved: multiplayer client against a dedicated server.
