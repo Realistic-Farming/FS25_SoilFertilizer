@@ -8791,8 +8791,8 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         -- The owner flag is server state, so this reads true on a client too, and before the
         -- first boom cell is counted, after a reload and after a product switch. Read it only
         -- together with a session coverage above 0 (the HUD's Pass line and the sprayer panel's
-        -- cells both do); on a client, where no sync carries the session coverage, that is
-        -- never so, the HUD draws no Pass line and the panel shows 0% with no "~". One gap is
+        -- cells both do). The batch and single-field sync events carry the session coverage and
+        -- the owner flag, so a client reads the same pair as the server. One gap is
         -- known: on a sectioned rig the first metres of a pass are counted by the 2 m overlap
         -- cells before the first 10 m cell sets the owner, so in those first metres the flag reads
         -- true with a small coverage above 0 and the labels say estimated (owed, MAINTENANCE
