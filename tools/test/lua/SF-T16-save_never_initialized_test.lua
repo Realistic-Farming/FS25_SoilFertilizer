@@ -89,12 +89,12 @@ do
   getUserProfileAppPath = function() return "/profile/" end
   Files = { new = function(dir)
     local list = {}
-    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
+    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSpatialScouting.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
       list[#list + 1] = { filename = n, isDirectory = (n == "sfSoilMap_Dir.grle") }
     end
     return { files = list }
   end }
-  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } return true end
+  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } present[dst] = true return true end
   fileExists = function(path) return present[path] == true end
   g_currentMission.missionInfo = { savegameDirectory = "/profile/tempsavegame", savegameIndex = 20 }
 
@@ -107,15 +107,24 @@ do
   T.ok("F2: the value layers are carried", byName["/profile/tempsavegame/sfSoilMap_N.grle"] ~= nil and byName["/profile/tempsavegame/sfSoilMap_PH.grle"] ~= nil)
   T.ok("F3: soilDisease.xml is carried", byName["/profile/tempsavegame/soilDisease.xml"] ~= nil)
   T.ok("F4: files that are not the soil files, and folders, are not copied", byName["/profile/tempsavegame/farms.xml"] == nil and byName["/profile/tempsavegame/sfSoilMap_x.png"] == nil and byName["/profile/tempsavegame/sfSoilMap_Dir.grle"] == nil)
-  T.eq("F5: five files copied", #copies, 5)
+  T.eq("F5: six files copied", #copies, 6)
   T.ok("F6: a staged file of the same name is overwritten", byName["/profile/tempsavegame/soilData.xml"] ~= nil and byName["/profile/tempsavegame/soilData.xml"][3] == true)
   T.ok("F6b: the MaterialDown sidecar is carried", byName["/profile/tempsavegame/sfMaterialDown.xml"] ~= nil)
   T.eq("F7: nothing is created by the guard", #created, 0)
 
   copies, present = {}, { ["/profile/tempsavegame/soilData.xml"] = true }
   pcall(m.saveSoilData, m)
-  T.eq("F8: a stale file already staged does not stop the copy", #copies, 5)
+  T.eq("F8: a stale file already staged does not stop the copy", #copies, 6)
 
+  -- a copy that says true but leaves no file at the target counts as failed
+  copies, present = {}, {}
+  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } return true end
+  local warnsA = 0
+  local swa = SoilLogger.warning
+  SoilLogger.warning = function() warnsA = warnsA + 1 end
+  pcall(m.saveSoilData, m)
+  SoilLogger.warning = swa
+  T.ok("F8a: a copy that returns true but leaves no file warns for each file", warnsA == 6)
   -- a copy that fails is warned about and not counted
   copies, present = {}, {}
   local warns = 0
@@ -123,8 +132,16 @@ do
   SoilLogger.warning = function() warns = warns + 1 end
   copyFile = function() return false end
   pcall(m.saveSoilData, m)
-  T.ok("F8b: a failed copy warns once per file", warns == 5)
-  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } return true end
+  T.ok("F8b: a failed copy warns once per file", warns == 6)
+  -- a copy that returns false while a stale file stands at the target is still a failure
+  warns = 0
+  copies, present = {}, {}
+  for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSpatialScouting.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml" }) do present["/profile/tempsavegame/" .. n] = true end
+  SoilLogger.warning = function() warns = warns + 1 end
+  pcall(m.saveSoilData, m)
+  T.ok("F8d: copyFile false with a stale target file warns for each file", warns == 6)
+  warns = 0
+  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } present[dst] = true return true end
   Files = { new = function() return { files = {} } end }
   warns = 0
   pcall(m.saveSoilData, m)
@@ -132,7 +149,7 @@ do
   SoilLogger.warning = sw
   Files = { new = function(dir)
     local list = {}
-    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
+    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSpatialScouting.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
       list[#list + 1] = { filename = n, isDirectory = (n == "sfSoilMap_Dir.grle") }
     end
     return { files = list }

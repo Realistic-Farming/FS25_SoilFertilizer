@@ -1261,12 +1261,13 @@ function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
         local name = f.filename
         if type(name) == "string" and not f.isDirectory
            and (name == "soilData.xml" or name == "soilDisease.xml" or name == "sfMaterialDown.xml"
-                or name:match("^sfSoilMap_.*%.grle$")) then
+                or name == "sfSpatialScouting.xml" or name:match("^sfSoilMap_.*%.grle$")) then
             matched = matched + 1
             -- Overwrite: this session never loaded soil data, so nothing staged under these
             -- names can be newer than the saved file.
-            local okCopy, res = pcall(copyFile, liveDir .. "/" .. name, stagingDir .. "/" .. name, true)
-            if okCopy and res ~= false then
+            local target = stagingDir .. "/" .. name
+            local okCopy, res = pcall(copyFile, liveDir .. "/" .. name, target, true)
+            if okCopy and res ~= false and (fileExists == nil or fileExists(target)) then
                 copied = copied + 1
             else
                 failed = failed + 1
