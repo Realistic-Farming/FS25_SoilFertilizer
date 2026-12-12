@@ -89,7 +89,7 @@ do
   getUserProfileAppPath = function() return "/profile/" end
   Files = { new = function(dir)
     local list = {}
-    for _, n in ipairs({ "soilData.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
+    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
       list[#list + 1] = { filename = n, isDirectory = (n == "sfSoilMap_Dir.grle") }
     end
     return { files = list }
@@ -107,13 +107,36 @@ do
   T.ok("F2: the value layers are carried", byName["/profile/tempsavegame/sfSoilMap_N.grle"] ~= nil and byName["/profile/tempsavegame/sfSoilMap_PH.grle"] ~= nil)
   T.ok("F3: soilDisease.xml is carried", byName["/profile/tempsavegame/soilDisease.xml"] ~= nil)
   T.ok("F4: files that are not the soil files, and folders, are not copied", byName["/profile/tempsavegame/farms.xml"] == nil and byName["/profile/tempsavegame/sfSoilMap_x.png"] == nil and byName["/profile/tempsavegame/sfSoilMap_Dir.grle"] == nil)
-  T.eq("F5: four files copied", #copies, 4)
-  T.ok("F6: nothing is overwritten", byName["/profile/tempsavegame/soilData.xml"] ~= nil and byName["/profile/tempsavegame/soilData.xml"][3] == false)
+  T.eq("F5: five files copied", #copies, 5)
+  T.ok("F6: a staged file of the same name is overwritten", byName["/profile/tempsavegame/soilData.xml"] ~= nil and byName["/profile/tempsavegame/soilData.xml"][3] == true)
+  T.ok("F6b: the MaterialDown sidecar is carried", byName["/profile/tempsavegame/sfMaterialDown.xml"] ~= nil)
   T.eq("F7: nothing is created by the guard", #created, 0)
 
   copies, present = {}, { ["/profile/tempsavegame/soilData.xml"] = true }
   pcall(m.saveSoilData, m)
-  T.eq("F8: a file already in the staging folder is left alone", #copies, 3)
+  T.eq("F8: a stale file already staged does not stop the copy", #copies, 5)
+
+  -- a copy that fails is warned about and not counted
+  copies, present = {}, {}
+  local warns = 0
+  local sw = SoilLogger.warning
+  SoilLogger.warning = function() warns = warns + 1 end
+  copyFile = function() return false end
+  pcall(m.saveSoilData, m)
+  T.ok("F8b: a failed copy warns once per file", warns == 5)
+  copyFile = function(src, dst, overwrite) copies[#copies + 1] = { src, dst, overwrite } return true end
+  Files = { new = function() return { files = {} } end }
+  warns = 0
+  pcall(m.saveSoilData, m)
+  T.ok("F8c: no soil file in the live folder warns", warns == 1)
+  SoilLogger.warning = sw
+  Files = { new = function(dir)
+    local list = {}
+    for _, n in ipairs({ "soilData.xml", "sfMaterialDown.xml", "sfSoilMap_N.grle", "sfSoilMap_PH.grle", "soilDisease.xml", "farms.xml", "sfSoilMap_x.png", "sfSoilMap_Dir.grle" }) do
+      list[#list + 1] = { filename = n, isDirectory = (n == "sfSoilMap_Dir.grle") }
+    end
+    return { files = list }
+  end }
 
   -- the live folder is the staging folder: nothing to carry
   copies, present = {}, {}

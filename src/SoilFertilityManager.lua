@@ -1241,14 +1241,14 @@ function SoilFertilityManager.isFertilizerApplicator(vehicle)
 end
 
 --- [T16] Copy the soil files of the real save folder into the staging folder of a save, for a
---- session in which the soil system never started. Only files the staging folder lacks are
---- copied; nothing is overwritten. Returns the number of files copied.
+--- session in which the soil system never started. Only the soil files are
+--- copied (over a staged file of the same name). Returns the number of files copied.
 ---@param stagingDir string  the folder this save is written to (missionInfo.savegameDirectory)
 ---@return number copied
 function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
     local mi = g_currentMission and g_currentMission.missionInfo
     if mi == nil or mi.savegameIndex == nil or getUserProfileAppPath == nil
-       or Files == nil or Files.new == nil or copyFile == nil or fileExists == nil then
+       or Files == nil or Files.new == nil or copyFile == nil then
         SoilLogger.warning("saveSoilData: the saved soil files cannot be carried forward (no save index or file functions)")
         return 0
     end
@@ -1256,17 +1256,26 @@ function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
     if liveDir == stagingDir then return 0 end
     local okList, files = pcall(Files.new, liveDir)
     if not okList or type(files) ~= "table" or type(files.files) ~= "table" then return 0 end
-    local copied = 0
+    local copied, failed, matched = 0, 0, 0
     for _, f in ipairs(files.files) do
         local name = f.filename
         if type(name) == "string" and not f.isDirectory
-           and (name == "soilData.xml" or name == "soilDisease.xml" or name:match("^sfSoilMap_.*%.grle$")) then
-            local target = stagingDir .. "/" .. name
-            if not fileExists(target) then
-                local okCopy = pcall(copyFile, liveDir .. "/" .. name, target, false)
-                if okCopy then copied = copied + 1 end
+           and (name == "soilData.xml" or name == "soilDisease.xml" or name == "sfMaterialDown.xml"
+                or name:match("^sfSoilMap_.*%.grle$")) then
+            matched = matched + 1
+            -- Overwrite: this session never loaded soil data, so nothing staged under these
+            -- names can be newer than the saved file.
+            local okCopy, res = pcall(copyFile, liveDir .. "/" .. name, stagingDir .. "/" .. name, true)
+            if okCopy and res ~= false then
+                copied = copied + 1
+            else
+                failed = failed + 1
+                SoilLogger.warning("saveSoilData: could not carry %s forward from %s", name, liveDir)
             end
         end
+    end
+    if matched == 0 then
+        SoilLogger.warning("saveSoilData: no soil files found in %s to carry forward", liveDir)
     end
     SoilLogger.info("saveSoilData: %d soil file(s) carried forward from %s", copied, liveDir)
     return copied
