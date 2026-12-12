@@ -560,6 +560,14 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
+
+- [x] AUTO picks a soil pixel by its centre and reads and writes it through a square inside it, as the manual pass does (#1125, #1135). In game on `development` c03fc5eb, one driven UAN32 pass used 292 L per ha for a 60.8 L rate. The cause: the engine counts each pixel that a thin work cycle touches (measured in game).
+- [x] A cycle that moves the boom a few centimetres keeps the held line. On the bench, cycles under 5 cm applied nothing before.
+- [x] Between two pixel rows a multiplayer client keeps the last result and its nozzle effects, no extra event is sent, and the L/min reading stays steady.
+- [x] Tests: new E15 rows in `SF-73-target_entry_point_test.lua` and C7, C8 in the nozzle test; 26 assertions fail on `development`. Whole suite: 11290 passed, 0 failed. 20 hand mutants, all killed.
+- [x] In game, three driven UAN32 passes: 59.8 to 65.9 L per ha for a 60.8 L rate (`development`: 14.5 to 406.7). A half-pixel square counts one pixel.
+- [~] Not proved: one dose still varies with frame time (0.82 to 1.36 passes on inner pixels; one write of 2.6 passes on the slow pass). Hired helpers, multiplayer, other products, contract and unowned land did not run.
 ## 2026-12-08: nitrogen fertilizers use one scale (#1205)
 
 - [x] Urea, AN, AMS, UAN32, UAN28, anhydrous, liquid urea and liquid AMS now give soil N points from the nitrogen they hold: 3 kg of N per hectare for one point. A 1.0x pass of urea, UAN, anhydrous or liquid urea gives about 26 points; AMS and liquid AMS about 12.

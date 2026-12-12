@@ -572,6 +572,13 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
+
+- [x] `TargetApplication`: `footprintCells`, the strict read, the baseline write and the nutrient write run per pixel. The 5 cm re-prime is removed. A held result forces no send and `publish` sends the last outcome. `usagePerMin` follows the swept ground. `SFNozzleEffects.isApplying` reads a held result.
+- [x] In game: one straight, one slow and one 30 degree AUTO pass, UAN32 on owned wheat.
+- [~] In game (owed): multiplayer client nozzles, hired helper, other products, contract and unowned land.
+- [ ] Known gap: one dose follows frame time against distance (as on `development`).
+- [ ] Known gap: if AUTO stops between two pixel rows, that strip keeps the game's sprayed state and is not charged. AUTO still rounds each write down to a whole map step. A modded sprayer that works in reverse doses the reversed ground again.
 ## 2026-12-08: nitrogen fertilizers use one scale (#1205)
 
 - [x] `SoilConstants.N_KG_PER_POINT` and `N_CONTENT` give the eight N coefficients; `burnN` keeps the dry form's over-rate burn on liquid urea and liquid AMS; rates, the three price channels, the shop text in 27 files and the README line follow.
