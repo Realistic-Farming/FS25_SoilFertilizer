@@ -359,7 +359,7 @@ function ZoneYield:_readProfile()
     end
     local sh = (g_currentMission ~= nil and g_currentMission.settingsHub) or nil
     if sh == nil then return nil end
-    local ok, profile = pcall(OptionScalingResolver.readProfile, OptionScalingResolver, sh)
+    local ok, profile = pcall(OptionScalingResolver.readProfile, sh)
     if not ok then return nil end
     return profile
 end

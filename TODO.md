@@ -571,3 +571,9 @@
 - [x] Bar `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions; development fails 11) and ten hand mutants, all killed. `MAINT-166-protection_sprayer_world.lua`: `world:tick(liters, cells, hasProcessed)`.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
+
+## Option-Scaling profile read (2026-12-12)
+- [x] `GrowthBlock:_readProfile`, `GrowthCredit:_readProfile`, `ZoneYield:_readProfile`: `pcall(OptionScalingResolver.readProfile, hub)`.
+- [x] Bar `read_profile_argument_test.lua` (38 assertions; development fails 16) and battery `mutate_read_profile_argument.py`.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gap, not part of this change: `SpatialNutrients:severityMult` looks the resolver up as `g_currentMission.optionScalingResolver` or a global that neither this mod nor SettingsHub sets, so the water-driven rates still ignore the dial.
