@@ -14,6 +14,7 @@
 --   reads that multiplier back to scale nitrogen leaching only; K and P rain-leach now
 --   use the halved/quartered RAIN multipliers (1 and 0.25) regardless of N source.
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/SprayerRateManager.lua
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 local SR = SoilConstants.SPRAYER_RATE
 

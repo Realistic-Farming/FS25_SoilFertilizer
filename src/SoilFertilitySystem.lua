@@ -6052,6 +6052,10 @@ local RWE_LEACH_MULTIPLIERS = {
 -- _leachTimeFactor.
 function SoilFertilitySystem:applyRainEffects(dt, rainScale)
     if not self.settings.enabled or not self.settings.rainEffects then return end
+    -- Server only (single player and a listen-server host have g_server): a multiplayer
+    -- client holds a copy of fieldData that the server's sync events replace, so a local
+    -- leach would change the copy between syncs and drift from the server.
+    if g_server == nil then return end
     -- #1177: frozen ground takes in no water. Covers both callers (rain, SCS moisture).
     if self.frozenGround ~= nil and self.frozenGround:isFrozen() then return end
     rainScale = rainScale or 0

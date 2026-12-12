@@ -6,6 +6,7 @@
 --   Driven through the real onEnvironmentUpdate; the year rows use the real fill weight
 --   and climate table with the base maps' rain table (mapUS config/environment.xml).
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 local RAIN = SoilConstants.RAIN
 local HOUR = 3600000

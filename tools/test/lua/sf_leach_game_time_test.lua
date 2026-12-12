@@ -9,6 +9,7 @@
 --   through the real onEnvironmentUpdate.
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
 --!text: src/ui/SoilSettingsPanel.lua, translations/translation_en.xml, translations/translation_de.xml
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 local RAIN = SoilConstants.RAIN
 local HOUR = 3600000

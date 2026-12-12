@@ -579,3 +579,9 @@
 - [x] In game (single player): rain, irrigation, sleep, a slept year at 1 day per month, the change to 28 days per month, pause; A/B against development.
 - [~] Owed: multiplayer (client time scale during the server's sleep), dedicated server. Not run on a second machine.
 - [ ] Known gaps, not part of this change: N loss does not depend on the N in the soil; the pH drop from rain is high from 3 days per month, and below that the daily pH drift is larger than it; the irrigation coefficient is not calibrated; short months add no irrigation leaching; a later season rule must know that the short-month fill (#740) already adds the rain.
+
+## Rain and irrigation leaching on the server only (2026-12-12)
+- [x] `SoilFertilitySystem:applyRainEffects`: returns when `g_server` is nil (one line, after the settings check).
+- [x] One new bar (11 assertions) and 13 of 13 mutants killed; seven older leach bars set `g_server = {}` at the top.
+- [~] Owed: a real multiplayer session (a client that joins during rain, and the next sync).
+- [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here.
