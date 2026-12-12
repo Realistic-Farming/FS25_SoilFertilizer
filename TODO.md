@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## A harvest resets the pest pressure one time, not on each cut (2026-12-06)
+
+- [x] `onHarvest` applies `HARVEST_RESET_FRACTION` only while `pestHarvestResetDone` is clear and then sets it; `onSowing` clears it beside the #598 freeze clear; saved in `soilData.xml` and the ledger table. Bar 39/39, mutants 14/14.
+- [~] In game (owed): the single-player A/B cases (queued) and multiplayer.
+- [ ] Known gaps: no sowing through the hook between two harvests gives no reset; two fields on one farmland share one reset; a headland cut over a neighbouring farmland spends its reset early; a seeder on the same farmland during the harvest clears the flag, so later cuts reset again.
 ## Player tools follow standing soybean and pea (#1192) (2026-12-06)
 
 - [x] `HookManager.nExemptAtWorld(x, z)`: `NExempt.isStanding` on the fruit and growth state at a world point. Smart Sensor and variable rate call it at the section centre; See and Spray pass 3 calls it at the read point, through `SFNozzleEffects.nExemptAt`, after every other criterion.

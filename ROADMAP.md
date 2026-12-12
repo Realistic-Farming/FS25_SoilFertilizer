@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-06: a harvest resets the pest pressure one time, not on each cut
+
+- [x] A harvest now multiplies the field's pest pressure by 0.60 one time, as the #737 ruling intends. Before, the reset ran on each frame of cutting (2,970 calls for one 0.96 ha field), so every harvest set the pests to 0.
+- [x] Bar: `SF-pest_harvest_reset_once_test.lua` (39 assertions; development fails 20). `mutate_sf_pest_harvest_reset_once.py` killed 14 of 14 mutants. Full suite 11270 passed, 0 failed.
+- [~] Not proved: the in-game single-player cases (queued: a whole-field helper harvest, a save and reload in the middle of a harvest, a sowing then the next harvest), and multiplayer. A field that no sowing reaches between two harvests (a crop that regrows, an NPC or mission field, a crop sown with the mod off) gets no reset at its next harvest.
 ## 2026-12-06: Smart Sensor, variable rate, See and Spray and the auto-rate index follow standing soybean and pea (#1192)
 
 - [x] Where soybean or pea stands (growth state 2 to the last harvest-ready state), N counts as met for the player tools. Each tool reads the crop at its own point: the centre of a section, or the read point ahead of a nozzle.
