@@ -123,7 +123,7 @@ local function count(list, value)
 end
 
 local function newManager()
-  local sys = { fieldData = { [1] = { N = 77 } } }
+  local sys = { fieldData = { [1] = { N = 77 } }, isInitialized = true }
   sys.loadFromXMLFile = function(_self, h, _key) calls.sysLoads[#calls.sysLoads + 1] = rec(h) end
   sys.saveToXMLFile = function(_self, h, _key) calls.sysSaves[#calls.sysSaves + 1] = rec(h) end
   return setmetatable({ soilSystem = sys, lastSeenVersion = "9.9.9", growthCredit = extSpy("growthCredit"),

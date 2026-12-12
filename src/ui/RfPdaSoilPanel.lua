@@ -1158,7 +1158,12 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
         end
     end
     if page.treatTargetN then
-        page.treatTargetN:setText(string.format("N %d-%d%%", nLo, nHi))
+        if info.nitrogenExempt then
+            -- #1192: no N band while soybean or pea stands
+            page.treatTargetN:setText(tr("sf_pda_target_n_not_needed", "N: not needed"))
+        else
+            page.treatTargetN:setText(string.format("N %d-%d%%", nLo, nHi))
+        end
     end
     if page.treatTargetP then
         page.treatTargetP:setText(string.format("P %d-%d%%", pLo, pHi))
