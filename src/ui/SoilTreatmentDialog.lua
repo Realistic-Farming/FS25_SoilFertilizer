@@ -260,7 +260,10 @@ function SoilTreatmentDialog.buildPrescription(fieldId)
     local targetP = (ct and ct.P and ct.P.opt) or (thresh.phosphorus.fair or 45)
     local targetK = (ct and ct.K and ct.K.opt) or (thresh.potassium.fair or 40)
 
-    if info.nitrogen.value < (thresh.nitrogen.poor or 30) then
+    if info.nitrogenExempt then
+        -- #1192: soybean or pea standing; no N product, one muted line instead
+        rx.n = _action(tr("sf_treat_n_not_needed", "N: not needed while the crop stands"), COLOR_DIM)
+    elseif info.nitrogen.value < (thresh.nitrogen.poor or 30) then
         rx.n = _action(_nutrientActionText(info.nitrogen.value, targetN, rrMult, fieldArea,
             { {"UREA","N"}, {"UAN32","N"} }, "Apply UREA or UAN32"), COLOR_POOR)
     elseif info.nitrogen.value < (thresh.nitrogen.fair or 50) then

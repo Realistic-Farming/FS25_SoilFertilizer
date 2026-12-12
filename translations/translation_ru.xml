@@ -1555,6 +1555,11 @@
     <e k="sf_pest_outlook_high" v="high" eh="8d966b22" />
     <e k="sf_pest_threshold_tip" v="20 = spray threshold for this crop" eh="eec5c702" />
     <e k="sf_treat_action_pest_threshold" v="At threshold: spray INSECTICIDE." eh="164c0f77" />
+
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 
