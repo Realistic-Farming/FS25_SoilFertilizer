@@ -198,11 +198,12 @@ SoilConstants.CULTIVATION = {
 --   • Pests: MORE effective than cultivator (deep knife disrupts soil larvae)
 --   • Disease: LESS than cultivator (residue left on surface → spore habitat)
 --   • No pH normalization (no soil layer inversion)
---   • OM: modest net gain per pass - its residue incorporation (below) less its
---     light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL). The old separate OM_BOOST
---     (+0.10/pass) was RETIRED into this single residue+oxidation gradient (#738), so
---     strip-till has one gain term and one loss term like every other tillage type.
---     Its generosity is preserved by its LOW oxidation (0.02), not a bloated gain.
+--   • OM: its light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL) on each pass, and
+--     the residue credit (below) once, for the stubble a pass works, whatever the tool
+--     (#1211). Note: onStripTill has no caller in FS25 (the RidgeTiller hook is skipped);
+--     a strip-till tool works through the Cultivator spec and takes the cultivator path. The old separate OM_BOOST (+0.10/pass) was RETIRED (#738), so strip-till
+--     has one gain term and one loss term like every other tillage type. Its
+--     generosity is its LOW oxidation (0.02), not a bloated gain.
 -- The RidgeTiller FS25 spec (processRidgeTillerArea / RIDGEFORMER work area)
 -- is completely separate from Cultivator.processCultivatorArea, so a dedicated
 -- hook is required.
@@ -214,56 +215,34 @@ SoilConstants.STRIP_TILL = {
 }
 
 -- ========================================
--- RESIDUE INCORPORATION (Issue #338)
+-- RESIDUE INCORPORATION (Issue #338, #1211)
 -- ========================================
--- When post-harvest tillage works stubble and straw residue back into
--- the soil, it decomposes and releases a small amount of organic matter
--- and nutrients (especially N and K from cereal straw, P is minimal).
--- Each tillage type has its own incorporation efficiency:
---   Plow      : deepest incorporation - highest OM and N release
---   Cultivator: shallow mixing - moderate OM release, small NPK
---   Strip-till: partial surface coverage - lowest incorporation
---   Sowing    : direct-drill openers disturb minimal residue
+-- Harvest residue (straw, stover) that a tillage pass works into the soil adds
+-- organic matter. Gated by the residueIncorporation setting.
 --
--- All values are per-pass additive boosts (on the 0-100 scale for N/P/K,
--- and on the 0-10 OM scale). They are small by design - straw residue
--- decomposes over weeks/months, so a single tillage pass incorporates
--- only a fraction. The plowingBonus setting gates the plow path; all
--- other paths are gated by the new residueIncorporation setting.
---
--- Agronomic reference (Midwestern US extension, kg/ha per tonne of straw):
---   Cereal straw typically contains: N=6, P=0.8, K=12, C=430 (kg/tonne)
---   OM contribution ≈ 40-50% of straw C converted to stable humus over 1+ yr
---   A single tillage pass incorporates ~30-60% of surface residue.
---   At 4-6 t/ha straw (wheat/maize at game scale), that translates to:
---   Plow:      OM+0.12, N+0.8, P+0.1, K+0.6  (60% incorporation efficiency)
---   Cultivator:OM+0.06, N+0.4, P+0.05,K+0.3  (30% incorporation)
---   Strip-till: OM+0.03, N+0.2, P+0.02,K+0.15 (15% - only tilled strips)
---   Direct-drill: OM+0.02, N+0.1, P+0.01,K+0.08 (10% - opener disturbance only)
+-- #1211: a pass pays only for the residue it works, one time. HookManager counts the
+-- stubble pixels (a fruit in a cut state on harvested ground) that each tool tick
+-- clears; a later pass, day, tool or reload finds no stubble there and pays nothing.
+-- Bare or worked ground pays nothing. The count is the limit, not the per-day cap.
+--   * OM: one amount per full field of residue, paid by the first working pass,
+--     whatever the tool (plough, cultivator, strip-till or direct drill). The tool
+--     changes how fast residue breaks down, not how much there is. 0.15 is the old
+--     plough value (#338 had per-tool fractions: plough 0.15, cultivator 0.08,
+--     strip-till 0.05, direct drill 0.03).
+--   * No N, P or K at tillage (#338 paid plough N 5.0, P 1.5, K 3.5). The harvest
+--     removal (CROP_EXTRACTION) is sized on grain, so the straw P and K never left
+--     the field; cereal straw holds soil N for 2 to 3 months rather than releasing
+--     it (AHDB RR81); the N after a legume is its own credit. A balance decision.
+--   * SKIP_CROPS: crops whose cut state is not straw or stover residue (root and bulb
+--     crops, spinach, and the permanent crops poplar, grape and olive). Forage and grass
+--     (PERENNIAL_FORAGE_NAMES) are skipped as well.
+--     Lowercase fruit names.
 SoilConstants.RESIDUE_INCORPORATION = {
-    PLOW = {
-        OM = 0.15,   -- increased from 0.12
-        N  = 5.0,    -- increased from 0.8 for game visibility
-        P  = 1.5,    -- increased from 0.1
-        K  = 3.5,    -- increased from 0.6
-    },
-    CULTIVATOR = {
-        OM = 0.08,   -- increased from 0.06
-        N  = 2.5,    -- increased from 0.4
-        P  = 0.8,    -- increased from 0.05
-        K  = 1.8,    -- increased from 0.3
-    },
-    STRIP_TILL = {
-        OM = 0.05,   -- increased from 0.03 for game visibility
-        N  = 1.2,    -- increased from 0.2
-        P  = 0.4,    -- increased from 0.02
-        K  = 0.8,    -- increased from 0.15
-    },
-    DIRECT_DRILL = {
-        OM = 0.03,   -- increased from 0.02 for game visibility
-        N  = 0.6,    -- increased from 0.1
-        P  = 0.2,    -- increased from 0.01
-        K  = 0.4,    -- increased from 0.08
+    OM = 0.15,
+    SKIP_CROPS = {
+        potato = true, sugarbeet = true, carrot = true, parsnip = true,
+        beetroot = true, redbeet = true, onion = true, spinach = true,
+        poplar = true, grape = true, olive = true,
     },
 }
 
@@ -271,9 +250,10 @@ SoilConstants.RESIDUE_INCORPORATION = {
 -- CROP INCORPORATION (Issue #674 - green manure / cover-crop / failed-crop tillage)
 -- ========================================
 -- Working a STANDING or dead crop into the soil - green manure, an over-wintered
--- cover crop, a failed/burned crop, or a tall stubble - releases far more organic
--- matter and nitrogen than tilling bare soil. This is applied ON TOP of residue
--- incorporation, and ONLY when a crop is actually detected at the work position
+-- cover crop, a failed/burned crop - releases far more organic matter and nitrogen
+-- than tilling bare soil. Harvest stubble (cut or mulched, on harvested ground) is not
+-- green manure: it is residue, paid once by RESIDUE_INCORPORATION (#1211). This is
+-- applied ONLY when a crop is actually detected at the work position
 -- (via a FieldState query in the onStartWorkAreaProcessing probe, before the tool
 -- clears the fruit). Values below are the maximum per full-field pass at full crop
 -- biomass; they are scaled by the crop's biomass factor (0..1, from growth state)
@@ -334,11 +314,14 @@ SoilConstants.OM_DYNAMICS = {
     -- disturbing/aerating buried humus. Monotone with soil disturbance:
     --   plough (deep inversion) > cultivator (topsoil mix) > strip-till (knife bands)
     --   > direct-drill (opener slot, none).
-    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches its own
-    -- residue burst (0.15), so a ploughed field nets near-flat and slowly mines OM
-    -- against daily decay, while a no-till field builds it. Together with the residue
-    -- incorporation gains and the no-till daily credit below, the SEASON OM trajectory
-    -- ranks direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
+    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches the residue
+    -- credit (0.15), so the first plough pass over stubble nets near-flat (about -0.03
+    -- per full field in game: the residue count reaches about 75 % of the stubble the
+    -- plough clears), every later
+    -- pass on bare ground loses 0.14 (#1211: the residue is paid once, for the stubble a
+    -- pass works), and a no-till field builds OM. Together with the residue credit and
+    -- the no-till daily credit below, the SEASON OM trajectory ranks
+    -- direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
     -- Magnitudes are XML-configurable and Agronomy-dial-scalable (open to tuning).
     OXIDATION = {
         PLOW         = 0.14,  -- was the lone PLOW_OXIDATION_LOSS 0.10; steepened for the gradient
@@ -446,7 +429,24 @@ SoilConstants.PH_NORMALIZATION = {
 -- ========================================
 -- Adjusted for 0-100 nutrient scale
 SoilConstants.RAIN = {
-    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per dt per rainScale (÷12 for scale adjustment)
+    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per ms of leach time per rainScale (÷12 for scale adjustment)
+    -- Leach time. The engine gives environment.update REAL ms and moves the game clock by
+    -- dt * getEffectiveTimeScale() (in-game probe at 1x, 5x, 120x and in sleep). The leach
+    -- uses dt * timeScale / LEACH_REFERENCE_SPEED, so one game hour leaches the same at
+    -- every speed: 1.44 / 30 = 0.048 N points per game hour of rain at rainScale 1.
+    -- Why 30: with the base maps' rain table and the Normal short-month fill, a year then
+    -- leaches about 6 to 8 N points at 3 to 15 days per month, and about 3 at 1 day.
+    -- Real fertilized humid fields lose about 20-50 kg N/ha a year. SF's N point is about
+    -- 3 kg N/ha on the fertilizer scale (urea 168 kg/ha = 26 points) and about 7 on the
+    -- removal scale (wheat 8,000 L = 16 points), so 6 to 8 points is about 18-56 kg.
+    LEACH_REFERENCE_SPEED      = 30,
+    -- Long months. The loss above is per game hour, so a 28-day month, with 28/15 of the
+    -- rain hours of a 15-day month, would leach that much more for the same crop cycle
+    -- (about 15 N points a year instead of 8). Below 15 days the short-month fill (#740,
+    -- SHORT_MONTH_FILL) tops up the sky; from 15 days up it is off. So above 15 days the
+    -- leach time is multiplied by 15 / daysPerPeriod. A later season rule must replace
+    -- this knowing that short months are already filled.
+    LEACH_FULL_DAYS_PER_MONTH  = 15,
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
     -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
     -- P/K build holds for years like real soil; N is unchanged (still the mobile one).
@@ -475,7 +475,10 @@ SoilConstants.RAIN = {
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
-    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated dt)
+    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated real ms)
+    -- The pass also runs once this much GAME time has passed (checked each frame), so
+    -- moisture is read about once per game hour (in sleep, 30 real s is about 42 game hours).
+    IRRIGATION_LEACH_MAX_GAME_MS = 3600000,
     -- #740 filled-day irrigation: on a short-month FILLED-wet day SF supplies the
     -- precipitation, so SCS's rain-reflecting moisture LEVEL is not counted (it would
     -- double-count). Real irrigation is still counted, read as the irrigation-only RATE
@@ -853,24 +856,36 @@ SoilConstants.STATUS_THRESHOLDS = {
 -- min = minimum for acceptable growth (below = crop-specific deficiency)
 -- opt = optimal level for full yield (at/above = no yield penalty)
 -- Legumes (soybean, peas, beans) have low N targets - they fix atmospheric N.
--- Root crops (potato, sugarbeet) have very high K targets - they partition K into tubers.
 -- Fallback "default" is used for unrecognised crops.
+-- On screen (PPM_DISPLAY) a target is N x3, P x0.6, K x4 ppm. [#1196] Seven targets were lowered
+-- (read 2026-12-05). Each new P and K value is at or above the soil test from which the guide
+-- advises little or no more of that nutrient, except sugarbeet K (160 ppm, one under 161):
+--   potato K 50 (200 ppm): University of Minnesota, irrigated potato (from 161 ppm only small rates,
+--     for high yield goals)
+--   sugarbeet K 40 (160 ppm), P 40 (24 ppm): University of Minnesota, sugarbeet (no K from 161 ppm,
+--     no P from Bray 21 ppm)
+--   sugarbeet N 55 (165 ppm, the wheat target): the guides give N as a season rate, not a soil
+--     level; the Minnesota sugarbeet and wheat rates put sugar beet's need at or below wheat's
+--   soybean, peas and beans K 40 (160 ppm, the wheat target): Ohio State (Tri-State) soybean critical
+--     level 100-120 ppm; NDSU field pea 100 ppm adequate, dry bean no K from 81 ppm
+-- The changed `min` values: potato K 35 (15 under its opt); the others the
+-- wheat row's (N 35, P 25, K 25).
 SoilConstants.CROP_NUTRIENT_TARGETS = {
     wheat      = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     barley     = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     maize      = { N = { min = 40, opt = 60 }, P = { min = 25, opt = 40 }, K = { min = 30, opt = 45 } },
     canola     = { N = { min = 45, opt = 65 }, P = { min = 30, opt = 45 }, K = { min = 30, opt = 45 } },
-    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 35, opt = 55 } },
+    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 25, opt = 40 } },
     sunflower  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 35, opt = 55 } },
-    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 60, opt = 80 } },
-    sugarbeet  = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 65, opt = 85 } },
+    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 35, opt = 50 } },
+    sugarbeet  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     oat        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     oats       = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     rye        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     triticale  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     sorghum    = { N = { min = 30, opt = 50 }, P = { min = 20, opt = 35 }, K = { min = 25, opt = 40 } },
-    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
-    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
+    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
+    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
     luzerne    = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     clover     = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
@@ -1340,7 +1355,7 @@ SoilConstants.WEED_PRESSURE = {
 -- Per-field 0-100 insect/pest infestation score.
 -- Grows daily, peaks in summer, rain accelerates it.
 -- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- Harvest disperses the pest population (resets to 60% of current, once per crop cycle).
 SoilConstants.PEST_PRESSURE = {
     -- Daily base growth rate (points/day) by current pressure tier
     GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
@@ -1384,8 +1399,11 @@ SoilConstants.PEST_PRESSURE = {
     -- Days insecticide suppresses pest growth after application
     INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
+    -- On harvest: pest pressure resets to this fraction of current value, one time
+    -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
+    -- once per frame of cutting, so it applies this at the first cut of a crop cycle
+    -- only (pestHarvestResetDone: clear on a field with no reset yet, set at the
+    -- reset, cleared at each sowing).
     -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
     -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
     -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing

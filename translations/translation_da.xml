@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Pløjebonus" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Aktiver/deaktiver pløjningens fordele for jordfrugtbarhed (forbedret kvælstof og organisk materiale)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Indarbejdelse af planterester" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Aktiver/deaktiver frigivelse af næringsstoffer fra planterester indarbejdet i jorden af jordbearbejdningsmaskiner" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Aktiver/deaktiver organisk stof fra planterester, som jordbearbejdningsredskaber og direkte såmaskiner indarbejder i jorden. Stub tilføjer det én gang, ved første overkørsel, uden N, P eller K. En indarbejdet efterafgrøde eller grøngødning tilføjer også N, P og K. Når den er slået fra, giver kultivatorer heller ikke tab af organisk stof." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Ukrudtstryk" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Aktiver/deaktiver dynamisk ukrudtsvækst og udbyttepåvirkning" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Skadedyrstryk" eh="18a7c2be" />
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Sæsonbaserede jordændringer" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Regn forårsager udvaskning af næringsstoffer" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Pløjebonus for jordforbedring" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Jordbearbejdning frigiver næringsstoffer fra planterester" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Jordbearbejdning indarbejder stub som organisk stof, én gang" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Spor og straf ukrudtsspredning" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Spor insektangreb" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Spor svampesygdomme" eh="0858395f" />
@@ -1467,6 +1467,8 @@
     <e k="sf_target_ai_boundary_host" v="En hjælper stoppede: målgødskning sat på pause på blandet, nægtet eller ukendt jord. Manuel udbringning er stadig mulig." eh="abf38208" />
     <e k="sf_target_ai_n_fixing" v="[EN] %s stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="9a3938b8" />
     <e k="sf_target_ai_n_fixing_host" v="[EN] A helper stopped: soybean and pea fix their own nitrogen, so AUTO does not apply this product." eh="8f193282" />
+    <e k="sf_target_ai_bare_ground" v="%s stoppede: målgødskning sat på pause på usået jord. Manuel udbringning er stadig mulig." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="En hjælper stoppede: målgødskning sat på pause på usået jord. Manuel udbringning er stadig mulig." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Målgødskning" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Mark %d: produkt blev brugt, men det lokale N/P/K-resultat er ikke bekræftet. Målautomatikken er stoppet; manuel udbringning er stadig mulig." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Seneste AUTO-kørsel" eh="831631b1" />
