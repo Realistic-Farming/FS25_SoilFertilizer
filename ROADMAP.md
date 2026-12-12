@@ -130,7 +130,7 @@
 - [~] In-game (owed): a wide boom on a diagonal pass, ground read after one pass.
 
 ## 2026-08-14 (Fred): organic transition normalized to YEARS via Time Guard
-- [x] The transition term was a raw day count (60/120/240), so 'three years' meant anything from months to decades depending on days-per-month. It is now TRANSITION_YEARS (2/3/5 indicative, values ride the balance pass), resolved at read time through Time Guard's days-per-period. Mid-save days-per-period changes re-normalise from the next period; Time Guard absent degrades to the 30-day reference. State machine and getFieldOrganicState shape unchanged.
+- [x] The transition term was a raw day count (60/120/240), so 'three years' meant anything from months to decades depending on days-per-month. It is now TRANSITION_YEARS (2/3/5 indicative, values ride the balance pass), resolved at read time through Time Guard's days-per-period. Mid-save days-per-period changes re-normalise from the next period; Time Guard absent degrades to the 30-day reference (15 days since 2026-12-10, see the entry below). State machine and getFieldOrganicState shape unchanged.
 - [x] organic_transition_timeguard_test.lua at 11 assertions; suite 2897/0; deployed 2.5.0.71.
 - [~] In-game (owed): a transition at a 30-day month counts down over three in-game years, not eight months.
 
@@ -565,6 +565,108 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `soilStatus` was documented in the help text, the test notes and the translated dedicated-server help, but only existed as a global Lua function (`getfenv(0)["soilStatus"]`). Every other Soil command goes through `addConsoleCommand` in `SoilSettingsGUI:registerConsoleCommands`, and the engine console runs only registered commands. `soilStatus` is now registered there and returns the report that `soilStatus()` prints. The text is built once, in `soilStatusText()` in `src/main.lua`. Nothing is added to the report and the command writes nothing. It is not admin-gated, the same as `SoilShowSettings`: it only reads.
 - [x] Bar: `sf_soilstatus_console_test.lua` (13 assertions, from `registerConsoleCommands` through an engine call; development fails 9 of them). 13 hand mutants in `mutate_soilstatus_console.py`, all killed.
 - [~] Not proved: multiplayer client against a dedicated server.
+## 2026-12-10: the per-square yield capture runs at the growth step, and the forecast shows what the harvest applies (#1206)
+
+- [x] The capture used to queue only when the farmland's region plan was current at the growth step. A daily N, P or K write with no farmland makes every plan stale, and the first steps after a load have none, so on a normal save the capture never ran and the 0.70 to 1.15 limit never applied. Now a farmland whose plan is missing or stale waits, the plan pass is asked to start, and the capture queues the moment the plan is current. A job that a new plan cancels is wanted again. Ground with no crop or no capture square waits for nothing.
+- [x] On a field with a capture in force, the field-average value is limited to 0.70 to 1.15 both in the monitor forecast and on a cut that falls back to the field average, so the forecast is the number the combine applies. A poor field (N, P, K 25, 15, 15) forecast 50 and harvested 50 on development; it now shows 70 and harvests 70. Ground with no capture (N below 20) keeps the plain field average, forecast and harvest agree at 50.
+- [x] Bar: `SF-1206-monthly_capture_entry_test.lua` (88 assertions, from the growth-step message through the real manager, plan pass, value-map revisions, cutter hook and `getFieldInfo`); development fails 23 of them. `mutate_sf_1206_monthly_capture.py` killed 19 of 19 mutants. Full suite 11319 assertions, 0 failed.
+- [~] Not proved: multiplayer (a client holds no receipts, so its forecast stays the plain field average), real density-map writes and frame time, and why only some cut steps used the spatial value in the reporter's run (a cut strip thinner than one 2 m square was suspected, not tested).
+## Material wetness reads the real forecast day, with no climate fill (2026-12-10)
+
+- [x] The rain that wets stored material at the day change is now Weather Guard's `getForecastDayRain(0)` (the largest rain scale of the day's forecast items, and the rain hours), not `getEffectiveRain(0)`. Decided on Weather Guard #12 (option B) and #13 (option E): a per-day reader reads the real forecast with no fill. Before, a day the forecast showed dry could be wetted by climate rain, and a day with a shower after the 00:00 slot could read dry. A day with no rain hours, an unreadable read or an error is a dry day. With a Weather Guard that has no day reads, the old `getEffectiveRain(0)` read is used.
+- [x] Bar: `SF-WG12-material_wetness_day_read_test.lua` (42 assertions; development fails 16 of the first 41). `mutate_sf_wg12_wetness_day_read.py` killed 13 of 13.
+- [~] Not proved: multiplayer, a real forecast over several days, and the game itself unless the PR body says otherwise. This change must merge after Weather Guard #17.
+## 2026-12-10: the organic transition falls back to a 15-day month without Time Guard (Time Guard #11)
+
+- [x] `OrganicCertification:getTransitionDays` used a 30-day month when Time Guard gave no days-per-month. The suite's reference month is now 15 days (decided on Time Guard #11), so the fallback is 15. A transition is 2/3/5 years x 12 x 15 = 360/540/900 days there (it was 720/1080/1800). With Time Guard present nothing changes: the player's own days-per-month is used.
+- [x] Bar: `SF-ref15-organic_fallback_test.lua` (13 assertions); `mutate_sf_ref15_orgcert.py` killed 13 of 13 mutants.
+- [~] Not proved: any in-game run with Time Guard absent. It merges after the Time Guard PR that moves its constant from 30 to 15.
+## 2026-12-10: the shared motion path backup lookup restores the effect's fill type when the retry fails
+
+- [x] The backup wrapper on `g_motionPathEffectManager:getSharedMotionPathEffect` wrote the vanilla index into the effect object, called the vanilla lookup, and wrote the custom index back. The call had no `pcall`, so an error in it left the vanilla index on the effect object. Now the custom index is written back first, then the same error is raised again (`error(err, 0)`). This was the "Limits" item of #1189.
+- [x] Bar: `SF-motionpath_retry_restore_test.lua` (34 rows); development fails 6 of them. `mutate_motionpath_retry.py` kills 13 of 13 mutants.
+- [~] Not proved: the game itself (an error inside the vanilla lookup cannot be caused on purpose).
+## 2026-12-10: the walked-mask own-file fallback rejects an XML handle of 0
+
+- [x] `SoilScoutingBridge.loadFallback` and `saveFallback` only tested the handle for nil. `loadXMLFile` and `createXMLFile` return 0 when they fail, and 0 is true in Lua, so a failed file was read, written and deleted as if it were good. Both now reject 0 and nil and log one line. This is the follow-up the review of #1187 named.
+- [x] Bar: `SF-scouting_zero_handle_test.lua` (30 rows); development fails 10 of them. `mutate_scouting_zero_handle.py` kills 17 of 17 mutants.
+- [~] Not proved: the game itself. `saveFallback` has no caller in `src`, and `loadFallback` reads a file only when StateLedger is absent and the file exists.
+## 2026-12-10: the organic matter map keeps a pass smaller than one raw step (#1219)
+
+- [x] The organic matter value map has 8 bits over 0 to 10, so one raw step is 0.0394 OM. The sprayer pass write rounded each pixel to the nearest step, so a pass under 0.0197 OM a pixel wrote 0. Now the remainder below a step moves from pixel to pixel and from tick to tick of the pass (error diffusion, no random numbers), so the sum over the pixels is the dose. The narrow-tool dot and the PositionalPH-absent strip keep the remainder on the field.
+- [x] Storage, unit and range are unchanged (0 to 10, 254 steps), so old saves, the map sync and every reader (HUD, overlay, See and Spray, field dialog, FarmTablet) see the same units.
+- [x] Bar: `SF-OM-map_sub_step_pass_test.lua`; development fails 14 of its rows. `mutate_sf_om_map_precision.py` kills 15 of 15 mutants. N, P and K keep the nearest-step rounding.
+- [~] Not proved: multiplayer, and pH doses below half a step (its own writer, not changed here).
+- Design origin: #1219, order of work step 2.
+## 2026-12-09: the P and K targets on stubble follow AUTO's build window (part of #1227)
+
+- [x] On cut or withered ground the field info (`getFieldInfo`) now gives `cropTargets` as the default P and K window AUTO builds to, not the harvested crop's row. Before, potato stubble showed a potato K target of 80 points (320 ppm) on the HUD field box and rate panel while AUTO aimed at 39.6 points (about 158 ppm). Now the HUD target is 40 points (160 ppm). A growing crop keeps its own row. The stubble test is the one AUTO uses (`TargetFootprint.isLivingCrop`, moved out of the witness, not copied), and only for a supported arable crop, as AUTO builds only there (a cut grass field keeps its row).
+- [x] Bar: `SF-1227-stubble_hud_target_test.lua` (16 assertions, through the real `getFieldInfo`); development fails 7 of them. Full suite 11238 passed, 3 failed in `om_213_organic_premium_test.lua` (the same 3 fail on development: the local MarketDynamics checkout has no MD-16 files). Ten hand mutants, all killed.
+- [~] Not fixed: the N line on stubble. The build table carries the default row's N (50), so the HUD still shows an N target where AUTO refuses N (wheat stubble with urea).
+- [~] Not proved: in game (a test is written, not run), multiplayer, the HUD drawing itself.
+## 2026-12-09: the AUTO helper stop on ground with no crop says unplanted ground (#1207)
+
+- [x] When AUTO target mode stops a helper because the ground under the boom has no crop, the message now says "target fertilizer paused on unplanted ground". It said "mixed, denied or unknown ground" for every refusal. A refusal that also carries a higher reason (denied access, unknown ground, mixed field or crop) keeps the general line.
+- [x] Bar: `SF-73-target_entry_point_test.lua` gains rows E6.5 to E6.20 (176 assertions in the file, 1200 in the 17 files that load `TargetApplication.lua`; development fails 4 of the new rows and then stops with a Lua error). `mutate_sf_1207_auto_stop_bare_ground.py` killed 12 of 12 mutants.
+- [x] Two new lines, `sf_target_ai_bare_ground` and `sf_target_ai_bare_ground_host`, are in all 27 translation files. The 26 non-English lines of each key are machine translations of the English line and wait for native review.
+- [~] Not proved: any in-game run, multiplayer delivery of the second message class to a client, and the wording in the 26 non-English files.
+## 2026-12-08: AUTO no longer stops a Courseplay planter, drill or fertilizing cultivator with a full tank (#1228)
+
+- [x] AUTO does not take a planter, drill or fertilizing cultivator (this includes slurry injection tools of that type). It fertilizes at the rate step, with Courseplay, with a game helper and by hand, and AUTO no longer stops a Courseplay job on a full tank. This replaces the rule that AUTO puts no fertilizer on these machines.
+- [x] With "helper buys fertilizer" on and AUTO on, a helper now buys and applies fertilizer on these machines, as it does with AUTO off.
+- [x] Bar: `SF-73-target_entry_point_test.lua` group E15 and `SF-73-W1a-hud_target_block_spec_test.lua` C10 and C11; `development` fails 26 of these assertions. `mutate_sf_auto_ground_tools.py` (6 of 6) and `mutate_sf_auto_ground_tools_hud.py` (1 of 1) killed.
+- [x] In game, a Courseplay 8.1.0.3 planter on an own field with AUTO on: `development` 12 pass 2 fail (the job stopped at once with Soil's "target fertilizer paused" message), this change 14 pass 0 fail. Maize, with seasonal growth off.
+- [~] Not proved: in game a drill, a fertilizing cultivator, a game helper and contract land; multiplayer; and a drill with its fertilizer in a separate tank.
+## 2026-12-07: variable rate weights use the full range again (#1226)
+
+- [x] Variable rate and the See and Spray graduated rate now blend each section from its own earlier rate for the same product. Before, both hooks cleared the stored weights first and then read 1.0 as the last value. So each tick started from 1.0: the lowest weight (0.30) showed as 0.72 and the highest (1.50) as 1.20.
+- [x] A section with no weight (a centre section, or a See and Spray section over no readable ground) now takes the mean of the other weights when the credit is shared, and the Variable Rate panel draws it at that mean. Before, it took 1.0. With the full range, 1.0 would give a centre section 3.3 times a side section's share over ground at the N target.
+- [x] Only the weights stored on this tick for this product share the credit. Before, weights left from an earlier tick or another product (Variable Rate turned off, a product change, a trailed sprayer, a second tank) still shared it. A second tank now gets even shares.
+- [x] On a boom across ground with different needs, the share of credit between sections now follows the full 0.30 to 1.50 range. The total credit does not change. This applies where the sprayer is its own root vehicle (see TODO).
+- [x] Bars: `SF-section_rate_blend_spec_test.lua` (21 assertions; development fails 18) and `SF-section_rate_weight_share_test.lua` (11 assertions; development fails 6). `mutate_sf_section_rate_blend.py` killed every mutant (count in the PR). `MAINT-232-section_sample_spec_test.lua` expected the old blend; it now expects the rate itself on a first tick.
+- [~] Not proved: an in-game run of this branch, and multiplayer.
+## 2026-12-06: tillage pays the residue credit once, only for the stubble it works (#1211)
+
+- [x] A plough, cultivator or direct drill pays the residue credit only for the harvest stubble it clears: cut-state fruit on harvested ground, counted in the tool's work areas at the start and at the end of each tick. Bare or worked ground pays nothing. A repeat pass, a later day, a second tool or a save and reload finds no stubble there and pays nothing.
+- [x] The credit is organic matter only, 0.15 per full field of stubble, whatever the tool. No N, P or K at tillage (a balance decision, #1211).
+- [x] The per-day area cap no longer limits the residue; the weed, pest and disease reductions and the cultivator OM oxidation stay on the changed area and the cap, and now also run on bare ground.
+- [x] Harvest stubble (cut or mulched) is not green manure (#674, #778); a mulcher on stubble pays nothing. Mulched stubble pays nothing at the next pass either.
+- [x] Bar: `SF-1211-residue_once_spec_test.lua` (108 assertions; on `development` 41 of the 60 that run fail). `mutate_1211_residue_once.py`: 35 of 35 mutants killed. The #738 and #778 benches follow the new rule.
+- [~] Not proved: multiplayer, contract fields, a combination drill in game, barley, oat and soybean stubble, a second plough model.
+## 2026-12-06: a harvest resets the pest pressure one time, not on each cut
+
+- [x] A harvest now multiplies the field's pest pressure by 0.60 one time, as the #737 ruling intends. Before, the reset ran on each frame of cutting (2,970 calls for one 0.96 ha field), so every harvest set the pests to 0.
+- [x] Bar: `SF-pest_harvest_reset_once_test.lua` (39 assertions; development fails 20). `mutate_sf_pest_harvest_reset_once.py` killed 14 of 14 mutants. Full suite 11270 passed, 0 failed.
+- [~] Not proved: the in-game single-player cases (queued: a whole-field helper harvest, a save and reload in the middle of a harvest, a sowing then the next harvest), and multiplayer. A field that no sowing reaches between two harvests (a crop that regrows, an NPC or mission field, a crop sown with the mod off) gets no reset at its next harvest.
+## 2026-12-06: Smart Sensor, variable rate, See and Spray and the auto-rate index follow standing soybean and pea (#1192)
+
+- [x] Where soybean or pea stands (growth state 2 to the last harvest-ready state), N counts as met for the player tools. Each tool reads the crop at its own point: the centre of a section, or the read point ahead of a nozzle.
+- [x] Smart Sensor turns off a section of an N-only product (urea, UAN32) over standing soybean or pea. P and K products keep their rule.
+- [x] Variable rate gives an N-only product the minimum weight there, and a product with N, P and K follows min(P, K). Variable rate shares the N credit across the sections; it does not change the product used.
+- [x] See and Spray's nutrient pass counts N as adequate at the read point. UAN32 closes; a product with P stays open where P is short. Closed nozzles cut the usage and switch the section's work area off.
+- [x] The auto-rate index on a field where `getFieldInfo` says `nitrogenExempt` (#1200) drops N from the weights. An N-only product keeps the index that is set now; it is not reset to 1.10x or more.
+- [x] Bar: `SF-1192-legume_tools_test.lua`. `mutate_sf1192_legume_tools.py` kills 18 of 18 mutants.
+- [~] Not proved: multiplayer and a dedicated server; the auto-rate part is live only after #1200.
+## 2026-12-06: seven crop soil targets follow the extension guides (#1196, target table)
+
+- [x] Potato K 200 ppm on screen (was 320); sugar beet K 160 (was 340), P 24 (was 33) and N 165 (was 195, now the wheat target); soybean, pea and bean K 160 (were 220, 200 and 200). AUTO, the HUD, the treatment screens and the crop-need read for SeasonalCropStress and DairyCore follow them.
+- [x] Bar: `SF-1196-crop_target_table_test.lua` (72 assertions; development fails 53). `mutate_sf1196_crop_target_table.py` killed 14 of 14 mutants.
+- [~] Must ship in the same release as the yield change of #1196: alone, today's yield rule still cuts these crops below 50.
+- [~] Not proved: multiplayer.
+## 2026-12-04: rain and irrigation leaching on game time (#1201)
+
+- [x] Rain and irrigation leaching used the real `dt` of the weather hook, so one game hour of the same rain removed 120 times more N, P, K and pH at 1x than at 120x, and almost none during sleep. The leach now uses `dt * getEffectiveTimeScale() / 30`, so a game hour of the same weather removes the same at every speed and during sleep. Paused: no leach. The irrigation pass also runs after one game hour. No new setting.
+- [x] Above 15 days per month each game hour leaches `15 / daysPerPeriod` of that, so a year's rain does not leach more on long months. The irrigation pass takes the same factor, so a crop cycle's total stays even.
+- [x] On the base maps' rain weights and the Normal short-month fill, a year is computed at about 2.9 N points at 1 day per month and 6.4 to 8.0 at 3 to 28 days (no SeasonalCropStress).
+- [x] Bars `sf_leach_game_time_test.lua` (49 assertions) and `sf_leach_month_length_test.lua` (36), through the real `onEnvironmentUpdate`. `mutate_sf_leach_game_time.py`: 23 of 23 mutants killed.
+- [x] In game, automated A/B in single player: N per game hour 1x against 120x was 119.9 (rain) and 121.5 (irrigation) on development, 1.000 and 1.01 with the change; sleep against 120x 0.026, now 1.005; the irrigation pass ran 0 times in 24 slept game hours, now 23; 28 days per month against 1 day, per game hour, 1.000, now 0.536; nothing leached while paused. One slept year at 1 day per month: 0.01 N points on development, 2.7 to 3.2 with the change in three runs (one sample of weather in each run).
+- [x] The maintainers decided this time base on #1201: `dt * getEffectiveTimeScale() / 30`, and `15 / daysPerPeriod` above 15 days per month.
+- [~] Not proved: multiplayer (a client's time scale while the server sleeps), a dedicated server, a played year at more than 1 day per month. Design origin: proposal #1201.
+
+## 2026-12-12: rain and irrigation leaching runs on the server only
+- [x] `environment.update` runs on every machine, so a multiplayer client leached its own copy of the field data (N, P, K, pH) between the server's syncs. `applyRainEffects` now returns when `g_server` is nil, which covers both callers (rain and the SeasonalCropStress irrigation pass). Single player, a listen-server host and a dedicated server have `g_server`, so they leach as before.
+- [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
+- [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
 
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
