@@ -953,13 +953,21 @@ function HookManager:installAIFruitRequirementGuard()
 end
 
 function HookManager:uninstallAll()
-    if not self.installed then return end
+    -- No early return on `installed`: it turns true only when installAll finishes, but
+    -- hooks register earlier (installFillUnitHookEarly, installSiloFillTypeHook, and every
+    -- installer before an installAll that stopped midway). Those rows must still unwind.
+    if not self.installed and #self.hooks == 0 and self._clientJoinListener == nil then return end
 
     for i = #self.hooks, 1, -1 do
         local hook = self.hooks[i]
         if hook.cleanup then
-            hook.cleanup()
-            SoilLogger.debug("Cleaned up: %s", hook.name or "?")
+            -- One failing cleanup must not leave the rows below it wrapped.
+            local okC, errC = pcall(hook.cleanup)
+            if okC then
+                SoilLogger.debug("Cleaned up: %s", hook.name or "?")
+            else
+                SoilLogger.warning("Cleanup failed for %s: %s", tostring(hook.name or "?"), tostring(errC))
+            end
         elseif hook.target and hook.key and hook.original then
             hook.target[hook.key] = hook.original
             SoilLogger.debug("Restored original: %s", hook.name or hook.key)
@@ -5828,6 +5836,7 @@ function HookManager:installBaleBirthHook()
         return unpack(results)
     end
 
+    self:register(Bale, "register", origRegister, "Bale.register (yard ladder birth)")
     SoilLogger.info("[OK] Bale birth hook installed (Bale.register)")
     return true
 end
@@ -6081,6 +6090,7 @@ function HookManager:installBaleDeleteHook()
         return origDelete(baleSelf, ...)
     end
 
+    self:register(Bale, "delete", origDelete, "Bale.delete (yard ladder death)")
     SoilLogger.info("[OK] Bale delete hook installed (Bale.delete)")
     return true
 end
@@ -6111,6 +6121,7 @@ function HookManager:installBaleStorageFrame()
         if not packed[1] then error(packed[2], 0) end
         return unpack(packed, 2)
     end
+    self:register(cls, "addToStorage", original, "AbstractBaleObject.addToStorage (yard ladder storage frame)")
     SoilLogger.info("[OK] Bale storage frame installed (the object storage's bale class)")
     return true
 end
