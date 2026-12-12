@@ -3732,9 +3732,10 @@ end
 -- variation introduced in 2.4.2.6 without starting a new game (issue #632). Resets
 -- N/P/K/pH/OM and clears per-zone data so the soil maps repaint from the new averages;
 -- crop history, pressures, money and progression are left untouched.
--- Returns the number of fields re-rolled.
+-- Returns the number of fields re-rolled and the list of their ids (the console command
+-- sends those fields to joined clients).
 function SoilFertilitySystem:rerollAllFields()
-    local count = 0
+    local count, rerolledIds = 0, {}
     for fieldId, field in pairs(self.fieldData) do
         if type(fieldId) == "number" and type(field) == "table" then
             local soil = self:_computeInitialSoil(fieldId)
@@ -3767,10 +3768,11 @@ function SoilFertilitySystem:rerollAllFields()
                 TargetApplication.freezeBaseline(field)
             end
             count = count + 1
+            rerolledIds[#rerolledIds + 1] = fieldId
         end
     end
     SoilLogger.info("rerollAllFields: re-rolled soil for %d fields", count)
-    return count
+    return count, rerolledIds
 end
 
 -- B5 for rerollUnownedFields: is this NPC-managed ground (kept)? A bridge that raises
