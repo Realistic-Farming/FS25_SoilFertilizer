@@ -790,6 +790,33 @@ function SoilFullSyncEvent:getFieldCount()
     return count
 end
 
+-- The per-pass coverage and the just-sown crop ride the end of every per-field payload
+-- of the batch and the single-field events. Both events REPLACE the client's field table
+-- wholesale, and the client's field info reads these values (the HUD Pass line, the
+-- sprayer panel, the crop name before the crop shows), so a value that does not travel
+-- reads 0 or nil on the client. tilledSinceHarvest and noTillActive are read only by the
+-- server's daily soil step, so they stay off the wire.
+local function sfWriteSessionTail(streamId, field)
+    streamWriteFloat32(streamId, field.sessionCoverageFraction or 0)
+    streamWriteString(streamId, field.sessionLastProduct or "")
+    streamWriteBool(streamId, field._geometricCoverageOwner == true)
+    streamWriteString(streamId, field.sownCrop or "")
+end
+
+local function sfReadSessionTail(streamId)
+    local frac    = streamReadFloat32(streamId)
+    local product = streamReadString(streamId)
+    local owner   = streamReadBool(streamId)
+    local sown    = streamReadString(streamId)
+    if frac ~= frac then frac = 0 end   -- NaN falls to 0, not into the HUD
+    return {
+        sessionCoverageFraction = math.max(0, math.min(1, frac)),
+        sessionLastProduct      = product ~= "" and product or nil,
+        _geometricCoverageOwner = owner == true or nil,
+        sownCrop                = sown ~= "" and sown or nil,
+    }
+end
+
 -- ========================================
 -- FIELD BATCH SYNC EVENT (Server -> Client)
 -- ========================================
@@ -905,6 +932,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         ResistanceBands.writeStream(streamId, field)
         -- CD-11: the durable scout bit rides after the bands on every field delivery.
         streamWriteBool(streamId, field.fieldEverScouted == true)
+        sfWriteSessionTail(streamId, field)
     end
 end
 
@@ -991,6 +1019,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         -- CD-11 bands (consume unconditionally to keep the stream aligned)
         local resBands  = ResistanceBands.readStream(streamId)
         local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
+        local sessionTail = sfReadSessionTail(streamId)
 
         if type(fieldId) == "number" and fieldId >= 0 then
             self.batchFields[fieldId] = {
@@ -1031,6 +1060,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
             }
             OrganicCertification.applyFieldOrganic(self.batchFields[fieldId], orgState, orgStart, orgCert, orgBreach)
             ResistanceBands.applyFieldBands(self.batchFields[fieldId], resBands)
+            for k, v in pairs(sessionTail) do self.batchFields[fieldId][k] = v end
         end
     end
 
@@ -1228,6 +1258,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local orgBreach = streamReadInt32(streamId)
     local resBands  = ResistanceBands.readStream(streamId)
     local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
+    local sessionTail = sfReadSessionTail(streamId)
 
     -- Clamp all values to valid ranges
     self.field = {
@@ -1286,6 +1317,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     -- Attach the synced organic state so run()'s field replace carries it.
     OrganicCertification.applyFieldOrganic(self.field, orgState, orgStart, orgCert, orgBreach)
     ResistanceBands.applyFieldBands(self.field, resBands)
+    for k, v in pairs(sessionTail) do self.field[k] = v end
 
     self:run(connection)
 end
@@ -1357,6 +1389,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     ResistanceBands.writeStream(streamId, self.field)
     -- CD-11: the durable scout bit rides after the bands (same order as the full/batch sync).
     streamWriteBool(streamId, self.field.fieldEverScouted == true)
+    sfWriteSessionTail(streamId, self.field)
 end
 
 function SoilFieldUpdateEvent:run(connection)
