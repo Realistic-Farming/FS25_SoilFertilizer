@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bónus de Lavoura" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Ativar/desativar benefícios da lavoura para a fertilidade do solo (melhoria de nitrogénio e matéria orgânica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporação de Resíduos" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Ativar/desativar a libertação de nutrientes de resíduos de culturas incorporados no solo por ferramentas de preparo (cultivadores, arados, strip-till, semeadores diretos)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Ativar/desativar a matéria orgânica dos resíduos de culturas que as alfaias de mobilização e os semeadores diretos incorporam no solo. O restolho adiciona-a uma única vez, na primeira passagem, sem N, P nem K. Uma cultura de cobertura ou adubo verde incorporado também adiciona N, P e K. Desativado, os cultivadores também não causam perda de matéria orgânica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pressão de Ervas Daninhas" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Ativar/desativar o crescimento dinâmico de ervas daninhas e o impacto no rendimento" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pressão de Pragas" eh="18a7c2be" />
@@ -675,7 +675,7 @@
     <e k="sf_desc_seasonalEffects" v="Mudanças de solo impulsionadas pela estação" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="A chuva causa lixiviação de nutrientes" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bónus de arado para recuperação do solo" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="O preparo liberta nutrientes dos resíduos" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="A mobilização incorpora o restolho como matéria orgânica, uma única vez" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Monitorizar e penalizar propagação de ervas daninhas" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Monitorizar infestação de pragas de insetos" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Monitorizar doenças fúngicas das culturas" eh="0858395f" />
@@ -1516,6 +1516,8 @@
     <e k="sf_report_rotation_na" v="N/D" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s parou: fertilização alvo em pausa em terreno misto, negado ou desconhecido. A aplicação manual continua disponível." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Um ajudante parou: fertilização alvo em pausa em terreno misto, negado ou desconhecido. A aplicação manual continua disponível." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s parou: fertilização alvo em pausa em terreno sem sementeira. A aplicação manual continua disponível." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Um ajudante parou: fertilização alvo em pausa em terreno sem sementeira. A aplicação manual continua disponível." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Fertilização alvo" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Campo %d: o produto foi gasto, mas o resultado local de N/P/K não está confirmado. O automático alvo parou; a aplicação manual continua disponível." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Última passagem AUTO" eh="831631b1" />
@@ -1588,6 +1590,10 @@
     <e k="sf_tgt_pda_scope" v="Uma pegada, não o campo todo" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Mais ultrapassaria %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Alvos do plano manual" eh="e44e77d3" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 

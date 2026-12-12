@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bono por arado" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Activar/desactivar beneficios del arado para la fertilidad del suelo (mejora de nitrógeno y materia orgánica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporación de residuos" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Activar/desactivar la liberación de nutrientes de los residuos de cultivos incorporados al suelo por herramientas de labranza" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Activar/desactivar la materia orgánica de los residuos de cultivo que las herramientas de labranza y las sembradoras directas incorporan al suelo. El rastrojo la añade una sola vez, en la primera pasada, sin N, P ni K. Un cultivo de cobertura o abono verde incorporado también añade N, P y K. Desactivado, los cultivadores tampoco causan pérdida de materia orgánica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Presión de maleza" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Activar/desactivar el crecimiento dinámico de maleza e impacto en el rendimiento" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Presión de plagas" eh="18a7c2be" />
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Cambios de suelo por estaciones" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="La lluvia causa lixiviación de nutrientes" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bono por arado para recuperación" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="El labrado libera nutrientes de residuos" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="El laboreo incorpora el rastrojo como materia orgánica, una sola vez" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Seguimiento y penalización por maleza" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Seguimiento de infestación por insectos" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Seguimiento de enfermedades fúngicas" eh="0858395f" />
@@ -1468,6 +1468,8 @@
     <e k="sf_report_rotation_na" v="N/D" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s se ha detenido: la fertilización objetivo está en pausa en terreno mixto, denegado o desconocido. La aplicación manual sigue disponible." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Un ayudante se ha detenido: la fertilización objetivo está en pausa en terreno mixto, denegado o desconocido. La aplicación manual sigue disponible." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s se ha detenido: la fertilización objetivo está en pausa en terreno sin sembrar. La aplicación manual sigue disponible." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Un ayudante se ha detenido: la fertilización objetivo está en pausa en terreno sin sembrar. La aplicación manual sigue disponible." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Fertilización objetivo" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Campo %d: se gastó producto, pero el resultado local de N/P/K no está confirmado. El automático objetivo se ha detenido; la aplicación manual sigue disponible." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Última pasada AUTO" eh="831631b1" />
@@ -1540,6 +1542,10 @@
     <e k="sf_tgt_pda_scope" v="Una huella, no todo el campo" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Más superaría %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Objetivos del plan manual" eh="e44e77d3" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 
