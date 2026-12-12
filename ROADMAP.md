@@ -570,6 +570,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The maintainers decided this time base on #1201: `dt * getEffectiveTimeScale() / 30`, and `15 / daysPerPeriod` above 15 days per month.
 - [~] Not proved: multiplayer (a client's time scale while the server sleeps), a dedicated server, a played year at more than 1 day per month. Design origin: proposal #1201.
 
+## 2026-12-12: rain and irrigation leaching runs on the server only
+- [x] `environment.update` runs on every machine, so a multiplayer client leached its own copy of the field data (N, P, K, pH) between the server's syncs. `applyRainEffects` now returns when `g_server` is nil, which covers both callers (rain and the SeasonalCropStress irrigation pass). Single player, a listen-server host and a dedicated server have `g_server`, so they leach as before.
+- [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
+- [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
+
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
 - [x] Soybean and pea fix their own nitrogen, so soil N no longer cuts their yield. Before, Soil averaged the N, P and K shortfalls for every crop: a soybean field on its own N target (N 30, P 50, K 55) lost 26.7 %. Now the N shortfall counts as 0 for soybean, pea and a map crop named peas, and the average stays over three nutrients, so low P and K cost these crops what they cost any other crop of the same tier. Green beans, field beans and the forage legumes keep the normal N rule.
