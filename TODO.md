@@ -578,3 +578,16 @@
 - [x] In game: a Courseplay planter with AUTO on, "helper buys fertilizer" off, own field: 14 pass 0 fail (`development` 12 pass 2 fail).
 - [~] In game (owed): a drill, a fertilizing cultivator, a game helper, "helper buys fertilizer" on, contract land; multiplayer.
 - [ ] Known gap, not part of this change: nothing produces `SOWABILITY_UNKNOWN` or `CULTIVATION_NO_TARGET` now, and `primaryProgress` can only return false. A product Soil refuses to apply at all still gets `sprayFillLevel = 0`, and Courseplay stops that job.
+
+## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
+- [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
+- [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
+- [x] `computeMowerYieldModifier(fieldId, fruitTypeIndex, outputFillTypeIndex)`: an exempt input fruit counts N as 0 on every output; its own tier only for its grain windrow (`<FRUIT>_CUT`), the tolerant tier for STRAW and any other output.
+- [x] `ZoneYield`: save marker `#legumeNExempt` (XML and the StateLedger table). A block without it reopens READY soybean and pea receipts to PENDING; FROZEN receipts and other fruits are left alone.
+- [x] `SoilFertilitySystem`: `_readLiveCrop(fieldId)`, `_nitrogenExemptFor(fruit, state)`, `isNitrogenExemptNow(fieldId)`; `getFieldInfo` returns `nitrogenExempt`; N status "Good", no N term in FERT, `getFieldUrgency` N deficit 0; `_vmComputeUrgency(field, fieldId)` and `_vmDisplayValues(field, fieldId)`.
+- [x] `TargetApplication:getCropNutrientRelationship`: N "IDEAL" with `exempt = true`.
+- [x] UI: `SoilHUD`, `SoilSprayerInfoPanel`, `SoilMapOverlay`, `SoilPDAScreen`, `RfPdaSoilPanel`, `RfPdaSoilMerge`, `SoilTreatmentDialog`, `SoilTreatmentRates`, `SoilFieldDetailDialog`, `SoilGuideDialog`, `SoilSettingsGUI`. None keeps a crop list. Keys `sf_n_fixed_by_crop`, `sf_treat_n_not_needed`, `sf_pda_target_n_not_needed`, `sf_guide_p3_23b`.
+- [x] `tools/test/lua/prelude.lua`: `setXMLBool` / `getXMLBool` (nil for a missing path, as the engine).
+- [~] Owed: a multiplayer client read of the flag.
+- [ ] Known limits: one read point per field (the screens change back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours do not change; a merged PDA block's PRODUCTS plan is the lead field's; after a load of an old save, the captured yield layer keeps its old cells until the next capture (the cutter does not read them for a reopened receipt).
+- [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged; pea has no row in `CROP_EXTRACTION`. AUTO, the player tools and FarmTablet come in their own pull requests; until they merge, AUTO and the legacy rate still size a dose on N.

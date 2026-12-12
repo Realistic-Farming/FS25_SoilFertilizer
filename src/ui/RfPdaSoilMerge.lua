@@ -931,7 +931,34 @@ function RfPdaSoilMerge.aggregateInfo(infos)
         end
         return { value = math.floor(v), status = nutrientStatus(v, key, ct) }
     end
+    -- [#1192] The N value stays the block's area-weighted soil reading. The N status
+    -- is judged over the members where N is a need (no soybean or pea standing),
+    -- against the first such member's crop targets. When every member is exempt the
+    -- block is too: status "Good", as getFieldInfo gives one exempt field.
     out.nitrogen = nutrient("nitrogen")
+    local nInfos, nAreas = {}, {}
+    for i, info in ipairs(infos) do
+        if not info.nitrogenExempt then
+            nInfos[#nInfos + 1] = info
+            nAreas[#nAreas + 1] = areas[i]
+        end
+    end
+    out.nitrogenExempt = #nInfos == 0
+    if type(out.nitrogen) == "table" then
+        local judged = nil
+        if #nInfos > 0 then
+            judged = weighted(nInfos, nAreas, function(info)
+                return type(info.nitrogen) == "table" and info.nitrogen.value or nil
+            end)
+        end
+        local status = out.nitrogen.status
+        if out.nitrogenExempt then
+            status = "Good"
+        elseif judged ~= nil then
+            status = nutrientStatus(judged, "nitrogen", nInfos[1].cropTargets)
+        end
+        out.nitrogen = { value = out.nitrogen.value, status = status }
+    end
     out.phosphorus = nutrient("phosphorus")
     out.potassium = nutrient("potassium")
 
