@@ -577,6 +577,36 @@
 - [x] `HookManager.lua`, section "Residue count": the residue count (start and end of each tool tick, the union of the work areas, cut-state fruit on harvested ground with raw ground values). `onPlowing`, `onCultivation`, `onSowing` and `onStripTill` take a residue area; `RESIDUE_INCORPORATION` is one OM amount. Bar 108/108, mutants 35/35.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps: the plough's count reaches about 75 % of the stubble it clears; mulched stubble pays nothing (three routes in #1211); at a field edge where the tool's root is off the field, that tick's residue is lost; wheel tracks in a ripe crop count as stubble.
+## A harvest resets the pest pressure one time, not on each cut (2026-12-06)
+
+- [x] `onHarvest` applies `HARVEST_RESET_FRACTION` only while `pestHarvestResetDone` is clear and then sets it; `onSowing` clears it beside the #598 freeze clear; saved in `soilData.xml` and the ledger table. Bar 39/39, mutants 14/14.
+- [~] In game (owed): the single-player A/B cases (queued) and multiplayer.
+- [ ] Known gaps: no sowing through the hook between two harvests gives no reset; two fields on one farmland share one reset; a headland cut over a neighbouring farmland spends its reset early; a seeder on the same farmland during the harvest clears the flag, so later cuts reset again.
+## Player tools follow standing soybean and pea (#1192) (2026-12-06)
+
+- [x] `HookManager.nExemptAtWorld(x, z)`: `NExempt.isStanding` on the fruit and growth state at a world point. Smart Sensor and variable rate call it at the section centre; See and Spray pass 3 calls it at the read point, through `SFNozzleEffects.nExemptAt`, after every other criterion.
+- [x] `calculateAutoRateIndex` reads `fieldData.nitrogenExempt`: N leaves the weights; an N-only product returns nil, so `updateAutoRates` holds the index.
+- [~] Owed: multiplayer and a dedicated server.
+- [ ] Known gaps: a wheel track inside the crop reads as cut (state 9), so a See and Spray nozzle in line with a track can open; on a half-cut field the screens (field-centre flag) and the tools (per point) can disagree; variable rate weights are stored under the root vehicle id and read under the sprayer id, so a trailed or mounted sprayer does not use them (not part of this change).
+## Seven crop soil targets follow the extension guides (#1196, target table) (2026-12-06)
+
+- [x] `CROP_NUTRIENT_TARGETS`: potato K {35, 50}; sugarbeet N {35, 55}, P {25, 40}, K {25, 40}; soybean, peas and beans K {25, 40}. The comment above the table gives each source. Bar 72/72, mutants 14/14.
+- [~] Owed: ship with the yield change of #1196 in one release.
+- [ ] Known gaps: a full beet harvest removes more K than the new target, so K clamps at 0 after one harvest (removal scale); beetroot, carrot and parsnip have no row and read `default`.
+## Rain and irrigation leaching on game time (2026-12-04, #1201)
+- [x] `SoilFertilitySystem:onEnvironmentUpdate`: leach time = `dt * timeScale / LEACH_REFERENCE_SPEED` (30), 0 while paused (`_leachTimeFactor`, `_effectiveTimeScale`). The irrigation window adds leach time each frame and also fires after one game hour. `applyRainEffects` is unchanged.
+- [x] `_leachMonthFactor`: above `LEACH_FULL_DAYS_PER_MONTH` (15) days per month, times `15 / daysPerPeriod`.
+- [x] Two bars (49 and 36 assertions), 23 of 23 mutants killed, one version dialog entry (three lines).
+- [x] In game (single player): rain, irrigation, sleep, a slept year at 1 day per month, the change to 28 days per month, pause; A/B against development.
+- [~] Owed: multiplayer (client time scale during the server's sleep), dedicated server. Not run on a second machine.
+- [ ] Known gaps, not part of this change: N loss does not depend on the N in the soil; the pH drop from rain is high from 3 days per month, and below that the daily pH drift is larger than it; the irrigation coefficient is not calibrated; short months add no irrigation leaching; a later season rule must know that the short-month fill (#740) already adds the rain.
+
+## Rain and irrigation leaching on the server only (2026-12-12)
+- [x] `SoilFertilitySystem:applyRainEffects`: returns when `g_server` is nil (one line, after the settings check).
+- [x] One new bar (11 assertions) and 13 of 13 mutants killed; seven older leach bars set `g_server = {}` at the top.
+- [~] Owed: a real multiplayer session (a client that joins during rain, and the next sync).
+- [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
+- [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
 
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.

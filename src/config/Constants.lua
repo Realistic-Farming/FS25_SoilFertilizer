@@ -429,7 +429,24 @@ SoilConstants.PH_NORMALIZATION = {
 -- ========================================
 -- Adjusted for 0-100 nutrient scale
 SoilConstants.RAIN = {
-    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per dt per rainScale (÷12 for scale adjustment)
+    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per ms of leach time per rainScale (÷12 for scale adjustment)
+    -- Leach time. The engine gives environment.update REAL ms and moves the game clock by
+    -- dt * getEffectiveTimeScale() (in-game probe at 1x, 5x, 120x and in sleep). The leach
+    -- uses dt * timeScale / LEACH_REFERENCE_SPEED, so one game hour leaches the same at
+    -- every speed: 1.44 / 30 = 0.048 N points per game hour of rain at rainScale 1.
+    -- Why 30: with the base maps' rain table and the Normal short-month fill, a year then
+    -- leaches about 6 to 8 N points at 3 to 15 days per month, and about 3 at 1 day.
+    -- Real fertilized humid fields lose about 20-50 kg N/ha a year. SF's N point is about
+    -- 3 kg N/ha on the fertilizer scale (urea 168 kg/ha = 26 points) and about 7 on the
+    -- removal scale (wheat 8,000 L = 16 points), so 6 to 8 points is about 18-56 kg.
+    LEACH_REFERENCE_SPEED      = 30,
+    -- Long months. The loss above is per game hour, so a 28-day month, with 28/15 of the
+    -- rain hours of a 15-day month, would leach that much more for the same crop cycle
+    -- (about 15 N points a year instead of 8). Below 15 days the short-month fill (#740,
+    -- SHORT_MONTH_FILL) tops up the sky; from 15 days up it is off. So above 15 days the
+    -- leach time is multiplied by 15 / daysPerPeriod. A later season rule must replace
+    -- this knowing that short months are already filled.
+    LEACH_FULL_DAYS_PER_MONTH  = 15,
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
     -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
     -- P/K build holds for years like real soil; N is unchanged (still the mobile one).
@@ -458,7 +475,10 @@ SoilConstants.RAIN = {
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
-    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated dt)
+    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated real ms)
+    -- The pass also runs once this much GAME time has passed (checked each frame), so
+    -- moisture is read about once per game hour (in sleep, 30 real s is about 42 game hours).
+    IRRIGATION_LEACH_MAX_GAME_MS = 3600000,
     -- #740 filled-day irrigation: on a short-month FILLED-wet day SF supplies the
     -- precipitation, so SCS's rain-reflecting moisture LEVEL is not counted (it would
     -- double-count). Real irrigation is still counted, read as the irrigation-only RATE
@@ -836,24 +856,36 @@ SoilConstants.STATUS_THRESHOLDS = {
 -- min = minimum for acceptable growth (below = crop-specific deficiency)
 -- opt = optimal level for full yield (at/above = no yield penalty)
 -- Legumes (soybean, peas, beans) have low N targets - they fix atmospheric N.
--- Root crops (potato, sugarbeet) have very high K targets - they partition K into tubers.
 -- Fallback "default" is used for unrecognised crops.
+-- On screen (PPM_DISPLAY) a target is N x3, P x0.6, K x4 ppm. [#1196] Seven targets were lowered
+-- (read 2026-12-05). Each new P and K value is at or above the soil test from which the guide
+-- advises little or no more of that nutrient, except sugarbeet K (160 ppm, one under 161):
+--   potato K 50 (200 ppm): University of Minnesota, irrigated potato (from 161 ppm only small rates,
+--     for high yield goals)
+--   sugarbeet K 40 (160 ppm), P 40 (24 ppm): University of Minnesota, sugarbeet (no K from 161 ppm,
+--     no P from Bray 21 ppm)
+--   sugarbeet N 55 (165 ppm, the wheat target): the guides give N as a season rate, not a soil
+--     level; the Minnesota sugarbeet and wheat rates put sugar beet's need at or below wheat's
+--   soybean, peas and beans K 40 (160 ppm, the wheat target): Ohio State (Tri-State) soybean critical
+--     level 100-120 ppm; NDSU field pea 100 ppm adequate, dry bean no K from 81 ppm
+-- The changed `min` values: potato K 35 (15 under its opt); the others the
+-- wheat row's (N 35, P 25, K 25).
 SoilConstants.CROP_NUTRIENT_TARGETS = {
     wheat      = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     barley     = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     maize      = { N = { min = 40, opt = 60 }, P = { min = 25, opt = 40 }, K = { min = 30, opt = 45 } },
     canola     = { N = { min = 45, opt = 65 }, P = { min = 30, opt = 45 }, K = { min = 30, opt = 45 } },
-    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 35, opt = 55 } },
+    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 25, opt = 40 } },
     sunflower  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 35, opt = 55 } },
-    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 60, opt = 80 } },
-    sugarbeet  = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 65, opt = 85 } },
+    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 35, opt = 50 } },
+    sugarbeet  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     oat        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     oats       = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     rye        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     triticale  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     sorghum    = { N = { min = 30, opt = 50 }, P = { min = 20, opt = 35 }, K = { min = 25, opt = 40 } },
-    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
-    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
+    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
+    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
     luzerne    = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     clover     = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
@@ -1323,7 +1355,7 @@ SoilConstants.WEED_PRESSURE = {
 -- Per-field 0-100 insect/pest infestation score.
 -- Grows daily, peaks in summer, rain accelerates it.
 -- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- Harvest disperses the pest population (resets to 60% of current, once per crop cycle).
 SoilConstants.PEST_PRESSURE = {
     -- Daily base growth rate (points/day) by current pressure tier
     GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
@@ -1367,8 +1399,11 @@ SoilConstants.PEST_PRESSURE = {
     -- Days insecticide suppresses pest growth after application
     INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
+    -- On harvest: pest pressure resets to this fraction of current value, one time
+    -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
+    -- once per frame of cutting, so it applies this at the first cut of a crop cycle
+    -- only (pestHarvestResetDone: clear on a field with no reset yet, set at the
+    -- reset, cleared at each sowing).
     -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
     -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
     -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing
