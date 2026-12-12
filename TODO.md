@@ -572,6 +572,10 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The scouting fallback save and load use the XML handle the engine gives (2026-12-11)
+- [x] `SoilScoutingBridge.saveFallback` and `loadFallback` use the global XML calls on the number handle (bar 30 assertions, 16 of 16 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent, and check `sfSpatialScouting.xml` is written and the mask returns.
+- [ ] Known gap, not part of this change: multiplayer; no migration is needed because the old fallback never wrote a file.
 ## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
 
 - [x] `TargetApplication`: `footprintCells`, the strict read, the baseline write and the nutrient write run per pixel. The 5 cm re-prime is removed. A held result forces no send and `publish` sends the last outcome. `usagePerMin` follows the swept ground. `SFNozzleEffects.isApplying` reads a held result.

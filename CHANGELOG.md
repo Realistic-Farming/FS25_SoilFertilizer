@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reuse the game's distance texture aliases for Soil fill types, reducing repeated texture-limit errors at startup (#1138).
 - When Pumps N' Hoses adds separated manure, share the base manure far-distance texture while keeping the DLC's fill type and near material intact.
 - Overlap Prevention could permanently block a still-needed product after switching products, once the previous product had already finished covering the field (#1145).
+- Without StateLedger, the walked scouting mask was never written to or read from `sfSpatialScouting.xml`: the fallback called object methods on the number handle that `createXMLFile` and `loadXMLFile` return, which raised and was logged as a failed save or load. It now uses the global XML calls.
 
 ## [2.6.0.3] - 2026-10-15
 
