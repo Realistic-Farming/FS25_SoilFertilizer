@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## Material wetness reads the real forecast day, with no climate fill (2026-12-10)
+
+- [x] The rain that wets stored material at the day change is now Weather Guard's `getForecastDayRain(0)` (the largest rain scale of the day's forecast items, and the rain hours), not `getEffectiveRain(0)`. Decided on Weather Guard #12 (option B) and #13 (option E): a per-day reader reads the real forecast with no fill. Before, a day the forecast showed dry could be wetted by climate rain, and a day with a shower after the 00:00 slot could read dry. A day with no rain hours, an unreadable read or an error is a dry day. With a Weather Guard that has no day reads, the old `getEffectiveRain(0)` read is used.
+- [x] Bar: `SF-WG12-material_wetness_day_read_test.lua` (42 assertions; development fails 16 of the first 41). `mutate_sf_wg12_wetness_day_read.py` killed 13 of 13.
+- [~] Not proved: multiplayer, a real forecast over several days, and the game itself unless the PR body says otherwise. This change must merge after Weather Guard #17.
 ## 2026-12-10: the organic transition falls back to a 15-day month without Time Guard (Time Guard #11)
 
 - [x] `OrganicCertification:getTransitionDays` used a 30-day month when Time Guard gave no days-per-month. The suite's reference month is now 15 days (decided on Time Guard #11), so the fallback is 15. A transition is 2/3/5 years x 12 x 15 = 360/540/900 days there (it was 720/1080/1800). With Time Guard present nothing changes: the player's own days-per-month is used.
