@@ -559,3 +559,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1193-no_credit_when_nothing_processed_entry_point_test.lua` (20 assertions, from `Sprayer.onEndWorkAreaProcessing` through the real area hook, the drain-token hook and a real tank); development fails 11 of them. Ten hand mutants of the new lines, all killed. `MAINT-166-protection_sprayer_world.lua` gains an optional third argument on `world:tick`.
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
+
+## 2026-12-12: the StateLedger table keeps the tillage flags (no-till OM credit after a reload)
+- [x] `getSoilStateTable` now writes `tilledSinceHarvest` and `noTillActive`, and `applySoilStateTable` reads them back, as the XML save and load already do. Before, a ploughed field loaded from the ledger came back with no flags, so a later no-till crop could be read as no-till and earn the daily OM credit.
+- [x] An old ledger block without the keys loads as before (both flags stay nil, which reads as false). A non-boolean value is ignored.
+- [x] Bar: `SF-T9-ledger_tillage_flags_test.lua` (18 assertions, through the table save, the table load and the real daily entry); development fails 12 of them. 13 hand mutants, all killed.
+- [~] Not proved: a reload with StateLedger installed in game, and multiplayer.

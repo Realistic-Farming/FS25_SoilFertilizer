@@ -9426,6 +9426,10 @@ function SoilFertilitySystem:getSoilStateTable()
                 end
                 if next(rt) then e.resistance = rt end
             end
+            -- #738: the tillage flags the XML save writes (a ploughed field must not get the
+            -- no-till OM credit after a ledger load).
+            e.tilledSinceHarvest = field.tilledSinceHarvest == true
+            e.noTillActive       = field.noTillActive == true
             -- Frozen yield only while a freeze is live (matches XML save).
             if field.frozenYieldModifier and field.frozenYieldFruitType then
                 e.frozenYieldModifier  = field.frozenYieldModifier
@@ -9609,6 +9613,9 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 sessionCoverageCells  = {},
                 sessionLastProduct    = nil,
             }
+            -- #738: an old snapshot has no key: the flag stays nil (counts as false).
+            if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end
+            if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end
             -- An old snapshot has no key: the flag stays nil.
             if type(e.historyShiftedThisCycle) == "boolean" then
                 f.historyShiftedThisCycle = e.historyShiftedThisCycle
