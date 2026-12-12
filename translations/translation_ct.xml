@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="翻耕獎勵" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="啟用/禁用翻耕對土壤肥力的好處（改善氮和有機質）" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Residue Incorporation" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Enable/disable nutrient release from crop residue worked into soil by tillage tools (cultivators, plows, strip-till, direct drills)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="開啟/關閉耕作機具與免耕播種機翻入土壤的作物殘茬所帶來的有機質。收穫殘茬在第一次作業時只添加一次，不含 N、P、K。翻入的覆蓋作物或綠肥還會添加 N、P、K。關閉時，耕耘機也不會造成有機質損失。" eh="51b40325" />
     <e k="sf_weed_pressure_short" v="雜草壓力" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="啟用/禁用動態雜草生長及其對產量的影響" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="病蟲害壓力" eh="18a7c2be" />
@@ -677,7 +677,7 @@
     <e k="sf_desc_seasonalEffects" v="Season-driven soil changes" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Rain causes nutrient leaching" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Plow bonus for soil recovery" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Tillage releases residue nutrients" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="耕作將殘茬翻入土壤成為有機質（僅一次）" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Track and penalize weed spread" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Track insect pest infestation" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Track fungal crop diseases" eh="0858395f" />

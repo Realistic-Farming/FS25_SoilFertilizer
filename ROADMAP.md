@@ -568,6 +568,48 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] On a boom across ground with different needs, the share of credit between sections now follows the full 0.30 to 1.50 range. The total credit does not change. This applies where the sprayer is its own root vehicle (see TODO).
 - [x] Bars: `SF-section_rate_blend_spec_test.lua` (21 assertions; development fails 18) and `SF-section_rate_weight_share_test.lua` (11 assertions; development fails 6). `mutate_sf_section_rate_blend.py` killed every mutant (count in the PR). `MAINT-232-section_sample_spec_test.lua` expected the old blend; it now expects the rate itself on a first tick.
 - [~] Not proved: an in-game run of this branch, and multiplayer.
+## 2026-12-06: tillage pays the residue credit once, only for the stubble it works (#1211)
+
+- [x] A plough, cultivator or direct drill pays the residue credit only for the harvest stubble it clears: cut-state fruit on harvested ground, counted in the tool's work areas at the start and at the end of each tick. Bare or worked ground pays nothing. A repeat pass, a later day, a second tool or a save and reload finds no stubble there and pays nothing.
+- [x] The credit is organic matter only, 0.15 per full field of stubble, whatever the tool. No N, P or K at tillage (a balance decision, #1211).
+- [x] The per-day area cap no longer limits the residue; the weed, pest and disease reductions and the cultivator OM oxidation stay on the changed area and the cap, and now also run on bare ground.
+- [x] Harvest stubble (cut or mulched) is not green manure (#674, #778); a mulcher on stubble pays nothing. Mulched stubble pays nothing at the next pass either.
+- [x] Bar: `SF-1211-residue_once_spec_test.lua` (108 assertions; on `development` 41 of the 60 that run fail). `mutate_1211_residue_once.py`: 35 of 35 mutants killed. The #738 and #778 benches follow the new rule.
+- [~] Not proved: multiplayer, contract fields, a combination drill in game, barley, oat and soybean stubble, a second plough model.
+## 2026-12-06: a harvest resets the pest pressure one time, not on each cut
+
+- [x] A harvest now multiplies the field's pest pressure by 0.60 one time, as the #737 ruling intends. Before, the reset ran on each frame of cutting (2,970 calls for one 0.96 ha field), so every harvest set the pests to 0.
+- [x] Bar: `SF-pest_harvest_reset_once_test.lua` (39 assertions; development fails 20). `mutate_sf_pest_harvest_reset_once.py` killed 14 of 14 mutants. Full suite 11270 passed, 0 failed.
+- [~] Not proved: the in-game single-player cases (queued: a whole-field helper harvest, a save and reload in the middle of a harvest, a sowing then the next harvest), and multiplayer. A field that no sowing reaches between two harvests (a crop that regrows, an NPC or mission field, a crop sown with the mod off) gets no reset at its next harvest.
+## 2026-12-06: Smart Sensor, variable rate, See and Spray and the auto-rate index follow standing soybean and pea (#1192)
+
+- [x] Where soybean or pea stands (growth state 2 to the last harvest-ready state), N counts as met for the player tools. Each tool reads the crop at its own point: the centre of a section, or the read point ahead of a nozzle.
+- [x] Smart Sensor turns off a section of an N-only product (urea, UAN32) over standing soybean or pea. P and K products keep their rule.
+- [x] Variable rate gives an N-only product the minimum weight there, and a product with N, P and K follows min(P, K). Variable rate shares the N credit across the sections; it does not change the product used.
+- [x] See and Spray's nutrient pass counts N as adequate at the read point. UAN32 closes; a product with P stays open where P is short. Closed nozzles cut the usage and switch the section's work area off.
+- [x] The auto-rate index on a field where `getFieldInfo` says `nitrogenExempt` (#1200) drops N from the weights. An N-only product keeps the index that is set now; it is not reset to 1.10x or more.
+- [x] Bar: `SF-1192-legume_tools_test.lua`. `mutate_sf1192_legume_tools.py` kills 18 of 18 mutants.
+- [~] Not proved: multiplayer and a dedicated server; the auto-rate part is live only after #1200.
+## 2026-12-06: seven crop soil targets follow the extension guides (#1196, target table)
+
+- [x] Potato K 200 ppm on screen (was 320); sugar beet K 160 (was 340), P 24 (was 33) and N 165 (was 195, now the wheat target); soybean, pea and bean K 160 (were 220, 200 and 200). AUTO, the HUD, the treatment screens and the crop-need read for SeasonalCropStress and DairyCore follow them.
+- [x] Bar: `SF-1196-crop_target_table_test.lua` (72 assertions; development fails 53). `mutate_sf1196_crop_target_table.py` killed 14 of 14 mutants.
+- [~] Must ship in the same release as the yield change of #1196: alone, today's yield rule still cuts these crops below 50.
+- [~] Not proved: multiplayer.
+## 2026-12-04: rain and irrigation leaching on game time (#1201)
+
+- [x] Rain and irrigation leaching used the real `dt` of the weather hook, so one game hour of the same rain removed 120 times more N, P, K and pH at 1x than at 120x, and almost none during sleep. The leach now uses `dt * getEffectiveTimeScale() / 30`, so a game hour of the same weather removes the same at every speed and during sleep. Paused: no leach. The irrigation pass also runs after one game hour. No new setting.
+- [x] Above 15 days per month each game hour leaches `15 / daysPerPeriod` of that, so a year's rain does not leach more on long months. The irrigation pass takes the same factor, so a crop cycle's total stays even.
+- [x] On the base maps' rain weights and the Normal short-month fill, a year is computed at about 2.9 N points at 1 day per month and 6.4 to 8.0 at 3 to 28 days (no SeasonalCropStress).
+- [x] Bars `sf_leach_game_time_test.lua` (49 assertions) and `sf_leach_month_length_test.lua` (36), through the real `onEnvironmentUpdate`. `mutate_sf_leach_game_time.py`: 23 of 23 mutants killed.
+- [x] In game, automated A/B in single player: N per game hour 1x against 120x was 119.9 (rain) and 121.5 (irrigation) on development, 1.000 and 1.01 with the change; sleep against 120x 0.026, now 1.005; the irrigation pass ran 0 times in 24 slept game hours, now 23; 28 days per month against 1 day, per game hour, 1.000, now 0.536; nothing leached while paused. One slept year at 1 day per month: 0.01 N points on development, 2.7 to 3.2 with the change in three runs (one sample of weather in each run).
+- [x] The maintainers decided this time base on #1201: `dt * getEffectiveTimeScale() / 30`, and `15 / daysPerPeriod` above 15 days per month.
+- [~] Not proved: multiplayer (a client's time scale while the server sleeps), a dedicated server, a played year at more than 1 day per month. Design origin: proposal #1201.
+
+## 2026-12-12: rain and irrigation leaching runs on the server only
+- [x] `environment.update` runs on every machine, so a multiplayer client leached its own copy of the field data (N, P, K, pH) between the server's syncs. `applyRainEffects` now returns when `g_server` is nil, which covers both callers (rain and the SeasonalCropStress irrigation pass). Single player, a listen-server host and a dedicated server have `g_server`, so they leach as before.
+- [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
+- [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
 
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
