@@ -1976,7 +1976,11 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     local cropTarget    = info and info.cropTargets and info.cropTargets[baseLabel]
     local displayCol    = col
     local displayStatus = nutrient.status
-    if cropTarget then
+    -- [#1196] With need levels, getFieldInfo's own status word already judges the standing
+    -- crop's yield threshold (or the bare-ground levels): the row shows it as it is. The
+    -- target tick and the target text below still use the crop target.
+    local ownWord = info ~= nil and info.needLevels ~= nil
+    if cropTarget and not ownWord then
         if nutrient.value >= cropTarget.opt then
             displayCol    = self:statusColor("Good")
             displayStatus = "Good"
@@ -2910,6 +2914,9 @@ function SoilHUD:buildTargetView(sprayer, ss, rm, rateVehId, profile)
     else
         local isAuto = rm ~= nil and rm:getAutoMode(rateVehId) == true and self.settings.autoRateControl
         if not isAuto or not SoilHUD.carriesNPK(profile) then return nil end
+        -- AUTO does not take a planter or cultivator: the server publishes no result for
+        -- one, so a client must not wait for it
+        if TargetApplication ~= nil and TargetApplication.isGroundTool(sprayer) then return nil end
         local kind
         if g_server ~= nil then
             if type(ss.isTargetModeForDisplay) ~= "function" or ss:isTargetModeForDisplay(sprayer) ~= true then

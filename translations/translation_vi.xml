@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Thưởng khi cày" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Bật/tắt lợi ích của việc cày đối với độ phì nhiêu của đất (cải thiện đạm và chất hữu cơ)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Vùi phụ phẩm" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Bật/tắt giải phóng chất dinh dưỡng từ tàn dư cây trồng được đưa vào đất bằng các công cụ làm đất (máy xới, máy cày, máy gieo hạt trực tiếp)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Bật/tắt chất hữu cơ từ tàn dư cây trồng mà công cụ làm đất và máy gieo thẳng vùi vào đất. Gốc rạ chỉ thêm một lần, ở lượt đầu tiên, không có N, P hoặc K. Cây che phủ hoặc phân xanh được vùi vào cũng thêm N, P và K. Khi tắt, máy xới cũng không gây mất chất hữu cơ." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Áp lực cỏ dại" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Bật/tắt sự phát triển của cỏ dại và tác động đến năng suất" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Áp lực sâu bệnh" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Thuốc trừ sâu" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Thuốc trừ nấm" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="db7dfc87" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="ceca3b39" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Amoniac khan 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="d8eec5de" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Túi Urê 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="a2d905dc" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Túi AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="7ac87840" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Túi AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="52cbe4bc" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Túi MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="a8c90d06" />
     <e k="sf_bigBag_dap_name" v="Túi DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="[EN] Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="d6a84718" />
     <e k="sf_bigBag_liquid_urea_name" v="IBC Urê lỏng" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="2cb4eeeb" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="IBC AMS lỏng" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="73a75155" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="IBC MAP lỏng" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="de3da62c" />
     <e k="sf_bigBag_liquid_dap_name" v="IBC DAP lỏng" eh="82fb3c06" />
@@ -249,7 +249,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Bón phân cho cánh đồng" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Bón phân bằng bất kỳ máy phun hoặc máy rải tiêu chuẩn nào. Mod nhận diện tất cả loại phân bón gốc cộng với 9 loại tùy chỉnh (UAN-32, MAP, Kali...). Mỗi loại phục hồi dinh dưỡng khác nhau." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Cạn kiệt khi thu hoạch" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Mỗi vụ thu hoạch lấy đi dinh dưỡng. Các cây trồng thâm canh (khoai tây, củ cải đường, đậu nành) làm cạn kiệt nhiều hơn đáng kể so với cây nhẹ (lúa mạch, yến mạch)." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Mỗi vụ thu hoạch lấy đi dinh dưỡng. Đậu nành và đậu hà lan tự cố định phần lớn đạm của mình nên lấy rất ít N từ đất. Các cây trồng thâm canh (khoai tây, củ cải đường, cải dầu) làm cạn kiệt nhiều hơn đáng kể so với cây nhẹ (lúa mạch, yến mạch)." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Độ khó" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Ba mức độ khó" eh="52611188" />
@@ -344,7 +344,7 @@
     <e k="sf_liquidlime_title" v="Vôi lỏng (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Luân canh" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Thưởng luân canh" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Trồng cây họ đậu (đậu nành, đậu hà lan) sau cây khác giúp tăng đạm miễn phí mỗi mùa xuân trong 3 ngày." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Sau khi thu hoạch đậu nành, đậu hà lan hoặc đậu, mùa xuân kế tiếp bổ sung đạm: tối đa 4,5 điểm (13,5 ppm trên HUD), một nửa sau đậu cô ve. Lượng đạm theo phần đất đã trồng cây họ đậu. Mỗi vụ thu hoạch chỉ được tính một lần. Cần bật Luân canh cây trồng." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Đất mệt mỏi" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Trồng cùng một loại cây hai mùa liên tiếp làm tăng mức rút dinh dưỡng thêm 15%. Hãy luân canh để tránh đất mệt mỏi." eh="1613f3c6" />
 
@@ -636,7 +636,7 @@
     <e k="sf_desc_seasonalEffects" v="Thay đổi đất đai theo mùa" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Mưa gây rửa trôi chất dinh dưỡng" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Thưởng khi cày để phục hồi đất" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Làm đất giải phóng dinh dưỡng từ phụ phẩm" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="Làm đất vùi gốc rạ thành chất hữu cơ, một lần" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Theo dõi và phạt khi cỏ dại lan rộng" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Theo dõi sự xâm nhiễm của sâu bệnh" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Theo dõi các bệnh hại cây trồng do nấm" eh="0858395f" />
@@ -910,7 +910,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />
@@ -1468,6 +1468,8 @@
     <e k="sf_report_rotation_na" v="Không có" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s đã dừng: bón phân theo mục tiêu tạm dừng trên đất hỗn hợp, bị từ chối hoặc không xác định. Vẫn có thể bón thủ công." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Một người giúp việc đã dừng: bón phân theo mục tiêu tạm dừng trên đất hỗn hợp, bị từ chối hoặc không xác định. Vẫn có thể bón thủ công." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s đã dừng: bón phân theo mục tiêu tạm dừng trên đất chưa gieo trồng. Vẫn có thể bón thủ công." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Một người giúp việc đã dừng: bón phân theo mục tiêu tạm dừng trên đất chưa gieo trồng. Vẫn có thể bón thủ công." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Bón phân theo mục tiêu" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Cánh đồng %d: sản phẩm đã được sử dụng, nhưng kết quả N/P/K tại chỗ chưa được xác nhận. Chế độ tự động theo mục tiêu đã dừng; vẫn có thể bón thủ công." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Lượt TỰ ĐỘNG gần nhất" eh="831631b1" />
@@ -1540,6 +1542,15 @@
     <e k="sf_tgt_pda_scope" v="Một vệt, không phải cả ruộng" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Thêm sẽ vượt quá %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Mục tiêu kế hoạch thủ công" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Nguồn bệnh: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="mầm bệnh chưa khảo sát" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="thấp" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="trung bình" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="cao" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Tồn tại trên tàn dư cây trồng; cày vùi được phần lớn." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Tồn tại trong đất nhiều năm; cày không giúp ích." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Không có cây trồng trên ruộng này. Thuốc trừ nấm không làm giảm nguồn bệnh." eh="8771c1ad" />
+
     <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
