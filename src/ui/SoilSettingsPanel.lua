@@ -1431,8 +1431,10 @@ function SoilSettingsPanel:drawAdminPage()
         curY = curY - 0.005
     end
 
-    -- Last result message at bottom
-    if self.adminMsg then
+    -- Last result message at bottom. The popup already shows the whole text, so not while it is
+    -- up; and this line draws at a fixed y while the rows draw from the top down, so on a page
+    -- that overflows the rows own that band and the line would land on top of them.
+    if self.adminMsg and not self.popupVisible and maxScroll <= 0 then
         local msgY = CY_BOT + 0.004
         if msgY <= CY_TOP then
             self:drawText(CX + 0.006, msgY, TS_TINY,
