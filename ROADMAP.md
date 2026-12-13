@@ -742,3 +742,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-13: the Soil Monitor, its rate panel and the work trails hide with the game HUD
+- [x] With the game HUD hidden, the Soil Monitor, the rate panel and the work trails stayed on screen. They now stand down while the HUD is hidden, as the cab panels already did. The fallback minimap dots (used only when the per-pixel heatmap is not) do the same; the heatmap itself is drawn by the engine minimap and already hid. With MasterHUD's hide-all on, the rate strip it keeps follows the game HUD too. Edit mode still shows the monitor.
+- [x] Bar `SF-hud_hides_with_game_hud_test.lua` (18 assertions; 9 fail on development), through the real `SoilHUD:draw`, `SoilMapOverlay:onDrawMinimap` and `SoilMasterHUDBridge.drawCabTools`. `mutate_sf_hud_hides_with_game_hud.py`: 17 of 17 mutants killed.
+- [~] Not proved: in game (a draw-only change; the manual check is in the pull request), MasterHUD in game.
