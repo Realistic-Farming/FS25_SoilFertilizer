@@ -96,7 +96,7 @@ MUTATIONS = [
     ('M12', 'the helper is left to the two-cycle guard', 'TA',
      [('stop = self:updateGuard(st, sprayer, plan, primaryProgress(sprayer)) or nFixing', 'stop = self:updateGuard(st, sprayer, plan, primaryProgress(sprayer))', 1)]),
     ('M13', 'the helper stop uses the boundary message', 'TA',
-     [('    if nFixing then class, hostKey = self.aiNFixingMessageClass, "sf_target_ai_n_fixing_host" end\n', '', 1)]),
+     [('    if nFixing then\n        class, hostKey = self.aiNFixingMessageClass, "sf_target_ai_n_fixing_host"\n', '    if false then\n        class, hostKey = self.aiNFixingMessageClass, "sf_target_ai_n_fixing_host"\n', 1)]),
     ('M14', 'the N-fixing message class is never registered', 'TA',
      [('TA.registerMessageClass(mgr, TA.AI_MESSAGE_N_FIXING_NAME, SoilTargetNFixingAIMessage) then', 'false then', 1)]),
     ('M15', 'a dosed pass (not only a refusal) stops the helper', 'TA',
