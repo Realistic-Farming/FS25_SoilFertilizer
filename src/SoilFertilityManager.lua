@@ -933,7 +933,7 @@ function SoilFertilityManager:onMinimapZoomInput()
     end
 end
 
---- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Shift+G).
+--- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Right Shift+Comma, modDesc.xml).
 --- Kneel, read, show. The order is load bearing: the reveal must complete before
 --- the assemble so diseaseKnown reflects the just-knelt cell and never a stale
 --- pre-reveal read (SF-38 rule 5).

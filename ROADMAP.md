@@ -742,3 +742,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-13: the version dialog names the Read the Dirt action, not "Shift+G"
+- [x] The Explore column of the version dialog said "Kneel and press Shift+G to read a spot". The default key is Right Shift+Comma and the player can rebind it. The line now reads "Kneel and use the Read the Dirt key", the action's name in Controls.
+- [x] Bar `SF-version_dialog_action_name_test.lua` (8 assertions; 3 fail on development). `mutate_sf_version_dialog_action_name.py`: 13 of 13 mutants killed.
+- [~] Not proved: the look of the dialog in game.

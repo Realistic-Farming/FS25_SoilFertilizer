@@ -731,3 +731,9 @@
 - [~] Owed: a multiplayer client read of the flag.
 - [ ] Known limits: one read point per field (the screens change back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours do not change; a merged PDA block's PRODUCTS plan is the lead field's; after a load of an old save, the captured yield layer keeps its old cells until the next capture (the cutter does not read them for a reopened receipt).
 - [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged; pea has no row in `CROP_EXTRACTION`. AUTO, the player tools and FarmTablet come in their own pull requests; until they merge, AUTO and the legacy rate still size a dose on N.
+
+## Version dialog names the Read the Dirt action (2026-12-13)
+- [x] `xml/gui/SoilVersionDialog.xml`: the Read the Dirt Explore line names the action, no chord.
+- [x] Two comments that gave Shift+G as the default are corrected (`SoilVersionDialog.lua`, `SoilFertilityManager.lua`).
+- [x] One new bar (8 assertions) and 13 of 13 mutants killed.
+- [ ] Known gap, not part of this change: the Explore column is English-only XML; `SoilLiveHint.ACTION_KEYS.SF_HANDFUL` still names G, which only matters for an old changelog line.
