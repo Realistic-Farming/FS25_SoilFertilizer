@@ -2984,6 +2984,8 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
         end
         self.lastUpdateMonotonicDay = monoDay
         if self.frozenGround ~= nil then self.frozenGround:closeDay() end  -- #1177
+        -- An open rain window belongs to the day that ends: apply it first.
+        if (self._rainLeachAccumMs or 0) > 0 then self:_flushRainLeach() end
         self:updateDailySoil(elapsed)
         -- Advance organic transitions (uses the monotonic day internally).
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -3025,6 +3027,12 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
             -- same total as the per-frame calls. The pass also runs once a game hour has
             -- passed, so that sleep stays about hourly.
             local rainCfg = SoilConstants.RAIN
+            -- A window is applied under ONE day rule (real rain or SF's fill, #740): when the
+            -- rule changes, the window so far is applied under the rule it was collected under.
+            if (self._rainLeachAccumMs or 0) > 0 and self._rainLeachAccumFilled ~= (self._rainWasFilled == true) then
+                self:_flushRainLeach()
+            end
+            if (self._rainLeachAccumMs or 0) == 0 then self._rainLeachAccumFilled = (self._rainWasFilled == true) end
             self._rainLeachAccumMs = (self._rainLeachAccumMs or 0) + dt
             self._rainLeachAccumLeachMs = (self._rainLeachAccumLeachMs or 0) + leachMs
             self._rainLeachAccumScaled = (self._rainLeachAccumScaled or 0) + leachMs * rainScale
@@ -3056,6 +3064,13 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
                 self:applyRainEffects(accumLeachMs, 0)  -- rainScale 0; per-field SCS moisture drives it
             end
         end
+    else
+        -- Rain effects off: an open window is dropped, as the per-frame code dropped its time.
+        self._rainLeachAccumMs = 0
+        self._rainLeachAccumLeachMs = 0
+        self._rainLeachAccumScaled = 0
+        self._rainLeachAccumGameMs = 0
+        self._rainLeachAccumFilled = nil
     end
 end
 
@@ -3068,8 +3083,13 @@ function SoilFertilitySystem:_flushRainLeach()
     self._rainLeachAccumLeachMs = 0
     self._rainLeachAccumScaled = 0
     self._rainLeachAccumGameMs = 0
+    local filled = self._rainLeachAccumFilled
+    self._rainLeachAccumFilled = nil
     if leachMs > 0 then
+        local current = self._rainWasFilled
+        if filled ~= nil then self._rainWasFilled = filled end
         self:applyRainEffects(leachMs, scaled / leachMs)
+        self._rainWasFilled = current
     end
 end
 

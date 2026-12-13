@@ -175,3 +175,48 @@ for _, ts in ipairs({ 1, 30, 120 }) do
   T.near(string.format("F2 %dx constant moisture: batched total equals per-frame total", ts), s.fieldData[1].nitrogen, oldS.fieldData[1].nitrogen, 1e-9)
   g_currentMission.cropStressManager = nil
 end
+
+-- ── G. window edges (review findings) ──
+-- G1 rainEffects switched off in the middle of a window: the window is dropped, not applied later.
+do
+  rainNow = 0.5
+  local env = mission(30); local s = sys(2)
+  for _ = 1, 10 do s:onEnvironmentUpdate(env, 16) end
+  s.settings.rainEffects = false
+  s:onEnvironmentUpdate(env, 16)
+  s.settings.rainEffects = true
+  rainNow = 0
+  s:onEnvironmentUpdate(env, 16)
+  T.eq("G1 switched off mid-window: nothing is applied when it comes back", s.fieldData[1].nitrogen, 80)
+end
+-- G2 the day rule (real rain / filled) is kept per window.
+do
+  rainNow = 0.5
+  local env = mission(30); local s = sys(2)
+  local seen = {}
+  local real = s.applyRainEffects
+  s.applyRainEffects = function(self, dt, rs) seen[#seen + 1] = { filled = self._rainWasFilled, dt = dt }; return real(self, dt, rs) end
+  s.getEffectiveRainScale = function(self) return rainNow end   -- the test sets the flag itself
+  s._rainWasFilled = false
+  for _ = 1, 10 do s:onEnvironmentUpdate(env, 16) end
+  s._rainWasFilled = true
+  for _ = 1, 10 do s:onEnvironmentUpdate(env, 16) end
+  rainNow = 0
+  s:onEnvironmentUpdate(env, 16)
+  T.eq("G2 a rule change closes the window: two passes", #seen, 2)
+  T.eq("G3 the first window is applied under the real-rain rule", seen[1] and seen[1].filled, false)
+  T.eq("G4 the second window under the filled rule", seen[2] and seen[2].filled, true)
+  T.eq("G5 the flag is back to what the system had", s._rainWasFilled, true)
+end
+-- G6 a day change applies the open window before the daily pass.
+do
+  rainNow = 0.5
+  local env = mission(30); local s = sys(2)
+  s.updateDailySoil = function(self) self.sawN = self.fieldData[1].nitrogen end
+  s._currentMonotonicDay = function() return 2 end
+  s.lastUpdateMonotonicDay = 1
+  for _ = 1, 10 do s:onEnvironmentUpdate(env, 16) end
+  env.currentDay = 2
+  s:onEnvironmentUpdate(env, 16)
+  T.ok("G6 the window was applied before the daily pass of the new day", s.sawN ~= nil and s.sawN < 80)
+end

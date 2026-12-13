@@ -53,7 +53,7 @@ MUTATIONS = [
     ('M9', 'game-hour sum counts leach ms', 'SFS',
      [('(self._rainLeachAccumGameMs or 0) + dt * (ts or 0)', '(self._rainLeachAccumGameMs or 0) + leachMs', 1)]),
     ('M10', 'flush never applies', 'SFS',
-     [('    if leachMs > 0 then\n        self:applyRainEffects(leachMs, scaled / leachMs)', '    if false then\n        self:applyRainEffects(leachMs, scaled / leachMs)', 1)]),
+     [('    if leachMs > 0 then\n        local current', '    if false then\n        local current', 1)]),
     ('M11', 'flush leaves the real-ms window open', 'SFS',
      [('function SoilFertilitySystem:_flushRainLeach()\n    local leachMs = self._rainLeachAccumLeachMs or 0\n    local scaled = self._rainLeachAccumScaled or 0\n    self._rainLeachAccumMs = 0\n', 'function SoilFertilitySystem:_flushRainLeach()\n    local leachMs = self._rainLeachAccumLeachMs or 0\n    local scaled = self._rainLeachAccumScaled or 0\n', 1)]),
     ('M12', 'window fires one frame late (> not >=)', 'SFS',
@@ -62,6 +62,16 @@ MUTATIONS = [
      [('RAIN_LEACH_INTERVAL_MS = 1000,', 'RAIN_LEACH_INTERVAL_MS = 5000,', 1)]),
     ('M14', 'rain ends: stale window kept (flush only when raining)', 'SFS',
      [('if not raining and (self._rainLeachAccumMs or 0) > 0 then', 'if false and (self._rainLeachAccumMs or 0) > 0 then', 1)]),
+    ('M15', 'no flush before the daily pass', 'SFS',
+     [('        if (self._rainLeachAccumMs or 0) > 0 then self:_flushRainLeach() end\n        self:updateDailySoil(elapsed)', '        self:updateDailySoil(elapsed)', 1)]),
+    ('M16', 'a rule change does not close the window', 'SFS',
+     [('and self._rainLeachAccumFilled ~= (self._rainWasFilled == true) then', 'and false then', 1)]),
+    ('M17', 'rainEffects off keeps the window', 'SFS',
+     [('        self._rainLeachAccumMs = 0\n        self._rainLeachAccumLeachMs = 0\n        self._rainLeachAccumScaled = 0\n        self._rainLeachAccumGameMs = 0\n        self._rainLeachAccumFilled = nil\n    end\nend', '    end\nend', 1)]),
+    ('M18', 'the window is applied under the current rule', 'SFS',
+     [('if filled ~= nil then self._rainWasFilled = filled end', '', 1)]),
+    ('M19', 'the rule flag is not restored', 'SFS',
+     [('        self._rainWasFilled = current\n', '', 1)]),
 ]
 
 
