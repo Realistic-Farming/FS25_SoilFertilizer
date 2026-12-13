@@ -26,6 +26,8 @@ SoilVersionDialog.CHANGELOG = {
     "- Rain and irrigation now wash nutrients out by game time. The same rain",
     "    costs the same N, P, K and pH at any game speed and while you sleep.",
     "    Above 15 days per month each hour leaches less, so a year stays even.",
+    "- Soybean, pea and beans take less N from the soil, because they fix",
+    "    their own. The next spring adds up to 4.5 points, once per harvest.",
     "2.6.1.0:",
     "- Every system that used to sit behind Experimental Systems now runs for",
     "    everyone. The Experimental Systems setting and the Release Gate screen",

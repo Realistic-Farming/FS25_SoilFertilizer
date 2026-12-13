@@ -2,7 +2,7 @@
 -- dialog's Rotation Foresight section reads. Guards _rotationStatusFor (the shared pure
 -- status helper) and projectRotation (the read-only "what happens if I plant X next"),
 -- so the preview can never disagree with the status the player actually gets on harvest.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua
 
 local cr = SoilConstants.CROP_ROTATION
 
@@ -69,25 +69,19 @@ do
   T.ok("rf: nil candidate → nil",       sys:projectRotation(1, nil)       == nil)
 end
 
--- ── projectRotation: disease direction, module PRESENT ─────
--- Stub the disease-rotation multiplier: >1 raises pressure, <1 lowers it, 1 neutral.
--- projectRotation keys the multiplier on the hypothetical post-plant history, whose
--- lastCrop is the candidate, so we branch on that.
+-- ── projectRotation: disease direction (#1210) ─────────────
+-- The planner no longer reads the crop rotation multiplier (decision D3): the inoculum
+-- records model rotation. "up" needs a record that infects the candidate (or one
+-- projected from the crop in the ground); "down" is no longer produced. The record
+-- rows are in SF-A3-disease_carry_spec_test.lua (A25).
 do
-  SoilDiseaseSystem = {
-    rotationMult = function(h)
-      if h.lastCrop == "wheat" then return 1.2      -- monoculture: more disease
-      elseif h.lastCrop == "soybean" then return 0.8 -- legume break: less disease
-      else return 1.0 end                            -- neutral
-    end,
-  }
-
+  local calls = 0
+  local saved = SoilDiseaseSystem
+  SoilDiseaseSystem = { rotationMult = function() calls = calls + 1; return 1.2 end }
   local sys = sysWithHistory("wheat", "barley")
-  T.eq("rf: disease up when rotationMult > 1",   sys:projectRotation(1, "wheat").disease,   "up")
-  T.eq("rf: disease down when rotationMult < 1", sys:projectRotation(1, "soybean").disease, "down")
-  T.eq("rf: disease neutral when rotationMult = 1", sys:projectRotation(1, "barley").disease, "neutral")
-
-  SoilDiseaseSystem = nil  -- leave the global env as we found it
+  T.eq("rf: #1210 no record waits: the disease direction is neutral", sys:projectRotation(1, "wheat").disease, "neutral")
+  T.eq("rf: #1210 the planner does not call rotationMult", calls, 0)
+  SoilDiseaseSystem = saved
 end
 
 -- ── #739 data surface: the blessed public contract the planner reads ──
