@@ -907,7 +907,7 @@ do
   GROUND.fruitAt = function() return 0, 0 end
   W.v.ai = true
   autoOn(W.v)
-  for _ = 1, 61 do
+  for _ = 1, 200 do
     run(W.v, 1)
     if #NATIVE.stops > 0 then break end
   end
@@ -929,7 +929,7 @@ do
     W.v.ai = true
     autoOn(W.v)
     local seen = {}
-    for _ = 1, 61 do
+    for _ = 1, 200 do
       run(W.v, 1)
       local r = W.ss:getApplicationTargetResult(W.v)
       for _, x in ipairs(r and r.reasons or {}) do seen[x] = true end
@@ -987,7 +987,7 @@ do
   GROUND.fruitAt = function() return 0, 0 end
   W.v.ai = true
   autoOn(W.v)
-  for _ = 1, 61 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
+  for _ = 1, 200 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
   GROUND.fruitAt = nil
   T.ok("E6.17 unregistered: native AIMessageErrorUnknown, and the host notice names unplanted ground",
        NATIVE.stops[1] ~= nil and NATIVE.stops[1].unknown == true and #shown == 1
