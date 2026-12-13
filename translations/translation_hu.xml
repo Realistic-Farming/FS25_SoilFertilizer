@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Szántás Bónusz" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="A szántás előnyeinek engedélyezése/tiltása a talaj termékenységére (javított nitrogén és szerves anyag)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Maradvány beforgatás" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="A talajművelő eszközökkel (kultivátorok, ekék, sávos művelés, direktvető gépek) a talajba juttatott növényi maradványokból származó tápanyag-felszabadulás engedélyezése/tiltása" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="A talajművelő eszközök és direktvető gépek által a talajba dolgozott növényi maradványokból származó szerves anyag engedélyezése/tiltása. A tarló egyszer adja hozzá, az első menetnél, N, P és K nélkül. A bedolgozott takarónövény vagy zöldtrágya N-t, P-t és K-t is ad. Kikapcsolva a kultivátorok sem okoznak szervesanyag-veszteséget." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Gyomnyomás" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Dinamikus gyomnövekedés és terméshozam-hatás engedélyezése/tiltása" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Kártevőnyomás" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Rovarölő szer" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Gombaölő szer" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="db7dfc87" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="ceca3b39" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Vízmentes ammónia 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="d8eec5de" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Big Bag Karbamid 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="a2d905dc" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Big Bag AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="7ac87840" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Big Bag AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="52cbe4bc" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Big Bag MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="a8c90d06" />
     <e k="sf_bigBag_dap_name" v="Big Bag DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="[EN] Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="d6a84718" />
     <e k="sf_bigBag_liquid_urea_name" v="IBC Folyékony karbamid" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="2cb4eeeb" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="IBC Folyékony AMS" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="73a75155" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="IBC Folyékony MAP" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="de3da62c" />
     <e k="sf_bigBag_liquid_dap_name" v="IBC Folyékony DAP" eh="82fb3c06" />
@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Mezők műtrágyázása" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Juttasson ki műtrágyát bármilyen standard géppel. A mod felismeri az alapjáték típusait és 9 egyedi típust (UAN-32, MAP, Hamuzsír, stb.). Minden típus más tápanyagot pótol." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Betakarítási kimerülés" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Minden betakarítás tápanyagot von el. Az igényes növények (burgonya, cukorrépa, szója) jelentősen többet, mint a könnyűek (árpa, zab). Ellenőrizze a HUD-ot minden ciklus után." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Minden betakarítás tápanyagot von el. Az igényes növények (burgonya, cukorrépa, repce) jelentősen többet, mint a könnyűek (árpa, zab). A szója és a borsó a nitrogénje nagy részét maga köti meg, ezért kevés N-t von ki a talajból. Ellenőrizze a HUD-ot minden ciklus után." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Nehézség" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Három nehézségi szint" eh="52611188" />
@@ -358,7 +358,7 @@
     <e k="sf_liquidlime_title" v="Folyékony mész (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Vetésforgó" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Vetésforgó bónusz" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Pillangós növény (szója, borsó, bab) termesztése nem pillangós után ingyen nitrogén löketet ad minden tavasszal 3 napig." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Szója, borsó vagy bab betakarítása után a következő tavasz nitrogént ad: legfeljebb 4,5 pontot (13,5 ppm a HUD-on), zöldbab után ennek felét. A mennyiség azt követi, hogy a földterület mekkora részén termett a pillangós. Minden betakarítás egyszer számít. A vetésforgó szükséges hozzá." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Növényi fáradtság" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Ugyanazon növény termesztése két egymást követő évben 15%-kal növeli a tápanyag-kivonást. Forgassa a növényeket a talajfáradtság elkerülésére." eh="1613f3c6" />
 
@@ -654,7 +654,7 @@
     <e k="sf_desc_seasonalEffects" v="Évszakokhoz kötött talajváltozások" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Az eső tápanyag-kimosódást okoz" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Szántási bónusz a talaj regenerációjához" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="A talajművelés felszabadítja a maradványok tápanyagait" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="A talajművelés egyszer szerves anyagként dolgozza be a tarlót" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Gyomterjedés követése és büntetése" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Rovarkártevő fertőzések követése" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Gombás növénybetegségek követése" eh="0858395f" />
@@ -929,7 +929,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />
@@ -1487,6 +1487,8 @@
     <e k="sf_report_rotation_na" v="Nincs adat" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Egy segítő leállt: a célzott trágyázás szünetel vegyes, tiltott vagy ismeretlen talajon. A kézi kijuttatás továbbra is elérhető." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s leállt: a célzott trágyázás szünetel bevetetlen területen. A kézi kijuttatás továbbra is elérhető." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Egy segítő leállt: a célzott trágyázás szünetel bevetetlen területen. A kézi kijuttatás továbbra is elérhető." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Célzott trágyázás" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="%d. tábla: a termék elfogyott, de a helyi N/P/K eredmény nincs megerősítve. A célzott automatika leállt; a kézi kijuttatás továbbra is elérhető." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Utolsó AUTO menet" eh="831631b1" />

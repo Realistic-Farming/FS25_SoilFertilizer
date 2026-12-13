@@ -866,12 +866,18 @@ end
 
 -- Mirror of the status word getFieldInfo puts beside a nutrient value
 -- (SoilFertilitySystem nutrientStatus): Poor under the poor threshold, Fair
--- under min(fair threshold, crop opt target), else Good.
-local function nutrientStatus(value, nutrient, ct)
+-- under min(fair threshold, crop opt target), else Good. [#1196] With a need level
+-- (getFieldInfo.needLevels): Poor under min(poor, level), Fair under the level, else Good.
+local function nutrientStatus(value, nutrient, ct, level)
     local thresholds = SoilConstants ~= nil and SoilConstants.STATUS_THRESHOLDS or nil
     local t = thresholds ~= nil and thresholds[nutrient] or nil
     if t == nil then
         return "Unknown"
+    end
+    if level ~= nil then
+        if value < math.min(t.poor, level) then return "Poor" end
+        if value < level then return "Fair" end
+        return "Good"
     end
     if value < t.poor then
         return "Poor"
@@ -921,15 +927,20 @@ function RfPdaSoilMerge.aggregateInfo(infos)
     end
     out.fieldArea = totalArea
 
-    local ct = lead.cropTargets
+    -- [#1196] crop targets only while the lead's crop stands (never the last crop's row)
+    local ct = (lead.needLevels == nil or lead.needLevels.crop ~= nil) and lead.cropTargets or nil
     local function nutrient(key)
         local v = weighted(infos, areas, function(info)
-            return type(info[key]) == "table" and info[key].value or nil
+            -- [#1196] the unrounded value where the member has it, so a block AUTO filled
+            -- to its aim is not judged below its level by rounding
+            return type(info[key]) == "table" and (info[key].exact or info[key].value) or nil
         end)
         if v == nil then
             return lead[key]
         end
-        return { value = math.floor(v), status = nutrientStatus(v, key, ct) }
+        local nk = key == "nitrogen" and "N" or key == "phosphorus" and "P" or "K"
+        local level = lead.needLevels and lead.needLevels[nk] or nil
+        return { value = math.floor(v), exact = v, status = nutrientStatus(v, key, ct, level) }
     end
     -- [#1192] The N value stays the block's area-weighted soil reading. The N status
     -- is judged over the members where N is a need (no soybean or pea standing),
@@ -948,16 +959,20 @@ function RfPdaSoilMerge.aggregateInfo(infos)
         local judged = nil
         if #nInfos > 0 then
             judged = weighted(nInfos, nAreas, function(info)
-                return type(info.nitrogen) == "table" and info.nitrogen.value or nil
+                return type(info.nitrogen) == "table" and (info.nitrogen.exact or info.nitrogen.value) or nil
             end)
         end
         local status = out.nitrogen.status
         if out.nitrogenExempt then
             status = "Good"
         elseif judged ~= nil then
-            status = nutrientStatus(judged, "nitrogen", nInfos[1].cropTargets)
+            -- [#1196] the first judged member's need level, and its crop targets only while
+            -- its crop stands, as for P and K above
+            local nLead = nInfos[1]
+            local nct = (nLead.needLevels == nil or nLead.needLevels.crop ~= nil) and nLead.cropTargets or nil
+            status = nutrientStatus(judged, "nitrogen", nct, nLead.needLevels and nLead.needLevels.N or nil)
         end
-        out.nitrogen = { value = out.nitrogen.value, status = status }
+        out.nitrogen = { value = out.nitrogen.value, exact = out.nitrogen.exact, status = status }
     end
     out.phosphorus = nutrient("phosphorus")
     out.potassium = nutrient("potassium")

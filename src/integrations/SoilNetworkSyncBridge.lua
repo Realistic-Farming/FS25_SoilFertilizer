@@ -102,7 +102,8 @@ end
 --   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
 --   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210),
 --   pestCarry, pestCarryGroup (SF-A3 carry-over),
---   pestDamagePct, pestOutlook (SF-A3 pest growth)
+--   pestDamagePct, pestOutlook (SF-A3 pest growth),
+--   legumeCreditHa
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
     local n = 0
@@ -176,6 +177,8 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
         -- carry-over, the same order as NetworkEvents. J itself is not sent.
         arr[#arr + 1] = field.pestDamagePct or 0
         arr[#arr + 1] = math.max(0, math.min(2, math.floor(field.pestOutlook or 1)))
+        -- Legume N balance: the owed legume area, so a client reads the server's status.
+        arr[#arr + 1] = field.legumeCreditHa or 0
     end
     arr[1] = n
     return arr
@@ -273,6 +276,7 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
         -- SF-A3 pest growth, read right after the pest carry-over.
         field.pestDamagePct = clamp(arr[i], 0, 100); i = i + 1
         field.pestOutlook = math.floor(clamp(arr[i], 0, 2)); i = i + 1
+        field.legumeCreditHa = clamp(arr[i], 0, nil); i = i + 1
 
         out[fieldId] = field
     end

@@ -183,7 +183,7 @@ group("A5d same crop again", function()
   HW.runDay(sys, 4100)                                    -- wheat host
   f.diseasePressure, f.hostPeak, f.activeDisease = 40, 40, "septoria_tritici"
   for _ = 1, 20 do sys:onHarvest(1, 2, 13, 0.6, 13) end    -- harvest
-  sys:onPlowing(1, 0.04, false, 0, "plough")
+  sys:onPlowing(1, 0.04, false, 0, nil, "plough")
   sys:onSowing(1, 0.04, 2, 0)                              -- wheat drilled into the wheat stubble
   HW.paint(1, "WHEAT", 1, 1.0)
   local savedAuth = SoilFertilitySystem.isTreatAuthorized
@@ -347,26 +347,26 @@ end
 group("A7", function()
   local f, sys = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 },
                             { id = "white_mold", crop = "soybean", amount = 15, avail = 1 } })
-  for _ = 1, 1000 do sys:onPlowing(1, 0.001, false, 0, "plough") end
+  for _ = 1, 1000 do sys:onPlowing(1, 0.001, false, 0, nil, "plough") end
   T.near("A7 1000 plough ticks that add up to the field: avail 0.145", rec(f, "tan_spot").avail, 0.145, 0.01)
   T.eq("A7b an S record is unchanged", rec(f, "white_mold").avail, 1)
-  for _ = 1, 1000 do sys:onPlowing(1, 0.001, false, 0, "plough") end
+  for _ = 1, 1000 do sys:onPlowing(1, 0.001, false, 0, nil, "plough") end
   T.near("A7c a second full plough changes nothing", rec(f, "tan_spot").avail, 0.145, 0.01)
   oneField("SOYBEAN", 10)
   local so = HW.newField({ hostLive = true, hostCrop = "soybean", diseasePressure = 25, hostPeak = 25,
                            activeDisease = "white_mold", fieldArea = 0.04 })
   local syss = HW.system({ [1] = so })
-  syss:onPlowing(1, 0.04, false, 0, "plough")
+  syss:onPlowing(1, 0.04, false, 0, nil, "plough")
   HW.runDay(syss, 1700)
   T.eq("A7g an S record made after a plough is not buried (avail 1)", rec(so, "white_mold") and rec(so, "white_mold").avail, 1)
   local g, sys2 = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  for _ = 1, 1000 do sys2:onCultivation(1, 0.001, false, 0, "chisel") end
+  for _ = 1, 1000 do sys2:onCultivation(1, 0.001, false, 0, nil, "chisel") end
   T.near("A7d 1000 chisel ticks: avail 0.64", rec(g, "tan_spot").avail, 0.64, 0.01)
   local h, sys3 = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  sys3:onPlowing(1, 0.1, false, 0, "plough")
+  sys3:onPlowing(1, 0.1, false, 0, nil, "plough")
   T.near("A7e a 10 % plough strip: avail 0.905 + 0.1 x 0.095 = 0.9145", rec(h, "tan_spot").avail, 0.9145, 1e-9)
   local e, sys4 = bareWith({ { id = "ergot", crop = "rye", amount = 20, avail = 1 } })
-  sys4:onPlowing(1, 1.0, false, 0, "plough")
+  sys4:onPlowing(1, 1.0, false, 0, nil, "plough")
   T.near("A7f ergot after a plough: avail = s = 0.05", rec(e, "ergot").avail, 0.05, 1e-9)
 end)
 
@@ -378,7 +378,7 @@ group("A8", function()
   f.hostPeak = 30
   for _ = 1, 10 do sys:onHarvest(1, 2, 13, 0.6, 13) end   -- harvest at noon
   HW.paint(1, nil, 0, 1.0)                                -- ploughed at 18:00
-  sys:onPlowing(1, 1.0, false, 0, "plough")
+  sys:onPlowing(1, 1.0, false, 0, nil, "plough")
   HW.runDay(sys, 7001)                                    -- deferred by the cut
   HW.runDay(sys, 7002)
   T.near("A8 harvest, plough the same day, then the passes: the new record has avail 0.145",
@@ -391,7 +391,7 @@ group("A8b crop change", function()
   local f = HW.newField({ hostLive = true, hostCrop = "wheat", diseasePressure = 6, hostPeak = 30,
                           activeDisease = "septoria_tritici", fieldArea = 0.04 })
   local sys = HW.system({ [1] = f })
-  sys:onPlowing(1, 0.04, false, 0, "plough")              -- ploughed under the old crop (sprayed down to 6)
+  sys:onPlowing(1, 0.04, false, 0, nil, "plough")              -- ploughed under the old crop (sprayed down to 6)
   HW.paint(1, "CANOLA", 2, 1.0)                           -- and canola sown: one pass sees both
   HW.runDay(sys, 7100)
   local r = rec(f, "septoria_tritici") or {}
@@ -402,26 +402,26 @@ end)
 
 group("A9", function()
   local f, sys = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  for _ = 1, 100 do sys:onCultivation(1, 0.1, nil, nil, "weeder") end
+  for _ = 1, 100 do sys:onCultivation(1, 0.1, nil, nil, nil, "weeder") end
   T.ok("A9 a weeder pass changes no share and no record",
        (f.tillChisel or 0) == 0 and (f.tillDisc or 0) == 0 and rec(f, "tan_spot").avail == 1)
 end)
 
 group("A16", function()
   local f, sys = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  sys:onCultivation(1, 1.0, false, 0, "disc")
+  sys:onCultivation(1, 1.0, false, 0, nil, "disc")
   T.near("A16 a disc harrow over the field: avail 0.45 + 0.1 x 0.55", rec(f, "tan_spot").avail, 0.505, 1e-9)
-  sys:onPlowing(1, 1.0, false, 0, "plough")
+  sys:onPlowing(1, 1.0, false, 0, nil, "plough")
   T.near("A16b disc then plough: s = 0.0225, avail 0.12", rec(f, "tan_spot").avail, 0.0225 + 0.1 * 0.9775, 1e-9)
   local g, sys2 = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  sys2:onCultivation(1, 1.0, false, 0, "subsoiler")
+  sys2:onCultivation(1, 1.0, false, 0, nil, "subsoiler")
   T.near("A16c a subsoiler: s 0.85", rec(g, "tan_spot").avail, 0.85 + 0.1 * 0.15, 1e-9)
 end)
 
 group("A29", function()
   local f, sys = bareWith({ { id = "tan_spot", crop = "wheat", amount = 20, avail = 1 } })
-  sys:onCultivation(1, 0.5, false, 0, "disc")
-  sys:onCultivation(1, 0.5, false, 0, "disc")             -- the same half again (stated simplification)
+  sys:onCultivation(1, 0.5, false, 0, nil, "disc")
+  sys:onCultivation(1, 0.5, false, 0, nil, "disc")             -- the same half again (stated simplification)
   T.near("A29 two disc passes over the same half: the disc share reaches 1 (stated simplification)", f.tillDisc, 1, 1e-9)
 end)
 
@@ -622,7 +622,7 @@ group("A14", function()
   sys.fieldData[1] = f
   HW.runDay(sys, 11010)
   T.eq("A14 an unowned field: records do not change while it is frozen", f.carryRecords[1].amount, 20)
-  sys:onPlowing(1, 1.0, false, 0, "plough")
+  sys:onPlowing(1, 1.0, false, 0, nil, "plough")
   T.near("A14b a plough applies burial", f.carryRecords[1].avail, 0.145, 1e-9)
   sys.activeFieldIds[1] = true; sys._activeListDirty = true   -- bought
   HW.runDay(sys, 11020)

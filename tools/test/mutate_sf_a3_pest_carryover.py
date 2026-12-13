@@ -4,8 +4,8 @@
 
 38 mutants, each a plausible wrong version, and each must send SF-A3-pest_carryover_spec_test.lua RED:
 
-  M1  the per-cut 0.6 harvest reset is back                                                       B2 (300 cuts leave 20)
-  M2  the 0.6 reset once a day instead of no reset                                                B2
+  M1  the 0.6 harvest reset runs on each cut again (the #1221 guard removed)                       B2 (300 cuts leave 20)
+  M2  the one 0.6 harvest reset removed                                                           B2
   M3  the pest rules read hostCrop for the ended crop, not the event record                       B4, B2
   M4  the pest rules read lastCrop for the ended crop                                             B4
   M5  the pest host rules run only with the disease setting on                                    B5
@@ -86,10 +86,10 @@ FILES = {
 
 # (id, what it does, file key, [(needle, replacement, exact count), ...])
 MUTATIONS = [
-    ('M1', 'the per-cut 0.6 harvest reset is back', 'SFS',
-     [('    -- Pest pressure is not changed here. This function runs once for each combine cut,\n', '    if self.fieldData[fieldId] then\n        self.fieldData[fieldId].pestPressure = (self.fieldData[fieldId].pestPressure or 0) * 0.60\n    end\n    -- Pest pressure is not changed here. This function runs once for each combine cut,\n', 1)]),
-    ('M2', 'the 0.6 reset once a day instead of no reset', 'SFS',
-     [('    -- Pest pressure is not changed here. This function runs once for each combine cut,\n', '    do\n        local hf = self.fieldData[fieldId]\n        local today = g_currentMission.environment.currentDay\n        if hf and hf._resetDay ~= today then\n            hf._resetDay = today\n            hf.pestPressure = (hf.pestPressure or 0) * 0.60\n        end\n    end\n    -- Pest pressure is not changed here. This function runs once for each combine cut,\n', 1)]),
+    ('M1', 'the once-per-harvest reset runs on each cut again (development #1221 guard removed)', 'SFS',
+     [('            if field.pestHarvestResetDone ~= true then\n', '            if true then\n', 1)]),
+    ('M2', 'the harvest reset removed (the pressure is not dispersed at the first cut)', 'SFS',
+     [('                field.pestPressure = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION\n', '                field.pestPressure = (field.pestPressure or 0) * 1\n', 1)]),
     ('M3', 'the pest rules read hostCrop for the ended crop, not the event record', 'SFS',
      [('        if hostEvent and hostEvent.ended then self:_pestHostEnd(field, hostEvent.ended, pestTillAtEnd) end\n', '        if hostEvent and hostEvent.ended then self:_pestHostEnd(field, field.hostCrop) end\n', 1)]),
     ('M4', 'the pest rules read lastCrop for the ended crop', 'SFS',

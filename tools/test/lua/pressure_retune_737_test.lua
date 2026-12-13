@@ -12,11 +12,10 @@
 -- separately by a plough reset worth ~6 years and by a dry branch that REPLACED
 -- growth instead of damping it.
 --
--- This test locks the constants that were changed and the arithmetic that
+-- This test locks the three constants that were changed and the arithmetic that
 -- justifies them, so a future tuning drift fails a line rather than silently
 -- re-breaking the feature. The pest growth arithmetic of section 1 was replaced by the
--- in-season pest model (SF-A3 pest growth); the pest harvest reset of option D is
--- removed by the SF-A3 pest carry-over (section 2).
+-- in-season pest model (SF-A3 pest growth); the pest harvest reset of option D stays (section 2).
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua
 
@@ -33,18 +32,14 @@ T.ok("the #737 pest tier growth constants are gone", pp.GROWTH_RATE_LOW == nil a
 T.ok("the in-season pest model replaced them (20 is the economic threshold)",
      SoilConstants.PEST_GROWTH ~= nil and SoilConstants.PEST_GROWTH.ET == pp.LOW)
 
--- ── 2. The harvest reset is gone (SF-A3 pest carry-over) ─────────────────────
--- The 0.60 reset ran in onHarvest, which runs once for each combine cut (2,970 calls
--- on one 0.96 ha field in game), so it took pest pressure to about 0 at every harvest
--- instead of once. SF-A3 removes it: the host end in the daily pass turns the
--- pressure into a crop-group carry-over. B2 and B3 run that through the real
--- functions in SF-A3-pest_carryover_spec_test.lua; here the constants.
-T.ok("the per-cut harvest reset fraction is removed", pp.HARVEST_RESET_FRACTION == nil)
-local pc = SoilConstants.PEST_CARRY
-T.near("B3 arithmetic: a maize host end at 20 leaves a carry-over of 10",
-  20 * pc.SHARE[pc.GROUP_OF.maize], 10, 0.0001)
-T.near("B3 arithmetic: soybean after it starts at 2 (one fifth, another group)",
-  20 * pc.SHARE[pc.GROUP_OF.maize] * pc.OTHER_GROUP_FRACTION, 2, 0.0001)
+-- ── 2. The harvest reset stays (development #1221, kept by SF-A3) ───────────
+T.near("pest harvest reset is still 0.60", pp.HARVEST_RESET_FRACTION, 0.60, 0.0001)
+-- The steady-state arithmetic of option D (P = A / (1 - f), A the tier growth per year)
+-- belonged to the #737 tier growth that the in-season pest model replaced (section 1),
+-- so only the reset fraction and its dispersal are locked here.
+
+-- A harvest must remain a meaningful dispersal, not a no-op.
+T.ok("a harvest still disperses at least a third", (1.0 - pp.HARVEST_RESET_FRACTION) >= 0.33)
 
 -- ── 3. Plough disease relief is a reset, not an erase ────────────────────────
 -- Disease accrues ~6.8 pts/year, so 40 cleared roughly six years in one pass.
