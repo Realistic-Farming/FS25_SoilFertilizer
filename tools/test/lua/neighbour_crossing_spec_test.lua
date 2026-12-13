@@ -33,7 +33,8 @@ do
   local seeded = 0
   local arcs = { { pest = 90, disease = 90 } }
   g_currentMission = { cropStressManager = { getMoisture = function() return 0.9 end } }
-  local field = { fungicideDaysLeft = 5, diseasePressure = 40, _snCenter = { x = 0, z = 0 } }
+  local field = { fungicideDaysLeft = 5, diseasePressure = 40, _snCenter = { x = 0, z = 0 },
+                  hostLive = true }   -- #1210: only a living host crop takes a crossing
   -- Force the conducive roll to always succeed by stubbing the hash.
   local savedHash = SpatialPressures.hash
   SpatialPressures.hash = function() return 0.01 end

@@ -62,7 +62,8 @@ end
 
 local WARNED = 0
 local realWarn = SoilLogger.warning
-SoilLogger.warning = function(...) WARNED = WARNED + 1 end
+-- counts only the failure lines; a "could not create/read" line on handle 0 is not one
+SoilLogger.warning = function(fmt, ...) if tostring(fmt):find("failed", 1, true) then WARNED = WARNED + 1 end end
 
 -- 1. save then load round-trips every row, per farm and field
 do
