@@ -134,6 +134,7 @@ function SoilFertilityManager:installContextInput(mission)
         [PlayerInputComponent.INPUT_CONTEXT_NAME] = SF_PLAYER_SPECS,
         [Vehicle.INPUT_CONTEXT_NAME]              = SF_VEHICLE_SPECS,
     })
+    SoilContextInput.installBindingChangeListener(record)
 end
 
 

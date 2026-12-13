@@ -15,6 +15,31 @@ GS_PRIO_HIGH = GS_PRIO_HIGH or 3
 local ACTIONS = { "SF_TOGGLE_HUD", "SF_CYCLE_MAP_LAYER", "SF_OPEN_SETTINGS", "SF_HUD_DRAG", "SF_MINIMAP_ZOOM",
     "SF_SCOUT", "SF_TREATMENT", "SF_HANDFUL", "SF_RATE_UP", "SF_RATE_DOWN", "SF_TOGGLE_AUTO", "SF_VARIABLE_RATE" }
 local b = F201Model.installEngine(ACTIONS)
+MessageType = { INPUT_BINDINGS_CHANGED = "INPUT_BINDINGS_CHANGED" }
+g_messageCenter = { subscribers = {} }
+function g_messageCenter:subscribe(messageType, callback, target)
+    local list = self.subscribers[messageType] or {}
+    self.subscribers[messageType] = list
+    list[#list + 1] = { callback = callback, target = target }
+end
+function g_messageCenter:unsubscribe(messageType, target)
+    local list = self.subscribers[messageType] or {}
+    for i = #list, 1, -1 do
+        if list[i].target == target then table.remove(list, i) end
+    end
+end
+function g_messageCenter:publish(messageType, ...)
+    local list = self.subscribers[messageType] or {}
+    local pending = {}
+    for i, row in ipairs(list) do pending[i] = row end
+    for _, row in ipairs(pending) do row.callback(row.target, ...) end
+end
+local nativeInputComponent = { player = { isOwner = true } }
+g_messageCenter:subscribe(MessageType.INPUT_BINDINGS_CHANGED, function(component)
+    -- PlayerInputComponent's native subscriber rebuilds its context on the
+    -- same message before Soil's later recovery subscriber runs.
+    PlayerInputComponent.registerActionEvents(component)
+end, nativeInputComponent)
 local nativeCalls, predecessorEnds, predecessorSawInFlight = 0, 0, 0
 PlayerInputComponent.registerActionEvents = function() nativeCalls = nativeCalls + 1 end
 local nativePlayer = PlayerInputComponent.registerActionEvents
@@ -51,6 +76,7 @@ local wPlayer, wVehicle = PlayerInputComponent.registerActionEvents, InputBindin
 T.ok("F201 SF A1 PLAYER wrapper installed", wPlayer ~= nativePlayer)
 T.ok("F201 SF A2 VEHICLE wrapper installed", wVehicle ~= nativeVehicle)
 T.eq("F201 SF A3 owner bound on the class-table record", record.owner, sfm)
+T.eq("F201 SF A3a Soil listener installed beside native subscriber", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 2)
 sfm:installContextInput(mission)
 T.eq("F201 SF A4 second install stacks nothing", PlayerInputComponent.registerActionEvents, wPlayer)
 
@@ -108,12 +134,52 @@ T.eq("F201 SF F2 toggle handle cleared", sfm.toggleHUDEventId, nil)
 T.ok("F201 SF F3 scout kept", b.events[sfm.scoutEventId] ~= nil)
 g_masterHUD = nil
 
--- GROUP G: keys reach the owner; retire makes targets inert and restores nothing
+-- GROUP G: a native refusal caused by a colliding chord is retried when the
+-- engine publishes changed bindings. This also clears an earlier same-frame
+-- refusal memo if PlayerInputComponent's subscriber ran first.
+local scoutId = sfm.scoutEventId
+b:beginActionEventsModification("PLAYER")
+b:removeActionEvent(scoutId)
+b:endActionEventsModification()
+sfm.scoutEventId = nil
+local nativeRegister = b.registerActionEvent
+local chordCollision = true
+b.registerActionEvent = function(self, actionName, ...)
+    if actionName == "SF_SCOUT" and chordCollision then
+        self.attempts = self.attempts + 1
+        self.refused = self.refused + 1
+        return false, nil
+    end
+    return nativeRegister(self, actionName, ...)
+end
+SoilContextInput.resetAdmission(record)
+sfm:registerPlayerContextInputEvents(b)
+T.eq("F201 SF G1 refused Scout stays absent while collision remains", b:count("PLAYER", "SF_SCOUT"), 0)
+T.eq("F201 SF G2 collision refusal leaves Treatment present", b:count("PLAYER", "SF_TREATMENT"), 1)
+-- Model Reset Keys removing the conflicting binding before the engine's
+-- INPUT_BINDINGS_CHANGED notification.
+chordCollision = false
+g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
+T.eq("F201 SF G3 changed bindings readmit the missing Scout event", b:count("PLAYER", "SF_SCOUT"), 1)
+T.ok("F201 SF G4 readmitted Scout handle is current", sfm.scoutEventId ~= nil and b.events[sfm.scoutEventId] ~= nil)
+T.eq("F201 SF G5 Treatment remains single after Scout recovery", b:count("PLAYER", "SF_TREATMENT"), 1)
+local scoutEvent = b:first("PLAYER", "SF_SCOUT")
+if scoutEvent ~= nil then scoutEvent.callback(scoutEvent.targetObject, scoutEvent.actionName, 1) end
+T.eq("F201 SF G6 Scout callback reaches live manager", hits.onScoutInput, 1)
+local treatmentEvent = b:first("PLAYER", "SF_TREATMENT")
+treatmentEvent.callback(treatmentEvent.targetObject, treatmentEvent.actionName, 1)
+T.eq("F201 SF G7 Treatment callback remains live", hits.onTreatmentInput, 1)
+
+-- GROUP H: keys reach the owner; retire makes targets inert and restores nothing
 local ev = b:first("VEHICLE", "SF_RATE_UP")
 ev.callback(ev.targetObject, ev.actionName, 1)
-T.eq("F201 SF G1 cab key reaches the owner", hits.onSprayerRateUpInput, 1)
+T.eq("F201 SF H1 cab key reaches the owner", hits.onSprayerRateUpInput, 1)
 SoilContextInput.retire(record)
 ev.callback(ev.targetObject, ev.actionName, 1)
-T.eq("F201 SF G2 retired target forwards nothing", hits.onSprayerRateUpInput, 1)
-T.eq("F201 SF G3 PLAYER wrapper not restored", PlayerInputComponent.registerActionEvents, wPlayer)
-T.eq("F201 SF G4 VEHICLE wrapper not restored", InputBinding.endActionEventsModification, wVehicle)
+T.eq("F201 SF H2 retired target forwards nothing", hits.onSprayerRateUpInput, 1)
+T.eq("F201 SF H3 binding-change listener retired", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 1)
+local scoutCount = b:count("PLAYER", "SF_SCOUT")
+g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
+T.eq("F201 SF H4 retired listener cannot recreate Scout", b:count("PLAYER", "SF_SCOUT"), scoutCount)
+T.eq("F201 SF H5 PLAYER wrapper not restored", PlayerInputComponent.registerActionEvents, wPlayer)
+T.eq("F201 SF H6 VEHICLE wrapper not restored", InputBinding.endActionEventsModification, wVehicle)

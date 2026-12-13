@@ -90,10 +90,58 @@ function M.record(home, key)
             inFlight       = false,  -- this participant's own injection is running
             targets        = {},     -- contextName -> forwarding target for the current owner
             memo           = {},     -- per-update-interval attempt admission
+            bindingMessageCenter = nil,
+            bindingMessageType = nil,
+            bindingMessageTarget = nil,
         }
         home[key] = r
     end
     return r
+end
+
+--- Reconcile PLAYER actions after the engine announces a control-binding change.
+--- A registration can be refused while another active action owns the same chord.
+--- Once the player resets or rebinds controls, this message is the engine's
+--- supported signal that the action bindings have changed. Clear this
+--- participant's per-update refusal memo first: the native PlayerInputComponent
+--- subscriber may already have called our wrapper in the same message dispatch.
+function M.installBindingChangeListener(record)
+    local center = g_messageCenter
+    local messageType = MessageType and MessageType.INPUT_BINDINGS_CHANGED
+    if center == nil or type(center.subscribe) ~= "function" or messageType == nil then return false end
+    if record.bindingMessageCenter == center and record.bindingMessageType == messageType
+        and record.bindingMessageTarget ~= nil then return true end
+
+    M.releaseBindingChangeListener(record)
+    local target = {}
+    target.onBindingsChanged = function()
+        if not M.canRegister(record) or not M.hasLocalOwner(nil) then return end
+        M.resetAdmission(record)
+        M.catchUpPlayer(record, record.playerSpecs)
+    end
+    local ok = pcall(center.subscribe, center, messageType, target.onBindingsChanged, target)
+    if not ok then
+        if type(center.unsubscribe) == "function" then
+            pcall(center.unsubscribe, center, messageType, target)
+        end
+        return false
+    end
+    record.bindingMessageCenter = center
+    record.bindingMessageType = messageType
+    record.bindingMessageTarget = target
+    return true
+end
+
+function M.releaseBindingChangeListener(record)
+    local center, messageType, target = record.bindingMessageCenter,
+        record.bindingMessageType, record.bindingMessageTarget
+    if center ~= nil and messageType ~= nil and target ~= nil
+        and type(center.unsubscribe) == "function" then
+        pcall(center.unsubscribe, center, messageType, target)
+    end
+    record.bindingMessageCenter = nil
+    record.bindingMessageType = nil
+    record.bindingMessageTarget = nil
 end
 
 --- Builds one forwarding target for a context. The callbacks are created once
@@ -160,6 +208,7 @@ end
 --- restore captured methods and opens no begin/end during teardown.
 function M.retire(record)
     record.active = false
+    M.releaseBindingChangeListener(record)
     for _, t in pairs(record.targets) do
         t.__f201Live = false
         t.__f201Owner = nil
