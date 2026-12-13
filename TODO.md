@@ -572,6 +572,18 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
+
+- [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
+- [x] Two existing tests changed their numbers, not their intent: `yield_test.lua` (25 % below the crop's own threshold) and `RSF-F219-handful_ph_grain_spec_test.lua` (fixture P 45, so the field has no other need).
+- [~] Owed: ship with the target-table change of #1196 in one release; rebase against #1200 (soybean and pea N) when one of the two merges.
+- [ ] Known gaps: the PDA farm averages keep the fixed levels; a client does not have `sownCrop`; the critical-field alert tests ownership with the local player's farm (existing).
+## Disease carry-over (#1210) (2026-12-06)
+
+- [x] `src/carry/HostStep.lua`: the host read, `_hostStep` (start at half living, end at a quarter, deferred by a cut since the last pass), the shared month clock, the worked share per tillage class (the hooks pass the class; the weeder adds nothing), save and load.
+- [x] `src/carry/DiseaseCarry.lua`: records, decay, burial, the inoculum term, naming, the level rule, the fungicide gate, the planner, the dialog line; `SoilConstants.DISEASE_CARRY`; eight keys in every language file.
+- [~] In game (owed where the PR says so): the TESTING row for this PR.
+- [ ] Open: CD-15 step 2 adopts the host step and the records (maintainer decision D2); the farmland pixel filter on the host read; a client sees only the largest scouted record in the planner.
 ## Soybean, pea and beans leave nitrogen (2026-12-04, #1203)
 - [x] `LEGUME_N_BALANCE`: net N factors, a credit of 1.5 per spring period (each day pays 1/daysPerPeriod of it), 4.5 in all, green bean weight 0.5. `legumeCreditHa` and `legumeCreditRate` saved in `soilData.xml` and the StateLedger table; `legumeCreditHa` synced.
 - [x] In game (single player, automated A/B): soybean and wheat strips with a real combine, a forced green bean harvest, alfalfa history, two springs.
