@@ -499,6 +499,31 @@ function SoilFullSyncEvent.new(settings, fieldData)
     return self
 end
 
+-- #1210: the disease carry summary on every field delivery, after the existing values
+-- (the pest carry values follow it): the largest effective inoculum record (points), its
+-- pathogen id ("" when not scouted) and its class ("R", "S" or "").
+function SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
+    streamWriteFloat32(streamId, field.diseaseCarry or 0)
+    streamWriteString(streamId, field.diseaseCarryId or "")
+    streamWriteString(streamId, field.diseaseCarryClass or "")
+end
+
+function SoilNetworkEvents_ReadDiseaseCarry(streamId)
+    local amount = streamReadFloat32(streamId)
+    local id = streamReadString(streamId)
+    local cls = streamReadString(streamId)
+    return amount, id, cls
+end
+
+--- Put a received summary on a client field, clamped; an unknown id reads as unscouted.
+function SoilNetworkEvents_ApplyDiseaseCarry(field, amount, id, cls)
+    if type(amount) ~= "number" or amount ~= amount then amount = 0 end
+    field.diseaseCarry = math.max(0, math.min(100, amount))
+    local defs = SoilConstants and SoilConstants.DISEASE_DEFS
+    field.diseaseCarryId = (type(id) == "string" and defs ~= nil and defs[id] ~= nil) and id or ""
+    field.diseaseCarryClass = (cls == "R" or cls == "S") and cls or ""
+end
+
 function SoilFullSyncEvent:readStream(streamId, connection)
     if not sfAppliesOnClient(connection) then self.refused = "WRONG_SIDE" return end
     self.settings = {}
@@ -536,6 +561,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
         local lastCrop2 = streamReadString(streamId)
         local lastCrop3 = streamReadString(streamId)
         local rotationBonusDaysLeft = streamReadInt32(streamId)
+        local legumeCreditHa = streamReadFloat32(streamId)
         local lastHarvest = streamReadInt32(streamId)
         local fertilizerApplied = streamReadFloat32(streamId)
         local weedPressure = streamReadFloat32(streamId)
@@ -575,6 +601,8 @@ function SoilFullSyncEvent:readStream(streamId, connection)
         -- CD-11 bands (consume unconditionally to keep the stream aligned)
         local resBands  = ResistanceBands.readStream(streamId)
         local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
+        -- #1210: the disease carry summary (after the existing values; pest carry follows).
+        local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
 
         -- Validate and sanitize field data
         local function validateNumber(value, min, max, default, name)
@@ -617,6 +645,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
                 lastCrop2 = lastCrop2,
                 lastCrop3 = lastCrop3,
                 rotationBonusDaysLeft = rotationBonusDaysLeft,
+                legumeCreditHa = math.max(0, legumeCreditHa or 0),
                 lastHarvest = lastHarvest,
                 fertilizerApplied = fertilizerApplied,
                 weedPressure = weedPressure,
@@ -650,6 +679,7 @@ function SoilFullSyncEvent:readStream(streamId, connection)
             end
             OrganicCertification.applyFieldOrganic(self.fieldData[fieldId], orgState, orgStart, orgCert, orgBreach)
             ResistanceBands.applyFieldBands(self.fieldData[fieldId], resBands)
+            SoilNetworkEvents_ApplyDiseaseCarry(self.fieldData[fieldId], dcAmount, dcId, dcClass)
         end
     end
 
@@ -695,6 +725,7 @@ function SoilFullSyncEvent:writeStream(streamId, connection)
         streamWriteString(streamId, field.lastCrop2 or "")
         streamWriteString(streamId, field.lastCrop3 or "")
         streamWriteInt32(streamId, field.rotationBonusDaysLeft or 0)
+        streamWriteFloat32(streamId, field.legumeCreditHa or 0)
         streamWriteInt32(streamId, field.lastHarvest or 0)
         streamWriteFloat32(streamId, field.fertilizerApplied or 0)
         streamWriteFloat32(streamId, field.weedPressure or 0)
@@ -737,6 +768,8 @@ function SoilFullSyncEvent:writeStream(streamId, connection)
         ResistanceBands.writeStream(streamId, field)
         -- CD-11: the durable scout bit rides after the bands on every field delivery.
         streamWriteBool(streamId, field.fieldEverScouted == true)
+        -- #1210: the disease carry summary (after the existing values; pest carry follows).
+        SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
     end
 end
 
@@ -862,6 +895,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         streamWriteString(streamId,  field.lastCrop2          or "")
         streamWriteString(streamId,  field.lastCrop3          or "")
         streamWriteInt32(streamId,   field.rotationBonusDaysLeft or 0)
+        streamWriteFloat32(streamId, field.legumeCreditHa     or 0)
         streamWriteInt32(streamId,   field.lastHarvest        or 0)
         streamWriteFloat32(streamId, field.fertilizerApplied  or 0)
         streamWriteFloat32(streamId, field.weedPressure       or 0)
@@ -932,6 +966,8 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         ResistanceBands.writeStream(streamId, field)
         -- CD-11: the durable scout bit rides after the bands on every field delivery.
         streamWriteBool(streamId, field.fieldEverScouted == true)
+        -- #1210: the disease carry summary (after the existing values; pest carry follows).
+        SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
         sfWriteSessionTail(streamId, field)
     end
 end
@@ -957,6 +993,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         local lastCrop2      = streamReadString(streamId)
         local lastCrop3      = streamReadString(streamId)
         local rotBonus       = streamReadInt32(streamId)
+        local legumeHa       = streamReadFloat32(streamId)
         local lastHarvest    = streamReadInt32(streamId)
         local fertApplied    = streamReadFloat32(streamId)
         local weedP          = streamReadFloat32(streamId)
@@ -1019,6 +1056,8 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         -- CD-11 bands (consume unconditionally to keep the stream aligned)
         local resBands  = ResistanceBands.readStream(streamId)
         local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
+        -- #1210: the disease carry summary (after the existing values; pest carry follows).
+        local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
         local sessionTail = sfReadSessionTail(streamId)
 
         if type(fieldId) == "number" and fieldId >= 0 then
@@ -1034,6 +1073,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
                 lastCrop2             = lastCrop2 ~= "" and lastCrop2 or nil,
                 lastCrop3             = lastCrop3 ~= "" and lastCrop3 or nil,
                 rotationBonusDaysLeft = math.max(0, rotBonus),
+                legumeCreditHa        = math.max(0, legumeHa or 0),
                 lastHarvest           = math.max(0, lastHarvest),
                 fertilizerApplied     = math.max(0, fertApplied),
                 weedPressure          = math.max(0, math.min(100, weedP)),
@@ -1060,6 +1100,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
             }
             OrganicCertification.applyFieldOrganic(self.batchFields[fieldId], orgState, orgStart, orgCert, orgBreach)
             ResistanceBands.applyFieldBands(self.batchFields[fieldId], resBands)
+            SoilNetworkEvents_ApplyDiseaseCarry(self.batchFields[fieldId], dcAmount, dcId, dcClass)
             for k, v in pairs(sessionTail) do self.batchFields[fieldId][k] = v end
         end
     end
@@ -1196,6 +1237,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local lastCrop2 = streamReadString(streamId)
     local lastCrop3 = streamReadString(streamId)
     local rotationBonusDaysLeft = streamReadInt32(streamId)
+    local legumeCreditHa = streamReadFloat32(streamId)
     local lastHarvest = streamReadInt32(streamId)
     local fertilizerApplied = streamReadFloat32(streamId)
     local weedPressure = streamReadFloat32(streamId)
@@ -1258,6 +1300,8 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local orgBreach = streamReadInt32(streamId)
     local resBands  = ResistanceBands.readStream(streamId)
     local everScouted = streamReadBool(streamId)   -- CD-11 durable scout bit, right after the bands
+    -- #1210: the disease carry summary (after the existing values; pest carry follows).
+    local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
     local sessionTail = sfReadSessionTail(streamId)
 
     -- Clamp all values to valid ranges
@@ -1278,6 +1322,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
         lastCrop2 = lastCrop2,
         lastCrop3 = lastCrop3,
         rotationBonusDaysLeft = math.max(0, rotationBonusDaysLeft),
+        legumeCreditHa = math.max(0, legumeCreditHa or 0),
         lastHarvest = math.max(0, lastHarvest),
         fertilizerApplied = math.max(0, fertilizerApplied),
         weedPressure = math.max(0, math.min(100, weedPressure)),
@@ -1317,6 +1362,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     -- Attach the synced organic state so run()'s field replace carries it.
     OrganicCertification.applyFieldOrganic(self.field, orgState, orgStart, orgCert, orgBreach)
     ResistanceBands.applyFieldBands(self.field, resBands)
+    SoilNetworkEvents_ApplyDiseaseCarry(self.field, dcAmount, dcId, dcClass)
     for k, v in pairs(sessionTail) do self.field[k] = v end
 
     self:run(connection)
@@ -1336,6 +1382,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     streamWriteString(streamId, self.field.lastCrop2 or "")
     streamWriteString(streamId, self.field.lastCrop3 or "")
     streamWriteInt32(streamId, self.field.rotationBonusDaysLeft or 0)
+    streamWriteFloat32(streamId, self.field.legumeCreditHa or 0)
     streamWriteInt32(streamId, self.field.lastHarvest or 0)
     streamWriteFloat32(streamId, self.field.fertilizerApplied or 0)
     streamWriteFloat32(streamId, self.field.weedPressure or 0)
@@ -1389,6 +1436,8 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     ResistanceBands.writeStream(streamId, self.field)
     -- CD-11: the durable scout bit rides after the bands (same order as the full/batch sync).
     streamWriteBool(streamId, self.field.fieldEverScouted == true)
+    -- #1210: the disease carry summary (same order as the full/batch sync).
+    SoilNetworkEvents_WriteDiseaseCarry(streamId, self.field)
     sfWriteSessionTail(streamId, self.field)
 end
 

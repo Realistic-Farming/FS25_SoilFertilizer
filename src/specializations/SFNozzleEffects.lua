@@ -664,7 +664,11 @@ function SFNozzleEffects.isApplying(vehicle)
         local ss = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
         if ss ~= nil and type(ss.getApplicationTargetResult) == "function" then
             local r = ss:getApplicationTargetResult(vehicle)
-            if r ~= nil and r.active == true and (tonumber(r.plannedLitres) or 0) <= 0 then return false end
+            -- a held cycle (between two pixel rows) plans nothing and still sprays
+            if r ~= nil and r.active == true and (tonumber(r.plannedLitres) or 0) <= 0
+                and not (TargetNutrientCore ~= nil and TargetNutrientCore.isHold(r)) then
+                return false
+            end
         end
     end
     return true
