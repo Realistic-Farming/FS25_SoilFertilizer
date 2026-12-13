@@ -32,7 +32,7 @@
 --       standing crop, stubble, a withered crop, bare ground and a just-sown field
 --   R   each advice screen: an N row or a short nutrient for potato at N 55
 --
---!load: tools/test/lua/SF-1196-world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/ZoneYield.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/settings/SoilSettingsGUI.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilFieldDetailDialog.lua
+--!load: tools/test/lua/SF-1196-world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/ZoneYield.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/settings/SoilSettingsGUI.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilFieldDetailDialog.lua
 --!text: src/ui/SoilPDAScreen.lua, src/ui/SoilMapOverlay.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilHUD.lua, src/ui/RfPdaSoilPanel.lua
 
 SoilLogger.info = function() end
