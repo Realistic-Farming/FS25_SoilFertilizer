@@ -623,11 +623,65 @@ function SoilFertilitySystem:_yieldModifierFromNutrients(field, cropName, nVal, 
     return modifier
 end
 
+--- [#1196] The crop's row of CROP_NUTRIENT_TARGETS for the yield rule: its own row,
+--- else its SF73_CROP_ALIASES row (PEA reads peas, GREENBEAN beans), else `default`.
+---@param cropName string|nil  Fruit name, any letter case
+---@return table entry, string key
+function SoilFertilitySystem.cropTargetRow(cropName)
+    local targets = SoilConstants.CROP_NUTRIENT_TARGETS
+    local crop = type(cropName) == "string" and string.lower(cropName) or ""
+    -- a row counts only with a numeric opt for N, P and K (as TargetNutrientCore.resolveCropKey)
+    local function full(e)
+        return type(e) == "table" and type(e.N) == "table" and type(e.N.opt) == "number"
+            and type(e.P) == "table" and type(e.P.opt) == "number"
+            and type(e.K) == "table" and type(e.K.opt) == "number"
+    end
+    if crop ~= "" and full(targets[crop]) then return targets[crop], crop end
+    local alias = SoilConstants.SF73_CROP_ALIASES and SoilConstants.SF73_CROP_ALIASES[crop]
+    if alias ~= nil and full(targets[alias]) then return targets[alias], alias end
+    return targets.default, "default"
+end
+
+--- [#1196] Where the nutrient yield loss starts for a crop: the lower edge of the window
+--- AUTO fills into for a crop with its own row (TargetNutrientCore.window: the row's opt
+--- less two map steps, a step being (max - min) / 254 of the carrier layer, about 0.8
+--- points on 0-100). A crop with no row reads the default row the same way. Ground at
+--- or above it loses no yield to that nutrient. The step comes from the static layer
+--- definitions, so it does not need the value maps to be loaded. With no crop name
+--- (an unknown read) every nutrient keeps OPTIMAL_THRESHOLD.
+---@param cropName string|nil
+---@return table thresholds { N, P, K }, string|nil key  The row used; nil with no crop name
+function SoilFertilitySystem.yieldThresholds(cropName)
+    local ys = SoilConstants.YIELD_SENSITIVITY
+    if type(cropName) ~= "string" or cropName == "" then
+        local t = ys.OPTIMAL_THRESHOLD
+        return { N = t, P = t, K = t }, nil
+    end
+    local entry, key = SoilFertilitySystem.cropTargetRow(cropName)
+    -- The carrier steps come from static layer definitions: read once. (A table field, not a
+    -- file-level local: this file is close to Lua's 200-local limit per chunk.)
+    local steps = SoilFertilitySystem._carrierSteps
+    if steps == nil then
+        local C = TargetNutrientCore
+        local bounds = TargetApplication and TargetApplication.carrierBounds and TargetApplication.carrierBounds() or {}
+        steps = {}
+        for _, n in ipairs({ "N", "P", "K" }) do
+            local b = bounds[n]
+            steps[n] = (C and b) and C.carrierStep(b.min, b.max) or (100 / 254)
+        end
+        SoilFertilitySystem._carrierSteps = steps
+    end
+    return { N = entry.N.opt - 2 * steps.N, P = entry.P.opt - 2 * steps.P, K = entry.K.opt - 2 * steps.K }, key
+end
+
 --- The N/P/K share of the yield cut, the one place it is computed: the harvest
 --- (through _yieldModifierFromNutrients, so also ZoneYield's capture and the
---- monitor forecast), the swath mower path and the console forecast all call it.
---- Each nutrient's deficit below OPTIMAL_THRESHOLD is a fraction of it; the
---- average of the three, times the crop tier's scale, capped at MAX_PENALTY.
+--- monitor forecast) and the console forecast call it.
+--- [#1196] Each nutrient's deficit below the crop's own threshold (yieldThresholds:
+--- the lower edge of the AUTO window) is a fraction of that threshold; the average of
+--- the three, times the crop tier's scale, capped at MAX_PENALTY. The tier is the
+--- crop's own CROP_TIERS entry, else the entry of the row it reads, else DEFAULT_TIER.
+--- A tierOverride is the forage path's (the swath mower): it keeps OPTIMAL_THRESHOLD.
 --- [#1192] For soybean and pea (NExempt) the N deficit counts as 0 and the average
 --- stays over three nutrients, so low P and K cost these crops what they cost any
 --- other crop of the same tier.
@@ -642,17 +696,17 @@ function SoilFertilitySystem:_nutrientPenalty(cropName, nVal, pVal, kVal, tierOv
     local ys = SoilConstants.YIELD_SENSITIVITY
     if not ys then return 0, nil end
     local crop     = type(cropName) == "string" and string.lower(cropName) or ""
-    local tier     = tierOverride or ys.CROP_TIERS[crop] or ys.DEFAULT_TIER
+    local th, key  = SoilFertilitySystem.yieldThresholds(tierOverride == nil and crop or nil)
+    local tier     = tierOverride or ys.CROP_TIERS[crop] or (key and ys.CROP_TIERS[key]) or ys.DEFAULT_TIER
     local tierData = ys.TIERS[tier]
     if not tierData then return 0, tier end
-    local thresh   = ys.OPTIMAL_THRESHOLD
 
     local nDef = 0
     if not (NExempt and NExempt.isExemptCropName(crop)) then
-        nDef = math.max(0, thresh - (nVal or 0)) / thresh
+        nDef = math.max(0, th.N - (nVal or 0)) / th.N
     end
-    local pDef = math.max(0, thresh - (pVal or 0)) / thresh
-    local kDef = math.max(0, thresh - (kVal or 0)) / thresh
+    local pDef = math.max(0, th.P - (pVal or 0)) / th.P
+    local kDef = math.max(0, th.K - (kVal or 0)) / th.K
 
     local avgDef = (nDef + pDef + kDef) / 3
     return math.min(ys.MAX_PENALTY, avgDef * tierData.scale), tier
@@ -743,6 +797,7 @@ function SoilFertilitySystem:computeMowerYieldModifier(fieldId, fruitTypeIndex, 
         end
     end
     if tierOverride == nil or (ys.TIERS and ys.TIERS[tierOverride]) then
+        -- [#1196] the shared helper; a tier override keeps OPTIMAL_THRESHOLD (50) here
         local penalty = self:_nutrientPenalty(cropName, field.nitrogen, field.phosphorus,
             field.potassium, tierOverride)
         modifier = modifier * (1.0 - penalty)
@@ -832,6 +887,13 @@ end
 function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
     if next(self.harvestListeners) == nil then return end
     local field = self.fieldData[fieldId]
+    -- #1210: a harvest paused across a host end (the pressure is 0 after it) still reports
+    -- the crop's disease, from the snapshot the host end wrote, for the same fruit.
+    local snap = nil
+    if field and (field.diseasePressure or 0) <= 0 and field.hsFruit ~= nil and g_fruitTypeManager then
+        local desc = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
+        if desc and desc.name and string.lower(desc.name) == field.hsFruit then snap = field end
+    end
     local payload = {
         fieldId              = fieldId,
         fruitTypeIndex       = fruitTypeIndex,
@@ -841,9 +903,9 @@ function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
         -- (named pathogen id) are the meaningful inputs for a contamination/mycotoxin
         -- model; activeDiseaseSeverity is a yield-penalty tier multiplier, included for
         -- completeness. All read-only snapshots of the field's state this frame.
-        diseasePressure      = field and field.diseasePressure or 0,
-        activeDisease        = field and field.activeDisease or nil,
-        activeDiseaseSeverity = field and field.activeDiseaseSeverity or 1.0,
+        diseasePressure      = snap and snap.hsPressure or (field and field.diseasePressure or 0),
+        activeDisease        = snap and snap.hsDisease or (field and field.activeDisease or nil),
+        activeDiseaseSeverity = snap and (snap.hsSeverity or 1.0) or (field and field.activeDiseaseSeverity or 1.0),
     }
     for name, fn in pairs(self.harvestListeners) do
         local ok, err = pcall(fn, payload)
@@ -854,6 +916,24 @@ function SoilFertilitySystem:_emitHarvest(fieldId, fruitTypeIndex, liters, area)
 end
 
 function SoilFertilitySystem:onHarvest(fieldId, fruitTypeIndex, liters, strawRatio, area)
+    -- #1210: a combine cut the field since the last daily pass, so the host step defers a
+    -- host end. onHarvest runs once per frame of cutting (2,970 calls for one 0.96 ha
+    -- helper harvest), so this is a flag, set the same way on every call.
+    do
+        local cutField = self.fieldData[fieldId]
+        if cutField then
+            cutField.cutSincePass = true
+            -- A cut of the host crop itself: a sowing after it is a new crop (a new host,
+            -- and it keeps sownAfterEnd). A cut of another fruit on the farmland is not.
+            if cutField.hostLive == true and cutField.hostCrop ~= nil and g_fruitTypeManager then
+                local cutDesc = g_fruitTypeManager:getFruitTypeByIndex(fruitTypeIndex)
+                if cutDesc and cutDesc.name and string.lower(cutDesc.name) == cutField.hostCrop then
+                    cutField.cutThisHost = true
+                end
+            end
+        end
+    end
+
     -- Harvest-time state resets: pest population disperses when crop is cleared.
     -- onHarvest runs once per frame of cutting, so the reset is applied at the first
     -- cut of a crop cycle only: pestHarvestResetDone is set here and cleared in
@@ -1280,6 +1360,14 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
             field.sownCrop = seedDesc.name
         end
     end
+    -- #1210: a crop was sown since the last host end (the host step clears it at the next
+    -- host end). The fungicide gate lets this crop be sprayed before the host read sees it.
+    -- Only a fruit the host read counts (a crop or a perennial forage): a cover crop such
+    -- as oilseed radish is never a host, so it opens no gate.
+    if seedsFruitType and g_fruitTypeManager and self:_hostCanBe(seedsFruitType) then
+        field.sownAfterEnd = true
+        if field.cutThisHost then field.sownAfterCut = true end
+    end
 
     -- #738 no-till OM: a crop drilled into UNTILLED residue (no plough/cultivator/strip
     -- pass since the last harvest) is a no-till crop and accrues the daily OM credit while
@@ -1509,11 +1597,19 @@ end
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
 ---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
-function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass, residueHa)
+---@param toolClass string|nil The worked-share class of the tool (#1210)
+function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass, residueHa, toolClass)
     if not fieldId or fieldId <= 0 then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the worked share of this tool class, before the per-day area cap below (a
+    -- plough tool by default; the hooks pass "plough" or "subsoiler").
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass or "plough", (area or 0) / fa)
+    end
 
     -- Tillage destroys the spray application context - reset pass % so the next
     -- spraying run is not overlap-suppressed by stale coverage. Combo implements
@@ -1628,13 +1724,8 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         changed = true
     end
 
-    -- Plowing benefit 5: Reduce disease pressure (independent of plowingBonus)
-    if self.settings.diseasePressure and SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION and (field.diseasePressure or 0) > 0 then
-        local before = field.diseasePressure
-        local reduction = SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION * factor
-        field.diseasePressure = math.max(0, before - reduction)
-        changed = true
-    end
+    -- #1210: no flat disease reduction. Ploughing buries the residue-borne inoculum
+    -- through the worked share (_tillShare above, src/carry/DiseaseCarry.lua).
 
     -- Plowing benefit 6: the per-cell pressure reductions on the coarse zone grid, at the
     -- plough position, sized on the area this tick changed (under the day cap above).
@@ -1661,9 +1752,6 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
         if self.settings.pestPressure and SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION then
             cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION * cellFactor)
         end
-        if self.settings.diseasePressure and SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION then
-            cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION * cellFactor)
-        end
     end
 
     -- Plowing benefit 7 (#674): green-manure incorporation - plowing in a STANDING or
@@ -1681,18 +1769,28 @@ function SoilFertilitySystem:onPlowing(fieldId, area, isAlsoSprayer, cropBiomass
 end
 
 --- Called when a shallow cultivator passes over a field.
---- Partially reduces weed, pest, and disease pressure.
+--- Partially reduces weed and pest pressure; burial of disease residue goes through the
+--- worked share of its tool class (#1210).
 ---@param fieldId number
 ---@param area number Area processed in hectares (e.g. from lastStatsArea)
 ---@param isAlsoSprayer boolean|nil True if the implement also sprays (combo tools) - skip coverage reset
 ---@param cropBiomass number|nil Crop biomass factor 0..1 if a standing/dead crop was incorporated (#674)
 ---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
-function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass, residueHa)
+---@param toolClass string|nil The worked-share class of the tool (#1210)
+function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBiomass, residueHa, toolClass)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.CULTIVATION then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the worked share of this tool class ("chisel", "disc", "subsoiler"; the
+    -- weeder passes "weeder" and a call with no class adds nothing), before the per-day
+    -- area cap below.
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass, (area or 0) / fa)
+    end
 
     -- Tillage destroys the spray application context - reset pass % (see onPlowing).
     if not isAlsoSprayer then
@@ -1752,12 +1850,7 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         changed = true
     end
 
-    if self.settings.diseasePressure and c.DISEASE_PRESSURE_REDUCTION and (field.diseasePressure or 0) > 0 then
-        local before = field.diseasePressure
-        local reduction = c.DISEASE_PRESSURE_REDUCTION * factor
-        field.diseasePressure = math.max(0, before - reduction)
-        changed = true
-    end
+    -- #1210: no flat disease reduction (burial through the worked share, as onPlowing).
 
     -- #738: cultivator oxidation (topsoil mixing aerates humus), on the changed area
     -- under the day cap. Gated by the residueIncorporation setting, as before #1211 (with
@@ -1790,9 +1883,6 @@ function SoilFertilitySystem:onCultivation(fieldId, area, isAlsoSprayer, cropBio
         end
         if self.settings.pestPressure and c.PEST_PRESSURE_REDUCTION then
             cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - c.PEST_PRESSURE_REDUCTION * cellFactor)
-        end
-        if self.settings.diseasePressure and c.DISEASE_PRESSURE_REDUCTION then
-            cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - c.DISEASE_PRESSURE_REDUCTION * cellFactor)
         end
     end
 
@@ -1867,12 +1957,19 @@ end
 ---@param fieldId number
 ---@param area number Area processed in hectares
 ---@param residueHa number|nil Harvest residue area the pass worked this tick, in ha (#1211)
-function SoilFertilitySystem:onStripTill(fieldId, area, residueHa)
+---@param toolClass string|nil The worked-share class of the tool (#1210)
+function SoilFertilitySystem:onStripTill(fieldId, area, residueHa, toolClass)
     if not fieldId or fieldId <= 0 then return end
     if not SoilConstants.STRIP_TILL then return end
 
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+
+    -- #1210: the strip-till worked share (onStripTill has no caller today).
+    do
+        local fa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
+        self:_tillShare(field, toolClass or "strip", (area or 0) / fa)
+    end
 
     local areaHa = area or 0.001
     local fieldAreaHa = field.fieldArea and field.fieldArea > 0 and field.fieldArea or 1.0
@@ -1900,12 +1997,7 @@ function SoilFertilitySystem:onStripTill(fieldId, area, residueHa)
         changed = true
     end
 
-    -- Minimal disease benefit - residue stays on surface between strips
-    if self.settings.diseasePressure and (field.diseasePressure or 0) > 0 then
-        local before = field.diseasePressure
-        field.diseasePressure = math.max(0, before - st.DISEASE_PRESSURE_REDUCTION * factor)
-        changed = true
-    end
+    -- #1210: no flat disease reduction (burial through the worked share, as onPlowing).
 
     -- #1211: the residue credit, for the residue area the caller counted (none uncounted).
     if self:_applyResidueCredit(fieldId, field, residueHa) then changed = true end
@@ -1938,9 +2030,6 @@ function SoilFertilitySystem:onStripTill(fieldId, area, residueHa)
             end
             if self.settings.pestPressure then
                 cell.pestPressure = math.max(0, (cell.pestPressure or field.pestPressure or 0) - st.PEST_PRESSURE_REDUCTION * cellFactor)
-            end
-            if self.settings.diseasePressure then
-                cell.diseasePressure = math.max(0, (cell.diseasePressure or field.diseasePressure or 0) - st.DISEASE_PRESSURE_REDUCTION * cellFactor)
             end
             -- REFINED: mirror the tilled strip onto the per-pixel pressure maps
             if self:vmAvailable() then
@@ -2223,6 +2312,8 @@ function SoilFertilitySystem:onFungicideApplied(fieldId, effectiveness)
 
     local field = self:getOrCreateField(fieldId, false)
     if not field then return end
+    -- #1210: no crop, nothing to protect. A fungicide does not clean the inoculum.
+    if not self:_diseaseHostAllowsTreatment(field) then return end
 
     -- Throttle: once per field per in-game day (see onHerbicideApplied for rationale)
     local today = (g_currentMission and g_currentMission.environment and
@@ -2489,11 +2580,24 @@ function SoilFertilitySystem:_updateActiveDisease(fieldId, field, season, isRain
             end
         end
 
+        -- #1210 rule 6: a record that infects the host names the onset.
+        if field.hostLive == true then
+            local carried = self:_diseaseCarryName(field, field.hostCrop)
+            if carried then
+                field.activeDisease = carried
+                field.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(carried)
+                field.diseaseDiscovered = false
+                return
+            end
+        end
+
         local _, isCool = self:_diseaseClimateNow(season)
         local seed = fieldId * 1000 + (currentDay or 0)
         -- The crop in the ground, not last year's harvest. getFieldInfo uses the same fallback
-        -- when it detects no live crop.
-        local picked = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isRaining, isCool, seed)
+        -- when it detects no live crop. #1210: the host from the ground read comes first
+        -- (sownCrop is nil on every map-planted field of a new career).
+        local hostCrop = field.hostLive == true and field.hostCrop or nil
+        local picked = SoilDiseaseSystem.selectDisease(hostCrop or field.sownCrop or field.lastCrop, season, isRaining, isCool, seed)
         if picked then
             field.activeDisease = picked
             field.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(picked)
@@ -2526,7 +2630,8 @@ function SoilFertilitySystem:getScoutReport(fieldId)
             fieldId = fieldId,
             enabled = true,
             discovered = false,
-            crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
+            inoculumLine = self:diseaseCarryLine(field),   -- #1210
+            crop = (field.hostLive == true and field.hostCrop) or field.sownCrop or field.lastCrop,  -- the same crop as the disease pick (#1210: the host first)
             fungicideActive = (field.fungicideDaysLeft or 0) > 0,
             fungicideDaysLeft = field.fungicideDaysLeft or 0,
         }
@@ -2550,7 +2655,8 @@ function SoilFertilitySystem:getScoutReport(fieldId)
         fungicideActive = (field.fungicideDaysLeft or 0) > 0,
         fungicideDaysLeft = field.fungicideDaysLeft or 0,
         diseaseId = field.activeDisease,
-        crop = field.sownCrop or field.lastCrop,  -- the same crop as the disease pick
+        crop = (field.hostLive == true and field.hostCrop) or field.sownCrop or field.lastCrop,  -- the same crop as the disease pick (#1210: the host first)
+        inoculumLine = self:diseaseCarryLine(field),   -- #1210: nil when no record waits
     }
 
     if field.activeDisease then
@@ -2730,6 +2836,12 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
         end
     end
 
+    -- #1210: no crop on the field: refused before any change or charge. A fungicide
+    -- protects a crop; it does not reduce the inoculum on residue or in the soil.
+    if not self:_diseaseHostAllowsTreatment(field) then
+        return false, "sf_treat_no_host", {}
+    end
+
     local diseaseId = field.activeDisease
     local pressure = field.diseasePressure or 0
     local isWet = select(1, self:_diseaseClimateNow(nil))
@@ -2740,7 +2852,7 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
     if not effDiseaseId then
         local season = self:_currentSeason()
         local _, isCool = self:_diseaseClimateNow(season)
-        effDiseaseId = SoilDiseaseSystem.selectDisease(field.sownCrop or field.lastCrop, season, isWet, isCool,
+        effDiseaseId = SoilDiseaseSystem.selectDisease((field.hostLive == true and field.hostCrop) or field.sownCrop or field.lastCrop, season, isWet, isCool,
             fieldId * 1000 + (self:_currentDay() or 0))
     end
 
@@ -3088,6 +3200,11 @@ function SoilFertilitySystem:update(dt)
     -- #1037: one slice of the whole-field weed read (server only).
     self:_weedReadTick()
 
+    -- #1210: the host read (src/carry/HostStep.lua). After load every active field gets
+    -- a read; then one step of the queued reads a frame (server only).
+    self:_queueLoadHostReads()
+    self:_hostReadTick()
+
     -- =========================================================
     -- PHASE 4: Batched daily field processing
     -- =========================================================
@@ -3119,8 +3236,9 @@ function SoilFertilitySystem:update(dt)
             local cursor    = self._dailyBatchCursor
 
             while processed < self.DAILY_BATCH_SIZE and cursor < n do
-                -- #1037: a field waits while its whole-field weed read for today runs
-                if self:_weedReadPending(list[cursor + 1]) then break end
+                -- #1037: a field waits while its whole-field weed read for today runs.
+                -- #1210: and while its host read runs (never an older host read).
+                if self:_weedReadPending(list[cursor + 1]) or self:_hostReadPending(list[cursor + 1]) then break end
                 cursor = cursor + 1
                 local fid = list[cursor]
                 local fd  = self.fieldData[fid]
@@ -4247,16 +4365,22 @@ function SoilFertilitySystem:_vmShownDiseasePressure(field)
     return field.diseasePressure or 0
 end
 
---- Cheap field-average urgency (mirrors getFieldUrgency without the full
---- getFieldInfo status computation - used for per-frame display mirroring).
+--- Field-average urgency (mirrors getFieldUrgency without the full getFieldInfo
+--- status computation - used for the display mirroring, a few fields per tick).
+--- [#1196] With `fieldId`, each N/P/K deficit is against the field's need level
+--- (nutrientNeedLevels: the standing crop's yield threshold), as getFieldUrgency; a
+--- call without an id, or a nil level, keeps 50. With an id it reads the field centre
+--- (_readLiveCrop), so it is no longer a pure function of the record.
 --- [#1192] With `fieldId`, no N deficit while soybean or pea stands there (the same
 --- field read getFieldInfo makes); a call without an id keeps the N term.
 function SoilFertilitySystem:_vmComputeUrgency(field, fieldId)
     local thresh = (SoilConstants.YIELD_SENSITIVITY and SoilConstants.YIELD_SENSITIVITY.OPTIMAL_THRESHOLD) or 70
+    local lv = fieldId ~= nil and self:nutrientNeedLevels(fieldId, field) or {}
     local nExempt = fieldId ~= nil and self:isNitrogenExemptNow(fieldId)
-    local nDef = nExempt and 0 or (math.max(0, thresh - (field.nitrogen or 0)) / thresh)
-    local pDef = math.max(0, thresh - (field.phosphorus or 0)) / thresh
-    local kDef = math.max(0, thresh - (field.potassium  or 0)) / thresh
+    local function def(v, level) level = level or thresh; return math.max(0, level - (v or 0)) / level end
+    local nDef = nExempt and 0 or def(field.nitrogen, lv.N)
+    local pDef = def(field.phosphorus, lv.P)
+    local kDef = def(field.potassium, lv.K)
     local phOpt = 6.5
     local phMin = (SoilConstants.NUTRIENT_LIMITS and SoilConstants.NUTRIENT_LIMITS.PH_MIN) or 5.0
     local phDef = math.max(0, phOpt - (field.pH or phOpt)) / (phOpt - phMin)
@@ -4267,7 +4391,7 @@ function SoilFertilitySystem:_vmComputeUrgency(field, fieldId)
 end
 
 --- Current semantic values of the five display layers for a field.
----@param fieldId number|nil  #1192: the urgency needs it to drop N on a standing soybean or pea
+---@param fieldId number|nil  #1196 and #1192: the urgency needs it to read the standing crop
 function SoilFertilitySystem:_vmDisplayValues(field, fieldId)
     return {
         weedPressure    = field.weedPressure    or 0,
@@ -5064,6 +5188,8 @@ function SoilFertilitySystem:_drainDailyBatchSync()
     local n          = #list
     local cursor     = self._dailyBatchCursor or 0
     local repeatDays = self._dailyBatchRepeat or 1
+    -- #1210: no point-grid host reads in this one-frame drain (see _livingHostAt).
+    self._hostNoGrid = true
     while cursor < n do
         cursor = cursor + 1
         local fid = list[cursor]
@@ -5079,6 +5205,7 @@ function SoilFertilitySystem:_drainDailyBatchSync()
             end
         end
     end
+    self._hostNoGrid = nil
     self._dailyBatchCursor   = n
     self._pendingDailyUpdate = false
     self.lastSeason          = self._dailyBatchSeason
@@ -5090,6 +5217,7 @@ end
 -- drain it across multiple frames via the update(dt) batch loop.
 function SoilFertilitySystem:updateDailySoil(elapsedDays)
     if not self.settings.enabled or not self.settings.nutrientCycles then return end
+    self._hostNoGrid = nil   -- #1210: a drain that raised cannot leave the grid off
 
     local currentDay = (g_currentMission and g_currentMission.environment and
                         g_currentMission.environment.currentDay) or 0
@@ -5128,6 +5256,10 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
 
     -- #1037: today's whole-field weed reads, one per cropped field, taken before its pass.
     self:_queueDailyWeedReads()
+
+    -- #1210: today's host reads. The batch waits on a field while its read runs, and the
+    -- pass uses only the read taken for this day.
+    self:_queueDailyHostReads()
 
     -- [SF-23] SPATIAL NUTRIENTS: refresh the cached moisture bands once per day,
     -- before the per-field batch runs, so the leach path reads settled water.
@@ -5627,6 +5759,26 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
         return
     end
 
+    -- ── Host step (#1210, src/carry/HostStep.lua) ───────────────────────────
+    -- After the FieldSentry gate and the meadow return, outside the pest and disease
+    -- setting gates, so a setting that is off loses no months and no host change. First
+    -- the shared month clock of the carry records (field._carryMonths), then the host
+    -- step: hostEvent = { ended, started, pendingEnd } for the pest and disease blocks.
+    self:_carryElapsedMonths(field)
+    self:_diseaseCarryDecay(field)   -- #1210 rule 1: records decay first, outside the gate
+    -- The residue surface and the peak pressure of this crop, before a host start in this
+    -- same pass resets them (a crop change: the ended crop's record keeps both).
+    local tillSurfaceAtEnd = self:_tillSurface(field)
+    local hostPeakAtEnd = field.hostPeak
+    local hostEvent = self:_hostStep(fieldId, field)
+    -- #1210 rules 2 and 3, outside the disease setting gate (the records are field state,
+    -- like the decay): a host end turns the crop's peak pressure into an inoculum record and
+    -- clears the field; a host start clears the last crop's harvest snapshot.
+    if hostEvent.ended then
+        self:_diseaseHostEnd(fieldId, field, hostEvent.ended, currentDay, tillSurfaceAtEnd, hostPeakAtEnd)
+    end
+    if hostEvent.started then self:_diseaseHostStart(field) end
+
     -- ── SF-56: tillage-class decomposition multiplier ──────────────────────
     local fsField = self:_findFieldObject(fieldId)
     local tillMult = 1.0
@@ -5944,6 +6096,10 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
             field.fungicideDaysLeft = field.fungicideDaysLeft - 1
         end
 
+        -- #1210 rule 4 (src/carry/DiseaseCarry.lua): pressure on a field with no host
+        -- becomes a record (the console, the admin page, a setting turned on again).
+        self:_diseaseLevelRule(fieldId, field)
+
         local pressure = field.diseasePressure or 0
         -- #737 option D: two thresholds, not one. Past dryThreshold a dry day still
         -- grows disease, only damped (DRY_GROWTH_MULT). Outright decay waits for a
@@ -5954,9 +6110,15 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
         local droughtThreshold = dryThreshold * (dp.DROUGHT_THRESHOLD_MULT or 2.0)
         local dryDays          = field.dryDayCount or 0
 
-        if dryDays >= droughtThreshold then
+        -- #1210 rule 5: disease grows only under a stored living host, and not while a
+        -- combine cut defers the host end (the harvested field). With no host (or no read
+        -- yet) nothing grows and there is no rain bonus.
+        local growing = field.hostLive == true and not hostEvent.pendingEnd
+        if not growing then
+            -- no host: no growth
+        elseif dryDays >= droughtThreshold then
             field.diseasePressure = math.max(0, pressure - dp.DRY_DECAY_RATE * cm.dryDecayMult * timeFactor)
-        elseif (field.fungicideDaysLeft or 0) <= 0 then
+        else
             local baseRate
             if     pressure < dp.LOW    then baseRate = dp.GROWTH_RATE_LOW
             elseif pressure < dp.MEDIUM then baseRate = dp.GROWTH_RATE_MID
@@ -5973,24 +6135,38 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
                 end
             end
 
-            local cropMult = 1.0
-            if field.lastCrop then
-                cropMult = dp.CROP_SUSCEPTIBILITY[string.lower(field.lastCrop)] or 1.0
-            end
+            -- #1210: the crop in the ground (the host), not the last harvest.
+            local cropMult = dp.CROP_SUSCEPTIBILITY[field.hostCrop or ""] or 1.0
 
-            -- Named-disease layer modifiers: difficulty, soil health, crop rotation.
+            -- Named-disease layer modifiers: difficulty and soil health. #1210 (D3): the
+            -- crop rotation multiplier is gone; the inoculum records model rotation.
             local diff = SoilConstants.DISEASE_DIFFICULTY[self.settings.diseaseDifficulty or 2]
                 or SoilConstants.DISEASE_DIFFICULTY[2]
             local diffMult = diff.pressureMult or 1.0
             local soilMult = SoilDiseaseSystem.soilHealthMult(field)
-            local rotMult  = self.settings.cropRotation and SoilDiseaseSystem.rotationMult(field) or 1.0
 
             local rainBonus = isRaining and (dp.RAIN_BONUS * cm.rainBonusMult) or 0
             local tunDis = getTuningMult(self.settings, "tuningDiseaseGrowth", "ZERO_MULT")
             -- Damp growth once the dry threshold is passed but before a real drought.
             -- Applied to the base rate only: rainBonus is already zero on a dry day.
             local dryMult = (dryDays >= dryThreshold) and (dp.DRY_GROWTH_MULT or 0.40) or 1.0
-            field.diseasePressure = math.min(100, pressure + ((baseRate * cm.growthMult * seasonMult * cropMult * tunDis * diffMult * soilMult * rotMult * dryMult) + rainBonus) * timeFactor)
+            -- Fungicide protection stops this growth term only.
+            local growth = 0
+            if (field.fungicideDaysLeft or 0) <= 0 then
+                growth = (baseRate * cm.growthMult * seasonMult * cropMult * tunDis * diffMult * soilMult * dryMult) + rainBonus
+            end
+            -- #1210: the inoculum term. The largest effective record that infects the host
+            -- adds S points a month per point, with the season and the dry damping. A
+            -- fungicide does not stop it (the record is on the residue or in the soil).
+            local inoculum = self:_diseaseInoculum(field, field.hostCrop)
+            local inocTerm = SoilConstants.DISEASE_CARRY.S * inoculum * seasonMult * dryMult
+            field.diseasePressure = math.min(100, pressure + (growth + inocTerm) * timeFactor)
+        end
+
+        -- #1210: the record a host end makes is the peak under the host; no treatment
+        -- lowers it.
+        if field.hostLive == true then
+            field.hostPeak = math.max(field.hostPeak or 0, field.diseasePressure or 0)
         end
 
         -- Maintain the named active disease over the scalar pressure.
@@ -6923,7 +7099,8 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
     elseif entry.diseaseReduction then
         local targetRate = SoilConstants.SPRAYER_RATE.BASE_RATES[fillType.name] or SoilConstants.SPRAYER_RATE.BASE_RATES.FUNGICIDE
         local targetVol  = areaInHa * targetRate.value
-        if targetVol > 0 then
+        -- #1210: no crop, no fungicide effect (and no protection, _grantCropProtection).
+        if targetVol > 0 and self:_diseaseHostAllowsTreatment(field) then
             local baseRed = SoilConstants.DISEASE_PRESSURE.FUNGICIDE_PRESSURE_REDUCTION or 20
             local proposed = (liters / targetVol) * baseRed
             if not self.fungicideDailyApplied then self.fungicideDailyApplied = {} end
@@ -7383,6 +7560,7 @@ function SoilFertilitySystem:onFungicideAppliedIncremental(fieldId, reduction)
     if not self.settings.diseasePressure then return end
     local field = self:getOrCreateField(fieldId, false)
     if not field then return end
+    if not self:_diseaseHostAllowsTreatment(field) then return end   -- #1210: no crop
 
     local before = field.diseasePressure or 0
     field.diseasePressure = math.max(0, before - reduction)
@@ -7426,6 +7604,8 @@ local PROTECTION_KINDS = {
 function SoilFertilitySystem:_grantCropProtection(fieldId, field, kind)
     local k = PROTECTION_KINDS[kind]
     if not k or not field or not self.settings[k.setting] then return false end
+    -- #1210: no fungicide protection on a field with no crop.
+    if kind == "fungicide" and not self:_diseaseHostAllowsTreatment(field) then return false end
     local protThreshold = SoilConstants.COVERAGE and SoilConstants.COVERAGE.PROTECTION_THRESHOLD or 0.80
     if (field.sessionCoverageFraction or 0) < protThreshold then return false end
 
@@ -8135,6 +8315,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     if not self.settings.diseasePressure then return end
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
+    if not self:_diseaseHostAllowsTreatment(field) then return end   -- #1210: no crop
 
     -- Physical named fungicide (6-chemical kit): scale this generic pass by the chemical's
     -- control rate against the field's active disease (the catalog's per-disease matrix) and
@@ -8616,11 +8797,12 @@ end
 
 --- Read-only rotation foresight: "if the player plants candidateCropName next on this
 --- field, what rotation status and effects result?" A pure projection that writes no
---- soil state. It runs SoilFertilizer's OWN rotation + disease-rotation logic with the
---- candidate as the hypothetical most-recent crop and the field's current crop as the
---- previous. A soybean, pea or bean candidate earns the spring credit whatever it
---- follows, so it projects "Bonus" unless it is Fatigue. A field with no crop yet has
---- no projection.
+--- soil state. It runs SoilFertilizer's OWN rotation logic with the candidate as the
+--- hypothetical most-recent crop and the field's current crop as the previous, and the
+--- disease direction from the inoculum records (#1210), so the preview matches the
+--- outcome the player gets. A soybean, pea or bean candidate earns the spring credit
+--- whatever it follows, so it projects "Bonus" unless it is Fatigue. A field with no
+--- crop yet has no projection.
 ---@param fieldId number
 ---@param candidateCropName string raw/lowercase FS25 fruit-type name of the crop to preview
 ---@return table|nil { candidate, follows, status, fatigue, fatigueMultiplier, nitrogen, disease } or nil
@@ -8643,29 +8825,16 @@ function SoilFertilitySystem:projectRotation(fieldId, candidateCropName)
 
     local status = self:_rotationStatusFor(candidateCropName, currentCrop)
     local cr = SoilConstants.CROP_ROTATION
+
     -- The credit needs crop rotation on, the same rule as getFieldInfo.
     local rotationOn = not (self.settings and not self.settings.cropRotation)
     if status == "OK" and cr and rotationOn
        and self:_isCreditLegume(string.lower(candidateCropName)) then
         status = "Bonus"
     end
-    -- Disease-pressure direction, from SoilFertilizer's own disease-rotation multiplier on
-    -- the hypothetical post-plant history (candidate, currentCrop, previous). >1 raises
-    -- disease, <1 lowers it, 1.0 neutral. Guarded so it degrades gracefully if the disease
-    -- module is not present.
-    local disease = "neutral"
-    if SoilDiseaseSystem and SoilDiseaseSystem.rotationMult then
-        local mult = SoilDiseaseSystem.rotationMult({
-            lastCrop  = candidateCropName,
-            lastCrop2 = currentCrop,
-            lastCrop3 = info.lastCrop2,
-        })
-        if mult and mult > 1.001 then
-            disease = "up"
-        elseif mult and mult < 0.999 then
-            disease = "down"
-        end
-    end
+    -- #1210 rule 9: "up" when an inoculum record that infects the candidate waits on the
+    -- field, counting a record projected from the crop in the ground; else "neutral".
+    local disease = self:_diseaseProjectRotation(fieldId, candidateCropName, currentCrop)
 
     return {
         candidate         = candidateCropName,
@@ -8736,6 +8905,71 @@ function SoilFertilitySystem:_readLiveCrop(fieldId)
         g_fruitTypeManager:getFruitTypeByIndex(fieldState.fruitTypeIndex)
     local name = (fruitDesc and fruitDesc.name) or nil
     return fieldState.fruitTypeIndex, fieldState.growthState, name
+end
+
+--- [#1196] The crop that stands on a field, for the words that predict the yield cut:
+--- the live fruit at the field centre while its growth state is above 0 and it is not
+--- cut and not withered (the AUTO rule, TargetFootprint's `living`). With no live fruit
+--- there, the just-sown crop (sownCrop, cleared at harvest). A cut or withered fruit
+--- (stubble) is no crop, unless a new crop was drilled into it (see below): lastCrop is
+--- never used, so potato stubble does not ask for potato K.
+---@param fieldId number
+---@param field table|nil  The field record (for sownCrop)
+---@param live table|nil  { idx, state, name }: a _readLiveCrop the caller already made
+---@return string|nil cropName
+function SoilFertilitySystem:_standingCropName(fieldId, field, live)
+    local idx, state, name
+    if live ~= nil then idx, state, name = live.idx, live.state, live.name
+    else idx, state, name = self:_readLiveCrop(fieldId) end
+    if idx ~= nil then
+        local desc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(idx)
+        if desc == nil or type(state) ~= "number" or state <= 0 then
+            -- no living fruit there: as with no fruit at all, a just-sown crop stands
+            local sown0 = field and field.sownCrop
+            if type(sown0) == "string" and sown0 ~= "" then return sown0 end
+            return nil
+        end
+        local cut = type(desc.getIsCut) == "function" and desc:getIsCut(state)
+        local withered = type(desc.getIsWithered) == "function" and desc:getIsWithered(state)
+        if not cut and not withered then return name end
+        -- Stubble or a withered crop at the centre. A harvest clears sownCrop (#661), so
+        -- a sownCrop over stubble is a new sowing that has not reached the centre yet, of
+        -- any crop. Over a withered crop it is a new sowing only if it names another crop
+        -- (the dead crop keeps its own sownCrop).
+        local sown = field and field.sownCrop
+        if type(sown) == "string" and sown ~= ""
+            and (cut or string.lower(sown) ~= string.lower(name or "")) then
+            return sown
+        end
+        return nil
+    end
+    local sown = field and field.sownCrop
+    if type(sown) == "string" and sown ~= "" then return sown end
+    return nil
+end
+
+--- [#1196] The levels below which a nutrient is advised, for every word and screen
+--- that predicts the yield cut (status, needsFertilization, urgency, treatment rows).
+--- A standing arable crop: its yieldThresholds, the point where its yield loss starts.
+--- No crop: P and K against the default row's lower edge (what the #1185 pre-plant
+--- build aims at) and N nil. Grass and other NON_CROP_NAMES: all nil. A nil level
+--- means the reader keeps its own fixed rule for that nutrient.
+---@param fieldId number
+---@param field table|nil
+---@param live table|nil  { idx, state, name }, as for _standingCropName
+---@return table levels { N, P, K: number|nil; crop: string|nil; targets: the row the levels
+---        come from (the crop's, or default with no crop), for sizing advice; nil for grass }
+function SoilFertilitySystem:nutrientNeedLevels(fieldId, field, live)
+    local crop = self:_standingCropName(fieldId, field, live)
+    if crop ~= nil then
+        if SoilConstants.YIELD_SENSITIVITY.NON_CROP_NAMES[string.lower(crop)] then
+            return { crop = crop }
+        end
+        local th = SoilFertilitySystem.yieldThresholds(crop)
+        return { N = th.N, P = th.P, K = th.K, crop = crop, targets = SoilFertilitySystem.cropTargetRow(crop) }
+    end
+    local th = SoilFertilitySystem.yieldThresholds("default")
+    return { P = th.P, K = th.K, targets = SoilConstants.CROP_NUTRIENT_TARGETS.default }
 end
 
 --- [#1192] Is N not needed for this live crop: soybean or pea standing (NExempt.isStanding).
@@ -8847,12 +9081,20 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     local thresholds = SoilConstants.STATUS_THRESHOLDS
     local fertThresholds = SoilConstants.FERTILIZATION_THRESHOLDS
 
-    local function nutrientStatus(value, nutrient, ct, exempt)
+    local function nutrientStatus(value, nutrient, ct, level, exempt)
         local t = thresholds[nutrient]
         if not t then return "Unknown" end
         -- [#1192] N on a field where soybean or pea stands is not a need: "Good",
         -- so every reader of the status word follows with no new value to parse.
         if exempt then return "Good" end
+        -- [#1196] With a need level (nutrientNeedLevels): Good only at or above it, so a
+        -- nutrient that costs the standing crop yield is never shown Good. The Poor limit
+        -- is never above the level.
+        if level ~= nil then
+            if value < math.min(t.poor, level) then return "Poor" end
+            if value < level then return "Fair" end
+            return "Good"
+        end
         if value < t.poor then return "Poor" end
         -- When a crop is growing, treat its opt target as the Good threshold if lower
         -- than the global threshold - so reaching the crop's blue tick always shows Good.
@@ -8917,13 +9159,11 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         end
     end
 
-    -- Resolve per-crop nutrient targets (nil when no crop planted)
+    -- Resolve per-crop nutrient targets (nil when no crop planted). [#1196] Through the
+    -- yield rule's own row lookup, so PEA and GREENBEAN show the peas and beans rows.
     local cropTargets = nil
-    if cropName and cropName ~= "" then
-        local targets = SoilConstants.CROP_NUTRIENT_TARGETS
-        if targets then
-            cropTargets = targets[string.lower(cropName)] or targets.default
-        end
+    if cropName and cropName ~= "" and SoilConstants.CROP_NUTRIENT_TARGETS then
+        cropTargets = SoilFertilitySystem.cropTargetRow(cropName)
     end
     -- On stubble show the window AUTO builds to (the default P and K row), not the harvested
     -- crop's row. AUTO reads cut or withered ground as no crop (TargetFootprint.isLivingCrop,
@@ -8931,6 +9171,20 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     if onStubble and SoilConstants.SF73_BARE_BUILD then
         cropTargets = SoilConstants.SF73_BARE_BUILD.targets
     end
+
+    -- [#1196] The levels the words below judge against: the standing crop's yield
+    -- thresholds, or the bare-ground levels (nutrientNeedLevels). Same live read as above.
+    local needLevels = self:nutrientNeedLevels(fieldId, field,
+        { idx = liveFruitTypeIndex, state = liveGrowthState, name = liveFruitTypeIndex and cropName or nil })
+    -- A crop drilled into stubble stands before it reaches the centre: name it everywhere
+    -- (targets, forecast, lastCrop), not the stubble under it.
+    if needLevels.crop ~= nil and string.lower(needLevels.crop) ~= string.lower(cropName or "") then
+        cropName = needLevels.crop
+        cropTargets = needLevels.targets or SoilFertilitySystem.cropTargetRow(cropName)
+    end
+    -- The status words use crop targets only while a crop stands: on stubble cropTargets is
+    -- the bare-ground build row (#1227), which the words must not use (the HUD shows it).
+    local wordTargets = needLevels.crop and cropTargets or nil
 
     -- Grass/forage crops return weedFactor=0 from FS25's density map regardless
     -- of actual weed state, producing a false 100% reading. Zero out weedPressure
@@ -9032,9 +9286,11 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
 
     -- [SF-79] needsFertilization uses the same pH sample as its request. A known
     -- other deficiency stays true; otherwise unknown pH yields an unknown result.
-    local knownOtherNeed = (not nitrogenExempt and field.nitrogen < fertThresholds.nitrogen)
-        or field.phosphorus < fertThresholds.phosphorus
-        or field.potassium < fertThresholds.potassium
+    -- [#1196] Below a need level (nutrientNeedLevels) the nutrient is needed; a nil
+    -- level keeps the fixed FERTILIZATION_THRESHOLDS value.
+    local knownOtherNeed = (not nitrogenExempt and field.nitrogen < (needLevels.N or fertThresholds.nitrogen))
+        or field.phosphorus < (needLevels.P or fertThresholds.phosphorus)
+        or field.potassium < (needLevels.K or fertThresholds.potassium)
     local needsFert, needsFertKnown
     if ph ~= nil then
         needsFert = knownOtherNeed or (ph < fertThresholds.pH)
@@ -9051,14 +9307,19 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         simDisabledReason    = fsReason,
         simDisabledReasonKey = fsReasonKey,
         isMeadow             = fsMeadow,
-        nitrogen = { value = math.floor(n), status = nutrientStatus(n, "nitrogen", cropTargets, nitrogenExempt) },
+        -- [#1196] `exact`: the unrounded value, for comparisons with a need level (a
+        -- level is not a whole number: wheat P 39.21, and AUTO fills to 39.61).
+        nitrogen = { value = math.floor(n), exact = n, status = nutrientStatus(n, "nitrogen", wordTargets, needLevels.N, nitrogenExempt) },
         -- [#1192] true while soybean or pea stands at the field centre (growth state 2 to
         -- the last harvest-ready state): N is not a need, and the status, FERT flag and
         -- urgency above already say so. Always a boolean.
         nitrogenExempt = nitrogenExempt,
-        phosphorus = { value = math.floor(p), status = nutrientStatus(p, "phosphorus", cropTargets) },
-        potassium = { value = math.floor(k), status = nutrientStatus(k, "potassium", cropTargets) },
+        phosphorus = { value = math.floor(p), exact = p, status = nutrientStatus(p, "phosphorus", wordTargets, needLevels.P) },
+        potassium = { value = math.floor(k), exact = k, status = nutrientStatus(k, "potassium", wordTargets, needLevels.K) },
         cropTargets = cropTargets,
+        -- [#1196] { N, P, K, crop }: the levels below which each nutrient is advised
+        -- (nutrientNeedLevels). A nil level: the reader keeps its own fixed rule.
+        needLevels = needLevels,
         organicMatter = om,
         pH = ph,
         pHStatus = phStatus,
@@ -9081,6 +9342,11 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         fungicideActive = (field.fungicideDaysLeft or 0) > 0,
         activeDisease = field.activeDisease,  -- DISEASE_DEFS id of the named infection, or nil
         diseaseDiscovered = field.diseaseDiscovered or false,  -- discovery gate: false = named infection not yet scouted (HUD shows "?")
+        -- #1210: the largest effective inoculum record (points), its pathogen ("" when not
+        -- scouted on the crop that left it) and its class ("R" residue, "S" soil, "").
+        diseaseCarry = field.diseaseCarry or 0,
+        diseaseCarryId = field.diseaseCarryId or "",
+        diseaseCarryClass = field.diseaseCarryClass or "",
         -- Scouting-gated display value: nil = unscouted (UI shows "Unscouted"); a
         -- number once scouted. Disease-off shows the value (nothing to hide). The
         -- RAW diseasePressure above stays ungated for the NPC roll and scouting.
@@ -9135,11 +9401,14 @@ function SoilFertilitySystem:getFieldUrgency(fieldId)
 
     local urgency = 0
     local thresh = SoilConstants.YIELD_SENSITIVITY and SoilConstants.YIELD_SENSITIVITY.OPTIMAL_THRESHOLD or 70
-    
+    -- [#1196] Each deficit against the field's need level (nutrientNeedLevels), else 50.
     -- [#1192] No N deficit while soybean or pea stands; the average stays over 7 terms.
-    local nDef = info.nitrogenExempt and 0 or (math.max(0, thresh - info.nitrogen.value) / thresh)
-    local pDef = math.max(0, thresh - info.phosphorus.value) / thresh
-    local kDef = math.max(0, thresh - info.potassium.value) / thresh
+    local lv = info.needLevels or {}
+    local function def(v, level) level = level or thresh; return math.max(0, level - v) / level end
+
+    local nDef = info.nitrogenExempt and 0 or def(info.nitrogen.exact or info.nitrogen.value, lv.N)
+    local pDef = def(info.phosphorus.exact or info.phosphorus.value, lv.P)
+    local kDef = def(info.potassium.exact or info.potassium.value, lv.K)
 
     local phOpt = 6.5  -- optimal pH target (mid-point of neutral band 6.5-7.0)
     local phMin = SoilConstants.NUTRIENT_LIMITS and SoilConstants.NUTRIENT_LIMITS.PH_MIN or 5.0
@@ -9282,6 +9551,10 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
             setXMLFloat(xmlFile, fieldKey .. "#coverageFraction", field.coverageFraction or 0)
             setXMLFloat(xmlFile, fieldKey .. "#compaction", field.compaction or 0)
             setXMLFloat(xmlFile, fieldKey .. "#amendBurnPenalty", field.amendBurnPenalty or 0)
+            -- #1210: the shared host state (src/carry/HostStep.lua).
+            self:_hostSaveXML(xmlFile, fieldKey, field)
+            -- #1210: the disease records, the host peak and the harvest snapshot.
+            self:_diseaseCarrySaveXML(xmlFile, fieldKey, field)
 
             -- Organic certification state (state / transition clock / breaches)
             if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -9501,6 +9774,9 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
         if historyCycleSowDay ~= nil then
             self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
         end
+        -- #1210: the shared host state (src/carry/HostStep.lua).
+        self:_hostLoadXML(xmlFile, fieldKey, self.fieldData[fieldId])
+        self:_diseaseCarryLoadXML(xmlFile, fieldKey, self.fieldData[fieldId])
         local legumeCreditHa = getXMLFloat(xmlFile, fieldKey .. "#legumeCreditHa")
         if legumeCreditHa ~= nil then
             self.fieldData[fieldId].legumeCreditHa = math.max(0, legumeCreditHa)
@@ -9689,6 +9965,9 @@ function SoilFertilitySystem:_finalizeLoadedField(fieldId, f)
         f.activeDiseaseSeverity = SoilDiseaseSystem.yieldSeverity(f.activeDisease)
     end
 
+    -- #1210: a field with no carry clock (a save from before the host step) starts it now.
+    self:_hostFinalizeLoaded(f)
+
     -- Compaction lives on the 2 m map; the saved field average is the scalar, and
     -- the running sum is rebuilt on the 2 m pixel total. A save without the average
     -- (older than the attribute) falls back to the 10 m zone cells (#656).
@@ -9819,6 +10098,9 @@ function SoilFertilitySystem:getSoilStateTable()
             if type(field.historyCycleSowDay) == "number" then
                 e.historyCycleSowDay = field.historyCycleSowDay
             end
+            -- #1210: the shared host state (same keys as the XML save).
+            self:_hostToTable(field, e)
+            self:_diseaseCarryToTable(field, e)
             -- Organic certification sub-table (only when present).
             if field.organic then
                 e.organic = {
@@ -9980,6 +10262,9 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
             if type(e.historyCycleSowDay) == "number" then
                 f.historyCycleSowDay = e.historyCycleSowDay
             end
+            -- #1210: the shared host state (same rule as the XML route).
+            self:_hostFromTable(e, f)
+            self:_diseaseCarryFromTable(e, f)
             -- Organic certification (leaves the field conventional if absent).
             if e.organic and e.organic.state and e.organic.state ~= "" then
                 f.organic = {

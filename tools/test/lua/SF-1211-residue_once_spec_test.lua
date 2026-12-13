@@ -34,7 +34,7 @@
 --   E*  the hook and the real system together (acceptance 4: the field gain).
 --   C*  constants, the #738 order (D2) and the setting text (acceptance 18).
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua
 --!text: translations/translation_en.xml, translations/translation_de.xml, translations/translation_fr.xml, translations/translation_nl.xml, translations/translation_it.xml, translations/translation_pl.xml, translations/translation_es.xml, translations/translation_ea.xml, translations/translation_pt.xml, translations/translation_br.xml, translations/translation_ru.xml, translations/translation_uk.xml, translations/translation_cz.xml, translations/translation_hu.xml, translations/translation_ro.xml, translations/translation_tr.xml, translations/translation_fi.xml, translations/translation_no.xml, translations/translation_sv.xml, translations/translation_da.xml, translations/translation_kr.xml, translations/translation_jp.xml, translations/translation_ct.xml, translations/translation_cs.xml, translations/translation_fc.xml, translations/translation_id.xml, translations/translation_vi.xml
 
 local function group(name, fn)
@@ -488,9 +488,10 @@ group("S7 pressure cells on bare ground as today (acceptance 13)", function()
     math.max(0, f.weedPressure - f.weedPressure * cf), 1e-9)
   T.near("S7c plough on bare ground: the cell pest falls as today", c and c.pestPressure or -1,
     math.max(0, f.pestPressure - SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION * cf), 1e-9)
-  T.near("S7d plough on bare ground: the cell disease falls as today", c and c.diseasePressure or -1,
-    math.max(0, f.diseasePressure - SoilConstants.PLOWING.DISEASE_PRESSURE_REDUCTION * cf), 1e-9)
-  T.ok("S7d2 [reached] the plough lowered the field values first", f.weedPressure < 50 and f.diseasePressure < 30)
+  -- #1210: tillage no longer lowers disease pressure; burial goes through the worked share.
+  T.near("S7d plough on bare ground: the cell disease is not lowered by tillage", c and c.diseasePressure or -1,
+    f.diseasePressure, 1e-9)
+  T.ok("S7d2 [reached] the plough lowered the field weed value first", f.weedPressure < 50)
   local s2, f2 = newSys()
   s2._lastTillageX, s2._lastTillageZ = 5, 5
   s2:onCultivation(FID, 0.005, false, 0, 0)
@@ -498,8 +499,8 @@ group("S7 pressure cells on bare ground as today (acceptance 13)", function()
   local C = SoilConstants.CULTIVATION
   T.near("S7e cultivator on bare ground: the cell weed falls as today", c2 and c2.weedPressure or -1,
     math.max(0, f2.weedPressure - C.WEED_PRESSURE_REDUCTION * cf), 1e-9)
-  T.near("S7f cultivator on bare ground: the cell disease falls as today", c2 and c2.diseasePressure or -1,
-    math.max(0, f2.diseasePressure - C.DISEASE_PRESSURE_REDUCTION * cf), 1e-9)
+  T.near("S7f cultivator on bare ground: the cell disease is not lowered by tillage", c2 and c2.diseasePressure or -1,
+    f2.diseasePressure, 1e-9)
   local s3, f3 = newSys()
   s3._lastTillageX, s3._lastTillageZ = 5, 5
   local key = tostring(math.floor(5 / zone.CELL_SIZE) * 10000 + math.floor(5 / zone.CELL_SIZE))
