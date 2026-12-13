@@ -85,6 +85,7 @@ function SoilSettingsGUI:registerConsoleCommands()
     addConsoleCommand("SoilProbe741", "TEMP #741: dump HarvestMission methods + a live instance to log.txt", "consoleProbe741", self)
     addConsoleCommand("SoilProbeWeather", "TEMP WeatherGuard: dump the base weather + forecast API to log.txt (run on HOST and CLIENT, then diff)", "consoleProbeWeather", self)
     addConsoleCommand("soilfertility", "Show all soil commands", "consoleCommandHelp", self)
+    addConsoleCommand("soilStatus", "Show mod status (mode, role, enabled, settings, ground)", "consoleCommandStatus", self)
 
     SoilLogger.info("Console commands registered")
 end
@@ -511,6 +512,7 @@ end
 function SoilSettingsGUI:consoleCommandHelp()
     print("=== Soil & Fertilizer Mod Console Commands ===")
     print("soilfertility - Show this help")
+    print("soilStatus - Show mod status (mode, role, enabled, settings, ground)")
     print("SoilEnable/Disable - Toggle mod")
     print("SoilSetDifficulty 1|2|3 - Set difficulty")
     print("SoilSetFertility true|false - Toggle fertility system")
@@ -1128,6 +1130,7 @@ function SoilSettingsGUI:consoleCommandScout(fieldId)
     else
         lines[#lines+1] = "No active infection. Scout again as pressure builds."
     end
+    if rep.inoculumLine then lines[#lines+1] = rep.inoculumLine end   -- #1210
     lines[#lines+1] = "================================"
     return table.concat(lines, "\n")
 end
@@ -1152,6 +1155,9 @@ function SoilSettingsGUI:consoleCommandTreat(chemical, fieldId)
     if not ok then
         if msgKey == "sf_treat_no_standing" then
             return string.format("Field %d: no standing (this machine's farm neither owns nor contracts the land); nothing treated", fid)
+        end
+        if msgKey == "sf_treat_no_host" then   -- #1210
+            return string.format("Field %d: no crop on the field; a fungicide does not reduce the inoculum. Nothing treated", fid)
         end
         return string.format("Treatment failed (%s) on field %d", tostring(msgKey), fid)
     end
@@ -1371,6 +1377,15 @@ function SoilSettingsGUI:consoleCommandShowSettings()
     return "Error: Soil Mod not initialized"
 end
 
+-- soilStatus: read-only. Works on the server, on a client and in single player; a client
+-- reports its own role and its own ground reading (the text says so). No admin check:
+-- it changes nothing.
+function SoilSettingsGUI:consoleCommandStatus()
+    local text = soilStatusText and soilStatusText()
+    if text == nil then return "Soil & Fertilizer Mod not initialized" end
+    return text
+end
+
 function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
     local fid = tonumber(fieldId)
     if not fid then return "Usage: SoilFieldInfo <fieldId>" end
@@ -1402,6 +1417,7 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
                 "Organic Matter: %.1f%%\npH: %s\n" ..
                 "Last Crop: %s\nDays Since Harvest: %d\nFertilizer Applied: %.0fL\n" ..
                 "Needs Fertilization: %s\n" ..
+                "Nitrogen Exempt (soybean or pea standing): %s\n" ..
                 "%s" ..
                 "================================",
                 fid,
@@ -1414,6 +1430,7 @@ function SoilSettingsGUI:consoleCommandFieldInfo(fieldId)
                 info.daysSinceHarvest,
                 info.fertilizerApplied,
                 info.needsFertilization and "Yes" or "No",
+                info.nitrogenExempt and "Yes" or "No",
                 soilClassLine
             )
             print(fInfo)
@@ -1468,25 +1485,27 @@ function SoilSettingsGUI:consoleCommandFieldForecast(fieldId)
                 return string.format("Field %d: crop '%s' has no yield forecast (non-row-crop)", fid, cropLower)
             end
 
-            local tier     = ys.CROP_TIERS[cropLower] or ys.DEFAULT_TIER
-            local tierData = ys.TIERS[tier]
             local thresh   = ys.OPTIMAL_THRESHOLD
-
-            local nDef   = math.max(0, thresh - info.nitrogen.value)   / thresh
-            local pDef   = math.max(0, thresh - info.phosphorus.value) / thresh
-            local kDef   = math.max(0, thresh - info.potassium.value)  / thresh
-            local avgDef = (nDef + pDef + kDef) / 3
-
-            local penalty    = math.min(ys.MAX_PENALTY, avgDef * tierData.scale)
+            -- [#1196] The harvest's own N/P/K share, from the field record's averages (the
+            -- values the harvest and the monitor read), against the crop's own thresholds.
+            -- #1192: one formula, so soybean and pea are not cut for N here either.
+            local ss = g_SoilFertilityManager.soilSystem
+            local fd = ss.fieldData and ss.fieldData[fid] or {}
+            local penalty, tier = ss:_nutrientPenalty(cropLower,
+                fd.nitrogen or info.nitrogen.value, fd.phosphorus or info.phosphorus.value,
+                fd.potassium or info.potassium.value)
+            local tierData   = ys.TIERS[tier] or ys.TIERS[ys.DEFAULT_TIER]
             local penaltyPct = math.floor(penalty * 100 + 0.5)
             -- Use getFieldUrgency so this score matches the Soil Report sort order
-            local urgency    = math.floor(g_SoilFertilityManager.soilSystem:getFieldUrgency(fid) + 0.5)
+            local urgency    = math.floor(ss:getFieldUrgency(fid) + 0.5)
 
-            -- Recommendations
+            -- Recommendations: below the field's need level (getFieldInfo.needLevels), else 50
+            local lv = info.needLevels or {}
             local recs = {}
-            if info.nitrogen.value   < thresh then table.insert(recs, "Apply Nitrogen")   end
-            if info.phosphorus.value < thresh then table.insert(recs, "Apply Phosphorus") end
-            if info.potassium.value  < thresh then table.insert(recs, "Apply Potassium")  end
+            local function v(x) return x.exact or x.value end
+            if v(info.nitrogen)   < (lv.N or thresh) and not info.nitrogenExempt then table.insert(recs, "Apply Nitrogen")   end
+            if v(info.phosphorus) < (lv.P or thresh) then table.insert(recs, "Apply Phosphorus") end
+            if v(info.potassium)  < (lv.K or thresh) then table.insert(recs, "Apply Potassium")  end
             if info.pH ~= nil and info.pH < 6.0 then table.insert(recs, "Apply Lime") end
             if (info.weedPressure or 0) > 20  then table.insert(recs, "Apply Herbicide") end
 

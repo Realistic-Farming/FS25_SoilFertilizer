@@ -11,6 +11,7 @@
 --   and safe-degrade coverage. RULED numbers: Arissani's balance pass 2026-07-25.
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 local MIN = SoilConstants.RAIN.MIN_RAIN_THRESHOLD
 

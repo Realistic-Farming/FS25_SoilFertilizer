@@ -202,6 +202,9 @@ end
 ---@return number seedsPlaced
 function NeighbourCrossing:rollDiseaseCrossing(selfSoilSystem, fieldId, field, arcs, day)
     if (field.fungicideDaysLeft or 0) > 0 then return 0 end   -- the protection fence
+    -- #1210: only a living host crop is infected (and not a harvested one whose host end
+    -- a cut defers), the same test as the field's disease growth.
+    if field.hostLive ~= true or (field._hostEvent and field._hostEvent.pendingEnd) then return 0 end
     if not arcs or #arcs == 0 then return 0 end
 
     local seedsPlaced = 0

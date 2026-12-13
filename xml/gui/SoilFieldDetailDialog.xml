@@ -57,6 +57,7 @@
       <Text profile="sfDetail_label"  text="$l10n_sf_detail_disease_label" position="-240px -353px"/>
       <Text profile="sfDetail_value"  id="detailDisease"       text="--"  position="-80px -353px"/>
       <Text profile="sfDetail_status" id="detailDiseaseStatus" text=""    position="90px -353px"/>
+      <Text profile="sfDetail_note"   id="detailInoculum"      text=""    position="0px -374px"/>
 
       <!-- ─── HISTORY ─── -->
       <Bitmap profile="sfDetail_sectionBg3history" position="0px -394px"/>
