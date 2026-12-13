@@ -290,12 +290,12 @@
 
             <page title="$l10n_helpLine_sf_gs_p1_title" iconSliceId="helplineSoilFertilizer.icon_sf_started">
                 <paragraph>
-                    <title text="$l10n_helpLine_sf_gs_p1_hud_title" />
-                    <text  text="$l10n_helpLine_sf_gs_p1_hud_text"  />
+                    <title text="$l10n_helpLine_sf_gs_p1_hud2_title" />
+                    <text  text="$l10n_helpLine_sf_gs_p1_hud2_text"  />
                 </paragraph>
                 <paragraph>
-                    <title text="$l10n_helpLine_sf_gs_p1_report_title" />
-                    <text  text="$l10n_helpLine_sf_gs_p1_report_text"  />
+                    <title text="$l10n_helpLine_sf_gs_p1_report2_title" />
+                    <text  text="$l10n_helpLine_sf_gs_p1_report2_text"  />
                 </paragraph>
             </page>
 
@@ -415,8 +415,8 @@
 
             <page title="$l10n_helpLine_sf_hu_p1_title" iconSliceId="helplineSoilFertilizer.icon_sf_hud">
                 <paragraph>
-                    <title text="$l10n_helpLine_sf_hu_p1_toggle_title" />
-                    <text  text="$l10n_helpLine_sf_hu_p1_toggle_text"  />
+                    <title text="$l10n_helpLine_sf_hu_p1_toggle2_title" />
+                    <text  text="$l10n_helpLine_sf_hu_p1_toggle2_text"  />
                 </paragraph>
                 <paragraph>
                     <title text="$l10n_helpLine_sf_hu_p1_status_title" />
@@ -440,8 +440,8 @@
 
             <page title="$l10n_helpLine_sf_hu_p3_title" iconSliceId="helplineSoilFertilizer.icon_sf_hud">
                 <paragraph>
-                    <title text="$l10n_helpLine_sf_hu_p3_open_title" />
-                    <text  text="$l10n_helpLine_sf_hu_p3_open_text"  />
+                    <title text="$l10n_helpLine_sf_hu_p3_open2_title" />
+                    <text  text="$l10n_helpLine_sf_hu_p3_open2_text"  />
                 </paragraph>
                 <paragraph>
                     <title text="$l10n_helpLine_sf_hu_p3_detail_title" />
