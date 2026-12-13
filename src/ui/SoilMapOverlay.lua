@@ -378,8 +378,12 @@ function SoilMapOverlay:setLayer(layerIdx)
 end
 
 function SoilMapOverlay:cycleLayer()
+    -- 0 is the off state and the cycle must reach it: (active % LAYER_COUNT) + 1 can only
+    -- produce 1..LAYER_COUNT, so once a player pressed the key they could never turn the
+    -- overlay off again (R7, 2026-11-18 shoot, SHOT LOG row R7). Lap 0,1,...,COUNT,0.
     local active = self.settings.activeMapLayer or 0
-    local next = (active % SoilMapOverlay.LAYER_COUNT) + 1
+    local next = active + 1
+    if active < 0 or next > SoilMapOverlay.LAYER_COUNT then next = 0 end
     self:setLayer(next)
 end
 
