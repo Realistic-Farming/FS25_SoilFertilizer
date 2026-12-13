@@ -97,6 +97,27 @@ function SoilUtils.getCropDisplayName(name)
     return (name:sub(1, 1):upper() .. name:sub(2):lower()):gsub("_", " ")
 end
 
+--- Returns the localised display name for a product given its FERTILIZER_PROFILES key
+--- ("LIQUID_POTASH", "LIQUIDLIME", "UAN32"). Rendering the key shows an English code name to
+--- every locale (guide-shoot report, Treatment panel). Each product owns a fill type whose
+--- .title the engine has already localised, so resolve through that.
+--- The fallback deliberately differs from getCropDisplayName: half of these keys are acronyms
+--- (MAP, DAP, AMS, AN, UAN32) that title case would wreck ("Map", "Dap", "An"), so the case is
+--- left alone and only the underscores are opened up. pcall-wrapped: this runs inside draws.
+--- Returns nil for empty/nil input so a caller can pick its own placeholder.
+---@param name string|nil
+---@return string|nil
+function SoilUtils.getProductDisplayName(name)
+    if not name or name == "" then return nil end
+    if g_fillTypeManager then
+        local ok, ft = pcall(g_fillTypeManager.getFillTypeByName, g_fillTypeManager, name)
+        if ok and ft ~= nil and type(ft.title) == "string" and ft.title ~= "" then
+            return ft.title
+        end
+    end
+    return (tostring(name):gsub("_", " "))
+end
+
 --- Resolves the authoritative fill-type INDEX for a sprayer/spreader (issue #708).
 ---
 --- The physical tank contents are the ground truth for what is actually being applied.
