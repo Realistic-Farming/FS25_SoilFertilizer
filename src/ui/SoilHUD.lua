@@ -1976,7 +1976,11 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     local cropTarget    = info and info.cropTargets and info.cropTargets[baseLabel]
     local displayCol    = col
     local displayStatus = nutrient.status
-    if cropTarget then
+    -- [#1196] With need levels, getFieldInfo's own status word already judges the standing
+    -- crop's yield threshold (or the bare-ground levels): the row shows it as it is. The
+    -- target tick and the target text below still use the crop target.
+    local ownWord = info ~= nil and info.needLevels ~= nil
+    if cropTarget and not ownWord then
         if nutrient.value >= cropTarget.opt then
             displayCol    = self:statusColor("Good")
             displayStatus = "Good"

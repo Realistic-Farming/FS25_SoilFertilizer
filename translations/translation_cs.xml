@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="杀虫剂" eh="5650eeef" />
     <e k="sf_fungicide_title" v="杀菌剂" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="集装桶 UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="8ab6b497" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="集装桶 UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="1936bc46" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="集装桶 无水氨 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="3b8abc2e" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="大袋装 尿素 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="c62ae97e" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="大袋装 硝酸铵 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="d5f6bb4d" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="大袋装 硫酸铵 21-0-0-24硫" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="17e21469" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="大袋装 磷酸一铵 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="30ce16a7" />
     <e k="sf_bigBag_dap_name" v="大袋装 磷酸二铵 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="大袋装 多元复合肥 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="be40f0f6" />
     <e k="sf_bigBag_liquid_urea_name" v="集装桶 液态尿素" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="5cc8784e" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="集装桶 液态硫酸铵" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="1ac16a61" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="集装桶 液态磷酸一铵" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="5003a806" />
     <e k="sf_bigBag_liquid_dap_name" v="集装桶 液态磷酸二铵" eh="82fb3c06" />
@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="田地施肥操作" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="可用任意原版喷洒机/撒肥机作业，模组兼容所有原版肥料及9种定制肥料（UAN-32、磷酸一铵、钾肥等）。不同肥料补充不同养分，详见肥料分类说明。" eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="收获养分消耗" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收获都会消耗田地养分；高耗肥作物（土豆、甜菜、大豆）消耗远大于低耗肥作物（大麦、燕麦）。每次收获后建议查看悬浮窗或土壤报告。" eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收获都会消耗田地养分；高耗肥作物（土豆、甜菜、油菜）消耗远大于低耗肥作物（大麦、燕麦）。大豆和豌豆能固定自身所需的大部分氮，因此从土壤中带走的氮很少。每次收获后建议查看悬浮窗或土壤报告。" eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="难度设置" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="三档难度等级" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="液态石灰（调节酸碱度）" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="作物轮作" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="轮作增益效果" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="非豆科作物后种植豆科作物（大豆、豌豆、菜豆），每年春季可额外获得3天氮元素自然增幅。" eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="收获大豆、豌豆或菜豆后，下一个春季会增加氮：最多 4.5 点（HUD 上为 13.5 ppm），四季豆之后减半。数量取决于种植豆科作物的面积占该农田地块的比例。每次收获只给一次。需要开启作物轮作。" eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="连作土地衰减" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="连续两季种植同一种作物，养分消耗增加15%。合理轮作可避免土地衰减。" eh="1613f3c6" />
 
@@ -930,7 +930,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="收割后耕作要点" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. 种植豆科作物（大豆、三叶草）会自动为下一季节提供免费氮增益" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. 种植豆科作物（大豆、豌豆）会自动为下一季节提供免费氮增益" eh="b819da79" />
     <e k="sf_guide_p3_31" v="" eh="80169436" />
     <e k="sf_guide_p3_32" v="3. 定期施用粪肥、堆肥长期提升土壤有机质" eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="分季节耕作提示" eh="bb392619" />
@@ -1575,6 +1575,15 @@
     <e k="sf_tgt_pda_scope" v="一条作业轨迹，并非整块田地" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="再多会超过 %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="手动计划目标" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="病原接种源：%s，%s。%s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="未侦察的病原体" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="低" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="中" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="高" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="在作物残体上存活；翻耕可掩埋大部分。" eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="在土壤中存活多年；翻耕无效。" eh="f04ac623" />
+    <e k="sf_treat_no_host" v="此田地没有作物。杀菌剂不会减少病原接种源。" eh="8771c1ad" />
+
     <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />

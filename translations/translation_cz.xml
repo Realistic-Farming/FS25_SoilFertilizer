@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Insekticid" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Fungicid" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="Dusíkaté hnojivo (tekuté) - +44N ppm/ha @ 60.8 L/ha" eh="8ab6b497" />
+    <e k="sf_bigBag_uan32_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="Dusíkaté hnojivo (tekuté) - +38N ppm/ha @ 60.8 L/ha" eh="1936bc46" />
+    <e k="sf_bigBag_uan28_function" v="Dusíkaté hnojivo (tekuté) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Bezvodý amoniak 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="Dusíkaté hnojivo (tekuté) - +67N ppm/ha @ 28 L/ha" eh="3b8abc2e" />
+    <e k="sf_bigBag_anhydrous_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Big Bag Močovina 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="Dusíkaté hnojivo (sypké) - +78N ppm/ha @ 168 kg/ha" eh="c62ae97e" />
+    <e k="sf_bigBag_urea_function" v="Dusíkaté hnojivo (sypké) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Big Bag AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="Dusíkaté hnojivo (sypké) - +68N ppm/ha @ 200 kg/ha" eh="d5f6bb4d" />
+    <e k="sf_bigBag_an_function" v="Dusíkaté hnojivo (sypké) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Big Bag AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="Dusíkaté hnojivo (sypké) - +33N ppm/ha @ 168 kg/ha" eh="17e21469" />
+    <e k="sf_bigBag_ams_function" v="Dusíkaté hnojivo (sypké) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Big Bag MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="Fosforečné hnojivo (sypké) - +8N +56P ppm/ha @ 225 kg/ha" eh="30ce16a7" />
     <e k="sf_bigBag_dap_name" v="Big Bag DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="NPK hnojivo (sypké) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="be40f0f6" />
     <e k="sf_bigBag_liquid_urea_name" v="IBC Tekutá močovina" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="Dusíkaté hnojivo (tekuté) - +78N ppm/ha @ 168 L/ha" eh="5cc8784e" />
+    <e k="sf_bigBag_liquid_urea_function" v="Dusíkaté hnojivo (tekuté) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="IBC Tekutý AMS" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="Dusíkaté hnojivo (tekuté) - +33N ppm/ha @ 168 L/ha" eh="1ac16a61" />
+    <e k="sf_bigBag_liquid_ams_function" v="Dusíkaté hnojivo (tekuté) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="IBC Tekuté MAP" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="Fosforečné hnojivo (tekuté) - +8N +56P ppm/ha @ 225 L/ha" eh="5003a806" />
     <e k="sf_bigBag_liquid_dap_name" v="IBC Tekuté DAP" eh="82fb3c06" />
@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Hnojení polí" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Aplikujte hnojivo pomocí jakéhokoli standardního postřikovače nebo rozmetadla. Mód rozpoznává všechny typy ze základní hry plus 9 vlastních typů (UAN-32, MAP, Draselné hnojivo atd.). Každý typ doplňuje jiné živiny - kompletní profily najdete v kategorii Hnojiva." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Úbytek živin sklizní" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Každá sklizeň odebírá z pole živiny. Náročné plodiny (brambory, cukrová řepa, sója) vyčerpávají půdu výrazně více než méně náročné plodiny (ječmen, oves). Po každém cyklu sklizně zkontrolujte HUD nebo půdní zprávu." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Každá sklizeň odebírá z pole živiny. Náročné plodiny (brambory, cukrová řepa, řepka) vyčerpávají půdu výrazně více než méně náročné plodiny (ječmen, oves). Sója a hrách si velkou část dusíku poutají samy, takže z půdy odebírají málo N. Po každém cyklu sklizně zkontrolujte HUD nebo půdní zprávu." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Obtížnost" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tři úrovně obtížnosti" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Tekuté vápno (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Střídání plodin" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bonus za střídání" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Pěstování luštěnin (sója, hrách, fazole) po neluštěninové plodině přidává každé jaro po dobu 3 dnů bezplatné zvýšení dusíku." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Po sklizni sóji, hrachu nebo fazolí přidá následující jaro dusík: až 4,5 bodu (13,5 ppm na HUD), po zelených fazolkách polovinu. Množství odpovídá podílu pozemku, na kterém luštěnina rostla. Každá sklizeň se vyplatí jednou. Vyžaduje střídání plodin." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Únava půdy" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Zasetí stejné plodiny dvě sezóny po sobě zvyšuje odběr živin o 15 %. Střídejte plodiny, abyste předešli únavě půdy." eh="1613f3c6" />
 
@@ -970,7 +970,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="AKCE PO SKLIZNI" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Luštěninové plodiny (sója, jetel) přidávají zdarma N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Luštěninové plodiny (sója, hrách) přidávají zdarma N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Přidejte hnůj nebo kompost pro dlouhodobé budování OM." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEZÓNNÍ POZNÁMKY" eh="bb392619" />
@@ -1607,6 +1607,15 @@
     <e k="sf_tgt_pda_scope" v="Jedna stopa, ne celé pole" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Více by překročilo %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Cíle ručního plánu" eh="e44e77d3" />
+    <e k="sf_inoc_line" v="Inokulum: %s, %s. %s" eh="40bc97d2" />
+    <e k="sf_inoc_unscouted" v="neprozkoumaný patogen" eh="d838a3cc" />
+    <e k="sf_inoc_band_low" v="nízké" eh="928878a1" />
+    <e k="sf_inoc_band_mod" v="střední" eh="6f2d035b" />
+    <e k="sf_inoc_band_high" v="vysoké" eh="f105e455" />
+    <e k="sf_inoc_class_R" v="Přežívá na posklizňových zbytcích; orba zaorá většinu." eh="baffd42f" />
+    <e k="sf_inoc_class_S" v="Přežívá v půdě roky; orba nepomáhá." eh="f04ac623" />
+    <e k="sf_treat_no_host" v="Na tomto poli není plodina. Fungicid inokulum nesnižuje." eh="8771c1ad" />
+
     <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />

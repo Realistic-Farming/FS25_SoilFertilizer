@@ -58,6 +58,14 @@ createXMLFile = function(_n, p) calls.creates = calls.creates + 1; if p == PATH 
 setXMLInt = function(h) calls.setInt[#calls.setInt + 1] = h end
 saveXMLFile = function(h) calls.saves[#calls.saves + 1] = h; return true end
 delete = function(h) calls.deletes[#calls.deletes + 1] = h end
+-- The bridge reads and writes through the global forms (#1256). A good handle answers
+-- them through its own methods.
+getXMLInt = function(h, key) if type(h) == "table" and h.getInt then return h:getInt(key) end end
+getXMLFloat = function() return nil end
+getXMLString = function() return nil end
+hasXMLProperty = function() return false end
+setXMLString = function() end
+setXMLFloat = function() end
 SoilLogger.warning = function(fmt, ...) warnings[#warnings + 1] = string.format(fmt, ...) end
 SoilLogger.info = function() end
 

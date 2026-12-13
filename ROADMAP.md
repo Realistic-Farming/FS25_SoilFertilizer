@@ -569,6 +569,52 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `SF-1192-legume_auto_test.lua` (146 assertions; development with the shared crop test fails 64 of them; full suite 11378 assertions, 0 failed). `mutate_sf1192_auto.py` killed 24 of 24 mutants.
 - [x] In game, single player, automated, build `c1b48c59` against `development` `c03fc5eb` (2026-12-07): urea over soybean at state 4 and at state 2 and over pea at state 3 pauses with the new line and note, tank, N map and spray level unchanged (development doses N on all three); liquid MAP doses to P with the N it carries (N/P delta 0.02697), the marker and no N row; soybean at state 1 and wheat dose N as before. The new line and notes fit the HUD panel at all three font sizes with no shrink.
 - [~] Not proved: multiplayer between two machines; the helper stop in game (the test's helper was stopped at the field edge by the existing boundary stop on both builds before it reached the crop); a contract field in game (the save generated no fertilizing mission).
+## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
+
+- [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
+- [x] The harvest, the ZoneYield capture, the monitor forecast and `SoilFieldForecast` use one helper and agree. The status word, the need flag, urgency (also the painted layer), the treatment plan and dialog, the PDA treatment list and merged rows, the map's limiting nutrient and the sprayer panel judge a standing crop against the same thresholds; bare ground and stubble are judged on the default row for P and K.
+- [x] Bar: `SF-1196-yield_crop_targets_test.lua` (271 assertions; on development 72 fail and four groups stop because the helpers do not exist). Its table checks hold both target tables, so the bar passes with or without the target-table change of #1196 (checked on a merged tree). `mutate_sf1196_yield_crop_targets.py`: 39 mutants, see the PR.
+- [~] Must ship in the same release as the target-table change of #1196.
+- [~] Not proved: multiplayer; the usual owned-field capture with a patchy field (the capture did not run in normal play, #1206).
+## 2026-12-06: disease grows only under a living crop and carries to the next crop as inoculum (#1210)
+
+- [x] Disease pressure grows only under a living host crop. A host read over the field polygons (each fruit's growth states, sliced over frames) finds the crop; a harvest ends the host at the first daily pass with no combine cut.
+- [x] At the host end the crop's peak pressure becomes an inoculum record: residue-borne pathogens decay over months and ploughing buries most of them (0.145 left active after a full plough); soil-borne pathogens last years and tillage does not help; rusts, mildews and late blight leave nothing. Maize and sorghum leave Fusarium head blight for a later wheat.
+- [x] A record feeds only a later crop that is a host of the same pathogen, every day, with the season and the dry damping, also under fungicide protection; it names the onset. The crop rotation multiplier on disease is gone (the records model rotation).
+- [x] A fungicide on a field with no crop has no effect; a named treatment there is refused and costs nothing (a sprayer still uses its product). No flat disease cut per tillage pass; no spread or boundary seeding without a host.
+- [x] An inoculum line in the field dialog and the scout report; the rotation planner shows more disease where a record waits. Saved, loaded (XML and StateLedger) and synced.
+- [x] Bars: `SF-A3-host_step_spec_test.lua` and `SF-A3-disease_carry_spec_test.lua` on the world `SF-A3-host_world.lua`; batteries `mutate_sf_a3_host_step.py` and `mutate_sf_a3_disease_carry.py` (counts in the PR).
+- [~] Not proved: multiplayer, a dedicated server, a real new career, contract fields in game.
+## 2026-12-04: soybean, pea and beans leave nitrogen (#1203)
+
+- [x] A soybean, pea or bean harvest removes its net soil N: gross N x a net factor (soybean 0.25, pea 0.15, field beans 0.20, green beans 0.25). P and K do not change. FS25 `PEA` reads the N of the `peas` row.
+- [x] The spring credit after such a harvest is 4.5 N points (2.25 after green beans), times the legume share of the farmland record, paid once for each harvest. A fallow field, a load in spring and a long time skip no longer pay it again. It is paid whatever is grown before or after. A legume harvested before the update gets no credit for that harvest. Alfalfa, clover and luzerne keep the older rule; where a soybean, pea or bean credit is owed on the same farmland record, that credit is paid instead.
+- [x] No setting. The help lines that described the old credit are corrected. The guide line stays an `[EN]` placeholder in the files that had one.
+- [x] The owed legume area is synced to clients (three field events and the NetworkSync bridge).
+- [x] Tests: `SF-legume_n_balance_test.lua` (263 assertions; 117 fail on development) and `mutate_sf_legume_n_balance.py` (46 of 46 mutants killed).
+- [x] In game, automated A/B in single player: a real combine soybean strip removed N 6.4 per full harvest (development 25.6) and P 10.4 on both; the first spring paid 4.5 x the strip's share of the farmland, the second spring on the bare field paid 0 (development 1.5 in each spring); a forced green bean harvest removed 6.0 (development 24.0) and paid 2.25; alfalfa paid 1.5 in both springs on both builds.
+- [x] The maintainers decided this design on #1203: the net factors, the 4.5 point credit (2.25 after green beans), the credit times the legume share of the farmland, the credit after a legume that follows a legume, and `PEA` reads the `peas` row.
+- [~] Not proved: multiplayer with a second machine, and pea, bean and green bean harvests with a real harvester in game. Design origin: proposal #1203.
+## 2026-12-11: the scouting fallback save and load use the XML handle the engine gives (no issue)
+
+- [x] `createXMLFile` and `loadXMLFile` return a number handle. `SoilScoutingBridge.saveFallback` and `loadFallback` called `handle:getInt`, `handle:getChild`, `handle:createChild` and `cell:setInt` on it, which raises, and the surrounding `pcall` logged "fallback save/load failed". Without StateLedger the walked mask was never persisted. Both now use `setXMLInt`, `getXMLInt`, `hasXMLProperty` and the like over indexed `masks.cell(i)` rows, skip rows by the SF-22 rules, and delete the handle on every path.
+- [x] Bar `SF-scouting_fallback_xml_handle_test.lua` (30 assertions, number handles; development fails 12) and `mutate_scouting_fallback_xml.py` (16 mutants, all killed).
+- [~] Not proved: the game itself (the file written by the real engine and read back after a reload), and multiplayer.
+## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
+
+- [x] AUTO picks a soil pixel by its centre and reads and writes it through a square inside it, as the manual pass does (#1125, #1135). In game on `development` c03fc5eb, one driven UAN32 pass used 292 L per ha for a 60.8 L rate. The cause: the engine counts each pixel that a thin work cycle touches (measured in game).
+- [x] A cycle that moves the boom a few centimetres keeps the held line. On the bench, cycles under 5 cm applied nothing before.
+- [x] Between two pixel rows a multiplayer client keeps the last result and its nozzle effects, no extra event is sent, and the L/min reading stays steady.
+- [x] Tests: new E15 rows in `SF-73-target_entry_point_test.lua` and C7, C8 in the nozzle test; 26 assertions fail on `development`. Whole suite: 11290 passed, 0 failed. 20 hand mutants, all killed.
+- [x] In game, three driven UAN32 passes: 59.8 to 65.9 L per ha for a 60.8 L rate (`development`: 14.5 to 406.7). A half-pixel square counts one pixel.
+- [~] Not proved: one dose still varies with frame time (0.82 to 1.36 passes on inner pixels; one write of 2.6 passes on the slow pass). Hired helpers, multiplayer, other products, contract and unowned land did not run.
+## 2026-12-08: nitrogen fertilizers use one scale (#1205)
+
+- [x] Urea, AN, AMS, UAN32, UAN28, anhydrous, liquid urea and liquid AMS now give soil N points from the nitrogen they hold: 3 kg of N per hectare for one point. A 1.0x pass of urea, UAN, anhydrous or liquid urea gives about 26 points; AMS and liquid AMS about 12.
+- [x] The 1.0x rates of UAN32 (185 L/ha), UAN28 (215), anhydrous (155), liquid urea (350) and liquid AMS (385) follow. Their shop, helper and bulk prices follow the price for each kg of N: urea's, with the 2025 US retail ratios for UAN and anhydrous; liquid AMS follows dry AMS. Dry urea, AN and AMS keep their rates and prices.
+- [x] Bar: `SF-1205-nitrogen_one_scale_spec_test.lua` (118 assertions). `mutate_sf_1205_nitrogen_scale.py` killed 44 of 44 mutants. Whole suite 11,352 assertions, 0 failed.
+- [x] In game, 2026-12-08: 102 checks passed and 2 failed; both failures are the AUTO checks. A save made before the change loaded with the same soil values and tank litres (8 of 8).
+- [~] Not fixed here: in game, AUTO doses more than 1.0x, before and after this change (#1230). Not proved: a real multi-tank rig, multiplayer.
 ## 2026-12-12: the One Ground features read the Option-Scaling profile (SettingsHub dials)
 
 - [x] `GrowthBlock`, `GrowthCredit` and `ZoneYield` read the difficulty profile with `pcall(OptionScalingResolver.readProfile, OptionScalingResolver, hub)`. The vendored `readProfile(settingsHub)` takes the hub as its one argument, so the resolver table itself was handed in as the hub, found no `getValue`, and answered "no spine" (nil). Every change of the Agronomy dial was ignored by the growth hold's restore cap, the growth credit's threshold and the zone yield's variation scale; all three always ran at their neutral. The three reads now pass the hub only.

@@ -583,6 +583,43 @@
 - [~] Owed: multiplayer on two machines (the reason travels as a string in the existing result event; the message index is the engine's).
 - [~] Owed: the helper stop and a contract field in game. The helper in the test was stopped at the field edge by the existing boundary stop on both builds, before it reached the crop; the save generated no fertilizing mission.
 - [ ] Open, out of this change: Smart Sensor, variable rate, See and Spray and the FarmTablet follow in their own changes. `TargetApplication.lua` (1689 lines) and `SoilHUD.lua` (3271 lines) were over the 1500-line rule before this change; this change adds about 80 and 30 lines to them.
+## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
+
+- [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
+- [x] Two existing tests changed their numbers, not their intent: `yield_test.lua` (25 % below the crop's own threshold) and `RSF-F219-handful_ph_grain_spec_test.lua` (fixture P 45, so the field has no other need).
+- [~] Owed: ship with the target-table change of #1196 in one release; rebase against #1200 (soybean and pea N) when one of the two merges.
+- [ ] Known gaps: the PDA farm averages keep the fixed levels; a client does not have `sownCrop`; the critical-field alert tests ownership with the local player's farm (existing).
+## Disease carry-over (#1210) (2026-12-06)
+
+- [x] `src/carry/HostStep.lua`: the host read, `_hostStep` (start at half living, end at a quarter, deferred by a cut since the last pass), the shared month clock, the worked share per tillage class (the hooks pass the class; the weeder adds nothing), save and load.
+- [x] `src/carry/DiseaseCarry.lua`: records, decay, burial, the inoculum term, naming, the level rule, the fungicide gate, the planner, the dialog line; `SoilConstants.DISEASE_CARRY`; eight keys in every language file.
+- [~] In game (owed where the PR says so): the TESTING row for this PR.
+- [ ] Open: CD-15 step 2 adopts the host step and the records (maintainer decision D2); the farmland pixel filter on the host read; a client sees only the largest scouted record in the planner.
+## Soybean, pea and beans leave nitrogen (2026-12-04, #1203)
+- [x] `LEGUME_N_BALANCE`: net N factors, a credit of 1.5 per spring period (each day pays 1/daysPerPeriod of it), 4.5 in all, green bean weight 0.5. `legumeCreditHa` and `legumeCreditRate` saved in `soilData.xml` and the StateLedger table; `legumeCreditHa` synced.
+- [x] In game (single player, automated A/B): soybean and wheat strips with a real combine, a forced green bean harvest, alfalfa history, two springs.
+- [~] In game (owed): multiplayer with a second machine; pea, bean and green bean harvests with a real harvester; save and load in game.
+- [ ] Known gaps, not part of this change: the forage legume credit and mower removal (alfalfa, clover, luzerne), the two N scales (fertilizer and harvest), coarse soils (some extension services give no legume credit on sands).
+## The scouting fallback save and load use the XML handle the engine gives (2026-12-11)
+- [x] `SoilScoutingBridge.saveFallback` and `loadFallback` use the global XML calls on the number handle (bar 30 assertions, 16 of 16 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent, and check `sfSpatialScouting.xml` is written and the mask returns.
+- [ ] Known gap, not part of this change: multiplayer; no migration is needed because the old fallback never wrote a file.
+## 2026-12-08: one AUTO pass doses each soil pixel one time (#1230)
+
+- [x] `TargetApplication`: `footprintCells`, the strict read, the baseline write and the nutrient write run per pixel. The 5 cm re-prime is removed. A held result forces no send and `publish` sends the last outcome. `usagePerMin` follows the swept ground. `SFNozzleEffects.isApplying` reads a held result.
+- [x] In game: one straight, one slow and one 30 degree AUTO pass, UAN32 on owned wheat.
+- [~] In game (owed): multiplayer client nozzles, hired helper, other products, contract and unowned land.
+- [ ] Known gap: one dose follows frame time against distance (as on `development`).
+- [ ] Known gap: if AUTO stops between two pixel rows, that strip keeps the game's sprayed state and is not charged. AUTO still rounds each write down to a whole map step. A modded sprayer that works in reverse doses the reversed ground again.
+## 2026-12-08: nitrogen fertilizers use one scale (#1205)
+
+- [x] `SoilConstants.N_KG_PER_POINT` and `N_CONTENT` give the eight N coefficients; `burnN` keeps the dry form's over-rate burn on liquid urea and liquid AMS; rates, the three price channels, the shop text in 27 files and the README line follow.
+- [x] In game: points, litres and money for each product at 1.0x; a save made before the change; a second tank (a copied tank unit).
+- [ ] Known gap (#1230): AUTO with UAN32 used 559 L per hectare against a 1.0x rate of 185 (292 against 60.8 before this change).
+- [~] Owed: multiplayer, a dedicated server, contract fields, a real two-tank sprayer.
+- [ ] Known gap: compounds (MAP, DAP, STARTER, POLIFOSKA, base fertilizer), organics and the harvest removal are not on this scale. A move to a different `N_KG_PER_POINT` also needs the burn reference and the shop texts.
+- [ ] Known gap (FertilizerDepot): its dialog reads a price field the engine does not set, so it can buy a cheap liquid N shop tank back at a profit; its hall margin on UAN grows.
+- [ ] Known gap: a second tank drains the driving tank's litres, so a second tank behind UAN or anhydrous now drains 3 to 5.5 times as fast.
 ## Option-Scaling profile read (2026-12-12)
 - [x] `GrowthBlock:_readProfile`, `GrowthCredit:_readProfile`, `ZoneYield:_readProfile`: `pcall(OptionScalingResolver.readProfile, hub)`.
 - [x] Bar `read_profile_argument_test.lua` (38 assertions; development fails 16) and battery `mutate_read_profile_argument.py`.
