@@ -1197,9 +1197,11 @@ function SoilSettingsGUI:consoleCommandSoilEnable()
         -- #1277: already on and running. activateSoilSystem re-reads soilData.xml into the live
         -- soil system, so a repeat SoilEnable rolled every field back to the last save. Nothing
         -- to switch on: answer and leave the live state alone. An enabled mod that never finished
-        -- initialising (no soil system, or isInitialized false) still falls through to activation.
+        -- activating (no soil system, not initialised, or only started by a bare initialize()) still
+        -- falls through to activation.
         local mgr = g_SoilFertilityManager
         local running = mgr.soilSystem ~= nil and mgr.soilSystem.isInitialized == true
+            and mgr._soilActivated == true
         if mgr.settings.enabled == true and running then
             return "Soil & Fertilizer Mod is already enabled; nothing reloaded (live soil data kept)"
         end

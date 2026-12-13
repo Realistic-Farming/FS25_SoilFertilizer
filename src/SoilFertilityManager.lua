@@ -604,6 +604,10 @@ function SoilFertilityManager:activateSoilSystem()
 
     if not ok then
         SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
+    else
+        -- SoilEnable reads this: a system that a bare initialize() started (the setting-change
+        -- event does that) is initialised but not activated, and still needs the full pass.
+        self._soilActivated = true
     end
 
     -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.

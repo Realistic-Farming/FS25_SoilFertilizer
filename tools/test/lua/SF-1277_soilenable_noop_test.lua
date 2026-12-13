@@ -72,6 +72,7 @@ local function newManager(isServer)
     }
     local mgr = setmetatable({ settings = settings, disableGUI = true, soilSystem = soilSystem },
         { __index = SoilFertilityManager })
+    mgr._soilActivated = true                     -- onMissionStarted ran activateSoilSystem
     mgr.seedGRLEFromFieldData = function() end
     mgr._groundMissionStarted = function() end
     mgr.initGuiParts = function() end
@@ -140,6 +141,21 @@ group("enabled but not initialised: activation still runs", function()
     mgr.soilSystem.isInitialized = false
     gui():consoleCommandSoilEnable()
     T.eq("D1 the save was loaded once", reads(), 1)
+    local mgr2, reads2 = newManager(true)
+    mgr2.soilSystem.isInitialized = nil
+    gui():consoleCommandSoilEnable()
+    T.eq("D2 a nil isInitialized counts as not running", reads2(), 1)
+end)
+
+group("initialised by a bare initialize() but never activated", function()
+    host()
+    local mgr, reads = newManager(true)
+    mgr._soilActivated = nil
+    gui():consoleCommandSoilEnable()
+    T.eq("H1 the full activation ran (the save was loaded)", reads(), 1)
+    T.eq("H2 the manager now counts as activated", mgr._soilActivated, true)
+    gui():consoleCommandSoilEnable()
+    T.eq("H3 the next call reloads nothing", reads(), 1)
 end)
 
 group("enabled, no soil system", function()
