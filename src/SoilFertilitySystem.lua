@@ -3014,9 +3014,25 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
         local factor, ts = self:_leachTimeFactor()
         local leachMs = dt * factor
         local rainScale = self:getEffectiveRainScale()
-        if rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD then
-            -- Raining: per-frame leach (existing cadence), now moisture-aware per field.
-            self:applyRainEffects(leachMs, rainScale)
+        local raining = rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD
+        -- The rain ended: apply what the last window collected before anything else.
+        if not raining and (self._rainLeachAccumMs or 0) > 0 then self:_flushRainLeach() end
+        if raining then
+            -- Raining: the leach is linear in leach time, so the frames are summed and
+            -- applied about once a second, not as one full pass over every owned field
+            -- per frame (perf audit: 0.57 ms and 74 KB per frame at 109 fields). The
+            -- rain scale is averaged weighted by leach time, so a changing sky gives the
+            -- same total as the per-frame calls. The pass also runs once a game hour has
+            -- passed, so that sleep stays about hourly.
+            local rainCfg = SoilConstants.RAIN
+            self._rainLeachAccumMs = (self._rainLeachAccumMs or 0) + dt
+            self._rainLeachAccumLeachMs = (self._rainLeachAccumLeachMs or 0) + leachMs
+            self._rainLeachAccumScaled = (self._rainLeachAccumScaled or 0) + leachMs * rainScale
+            self._rainLeachAccumGameMs = (self._rainLeachAccumGameMs or 0) + dt * (ts or 0)
+            if self._rainLeachAccumMs >= rainCfg.RAIN_LEACH_INTERVAL_MS
+               or self._rainLeachAccumGameMs >= rainCfg.IRRIGATION_LEACH_MAX_GAME_MS then
+                self:_flushRainLeach()
+            end
             self._irrigLeachAccumMs = 0
             self._irrigLeachAccumLeachMs = 0
             self._irrigLeachAccumGameMs = 0
@@ -3040,6 +3056,20 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
                 self:applyRainEffects(accumLeachMs, 0)  -- rainScale 0; per-field SCS moisture drives it
             end
         end
+    end
+end
+
+--- Applies the rain leach collected since the last pass (see onEnvironmentUpdate): the
+--- summed leach time with the leach-time weighted mean rain scale, then clears the window.
+function SoilFertilitySystem:_flushRainLeach()
+    local leachMs = self._rainLeachAccumLeachMs or 0
+    local scaled = self._rainLeachAccumScaled or 0
+    self._rainLeachAccumMs = 0
+    self._rainLeachAccumLeachMs = 0
+    self._rainLeachAccumScaled = 0
+    self._rainLeachAccumGameMs = 0
+    if leachMs > 0 then
+        self:applyRainEffects(leachMs, scaled / leachMs)
     end
 end
 

@@ -742,3 +742,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-12: the rain leach runs about once a second (perf)
+
+- [x] While it rained, the leach ran one full pass over every owned field on every frame. In the performance audit of 2026-12-12 that cost 0.57 ms and 74 KB of garbage per frame with 109 fields. The leach is linear in leach time, so the frames are now summed and applied once per second of real time (`RAIN_LEACH_INTERVAL_MS`), once per game hour of passed time (sleep), and when the rain ends. The rain scale is averaged weighted by leach time, so the total equals the per-frame total.
+- [~] Not covered: multiplayer, other maps; the pass reads the SCS moisture when it runs (up to one second later), not on each frame.
