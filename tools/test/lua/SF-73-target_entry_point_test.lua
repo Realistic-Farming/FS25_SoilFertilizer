@@ -124,23 +124,25 @@ g_fruitTypeManager = {
 function getDensityMapSize(id) if id == 77 then return 128 end return 0 end
 -- GROUND.onField (a row's own field shape) and GROUND.offFarmland (the farmland id of
 -- off-field ground, 0 by default) let a row model a field edge; newWorld clears both.
-local function onFieldAt(x, z)
+-- the edge bars keep their helpers in one table: the whole file shares one 200-local limit
+local EDGE = {}
+function EDGE.onFieldAt(x, z)
   if GROUND.onField then return GROUND.onField(x, z) end
   return x >= -30 and x < 30 and z >= -30 and z < 30
 end
 FSDensityMapUtil = {
   getFruitTypeIndexAtWorldPos = function(x, z)
-    if not onFieldAt(x, z) then return nil end
+    if not EDGE.onFieldAt(x, z) then return nil end
     if GROUND.fruitAt then local f, s = GROUND.fruitAt(x, z); if f ~= nil then return f, s end end
     if z >= 12 and z < 13 then return 2, 3 end
     return 1, 3
   end,
-  getFieldDataAtWorldPosition = function(x, _y, z) return onFieldAt(x, z), 0, onFieldAt(x, z) and 1 or 0 end,
+  getFieldDataAtWorldPosition = function(x, _y, z) return EDGE.onFieldAt(x, z), 0, EDGE.onFieldAt(x, z) and 1 or 0 end,
 }
 local FARMLAND_OWNER = { [7] = 1, [9] = 2 }
 g_farmlandManager = {
   getFarmlandIdAtWorldPosition = function(_, x, z)
-    if not onFieldAt(x, z) then return GROUND.offFarmland or 0 end
+    if not EDGE.onFieldAt(x, z) then return GROUND.offFarmland or 0 end
     if x >= 20 then return 9 end
     return 7
   end,
@@ -771,8 +773,8 @@ end
 -- The boom at x0 = 24 spans x 18 to 30: farmland 7 (farm 1) and farmland 9 (farm 2's field),
 -- so every cycle refuses (FARM_ACCESS, MIXED_FIELD) with field ground under it.
 -- the decided distance (D4); read from the code, 10 m when the code has none (development)
-local STOP_M = TargetApplication.HELPER_STOP_DISTANCE or 10
-local function helperRunToStop(opts, limit)
+EDGE.STOP_M = TargetApplication.HELPER_STOP_DISTANCE or 10
+function EDGE.helperRunToStop(opts, limit)
   newWorld(opts)
   paintCarrier(40, 39.8, 39.8)
   W.v.ai = true
@@ -786,10 +788,10 @@ local function helperRunToStop(opts, limit)
   return W.v.rootNode.z - z0
 end
 do
-  local travelled = helperRunToStop({ x0 = 24, z = -20.03 })
+  local travelled = EDGE.helperRunToStop({ x0 = 24, z = -20.03 })
   T.eq("E6.1 the helper over another farm's field is stopped once", #NATIVE.stops, 1)
   T.ok("E6.1b after 10 m of travel, not before (" .. string.format("%.2f", travelled) .. " m)",
-       travelled >= STOP_M - 1e-6 and travelled < STOP_M + 0.2)
+       travelled >= EDGE.STOP_M - 1e-6 and travelled < EDGE.STOP_M + 0.2)
   T.ok("E6.2 with the registered Soil boundary message, not an out-of-fill", NATIVE.stops[1] ~= nil
        and getmetatable(NATIVE.stops[1]) ~= nil and getmetatable(NATIVE.stops[1]).__index == SoilTargetBoundaryAIMessage)
   T.eq("E6.3 the message text is the Soil boundary key", NATIVE.stops[1] and NATIVE.stops[1]:getI18NText(), "sf_target_ai_boundary")
@@ -810,10 +812,10 @@ do
   local travelled = W.v.rootNode.z - z0
   T.eq("E6.7 a boom wholly on another farm's field refuses: FARM_ACCESS", r and r.reasons and r.reasons[1], "FARM_ACCESS")
   T.ok("E6.8 and the helper stops there after 10 m, not before (" .. string.format("%.2f", travelled) .. " m)",
-       #NATIVE.stops == 1 and travelled >= STOP_M - 1e-6 and travelled < STOP_M + 0.2)
+       #NATIVE.stops == 1 and travelled >= EDGE.STOP_M - 1e-6 and travelled < EDGE.STOP_M + 0.2)
 end
 -- The same boom on farm 2's field, other land and access cases (helper, AUTO on)
-local function farm9Helper(setup)
+function EDGE.farm9Helper(setup)
   newWorld({ x0 = 26, z = -20.03 })
   GROUND.onField = function(x, z) return x >= 20 and x < 32 and z >= -30 and z < 30 end
   paintCarrier(40, 39.8, 39.8, { { x = -32, z = -32 }, { x = 32, z = -32 }, { x = 32, z = 32 }, { x = -32, z = 32 } })
@@ -835,22 +837,22 @@ end
 do
   local saved9 = FARMLAND_OWNER[9]
   FARMLAND_OWNER[9] = nil                             -- farmland 9 has no owner
-  local r, travelled = farm9Helper()
+  local r, travelled = EDGE.farm9Helper()
   FARMLAND_OWNER[9] = saved9
   T.ok("E6.9 unowned field ground under the whole boom refuses (FARM_ACCESS) and stops the helper after 10 m (" ..
        string.format("%.2f", travelled) .. " m)", r and r.reasons and r.reasons[1] == "FARM_ACCESS"
-       and #NATIVE.stops == 1 and travelled >= STOP_M - 1e-6)
+       and #NATIVE.stops == 1 and travelled >= EDGE.STOP_M - 1e-6)
 end
 do
   -- a mission vehicle: the sprayer's own access test (WorkArea:getIsAccessibleAtWorldPosition)
   -- answers for the contract field
-  local r, travelled = farm9Helper(function(v)
+  local r, travelled = EDGE.farm9Helper(function(v)
     v.getIsAccessibleAtWorldPosition = function() return false end
   end)
   T.ok("E6.10 a contract field without access for this work refuses (FARM_ACCESS) and stops the helper after 10 m (" ..
        string.format("%.2f", travelled) .. " m)", r and r.reasons and r.reasons[1] == "FARM_ACCESS"
-       and #NATIVE.stops == 1 and travelled >= STOP_M - 1e-6)
-  local _, _, doses = farm9Helper(function(v)
+       and #NATIVE.stops == 1 and travelled >= EDGE.STOP_M - 1e-6)
+  local _, _, doses = EDGE.farm9Helper(function(v)
     v.getIsAccessibleAtWorldPosition = function() return true end
   end)
   T.ok("E6.11 the same contract field with access doses, and the helper is not stopped (" .. doses .. " dosing results)",
@@ -867,7 +869,7 @@ do
   local z0 = W.v.rootNode.z
   for _ = 1, 200 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
   T.ok("E6.12 a helper over a whole grass field (UNSUPPORTED_CROP) stops after 10 m (" ..
-       string.format("%.2f", W.v.rootNode.z - z0) .. " m)", #NATIVE.stops == 1 and W.v.rootNode.z - z0 >= STOP_M - 1e-6)
+       string.format("%.2f", W.v.rootNode.z - z0) .. " m)", #NATIVE.stops == 1 and W.v.rootNode.z - z0 >= EDGE.STOP_M - 1e-6)
 end
 do
   -- a helper refuses for 8 m, the player takes over for 1 m, then a helper again for 3 m: the
@@ -1029,11 +1031,11 @@ end
 -- =====================================================================
 -- The field ends at x = -30. A boom at x0 = -24.5 spans x -30.5 to -18.5: one 0.5 m column
 -- of off-field cells (1 of 24 columns, about 4%) is under the paint polygon.
-local WIDE = { { x = -32, z = -32 }, { x = 32, z = -32 }, { x = 32, z = 32 }, { x = -32, z = 32 } }
-local function edgeRun(offFarmland, ticks)
+EDGE.WIDE = { { x = -32, z = -32 }, { x = 32, z = -32 }, { x = 32, z = 32 }, { x = -32, z = 32 } }
+function EDGE.edgeRun(offFarmland, ticks)
   newWorld({ x0 = -24.5, z = -20.03 })
   GROUND.offFarmland = offFarmland
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   W.v.ai = true
   autoOn(W.v)
   local tank0 = tank(W.v)
@@ -1047,24 +1049,24 @@ local function edgeRun(offFarmland, ticks)
   return doses, tank0 - tank(W.v)
 end
 do
-  local doses, used = edgeRun(0)
+  local doses, used = EDGE.edgeRun(0)
   T.eq("E13.1 NAMED: an edge pass over ground with no farmland (4% of the cells) is not stopped in 20 m", #NATIVE.stops, 0)
   T.ok("E13.2 NAMED: and it doses (" .. doses .. " dosing results, " .. string.format("%.3f", used) .. " L)", doses > 0 and used > 0)
 end
 do
-  local doses = edgeRun(255)
+  local doses = EDGE.edgeRun(255)
   T.ok("E13.3 the same edge over not-buyable land (a road, id 255) doses and is not stopped",
        doses > 0 and #NATIVE.stops == 0)
 end
 do
-  local doses = edgeRun(7)
+  local doses = EDGE.edgeRun(7)
   T.ok("E13.4 the same edge over the field's own farmland (a verge) doses and is not stopped",
        doses > 0 and #NATIVE.stops == 0)
 end
 do
   newWorld({ x0 = -24.5, z = -20.03 })
   GROUND.offFarmland = 5
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   W.v.ai = true
   autoOn(W.v)
   run(W.v, 1)
@@ -1074,14 +1076,14 @@ do
   local travelled = W.v.rootNode.z - z0
   T.eq("E13.5 an edge over another farmland's ground refuses: UNKNOWN_GROUND", r and r.reasons and r.reasons[1], "UNKNOWN_GROUND")
   T.ok("E13.6 and stops the helper after 10 m, not before (" .. string.format("%.2f", travelled) .. " m)",
-       #NATIVE.stops == 1 and travelled >= STOP_M - 1e-6)
+       #NATIVE.stops == 1 and travelled >= EDGE.STOP_M - 1e-6)
 end
 do
   -- the charge is the whole quad's (D3): the edge pass and the same pass inside the field
   -- draw the same litres over the same travel
-  local _, usedEdge = edgeRun(0, 120)
+  local _, usedEdge = EDGE.edgeRun(0, 120)
   newWorld({ x0 = -10, z = -20.03 })
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   W.v.ai = true
   autoOn(W.v)
   local tank0 = tank(W.v)
@@ -1094,7 +1096,7 @@ end
 do
   -- more than 10%: x0 = -25.5 puts 1.5 m of the boom (3 of 24 columns, 12.5%) off field
   newWorld({ x0 = -25.5, z = -20.03 })
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   W.v.ai = true
   autoOn(W.v)
   run(W.v, 1)
@@ -1107,7 +1109,7 @@ do
   -- field (neutral, no travel counted), then enters the field and doses
   newWorld({ z = -24.03 })
   GROUND.onField = function(x, z) return x >= -30 and x < 30 and z >= -10 and z < 30 end
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   W.v.ai = true
   autoOn(W.v)
   local doses = 0
@@ -1124,10 +1126,10 @@ end
 do
   -- a boom wholly off the map is a walk that did not finish (OUTSIDE_MAP): counted, so the
   -- helper stops after 10 m (fieldCells is nil, not 0)
-  local travelled = helperRunToStop({ x0 = 40, z = -20.03 })
+  local travelled = EDGE.helperRunToStop({ x0 = 40, z = -20.03 })
   T.eq("E13.11 a walk that did not finish (off the map) is counted: the helper stops", #NATIVE.stops, 1)
   T.ok("E13.12 after 10 m, not before (" .. string.format("%.2f", travelled) .. " m)",
-       travelled >= STOP_M - 1e-6)
+       travelled >= EDGE.STOP_M - 1e-6)
 end
 do
   -- a jump longer than 10 m in one cycle (a reset or moved helper) starts the count again
@@ -1143,12 +1145,12 @@ do
   for _ = 1, 200 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
   T.ok("E13.14 the count starts again after the jump: the stop comes 10 m later (" ..
        string.format("%.2f", W.v.rootNode.z - z0) .. " m)",
-       #NATIVE.stops == 1 and W.v.rootNode.z - z0 >= STOP_M - 0.2)
+       #NATIVE.stops == 1 and W.v.rootNode.z - z0 >= EDGE.STOP_M - 0.2)
 end
 do
   -- a manual driver is never stopped, and the edge pass doses for him too
   newWorld({ x0 = -24.5, z = -20.03 })
-  paintCarrier(40, 39.8, 39.8, WIDE)
+  paintCarrier(40, 39.8, 39.8, EDGE.WIDE)
   autoOn(W.v)
   local r = runToDose(W.v, 80)
   T.ok("E13.15 a manual driver's edge pass doses", r ~= nil and (r.physicalLitres or 0) > 0)
