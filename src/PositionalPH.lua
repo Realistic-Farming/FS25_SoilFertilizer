@@ -520,6 +520,7 @@ end
 --- pass is in exactly one of them and gets one pass's dose.
 ---@return string 'seeded' | 'reset' | 'held' | 'written' | 'empty'
 function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, boomLen, nowMs)
+    if field._phPassHeld == true then return 'held' end
     local pass = field._phPass
     if pass == nil or pass.product ~= sd.product or pass.time == nil
         or nowMs < pass.time or (nowMs - pass.time) > PositionalPH.PASS_GAP_MS then
@@ -527,6 +528,7 @@ function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, bo
         field._phPass = pass
     end
     pass.time = nowMs
+    if pass.held == true then return 'held' end
 
     local anchor = pass.anchor
     if anchor == nil then
@@ -575,11 +577,51 @@ function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, bo
     local grain = vm ~= nil and type(vm.getGrainMetres) == 'function' and vm:getGrainMetres() or nil
     local cells = PositionalPH.centresInQuad(quad, grain, vm ~= nil and vm.terrainSize or nil)
     if #cells == 0 then return 'empty' end
-    self:_applyPHFootprint(fieldId, {
-        operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_CELLS,
-        cells = cells, halfSize = grain * PositionalPH.CELL_HALF,
-        value = value, source = 'application', isTrueLime = sd.isTrueLime == true,
-    })
+    -- The ordinary whole-field writer banks amounts smaller than one GRLE
+    -- quantisation step. Boom strips used to truncate each frame independently,
+    -- losing every sub-step dose in a slow or low-rate pass. Keep that remainder
+    -- on the actual raster cell it was earned on; never move it to a later strip.
+    local domainKey = type(self._phDomainKey) == 'function' and self:_phDomainKey(fieldId) or ''
+    local bank = field._phStripPending
+    if bank == nil or bank.domainKey ~= domainKey then
+        bank = { domainKey = domainKey, cells = {} }
+        field._phStripPending = bank
+    end
+    local terrainSize = vm.terrainSize
+    if type(terrainSize) ~= 'number' or terrainSize <= 0 then return 'held' end
+    local groups = {}
+    for _, cell in ipairs(cells) do
+        local ix = math.floor((cell.x + terrainSize * 0.5) / grain)
+        local iz = math.floor((cell.z + terrainSize * 0.5) / grain)
+        local key = tostring(ix) .. ':' .. tostring(iz)
+        local entry = bank.cells[key]
+        local total = value + (entry and entry.amount or 0)
+        local raw = PositionalPH.rawDeltaFor(total)
+        if raw == 0 then
+            bank.cells[key] = { x = cell.x, z = cell.z, amount = total }
+        else
+            local remainder = total - raw * PositionalPH.unitsPerRaw()
+            if remainder == 0 then bank.cells[key] = nil
+            else bank.cells[key] = { x = cell.x, z = cell.z, amount = remainder } end
+            groups[raw] = groups[raw] or {}
+            groups[raw][#groups[raw] + 1] = cell
+        end
+    end
+    for raw, groupCells in pairs(groups) do
+        local applied = self:_applyPHFootprint(fieldId, {
+            operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_CELLS,
+            cells = groupCells, halfSize = grain * PositionalPH.CELL_HALF,
+            value = raw * PositionalPH.unitsPerRaw(), source = 'application', isTrueLime = sd.isTrueLime == true,
+        })
+        if applied == nil or applied.status ~= PositionalPH.STATUS_APPLIED then
+            -- A writer may have partially touched its raster before refusing.
+            -- Stop this pass rather than replaying those cells on a later tick.
+            pass.held = true
+            field._phPassHeld = true
+            return 'held'
+        end
+    end
+    if next(groups) == nil then return 'held' end
     self:_phRefreshScalar(fieldId)
     return 'written'
 end
