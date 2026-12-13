@@ -731,3 +731,8 @@
 - [~] Owed: a multiplayer client read of the flag.
 - [ ] Known limits: one read point per field (the screens change back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours do not change; a merged PDA block's PRODUCTS plan is the lead field's; after a load of an old save, the captured yield layer keeps its old cells until the next capture (the cutter does not read them for a reopened receipt).
 - [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged; pea has no row in `CROP_EXTRACTION`. AUTO, the player tools and FarmTablet come in their own pull requests; until they merge, AUTO and the legacy rate still size a dose on N.
+
+## 2026-12-13: every spray route reports its input to organic certification
+
+- [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
+- [~] Owed: multiplayer; a real herbicide on a vehicle in game.

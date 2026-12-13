@@ -742,3 +742,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-13: every spray route reports its input to organic certification
+
+- [x] A herbicide, an insecticide on the direct route and the fungicide chosen from the Soil menu or the console now call `OrganicCertification:onInputApplied` with the product's name. Before, only fertilizers and the sprayer fungicide did, so those sprays never counted as a breach. A synthetic product on a transitioning or certified field resets it to conventional; SULFUR and COPPER_HYDROXIDE pass. No herbicide or insecticide is on the approved list, so each one is a breach on a protected field.
+- [x] The report runs before the weed, pest and disease switches, as the sprayer fungicide route already did, so turning a pressure model off does not turn the organic rule off. A treatment refused for lack of a crop is not reported.
+- [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
+- [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
