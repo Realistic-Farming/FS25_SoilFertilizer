@@ -24,9 +24,10 @@
 -- reload in mid-winter is still frozen from the first frame: the first hourly read
 -- happens before the first leach (see SoilFertilitySystem:onEnvironmentUpdate).
 --
--- A skipped stretch (sleeping, a time jump) counts as ONE day, closed with the
--- readings taken before it: nothing leaches during skipped days anyway (the leach
--- runs per frame), and guessing their temperatures would be inventing weather.
+-- A time jump (a script that sets the clock) counts as ONE day, closed with the
+-- readings taken before it: nothing leaches during the jumped days (the leach runs
+-- per frame), and guessing their temperatures would be inventing weather. Sleep is
+-- not a jump: frames run through it, so its hours are read and leached.
 --
 -- Pure Lua apart from readTemperature() and the XML calls, so the state machine
 -- tests without a game.

@@ -25,7 +25,7 @@
 -- real maps, frame cost, MP delivery, the HUD (Wizard's), or in-game money. The
 -- TESTING row names the live observations.
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/PositionalPH.lua, src/hooks/HookManager.lua
 --!text: translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 SoilLogger.debug = function() end
@@ -787,6 +787,100 @@ do
   T.ok("E6.4 without a registered class the stop uses the native AIMessageErrorUnknown",
        NATIVE.stops[1] ~= nil and NATIVE.stops[1].unknown == true)
 end
+do
+  -- #1207: ground with no crop is known ground. The stop names it, in its own registered class
+  -- (AIJobStopEvent sends the class index, so a field on one instance would not reach a client).
+  newWorld({ z = 10.03 })
+  paintCarrier(40, 39.8, 39.8)
+  GROUND.fruitAt = function() return 0, 0 end
+  W.v.ai = true
+  autoOn(W.v)
+  for _ = 1, 61 do
+    run(W.v, 1)
+    if #NATIVE.stops > 0 then break end
+  end
+  GROUND.fruitAt = nil
+  T.eq("E6.5 a helper over ground with no crop is stopped once", #NATIVE.stops, 1)
+  T.eq("E6.6 the stop names unplanted ground, not unknown ground",
+       NATIVE.stops[1] and NATIVE.stops[1]:getI18NText(), "sf_target_ai_bare_ground")
+  T.ok("E6.7 the bare ground class is registered through the manager, after the boundary class",
+       g_currentMission.aiMessageManager.classObjectToIndex[SoilTargetBareGroundAIMessage] == 2
+       and g_currentMission.aiMessageManager.classObjectToIndex[SoilTargetBoundaryAIMessage] == 1)
+end
+do
+  -- One helper stop under `fruitAt` ground: the text key of the stop, and every reason seen on the way.
+  local function bareStop(opts, fruitAt, setup)
+    newWorld(opts)
+    paintCarrier(40, 39.8, 39.8)
+    if setup then setup(W) end
+    GROUND.fruitAt = fruitAt
+    W.v.ai = true
+    autoOn(W.v)
+    local seen = {}
+    for _ = 1, 61 do
+      run(W.v, 1)
+      local r = W.ss:getApplicationTargetResult(W.v)
+      for _, x in ipairs(r and r.reasons or {}) do seen[x] = true end
+      if #NATIVE.stops > 0 then break end
+    end
+    GROUND.fruitAt = nil
+    T.eq("E6.* the helper is stopped exactly once", #NATIVE.stops, 1)
+  return NATIVE.stops[1] and NATIVE.stops[1]:getI18NText(), seen
+  end
+  local BARE_ALL = function() return 0, 0 end
+  -- precedence: the bare line only when bare ground is the reason a surface names
+  local key, seen = bareStop({ z = 10.03 }, function(x) if x > 0 then return 0, 0 end return 1, 9 end)
+  T.ok("E6.8 bare ground beside stubble carries both reasons", seen.BARE_GROUND == true and seen.UNSUPPORTED_CROP == true)
+  T.eq("E6.9 and the stop names the bare ground (it outranks no growing crop)", key, "sf_target_ai_bare_ground")
+  key, seen = bareStop({ z = 10.03, x0 = 16 }, BARE_ALL)
+  T.ok("E6.10 bare ground beside another farm's land carries both reasons", seen.FARM_ACCESS == true and seen.BARE_GROUND == true)
+  T.eq("E6.11 and the denied access keeps the general line", key, "sf_target_ai_boundary")
+  FARMLAND_OWNER[9] = 1   -- both farmlands are ours: only the field boundary is in the way
+  key, seen = bareStop({ z = 10.03, x0 = 20 }, BARE_ALL)
+  FARMLAND_OWNER[9] = 2
+  T.ok("E6.12 bare ground across two of our fields carries MIXED_FIELD and BARE_GROUND, with no denied access",
+       seen.MIXED_FIELD == true and seen.BARE_GROUND == true and seen.FARM_ACCESS == nil)
+  T.eq("E6.13 and the field boundary keeps the general line", key, "sf_target_ai_boundary")
+  key = bareStop({ z = 10.03 }, BARE_ALL, function(w) w.ss.targetApplication.aiBareMessageClass = nil end)
+  T.eq("E6.14 only the boundary class registered: bare ground falls back to the general line", key, "sf_target_ai_boundary")
+end
+do
+  -- registerAIMessage twice (a mission reload): the indexes stay 1 and 2 and both classes stay set
+  newWorld({})
+  local ta, mgr = W.ss.targetApplication, g_currentMission.aiMessageManager
+  ta:registerAIMessage()
+  T.ok("E6.15 a second registerAIMessage keeps both classes at index 1 and 2",
+       ta.aiMessageClass == SoilTargetBoundaryAIMessage and ta.aiBareMessageClass == SoilTargetBareGroundAIMessage
+       and mgr.classObjectToIndex[SoilTargetBoundaryAIMessage] == 1 and mgr.classObjectToIndex[SoilTargetBareGroundAIMessage] == 2
+       and #mgr.messages == 2)
+  -- the manager refuses the second name: the boundary class stays usable, the bare class is unset
+  mgr.messages, mgr.classObjectToIndex = {}, {}
+  local realRegister = mgr.registerMessage
+  mgr.registerMessage = function(self, name, class)
+    if name == TargetApplication.AI_BARE_MESSAGE_NAME then return nil end
+    return realRegister(self, name, class)
+  end
+  local ok = ta:registerAIMessage()
+  T.ok("E6.16 a refused second registration leaves the boundary class set and the bare class unset",
+       ok == true and ta.aiMessageClass == SoilTargetBoundaryAIMessage and ta.aiBareMessageClass == nil)
+end
+do
+  -- without the registered classes: the host notice carries the matching reason
+  newWorld({ z = 10.03 })
+  paintCarrier(40, 39.8, 39.8)
+  W.ss.targetApplication.aiMessageClass = nil
+  W.ss.targetApplication.aiBareMessageClass = nil
+  local shown = {}
+  W.ss.showNotification = function(_, _title, body) shown[#shown + 1] = body end
+  GROUND.fruitAt = function() return 0, 0 end
+  W.v.ai = true
+  autoOn(W.v)
+  for _ = 1, 61 do run(W.v, 1); if #NATIVE.stops > 0 then break end end
+  GROUND.fruitAt = nil
+  T.ok("E6.17 unregistered: native AIMessageErrorUnknown, and the host notice names unplanted ground",
+       NATIVE.stops[1] ~= nil and NATIVE.stops[1].unknown == true and #shown == 1
+       and shown[1] == g_i18n:getText("sf_target_ai_bare_ground_host"))
+end
 
 -- =====================================================================
 -- E7. Refusals by actor and source
@@ -801,18 +895,14 @@ local function firstRefusal(opts, setup)
   return W.ss:getApplicationTargetResult(W.v), level0 - tank(W.v)
 end
 do
-  local r, drawn = firstRefusal({}, function(v) v.spec_cultivator = { workAreaParameters = {} } end)
-  T.eq("E7.1 a fertilizing cultivator cannot claim a target crop", r and r.reasons[1], "CULTIVATION_NO_TARGET")
-  T.eq("E7.2 and spends nothing", drawn, 0)
-  r, drawn = firstRefusal({ specs = { "sprayer", "fillUnit", "pdlc_pumpsAndHosesPack.umbilicalSprayer" } })
+  -- E7.1, E7.2, E7.7, E7.8 (a cultivator or seeder refused by AUTO) are gone: AUTO does
+  -- not take those machines at all (E15).
+  local r, drawn = firstRefusal({ specs = { "sprayer", "fillUnit", "pdlc_pumpsAndHosesPack.umbilicalSprayer" } })
   T.eq("E7.3 an umbilical sprayer is outside the one litre contract", r and r.reasons[1], "SOURCE_CONTRACT_UNAVAILABLE")
   T.eq("E7.4 and spends nothing", drawn, 0)
   r, drawn = firstRefusal({}, function(v) v._doubled = true end)
   T.eq("E7.5 an effective doubled amount refuses the one-rate target", r and r.reasons[1], "DOUBLED_AMOUNT_ACTIVE")
   T.eq("E7.6 and spends nothing", drawn, 0)
-  r, drawn = firstRefusal({}, function(v) v.spec_sowingMachine = { workAreaParameters = {} } end)
-  T.eq("E7.7 a fertilizing seeder without the sowability witness withholds target fertilizer", r and r.reasons[1], "SOWABILITY_UNKNOWN")
-  T.eq("E7.8 and spends nothing on target", drawn, 0)
   r, drawn = firstRefusal({}, function(v) v.getSprayerUsage = function() return 3 end end)
   T.eq("E7.9 a later occupant of the usage slot suspends target mode before spending", r and r.reasons[1], "SOURCE_CONTRACT_UNAVAILABLE")
   r, drawn = firstRefusal({ x0 = 16 })
@@ -1282,6 +1372,26 @@ for _, l in ipairs(W2_LANGS) do
 end
 local W2_EN = {}
 for k, e in pairs(W2_LANG.en) do W2_EN[k] = e.v end
+do
+  -- #1207: the two new stop lines exist in every language file, and the English says why
+  local missing, noSlot = {}, {}
+  for _, l in ipairs(W2_LANGS) do
+    local bare, host = W2_LANG[l].sf_target_ai_bare_ground, W2_LANG[l].sf_target_ai_bare_ground_host
+    if bare == nil or host == nil then missing[#missing + 1] = l
+    elseif not bare.v:find("%s", 1, true) then noSlot[#noSlot + 1] = l end
+  end
+  T.eq("E6.18 both bare ground stop lines are in all 27 language files (missing: " .. table.concat(missing, ",") .. ")", #missing, 0)
+  T.eq("E6.19 the helper-name line keeps its %s slot in every language", #noSlot, 0)
+  local hostSlot = {}
+  for _, l in ipairs(W2_LANGS) do
+    local host = W2_LANG[l].sf_target_ai_bare_ground_host
+    if host ~= nil and host.v:find("%", 1, true) then hostSlot[#hostSlot + 1] = l end
+  end
+  T.eq("E6.19b the host line (no helper name passed) holds no % slot in any language", #hostSlot, 0)
+  T.ok("E6.20 the English line names unplanted ground and not unknown ground",
+       W2_EN.sf_target_ai_bare_ground:find("unplanted ground", 1, true) ~= nil
+       and W2_EN.sf_target_ai_bare_ground:find("unknown", 1, true) == nil)
+end
 
 -- Drive the boom down field 7 for `metres` and sum, from the real commit, the accepted
 -- footprint of every cycle that was credited.
@@ -1395,5 +1505,398 @@ do
   T.eq("E14.17 no em or en dash", table.concat(dashes, ","), "")
   T.eq("E14.18 every entry carries the English text's hash", table.concat(hashes, ","), "")
 end
+
+-- =====================================================================
+-- E17. One AUTO pass doses each carrier pixel once, whatever the engine's fill rule.
+-- In game a driven pass on development applied about 4.8x the 1.0x rate: each cycle's
+-- swept quad is a few centimetres deep, and the rows it only touched were read and
+-- written again and again. 2 m pixels, a 36 m boom, the engine filling a region by
+-- pixel centre or by touch.
+-- =====================================================================
+;(function()                    -- its own function: the main chunk is at Lua's local limit
+  local savedHalf, savedDt, savedRes = BOOM_HALF, DT, ENGINE.RESOLUTION
+  BOOM_HALF, ENGINE.RESOLUTION = 18, 32
+  local rate                                       -- the 1.0x litres per hectare
+  local function raw(i, j) return ENGINE.pixel(layer("nitrogen"), i, j) end
+  local function inQuad(q, x, z)
+    local hit, j = false, #q
+    for i = 1, #q do
+      local a, b = q[i], q[j]
+      if (a.z > z) ~= (b.z > z) and x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x then hit = not hit end
+      j = i
+    end
+    return hit
+  end
+  local function e15Pass(o)
+    ENGINE.FILL, DT = o.fill, o.dt or 36
+    newWorld({ level = 3000, speedKmh = 10 })
+    GROUND.fruitAt = function() return 1, 3 end
+    if not o.unwritten then paintCarrier(10, 39.8, 39.8) end
+    autoOn(W.v)
+    local dx, dz = math.sin(o.yaw or 0), math.cos(o.yaw or 0)
+    local mx, mz = o.x or -6, o.z or -22.03
+    local wa = W.v.spec_workArea.workAreas[1]
+    local function place(s)
+      local x, z = mx + dx * s, mz + dz * s
+      wa.start.x, wa.start.z = x - dz * BOOM_HALF, z + dx * BOOM_HALF
+      wa.width.x, wa.width.z = x + dz * BOOM_HALF, z - dx * BOOM_HALF
+      wa.height.x, wa.height.z = wa.start.x - dx, wa.start.z - dz
+      W.v.rootNode.x, W.v.rootNode.z = x, z
+    end
+    local before = {}
+    for i = 0, 31 do for j = 0, 31 do before[j * 32 + i] = raw(i, j) end end
+    local level0, step, first = tank(W.v), travelPerTick(W.v), nil
+    for k = 1, math.floor((o.metres or 24) / step + 0.5) do
+      place(k * step)
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+      first = first or { ax = wa.start.x, az = wa.start.z, bx = wa.width.x, bz = wa.width.z }
+    end
+    -- the ground the closed quads cover: from the priming line to the held anchor
+    local last = W.ss.targetApplication.states[W.v].hold.anchor
+    local closed = { { x = first.ax, z = first.az }, { x = first.bx, z = first.bz },
+                     { x = last.bx, z = last.bz }, { x = last.ax, z = last.az } }
+    local out = { inside = 0, outside = 0, rises = {}, litres = level0 - tank(W.v) }
+    for i = 0, 31 do for j = 0, 31 do
+      local rise = raw(i, j) - before[j * 32 + i]
+      if inQuad(closed, -32 + (i + 0.5) * 2, -32 + (j + 0.5) * 2) then
+        out.inside = out.inside + 1
+        out.rises[rise] = (out.rises[rise] or 0) + 1
+      elseif rise ~= 0 then
+        out.outside = out.outside + 1
+      end
+    end end
+    local st = g_sprayTypeManager:getSprayTypeByFillTypeIndex(UREA)
+    rate = st.litersPerSecond * 36000
+    local unit, rr, tuning = W.ss:sf73CreditFactors(g_fillTypeManager:getFillTypeByIndex(UREA))
+    out.points = C.creditFor(rate, 1, SoilConstants.FERTILIZER_PROFILES.UREA.N, unit, rr, tuning)
+    return out
+  end
+  local function spread(rises)
+    local t = {}
+    for rise, n in pairs(rises) do t[#t + 1] = rise .. " steps x " .. n end
+    table.sort(t)
+    return table.concat(t, ", ")
+  end
+  local cases = {
+    { id = "straight" },
+    { id = "30 degrees to the grid", yaw = math.rad(30), x = -10, z = -12 },
+    { id = "cycles of 2 cm (dt 8.3 ms)", dt = 8.3 },
+    { id = "cycles of 2 cm, 30 degrees", dt = 8.3, yaw = math.rad(30), x = -10, z = -12 },
+  }
+  local n = 0
+  for _, fill in ipairs({ "centre", "touch" }) do
+    for _, case in ipairs(cases) do
+      n = n + 1
+      case.fill = fill
+      local r = e15Pass(case)
+      local oneDose = math.floor(r.points / STEP)
+      local label = string.format("E17.%d %s fill, %s", n, fill, case.id)
+      T.ok(label .. ": [reached] the pass closed pixels and drew litres (" .. r.inside .. " pixels, "
+           .. string.format("%.2f L", r.litres) .. ")", r.inside > 100 and r.litres > 0)
+      T.eq(label .. ": NAMED: every swept pixel got one 1.0x dose",
+           spread(r.rises), oneDose .. " steps x " .. r.inside)
+      T.eq(label .. ": NAMED: and no pixel outside the swept ground changed", r.outside, 0)
+      local perHa = r.litres / (r.inside * 4 / 10000)
+      T.ok(label .. string.format(": the tank gave the 1.0x rate over those pixels (%.1f of %.1f L/ha)", perHa, rate),
+           math.abs(perHa / rate - 1) < 0.01)
+    end
+    local r = e15Pass({ fill = fill, unwritten = true })
+    local rises, kinds = r.rises, 0
+    for _ in pairs(rises) do kinds = kinds + 1 end
+    T.ok("E17 " .. fill .. " fill, unwritten carrier: the swept pixels take the baseline and one dose (" .. spread(rises) .. ")",
+         kinds == 1 and rises[0] == nil)
+    T.eq("E17 " .. fill .. " fill, unwritten carrier: NAMED: the baseline is written on no pixel outside them", r.outside, 0)
+  end
+
+  -- a square that does not select exactly its own pixel: refuse, spend nothing
+  ENGINE.FILL, DT = "centre", 36
+  newWorld({ level = 3000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  local real = W.vm.readPolygonStrict
+  local reads = 0
+  W.vm.readPolygonStrict = function(self, key, verts)
+    local sum, written, total = real(self, key, verts)
+    reads = reads + 1
+    return sum, written, total + 1
+  end
+  local level0 = tank(W.v)
+  run(W.v, 40)
+  T.ok("E17 [reached] the over-selecting read was asked (" .. reads .. ")", reads > 0)
+  T.eq("E17 a square that selects two pixels draws nothing", tank(W.v), level0)
+
+  -- every region the target path hands the engine lies strictly inside one pixel, so
+  -- a fill rule that takes an edge it only touches still takes one pixel
+  newWorld({ level = 3000 })
+  autoOn(W.v)
+  local regions, loose = 0, 0
+  local function inside(verts)
+    local lo, hi = {}, {}
+    for _, v in ipairs(verts) do
+      for _, a in ipairs({ "x", "z" }) do
+        local u = (v[a] + 32) / 2                     -- in pixels
+        if lo[a] == nil or u < lo[a] then lo[a] = u end
+        if hi[a] == nil or u > hi[a] then hi[a] = u end
+      end
+    end
+    for _, a in ipairs({ "x", "z" }) do
+      local edge = math.floor(lo[a])
+      if lo[a] - edge < 0.2 or edge + 1 - hi[a] < 0.2 then return false end
+    end
+    return true
+  end
+  for _, name in ipairs({ "readPolygonStrict", "setPolygonWhere", "applyRawDeltaToPolygonBand" }) do
+    local real = W.vm[name]
+    W.vm[name] = function(self, key, verts, ...)
+      regions = regions + 1
+      if not inside(verts) then loose = loose + 1 end
+      return real(self, key, verts, ...)
+    end
+  end
+  run(W.v, 60)                                       -- unwritten carrier: the baseline write too
+  T.ok("E17 [reached] the pass read and wrote regions (" .. regions .. ")", regions > 100)
+  T.eq("E17 NAMED: every one lies inside one pixel, clear of its edges", loose, 0)
+
+  -- a jump of more than three boom widths is observation only: nothing between is dosed
+  BOOM_HALF = 6
+  newWorld({ level = 3000, z = -28.03 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  run(W.v, 30)
+  local level1 = tank(W.v)
+  T.ok("E17 [reached] dosing before the jump", level1 < 3000)
+  local mid = px("nitrogen", 1, 1)
+  moveBoom(W.v, 45)
+  tick(W.v)
+  T.eq("E17 NAMED: after the jump the cycle only observes its line", reason(), "FOOTPRINT_PRIMING")
+  T.eq("E17 the jump draws nothing", tank(W.v), level1)
+  T.eq("E17 and doses nothing under the ground jumped over", px("nitrogen", 1, 1), mid)
+
+  -- one pixel's write refused: the application fails, AUTO goes off, nothing is retried
+  BOOM_HALF = 18
+  newWorld({ level = 3000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  local adds, realAdd = 0, W.vm.applyRawDeltaToPolygonBand
+  W.vm.applyRawDeltaToPolygonBand = function(self, ...)
+    adds = adds + 1
+    if adds == 3 then return nil end
+    return realAdd(self, ...)
+  end
+  run(W.v, 60)
+  local result = W.ss:getApplicationTargetResult(W.v)
+  T.eq("E17 NAMED: the third pixel's refused write is APPLICATION_FAILED", result and result.doseState, "APPLICATION_FAILED")
+  T.eq("E17 AUTO is off and no further pixel is written", tostring(W.rm:getAutoMode(W.v.id)) .. "/" .. adds, "false/3")
+  T.eq("E17 the half-written map is not told as a known reading", result and result.knowledgeState, "UNAVAILABLE")
+
+  -- most cycles of a pass are holds. The server's clients get the last outcome at the
+  -- display cadence, not an event at every pixel row; the L/min reading stays steady.
+  local realNet, realEvent = NetworkUtil, SoilApplicationTargetResultEvent
+  NetworkUtil = { getObjectId = function() return 1 end }
+  SoilApplicationTargetResultEvent = { new = function(_, result) return { sent = C.copy(result) } end }
+  for _, deg in ipairs({ 0, 30 }) do
+    DT = 16.7
+    newWorld({ level = 3000, z = -22.03 })
+    GROUND.fruitAt = function() return 1, 3 end       -- no barley strip under the turned boom
+    paintCarrier(10, 39.8, 39.8)
+    autoOn(W.v)
+    g_currentMission.missionDynamicInfo.isMultiplayer = true
+    local sent = {}
+    g_server.broadcastEvent = function(_, event) if event.sent then sent[#sent + 1] = event.sent end end
+    local dx, dz = math.sin(math.rad(deg)), math.cos(math.rad(deg))
+    local wa = W.v.spec_workArea.workAreas[1]
+    local ticks, step, dosedAt = 420, travelPerTick(W.v), nil
+    local lo, hi
+    for k = 1, ticks do
+      local x, z = -10 + dx * k * step, -12 + dz * k * step
+      wa.start.x, wa.start.z = x - dz * BOOM_HALF, z + dx * BOOM_HALF
+      wa.width.x, wa.width.z = x + dz * BOOM_HALF, z - dx * BOOM_HALF
+      wa.height.x, wa.height.z = wa.start.x - dx, wa.start.z - dz
+      W.v.rootNode.x, W.v.rootNode.z = x, z
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+      local perMin = W.v.spec_sprayer.workAreaParameters.usagePerMin
+      if dosedAt == nil and perMin > 0 then dosedAt = k end
+      if dosedAt ~= nil then
+        lo, hi = math.min(lo or perMin, perMin), math.max(hi or perMin, perMin)
+      end
+    end
+    local label = "E17 " .. deg .. " degrees: "
+    local st = g_sprayTypeManager:getSprayTypeByFillTypeIndex(UREA)
+    local want = st.litersPerSecond * 36000 * (2 * BOOM_HALF) * (step / DT * 1000) * 60 / 10000
+    T.ok(label .. string.format("NAMED: the L/min reading holds at the 1.0x flow on every cycle (%.1f to %.1f, want %.1f)", lo or -1, hi or -1, want),
+         lo ~= nil and lo > want * 0.97 and hi < want * 1.03)
+    local holds, first = 0, nil
+    for i, r in ipairs(sent) do
+      if C.isOutcome(r) then first = first or i end
+      if first ~= nil and C.isHold(r) then holds = holds + 1 end
+    end
+    local seconds = ticks * DT / 1000
+    T.ok(label .. "[reached] the server sent outcomes (" .. #sent .. " events in " .. string.format("%.1f", seconds) .. " s)", first ~= nil)
+    T.ok(label .. "NAMED: about the display cadence, not an event at every pixel row", #sent <= seconds * 2 + 4 and #sent >= seconds * 2 - 3)
+    T.eq(label .. "and after the first outcome no client is sent a hold", holds, 0)
+    -- the boom lifts and lowers again: the pass's old outcome is not sent as current
+    liftable(W.v)
+    local function aheadTick(lifted)
+      W.v.lifted = lifted
+      for _, n in ipairs({ wa.start, wa.width, wa.height }) do n.x, n.z = n.x + dx * step, n.z + dz * step end
+      g_currentMission.time = g_currentMission.time + DT
+      tick(W.v)
+    end
+    aheadTick(true)
+    aheadTick(false)                                  -- observes its line
+    aheadTick(false)                                  -- holds
+    g_currentMission.time = g_currentMission.time + TargetApplication.RESULT_INTERVAL_MS
+    aheadTick(false)
+    local last = sent[#sent]
+    T.ok(label .. "NAMED: after a lift the clients are told of a hold, not the last pass's outcome ("
+         .. tostring(last and last.doseState) .. ")", last ~= nil and C.isHold(last))
+  end
+  NetworkUtil, SoilApplicationTargetResultEvent = realNet, realEvent
+
+  ENGINE.FILL, BOOM_HALF, DT, ENGINE.RESOLUTION = nil, savedHalf, savedDt, savedRes
+  GROUND.fruitAt = nil
+end)()
+-- E16. #1205: UAN32 on one nitrogen scale. IN THIS BENCH a deep N need is dosed
+-- at the full 1.0x rate of 185 L/ha, about 26 points in the one pass (before:
+-- 60.8 L/ha, about 15 points), measured at the tank over the travel. The bench
+-- counts a map pixel only when its centre is inside the swept area. In game AUTO
+-- drains more than this on both builds (#1230), so these rows do not prove the
+-- ground dose.
+-- =====================================================================
+do
+  DECL.UAN32 = 0.00132
+  local UAN = indexOf("UAN32")
+  newWorld({ product = UAN, level = 2000 })
+  paintCarrier(10, 39.8, 39.8)
+  autoOn(W.v)
+  run(W.v, 1)                                   -- prime
+  local r = runToDose(W.v, 40)
+  T.eq("E16.1 N binds", r and r.binding, "N")
+  T.near("E16.2 one pass requests the full 1.0x dose: 26 points of N", r and r.nutrients.N.requestedDelta, 185 * 0.1408, 0.5)
+  local level0, ticks = tank(W.v), 200
+  run(W.v, ticks)
+  local ha = travelPerTick(W.v) * ticks * (2 * BOOM_HALF) / 10000
+  T.near("E16.3 the tank drains 185 L/ha under AUTO", (level0 - tank(W.v)) / ha, 185, 185 * 0.04)
+  DECL.UAN32 = nil
+end
+-- E15. Planters, drills and fertilizing cultivators: AUTO does not take them
+-- =====================================================================
+-- A refused AUTO cycle writes sprayFillLevel 0. Courseplay 8.1.0.3 reads that as an empty
+-- tank and stops the job with a full tank (FertilizingSowingMachineController.lua:40,
+-- FertilizingCultivatorController.lua:21). AUTO is stored on the TRACTOR, so it is on for a
+-- planter hung where a sprayer was.
+--
+-- Courseplay is modelled at its two real seams, in its real order: it sources its
+-- controllers at mod load, BEFORE this mod installs its hooks at mission load, so its
+-- start wrapper sits under every Soil start hook, and its area wrapper over the native
+-- processor. Native processors: FertilizingSowingMachine:processSowingMachineArea and
+-- FertilizingCultivator:processCultivatorArea (they paint fertilizer only above level 0,
+-- and stop a helper when the sprayer fill type is UNKNOWN after it had sprayed).
+local function toolWorld(opts)
+  local kind = opts.kind or "planter"
+  newWorld({ product = FERT, buy = opts.buy, level = opts.level })
+  paintCarrier(40, 39.8, 39.8)
+  local v = W.v
+  local tractor = { id = 77, ai = opts.driver ~= nil, cp = opts.driver == "courseplay",
+                    cpFertilize = opts.cpFertilize ~= false, getLastSpeed = function() return 10 end }
+  tractor.getIsAIActive = function(self) return self.ai end
+  tractor.getIsCpActive = function(self) return self.cp end
+  tractor.stopCurrentAIJob = function(_, message) NATIVE.stops[#NATIVE.stops + 1] = message end
+  v.rootVehicle, v.ai = tractor, tractor.ai
+  v._buyMode = opts.buy == true
+  local specName = kind == "cultivator" and "spec_cultivator" or "spec_sowingMachine"
+  v[specName] = { workAreaParameters = { lastChangedArea = 0 } }
+  local function nativeProcess(self)
+    local p = self.spec_sprayer.workAreaParameters
+    if self:getIsAIActive() and not g_currentMission.missionInfo.helperBuyFertilizer then
+      if p.sprayFillType == nil or p.sprayFillType == FillType.UNKNOWN then
+        if p.lastAIHasSprayed ~= nil then self.rootVehicle:stopCurrentAIJob(AIMessageErrorOutOfFill.new()); p.lastAIHasSprayed = nil end
+      else
+        p.lastAIHasSprayed = true
+      end
+    end
+    self[specName].workAreaParameters.lastChangedArea = 1      -- the seed or tillage work itself
+    if p.sprayFillLevel > 0 then NATIVE.paints = NATIVE.paints + 1; p.isActive = true end
+    return 1, 1
+  end
+  local process = Utils.overwrittenFunction(nativeProcess, function(tool, superFunc, ...)
+    local root = tool.rootVehicle
+    if root.getIsCpActive and root:getIsCpActive() then
+      local p = tool.spec_sprayer.workAreaParameters
+      if not root.cpFertilize then p.sprayFillLevel = 0
+      elseif p.sprayFillLevel <= 0 and not tool:getIsSprayerExternallyFilled() then
+        root:stopCurrentAIJob(AIMessageErrorOutOfFill.new())
+      end
+    end
+    return superFunc(tool, ...)
+  end)
+  local wa = v.spec_workArea.workAreas[1]
+  wa.functionName = kind == "cultivator" and "processCultivatorArea" or "processSowingMachineArea"
+  v[wa.functionName], wa.processingFunction = process, process
+  if opts.rateIndex then W.rm:setIndex(tractor.id, opts.rateIndex) end
+  if opts.auto then W.rm:setAutoMode(tractor.id, true) end
+  return v
+end
+--- Courseplay's own start wrapper is under Soil's hooks: install it before the world's
+--- installers by wrapping the native start the world builds from.
+local realNativeOnStart = nativeOnStart
+nativeOnStart = function(self, dt)
+  realNativeOnStart(self, dt)
+  local root = self.rootVehicle
+  -- only the sowing machine: Courseplay's start wrapper returns for any other implement
+  if self.spec_sowingMachine and root.getIsCpActive and root:getIsCpActive()
+      and not root.cpFertilize then
+    self.spec_sprayer.workAreaParameters.sprayFillLevel = 0
+  end
+end
+local function toolPass(opts, n)
+  local v = toolWorld(opts)
+  local level0, n0 = tank(v), W.ss.fieldData[7].nitrogen
+  run(v, n or 30)
+  local money = 0
+  for _, m in ipairs(NATIVE.money) do money = money + m end
+  return { stops = #NATIVE.stops, drawn = level0 - tank(v), paints = NATIVE.paints, money = money,
+           nitrogen = W.ss.fieldData[7].nitrogen - n0, result = W.ss:getApplicationTargetResult(v), v = v }
+end
+
+for _, kind in ipairs({ "planter", "cultivator" }) do
+  for _, driver in ipairs({ "courseplay", "helper" }) do
+    local off = toolPass({ kind = kind, driver = driver })
+    local on = toolPass({ kind = kind, driver = driver, auto = true })
+    local who = kind .. ", " .. driver
+    T.ok("E15.0 [reached] " .. who .. ", AUTO off: the tool fertilizes (" .. string.format("%.3f L", off.drawn) .. ")",
+         off.drawn > 0 and off.paints > 0 and off.stops == 0)
+    T.eq("E15.1 " .. who .. ", AUTO on: the driver is not stopped", on.stops, 0)
+    T.near("E15.2 " .. who .. ", AUTO on: draws the litres it draws with AUTO off", on.drawn, off.drawn, 1e-9)
+    T.eq("E15.3 " .. who .. ", AUTO on: paints what it paints with AUTO off", on.paints, off.paints)
+    T.near("E15.4 " .. who .. ", AUTO on: the soil gets the same nitrogen", on.nitrogen, off.nitrogen, 1e-9)
+    T.eq("E15.5 " .. who .. ", AUTO on: no target result for a machine AUTO does not take", on.result, nil)
+  end
+end
+do
+  -- the ordinary rate step applies, as on the HUD
+  local low = toolPass({ driver = "courseplay", auto = true, rateIndex = 5 })
+  local std = toolPass({ driver = "courseplay", auto = true })
+  local lowOff = toolPass({ driver = "courseplay", rateIndex = 5 })
+  T.near("E15.6 AUTO on: the tractor's rate step sizes the planter's draw", low.drawn, lowOff.drawn, 1e-9)
+  T.ok("E15.7 and a lower step draws less (" .. string.format("%.3f < %.3f", low.drawn, std.drawn) .. ")", low.drawn < std.drawn)
+  -- helper buys fertilizer: billed as with AUTO off, never free
+  local off = toolPass({ driver = "courseplay", buy = true })
+  local on = toolPass({ driver = "courseplay", buy = true, auto = true })
+  T.ok("E15.8 [reached] helper buys fertilizer: AUTO off pays", off.money < 0)
+  T.near("E15.9 AUTO on pays the same", on.money, off.money, 1e-9)
+  -- Courseplay's own fertilizer setting still turns the fertilizer off, with no stop
+  local cpOff = toolPass({ driver = "courseplay", auto = true, cpFertilize = false })
+  T.eq("E15.10 Courseplay fertilizer off: no draw, no stop", cpOff.drawn .. "/" .. cpOff.stops, "0/0")
+  -- the stop is Courseplay's and still works on a tank that is really empty
+  local empty = toolPass({ driver = "courseplay", auto = true, level = 0 }, 3)
+  T.ok("E15.11 an empty tank still stops the Courseplay driver", empty.stops > 0)
+  -- manual driving
+  local handOff, handOn = toolPass({}), toolPass({ auto = true })
+  T.near("E15.12 hand driven: AUTO on draws as AUTO off", handOn.drawn, handOff.drawn, 1e-9)
+end
+nativeOnStart = realNativeOnStart
 
 T.summary()

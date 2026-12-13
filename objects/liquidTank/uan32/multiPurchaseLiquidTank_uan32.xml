@@ -10,7 +10,7 @@
         </specs>
         <functions><function>$l10n_sf_bigBag_uan32_function</function></functions>
         <image>$data/objects/pallets/liquidTank/store_fertilizerTankHelm.png</image>
-        <price>3200</price>
+        <price>4990</price>
         <allowLeasing>false</allowLeasing>
         <canBeSold>false</canBeSold>
         <rotation>0</rotation>
@@ -70,13 +70,13 @@
 
     <multipleItemPurchaseAmountConfigurations>
         <multipleItemPurchaseAmountConfiguration name="1" price="0"/>
-        <multipleItemPurchaseAmountConfiguration name="2" price="3200"/>
-        <multipleItemPurchaseAmountConfiguration name="3" price="6400"/>
-        <multipleItemPurchaseAmountConfiguration name="4" price="9600"/>
-        <multipleItemPurchaseAmountConfiguration name="5" price="12800"/>
-        <multipleItemPurchaseAmountConfiguration name="6" price="16000"/>
-        <multipleItemPurchaseAmountConfiguration name="7" price="19200"/>
-        <multipleItemPurchaseAmountConfiguration name="8" price="22400"/>
+        <multipleItemPurchaseAmountConfiguration name="2" price="4990"/>
+        <multipleItemPurchaseAmountConfiguration name="3" price="9980"/>
+        <multipleItemPurchaseAmountConfiguration name="4" price="14970"/>
+        <multipleItemPurchaseAmountConfiguration name="5" price="19960"/>
+        <multipleItemPurchaseAmountConfiguration name="6" price="24950"/>
+        <multipleItemPurchaseAmountConfiguration name="7" price="29940"/>
+        <multipleItemPurchaseAmountConfiguration name="8" price="34930"/>
     </multipleItemPurchaseAmountConfigurations>
 
 </vehicle>

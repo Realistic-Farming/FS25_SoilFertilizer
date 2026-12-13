@@ -664,7 +664,11 @@ function SFNozzleEffects.isApplying(vehicle)
         local ss = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
         if ss ~= nil and type(ss.getApplicationTargetResult) == "function" then
             local r = ss:getApplicationTargetResult(vehicle)
-            if r ~= nil and r.active == true and (tonumber(r.plannedLitres) or 0) <= 0 then return false end
+            -- a held cycle (between two pixel rows) plans nothing and still sprays
+            if r ~= nil and r.active == true and (tonumber(r.plannedLitres) or 0) <= 0
+                and not (TargetNutrientCore ~= nil and TargetNutrientCore.isHold(r)) then
+                return false
+            end
         end
     end
     return true
@@ -745,6 +749,15 @@ function SFNozzleEffects.pass3ReadPoint(vehicle, probeX, probeZ, valueMaps)
         d = d + grain * 0.5
     end
     return centreOf(probeX + hx * d), centreOf(probeZ + hz * d)
+end
+
+--- [#1192] Whether soybean or pea stands at this world point, through the one point read
+--- the section hooks use (HookManager.nExemptAtWorld; main.lua loads HookManager after this
+--- file, so it is looked up at call time). False when that read is not there.
+---@return boolean
+function SFNozzleEffects.nExemptAt(x, z)
+    if HookManager == nil or type(HookManager.nExemptAtWorld) ~= "function" then return false end
+    return HookManager.nExemptAtWorld(x, z) == true
 end
 
 --- #1174: the engine's own weed state at a world point, or nil when it cannot be read. It is the
@@ -884,12 +897,18 @@ function SFNozzleEffects:sfUpdateNozzleEffectState(effectData, dt, isTurnedOn, l
                 local cellOM = vmRead("organicMatter") or fd3.organicMatter or SoilConstants.FIELD_DEFAULTS.organicMatter
                 local tgt     = SoilConstants.SPRAYER_RATE.AUTO_RATE_TARGETS
                 local adequate, anyCriteria = true, false
-                if (prof.N  or 0) > 0 then adequate = adequate and (cellN  >= tgt.N );  anyCriteria = true end
                 if (prof.P  or 0) > 0 then adequate = adequate and (cellP  >= tgt.P );  anyCriteria = true end
                 if (prof.K  or 0) > 0 then adequate = adequate and (cellK  >= tgt.K );  anyCriteria = true end
                 if (prof.pH or 0) > 0 then adequate = adequate and (cellPH >= tgt.pH);  anyCriteria = true end
                 local omProd = SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
                 if omProd and omProd[ft.name] then adequate = adequate and (cellOM >= tgt.OM); anyCriteria = true end
+                -- [#1192] N counts as adequate where soybean or pea stands at the read point
+                -- (HookManager.nExemptAtWorld). N is judged last, so the point is read only
+                -- when N is short and every other criterion of the product is already met.
+                if (prof.N  or 0) > 0 then
+                    adequate = adequate and (cellN >= tgt.N or SFNozzleEffects.nExemptAt(readX, readZ))
+                    anyCriteria = true
+                end
                 if anyCriteria and adequate then effectData.ssClosed = "full"; return false, 1 end
             end
         end

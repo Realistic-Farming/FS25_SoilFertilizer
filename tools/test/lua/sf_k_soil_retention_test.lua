@@ -4,6 +4,7 @@
 --   field's SCS soil class, referenced to loam = 1.0. With no SCS, an unknown class,
 --   or a throwing getter, the factor is 1.0 and the leach is exactly the old one.
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SpatialNutrients.lua, src/SoilFertilitySystem.lua
+g_server = {}   -- the leach runs on the server only (single player, host, dedicated); a client has g_server nil
 
 local KT = SoilConstants.RAIN.K_LEACH_BY_SOIL
 
