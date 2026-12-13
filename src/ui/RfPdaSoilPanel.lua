@@ -1138,7 +1138,9 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
 
     local info = entry.info
     local thresh = SoilConstants and SoilConstants.STATUS_THRESHOLDS or {}
-    local ct = info.cropTargets
+    -- [#1196] the row the PRODUCTS plan sizes to (SoilTreatmentRates): the standing crop's,
+    -- or the default row on bare ground and stubble
+    local ct = (info.needLevels and info.needLevels.targets) or info.cropTargets
     local nLo = (ct and ct.N and ct.N.opt) or (thresh.nitrogen and thresh.nitrogen.fair) or 50
     local nHi = (ct and ct.N and ct.N.opt and math.min(100, ct.N.opt + 20)) or 80
     local pLo = (ct and ct.P and ct.P.opt) or (thresh.phosphorus and thresh.phosphorus.fair) or 45
@@ -1158,7 +1160,12 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
         end
     end
     if page.treatTargetN then
-        page.treatTargetN:setText(string.format("N %d-%d%%", nLo, nHi))
+        if info.nitrogenExempt then
+            -- #1192: no N band while soybean or pea stands
+            page.treatTargetN:setText(tr("sf_pda_target_n_not_needed", "N: not needed"))
+        else
+            page.treatTargetN:setText(string.format("N %d-%d%%", nLo, nHi))
+        end
     end
     if page.treatTargetP then
         page.treatTargetP:setText(string.format("P %d-%d%%", pLo, pHi))
