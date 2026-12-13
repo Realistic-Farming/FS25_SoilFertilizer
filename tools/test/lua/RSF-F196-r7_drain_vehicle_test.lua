@@ -50,7 +50,7 @@ local declared = { UREA = 0.00077, AN = 0.0008, POLIFOSKA = 0.0009, GYPSUM = -0.
 -- FillTypeDesc.lua:75). The fixture WITHHOLDS STARTER's price (the real fillTypes.xml has
 -- 0.90) so it can stand for a fill type that declares no economy and holds the engine
 -- default 0; every other price here must equal the real XML (group J pins that).
-local prices = { UREA = 0.55, AN = 0.50, POLIFOSKA = 0.60, GYPSUM = 0.10, STARTER = 0, LIQUID_UREA = 0.60, FERTILIZER = 0.30, LIQUIDFERTILIZER = 0.30 }
+local prices = { UREA = 0.55, AN = 0.50, POLIFOSKA = 0.60, GYPSUM = 0.10, STARTER = 0, LIQUID_UREA = 0.34, FERTILIZER = 0.30, LIQUIDFERTILIZER = 0.30 }
 local IDX, nextIdx = {}, 100
 local function indexOf(name) if IDX[name] == nil then IDX[name] = nextIdx; nextIdx = nextIdx + 1 end return IDX[name] end
 local function nameOf(idx) for n, i in pairs(IDX) do if i == idx then return n end end return nil end
@@ -274,7 +274,7 @@ do
   T.eq("DRAIN I1: a dry and a liquid product both drained", v.spec_fillUnit.fillUnits[1].fillLevel + v.spec_fillUnit.fillUnits[2].fillLevel, 0)
   T.eq("DRAIN I2: two refunds", #money, 2)
   T.near("DRAIN I3: the dry refund is drained x shop price x 0.5 (400 x 0.55 x 0.5)", money[1] and money[1].amount, 400 * 0.55 * 0.5, 1e-9)
-  T.near("DRAIN I4: the liquid refund likewise (250 x 0.60 x 0.5)", money[2] and money[2].amount, 250 * 0.60 * 0.5, 1e-9)
+  T.near("DRAIN I4: the liquid refund likewise (250 x 0.34 x 0.5)", money[2] and money[2].amount, 250 * 0.34 * 0.5, 1e-9)
   T.ok("DRAIN I5: the old table's UREA price (1.65) is gone from the sum", math.abs((money[1] and money[1].amount or 0) - 400 * 1.65 * 0.5) > 1)
   T.ok("DRAIN I6: the summary names the basis", out:find("50% of shop price", 1, true) ~= nil)
 end

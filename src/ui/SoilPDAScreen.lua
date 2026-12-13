@@ -1132,7 +1132,7 @@ local function buildNeedsString(info)
     local fertThresh   = SoilConstants.FERTILIZATION_THRESHOLDS
     local phThreshLow  = fertThresh and fertThresh.pH or 5.5
 
-    if (info.nitrogen.exact or info.nitrogen.value) < nThreshPoor then
+    if (info.nitrogen.exact or info.nitrogen.value) < nThreshPoor and not info.nitrogenExempt then   -- #1192
         table.insert(needs, tr("sf_pda_need_n", "Nitrogen"))
     end
     if (info.phosphorus.exact or info.phosphorus.value) < pThreshPoor then

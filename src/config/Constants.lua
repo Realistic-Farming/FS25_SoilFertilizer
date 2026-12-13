@@ -167,12 +167,10 @@ SoilConstants.RELIEF = {
 SoilConstants.PLOWING = {
     MIN_DEPTH_FOR_PLOWING = 0.15,  -- Minimum working depth (meters) to qualify as deep plowing
     PEST_PRESSURE_REDUCTION    = 30,  -- Points removed from pest pressure on plowing
-    -- #737 option D: was 40, which cleared roughly six years of disease accumulation
-    -- (~6.8 pts/year) in a single pass and pinned the pressure near zero for anyone
-    -- who ploughs at all. 18 clears about 2.6 years: a real reset, not an erase.
-    -- Holds the STRICT physical ordering the constants file documents, by how much
-    -- infected residue each implement buries:
-    --     plough 18  >  cultivator 15  >  strip-till 10 (residue left on the surface)
+    -- #1210: no code reads the three DISEASE_PRESSURE_REDUCTION values any more. Tillage
+    -- now buries residue-borne disease records through the worked share of each tool
+    -- class (SoilConstants.HOST_STEP.TILL_SURFACE); a flat cut per pass is gone. The
+    -- values stay as the #737 record (pressure_retune_737_test.lua pins them).
     DISEASE_PRESSURE_REDUCTION = 18,
 }
 
@@ -186,7 +184,7 @@ SoilConstants.PLOWING = {
 SoilConstants.CULTIVATION = {
     WEED_PRESSURE_REDUCTION    = 100, -- Full reset (was 20 - insufficient for clearing all weeds)
     PEST_PRESSURE_REDUCTION    = 10,
-    DISEASE_PRESSURE_REDUCTION = 15,
+    DISEASE_PRESSURE_REDUCTION = 15,  -- #1210: not read (see PLOWING)
 }
 
 -- ========================================
@@ -198,72 +196,51 @@ SoilConstants.CULTIVATION = {
 --   • Pests: MORE effective than cultivator (deep knife disrupts soil larvae)
 --   • Disease: LESS than cultivator (residue left on surface → spore habitat)
 --   • No pH normalization (no soil layer inversion)
---   • OM: modest net gain per pass - its residue incorporation (below) less its
---     light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL). The old separate OM_BOOST
---     (+0.10/pass) was RETIRED into this single residue+oxidation gradient (#738), so
---     strip-till has one gain term and one loss term like every other tillage type.
---     Its generosity is preserved by its LOW oxidation (0.02), not a bloated gain.
+--   • OM: its light oxidation (OM_DYNAMICS.OXIDATION.STRIP_TILL) on each pass, and
+--     the residue credit (below) once, for the stubble a pass works, whatever the tool
+--     (#1211). Note: onStripTill has no caller in FS25 (the RidgeTiller hook is skipped);
+--     a strip-till tool works through the Cultivator spec and takes the cultivator path. The old separate OM_BOOST (+0.10/pass) was RETIRED (#738), so strip-till
+--     has one gain term and one loss term like every other tillage type. Its
+--     generosity is its LOW oxidation (0.02), not a bloated gain.
 -- The RidgeTiller FS25 spec (processRidgeTillerArea / RIDGEFORMER work area)
 -- is completely separate from Cultivator.processCultivatorArea, so a dedicated
 -- hook is required.
 SoilConstants.STRIP_TILL = {
     WEED_PRESSURE_REDUCTION    = 15,  -- pts; less than cultivator (partial surface coverage)
     PEST_PRESSURE_REDUCTION    = 12,  -- pts; more than cultivator (deep knife action)
-    DISEASE_PRESSURE_REDUCTION = 10,  -- pts; less than cultivator (residue left in place)
+    DISEASE_PRESSURE_REDUCTION = 10,  -- #1210: not read (see PLOWING)
     -- OM_BOOST retired into the residue+oxidation gradient (#738). No pH normalization.
 }
 
 -- ========================================
--- RESIDUE INCORPORATION (Issue #338)
+-- RESIDUE INCORPORATION (Issue #338, #1211)
 -- ========================================
--- When post-harvest tillage works stubble and straw residue back into
--- the soil, it decomposes and releases a small amount of organic matter
--- and nutrients (especially N and K from cereal straw, P is minimal).
--- Each tillage type has its own incorporation efficiency:
---   Plow      : deepest incorporation - highest OM and N release
---   Cultivator: shallow mixing - moderate OM release, small NPK
---   Strip-till: partial surface coverage - lowest incorporation
---   Sowing    : direct-drill openers disturb minimal residue
+-- Harvest residue (straw, stover) that a tillage pass works into the soil adds
+-- organic matter. Gated by the residueIncorporation setting.
 --
--- All values are per-pass additive boosts (on the 0-100 scale for N/P/K,
--- and on the 0-10 OM scale). They are small by design - straw residue
--- decomposes over weeks/months, so a single tillage pass incorporates
--- only a fraction. The plowingBonus setting gates the plow path; all
--- other paths are gated by the new residueIncorporation setting.
---
--- Agronomic reference (Midwestern US extension, kg/ha per tonne of straw):
---   Cereal straw typically contains: N=6, P=0.8, K=12, C=430 (kg/tonne)
---   OM contribution ≈ 40-50% of straw C converted to stable humus over 1+ yr
---   A single tillage pass incorporates ~30-60% of surface residue.
---   At 4-6 t/ha straw (wheat/maize at game scale), that translates to:
---   Plow:      OM+0.12, N+0.8, P+0.1, K+0.6  (60% incorporation efficiency)
---   Cultivator:OM+0.06, N+0.4, P+0.05,K+0.3  (30% incorporation)
---   Strip-till: OM+0.03, N+0.2, P+0.02,K+0.15 (15% - only tilled strips)
---   Direct-drill: OM+0.02, N+0.1, P+0.01,K+0.08 (10% - opener disturbance only)
+-- #1211: a pass pays only for the residue it works, one time. HookManager counts the
+-- stubble pixels (a fruit in a cut state on harvested ground) that each tool tick
+-- clears; a later pass, day, tool or reload finds no stubble there and pays nothing.
+-- Bare or worked ground pays nothing. The count is the limit, not the per-day cap.
+--   * OM: one amount per full field of residue, paid by the first working pass,
+--     whatever the tool (plough, cultivator, strip-till or direct drill). The tool
+--     changes how fast residue breaks down, not how much there is. 0.15 is the old
+--     plough value (#338 had per-tool fractions: plough 0.15, cultivator 0.08,
+--     strip-till 0.05, direct drill 0.03).
+--   * No N, P or K at tillage (#338 paid plough N 5.0, P 1.5, K 3.5). The harvest
+--     removal (CROP_EXTRACTION) is sized on grain, so the straw P and K never left
+--     the field; cereal straw holds soil N for 2 to 3 months rather than releasing
+--     it (AHDB RR81); the N after a legume is its own credit. A balance decision.
+--   * SKIP_CROPS: crops whose cut state is not straw or stover residue (root and bulb
+--     crops, spinach, and the permanent crops poplar, grape and olive). Forage and grass
+--     (PERENNIAL_FORAGE_NAMES) are skipped as well.
+--     Lowercase fruit names.
 SoilConstants.RESIDUE_INCORPORATION = {
-    PLOW = {
-        OM = 0.15,   -- increased from 0.12
-        N  = 5.0,    -- increased from 0.8 for game visibility
-        P  = 1.5,    -- increased from 0.1
-        K  = 3.5,    -- increased from 0.6
-    },
-    CULTIVATOR = {
-        OM = 0.08,   -- increased from 0.06
-        N  = 2.5,    -- increased from 0.4
-        P  = 0.8,    -- increased from 0.05
-        K  = 1.8,    -- increased from 0.3
-    },
-    STRIP_TILL = {
-        OM = 0.05,   -- increased from 0.03 for game visibility
-        N  = 1.2,    -- increased from 0.2
-        P  = 0.4,    -- increased from 0.02
-        K  = 0.8,    -- increased from 0.15
-    },
-    DIRECT_DRILL = {
-        OM = 0.03,   -- increased from 0.02 for game visibility
-        N  = 0.6,    -- increased from 0.1
-        P  = 0.2,    -- increased from 0.01
-        K  = 0.4,    -- increased from 0.08
+    OM = 0.15,
+    SKIP_CROPS = {
+        potato = true, sugarbeet = true, carrot = true, parsnip = true,
+        beetroot = true, redbeet = true, onion = true, spinach = true,
+        poplar = true, grape = true, olive = true,
     },
 }
 
@@ -271,9 +248,10 @@ SoilConstants.RESIDUE_INCORPORATION = {
 -- CROP INCORPORATION (Issue #674 - green manure / cover-crop / failed-crop tillage)
 -- ========================================
 -- Working a STANDING or dead crop into the soil - green manure, an over-wintered
--- cover crop, a failed/burned crop, or a tall stubble - releases far more organic
--- matter and nitrogen than tilling bare soil. This is applied ON TOP of residue
--- incorporation, and ONLY when a crop is actually detected at the work position
+-- cover crop, a failed/burned crop - releases far more organic matter and nitrogen
+-- than tilling bare soil. Harvest stubble (cut or mulched, on harvested ground) is not
+-- green manure: it is residue, paid once by RESIDUE_INCORPORATION (#1211). This is
+-- applied ONLY when a crop is actually detected at the work position
 -- (via a FieldState query in the onStartWorkAreaProcessing probe, before the tool
 -- clears the fruit). Values below are the maximum per full-field pass at full crop
 -- biomass; they are scaled by the crop's biomass factor (0..1, from growth state)
@@ -334,11 +312,14 @@ SoilConstants.OM_DYNAMICS = {
     -- disturbing/aerating buried humus. Monotone with soil disturbance:
     --   plough (deep inversion) > cultivator (topsoil mix) > strip-till (knife bands)
     --   > direct-drill (opener slot, none).
-    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches its own
-    -- residue burst (0.15), so a ploughed field nets near-flat and slowly mines OM
-    -- against daily decay, while a no-till field builds it. Together with the residue
-    -- incorporation gains and the no-till daily credit below, the SEASON OM trajectory
-    -- ranks direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
+    -- STEEP at the top on purpose: the plough's oxidation (0.14) approaches the residue
+    -- credit (0.15), so the first plough pass over stubble nets near-flat (about -0.03
+    -- per full field in game: the residue count reaches about 75 % of the stubble the
+    -- plough clears), every later
+    -- pass on bare ground loses 0.14 (#1211: the residue is paid once, for the stubble a
+    -- pass works), and a no-till field builds OM. Together with the residue credit and
+    -- the no-till daily credit below, the SEASON OM trajectory ranks
+    -- direct-drill > strip-till > cultivator > plough (the #738 ruled ordering).
     -- Magnitudes are XML-configurable and Agronomy-dial-scalable (open to tuning).
     OXIDATION = {
         PLOW         = 0.14,  -- was the lone PLOW_OXIDATION_LOSS 0.10; steepened for the gradient
@@ -412,17 +393,29 @@ SoilConstants.SEASONAL_EFFECTS = {
 -- CROP ROTATION
 -- ========================================
 SoilConstants.CROP_ROTATION = {
-    LEGUME_BONUS_N_PER_DAY  = 0.5,   -- N added per day during the post-crop spring bonus window
-    LEGUME_BONUS_DAYS       = 3,     -- spring bonus lasts this many days
+    LEGUME_BONUS_N_PER_DAY  = 0.5,   -- N per spring period (a day pays 1/daysPerPeriod of it) of the bonus after a forage
+                                     -- legume, and of a window an older version opened (soybean, pea and beans: LEGUME_N_BALANCE)
+    LEGUME_BONUS_DAYS       = 3,     -- spring bonus window: this x daysPerPeriod days (the three spring periods)
     LEGUME_GROWTH_N_PER_DAY = 0.15,  -- small live N trickle while a legume is standing (nodule fixation surplus, #674) - deliberately well below the post-crop bonus so we don't double-count
     FATIGUE_MULTIPLIER      = 1.15,  -- nutrient extraction ×1.15 for same-crop consecutive seasons
     -- alfalfa == luzerne (NA vs EU name); greenbean/green_beans match field beans.
     -- pea is the FS25 fruit name (PEA, lower-cased by the readers); peas stays for maps
     -- and mods that use that name.
-    -- All fix nitrogen, so rotating away from them earns the spring N bonus (#694).
+    -- All fix nitrogen. After a soybean, pea or bean harvest the next spring pays the
+    -- LEGUME_N_BALANCE credit; a forage legume after a non-legume pays the older bonus (#694).
     LEGUMES = { soybean = true, pea = true, peas = true, beans = true, luzerne = true, clover = true,
                 alfalfa = true, greenbean = true, green_beans = true },
 }
+
+-- [#1192] Crops whose yield soil N does not limit: soybean and pea fix
+-- their own nitrogen. Lower-case fruit names. soybean and pea are the base-game
+-- fruit names (data/foliage/soybean/soybean.xml, data/foliage/pea/pea.xml; the
+-- engine upper-cases them); peas is the name this file's crop tables use, kept
+-- for a map or mod fruit type of that name.
+-- Deliberately not CROP_ROTATION.LEGUMES: that list also holds green beans, field
+-- beans and the forage legumes, which keep the normal N rules. Read only through
+-- NExempt (src/NExempt.lua).
+SoilConstants.N_EXEMPT_CROPS = { soybean = true, pea = true, peas = true }
 
 -- ========================================
 -- pH NORMALIZATION (per day)
@@ -436,7 +429,24 @@ SoilConstants.PH_NORMALIZATION = {
 -- ========================================
 -- Adjusted for 0-100 nutrient scale
 SoilConstants.RAIN = {
-    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per dt per rainScale (÷12 for scale adjustment)
+    LEACH_BASE_FACTOR = 0.00000008,  -- base leach per ms of leach time per rainScale (÷12 for scale adjustment)
+    -- Leach time. The engine gives environment.update REAL ms and moves the game clock by
+    -- dt * getEffectiveTimeScale() (in-game probe at 1x, 5x, 120x and in sleep). The leach
+    -- uses dt * timeScale / LEACH_REFERENCE_SPEED, so one game hour leaches the same at
+    -- every speed: 1.44 / 30 = 0.048 N points per game hour of rain at rainScale 1.
+    -- Why 30: with the base maps' rain table and the Normal short-month fill, a year then
+    -- leaches about 6 to 8 N points at 3 to 15 days per month, and about 3 at 1 day.
+    -- Real fertilized humid fields lose about 20-50 kg N/ha a year. SF's N point is about
+    -- 3 kg N/ha on the fertilizer scale (urea 168 kg/ha = 26 points) and about 7 on the
+    -- removal scale (wheat 8,000 L = 16 points), so 6 to 8 points is about 18-56 kg.
+    LEACH_REFERENCE_SPEED      = 30,
+    -- Long months. The loss above is per game hour, so a 28-day month, with 28/15 of the
+    -- rain hours of a 15-day month, would leach that much more for the same crop cycle
+    -- (about 15 N points a year instead of 8). Below 15 days the short-month fill (#740,
+    -- SHORT_MONTH_FILL) tops up the sky; from 15 days up it is off. So above 15 days the
+    -- leach time is multiplied by 15 / daysPerPeriod. A later season rule must replace
+    -- this knowing that short months are already filled.
+    LEACH_FULL_DAYS_PER_MONTH  = 15,
     NITROGEN_MULTIPLIER = 5,         -- nitrogen leaches most (mobile nutrient)
     -- upstream: K = 2, P = 0.5. Halved/quartered so a preseason
     -- P/K build holds for years like real soil; N is unchanged (still the mobile one).
@@ -465,7 +475,10 @@ SoilConstants.RAIN = {
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
-    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated dt)
+    IRRIGATION_LEACH_INTERVAL_MS = 30000,-- throttle for the no-rain irrigation leach pass (accumulated real ms)
+    -- The pass also runs once this much GAME time has passed (checked each frame), so
+    -- moisture is read about once per game hour (in sleep, 30 real s is about 42 game hours).
+    IRRIGATION_LEACH_MAX_GAME_MS = 3600000,
     -- #740 filled-day irrigation: on a short-month FILLED-wet day SF supplies the
     -- precipitation, so SCS's rain-reflecting moisture LEVEL is not counted (it would
     -- double-count). Real irrigation is still counted, read as the irrigation-only RATE
@@ -507,6 +520,41 @@ SoilConstants.N_SOURCE_LEACH = {
     BIOSOLIDS = 0.60, CHICKEN_MANURE = 0.60, PELLETIZED_MANURE = 0.60,
 }
 
+-- ========================================
+-- NITROGEN PRODUCTS ON ONE SCALE (#1205)
+-- ========================================
+-- For the eight straight nitrogen fertilizers below, one soil N point is
+-- N_KG_PER_POINT kg of nitrogen per hectare, so their N coefficient in
+-- FERTILIZER_PROFILES comes from what is in the product and is not typed by hand.
+-- nFraction is the N share by weight. A liquid also needs kg per litre: the same
+-- figure as massPerLiter in fillTypes.xml (the fill types are not registered when
+-- this file loads; a test keeps the two equal). A dry product's profile is per
+-- 1,000 kg (massEquivalent turns its litres into kg), so it needs no density.
+-- NOT on this scale: the compounds (MAP, DAP, STARTER, POLIFOSKA, FERTILIZER,
+-- LIQUIDFERTILIZER), the organics, and the harvest removal.
+-- Changing N_KG_PER_POINT is NOT a one-line change: the over-rate burn's N drain is
+-- scaled by min(1, (burnN or N) / SPRAYER_RATE.BURN_N_SCALE_REF), so smaller
+-- coefficients weaken it, and the shop texts state a pass as points x PPM_DISPLAY.N
+-- ("ppm"), which equals kg of N only while both numbers are 3.
+SoilConstants.N_KG_PER_POINT = 3.0
+
+SoilConstants.N_CONTENT = {
+    UREA        = { nFraction = 0.46 },                     -- 46-0-0
+    AN          = { nFraction = 0.345 },                    -- 34.5-0-0
+    AMS         = { nFraction = 0.21 },                     -- 21-0-0-24S
+    UAN32       = { nFraction = 0.32, kgPerLiter = 1.32 },  -- 32-0-0 solution
+    UAN28       = { nFraction = 0.28, kgPerLiter = 1.28 },  -- 28-0-0 solution
+    ANHYDROUS   = { nFraction = 0.82, kgPerLiter = 0.61 },  -- 82-0-0 liquefied ammonia
+    LIQUID_UREA = { nFraction = 0.20, kgPerLiter = 1.10 },  -- 20-0-0 urea solution
+    LIQUID_AMS  = { nFraction = 0.08, kgPerLiter = 1.15 },  -- 8-0-0-9S solution
+}
+
+-- N points per 1,000 kg (dry) or per 1,000 L (liquid) of the product.
+function SoilConstants.nCoefficient(name)
+    local c = SoilConstants.N_CONTENT[name]
+    return c.nFraction * (c.kgPerLiter or 1) * 1000 / SoilConstants.N_KG_PER_POINT
+end
+
 --- May this product use the appended build-rate steps (>2.0x)?
 --- True for P/K/lime-type products with negligible N.
 ---@param fillTypeName string|nil
@@ -529,7 +577,7 @@ SoilConstants.CROP_EXTRACTION = {
     barley     = { N=1.80, P=0.80, K=1.40 },  -- Similar to wheat, slightly less
     maize      = { N=2.30, P=1.00, K=2.00 },  -- High N/P demand, large biomass
     canola     = { N=2.70, P=1.20, K=2.20 },  -- High N demand, oilseed
-    soybean    = { N=3.20, P=1.30, K=1.70 },  -- Highest N (compensates for fixation)
+    soybean    = { N=3.20, P=1.30, K=1.70 },  -- Gross N in the grain; a harvest removes N x LEGUME_N_BALANCE.NET_N_FACTOR
     sunflower  = { N=2.50, P=1.10, K=2.30 },  -- Moderate-high demand
     potato     = { N=3.80, P=1.70, K=5.40 },  -- Very high K demand (tuber crop)
     sugarbeet  = { N=3.30, P=1.50, K=5.80 },  -- Extreme K demand (root crop)
@@ -591,6 +639,64 @@ SoilConstants.SF73_CROP_ALIASES = {
 -- Default extraction for unknown crops (average cereal)
 SoilConstants.CROP_EXTRACTION_DEFAULT = { N=2.10, P=0.90, K=1.70 }
 
+-- Legume N balance: soybean, pea and beans (the forage legumes are not part of it).
+--   * CROP_EXTRACTION stays the GROSS removal (a player's soilCropTuning.xml values
+--     keep their meaning). At harvest a legume removes only its NET soil N:
+--     gross N x NET_N_FACTOR. P and K do not change. A crop with no N row of its own
+--     reads the N of its SF73_CROP_ALIASES row (FS25 PEA reads peas); its P and K stay
+--     on the default row.
+--   * The spring credit after a legume harvest is BONUS_N_PER_DAY (1.5, an older name) per
+--     spring period. The window is LEGUME_BONUS_DAYS x daysPerPeriod days (the three spring
+--     periods), and each day pays 1/daysPerPeriod of the 1.5: 4.5 N points in all at any
+--     month length, times the share of the farmland record that the legume harvest covered
+--     (each harvested area times its CREDIT_WEIGHT, capped at 1). It stands for the N the roots
+--     and residue leave, paid whatever is grown before or after, once per harvest. Unpaid days lapse when spring ends.
+-- Units. Both the net removal and the credit are sized on the HARVEST scale: a full
+-- wheat harvest removes 16 points, and wheat grain holds about 1.0-1.3 lb N/bu
+-- (Washington State University EB1987E), about 80-110 kg N/ha for 4.7-6.3 t/ha, so
+-- 1 point is about 5-7 kg N/ha. The FERTILIZER scale differs: urea 168 kg/ha (77 kg N)
+-- gives 26.0 points, about 3 kg N per point. So the credit saves less bought N (about
+-- 13.5 kg/ha) than a real farmer would hold back. This block does not change the two
+-- scales.
+-- NET_N_FACTOR is a tuned net-removal factor (the share of the crop's gross harvest N
+-- that comes out of the soil), not the share of N the crop fixed:
+--   soybean 0.25: fixation gives 50-60% of crop N, and fixed N minus seed N is about
+--     -40 kg N/ha (Salvagiotti et al. 2008, Field Crops Res. 108:1-13). 3.20 x 0.25 x 8
+--     = 6.4 points = about 32-45 kg N/ha.
+--   pea, peas 0.15; beans 0.20 (field/faba bean): strong fixers. Estimates.
+--   greenbean, green_beans 0.25: only the pods leave the field. Oregon State EM 9154:
+--     snap beans hold about 121 lb N/ac above ground and 65% returns in the residue, so
+--     the pods take about 42 lb/ac (47 kg/ha) at its 8 ton/ac average pod yield.
+--     3.00 x 0.25 x 8 = 6.0 points = about 30-42 kg N/ha: close to the pod N, because
+--     common bean is a poor fixer (mean 39% N from the air, Peoples et al. 2009, cited
+--     by Reinprecht et al. 2020, Front. Plant Sci. 11:1172) and so little of the pod N
+--     can be counted as fixed. An estimate.
+-- Credit: 4.5 points = about 22-32 kg N/ha = 20-28 lb N/ac. Published credits after pea
+-- and soybean run from about 10 to 40 lb N/ac: University of Wisconsin A2809 table 9.6
+-- gives 20 (medium and fine soils; 0 on sands; no soybean credit before corn or wheat),
+-- University of Minnesota (dry bean guide) soybean 20 and field pea 10, Manitoba pea 25
+-- (measured 0-26), North Dakota State SF720 40. For soybean it also closes the whole
+-- cycle: -6.4 removed + about 0.9 fixed while it stands (6 periods) + 4.5 = about
+-- -1 point, near Salvagiotti's mean of -4 kg N/ha with the roots counted.
+-- CREDIT_WEIGHT: green bean earns half (2.25 points). Published values differ: Wisconsin
+-- gives snap bean the pea figure (20 lb N/ac, 0 on sands), Minnesota gives edible beans
+-- 10, half of its soybean figure, and common bean is a poor fixer.
+SoilConstants.LEGUME_N_BALANCE = {
+    BONUS_N_PER_DAY = 1.5,
+    CREDIT_WEIGHT = {
+        greenbean   = 0.5,
+        green_beans = 0.5,
+    },
+    NET_N_FACTOR = {
+        soybean     = 0.25,
+        pea         = 0.15,
+        peas        = 0.15,
+        beans       = 0.20,
+        greenbean   = 0.25,
+        green_beans = 0.25,
+    },
+}
+
 -- Forage extraction rates for mowed crops (grass, alfalfa, clover, etc.)
 -- These crops are not in CROP_EXTRACTION because they are not direct-threshed;
 -- their nutrient removal is triggered by the Mower hook (area-based, not liter-based).
@@ -647,13 +753,14 @@ SoilConstants.FERTILIZER_PROFILES = {
     LIME              = { pH=0.16 },                          -- 2500 kg/ha: +0.40 pH shift per pass (~3 passes to correct pH 5.5→6.5)
     LIQUIDLIME        = { pH=1.07 },                          -- 374  L/ha: +0.40 pH shift per pass (rate corrected from 2800→374 L/ha)
 
-    -- Nitrogen sources (high-concentration)
-    UAN32             = { N=243.6, P=0.00, K=0.00 }, -- 60.8 L/ha: ~40N ppm
-    UAN28             = { N=210.0, P=0.00, K=0.00 }, -- 60.8 L/ha: ~35N ppm
-    ANHYDROUS         = { N=793.6, P=0.00, K=0.00 }, -- 28.0 L/ha: ~60N ppm (strongest)
-    AMS               = { N=66.2,  P=0.00, K=0.00 }, -- 168 kg/ha: ~30N ppm
-    UREA              = { N=154.6, P=0.00, K=0.00 }, -- 168 kg/ha: ~70N ppm
-    AN                = { N=114.0, P=0.00, K=0.00 }, -- 200 kg/ha: ~62N ppm (AN 34.5% N)
+    -- Straight nitrogen sources: N from content, see N_CONTENT above (#1205).
+    -- "N points" is what one full 1.0x pass adds to a hectare.
+    UAN32             = { N=SoilConstants.nCoefficient("UAN32"),     P=0.00, K=0.00 }, -- 185 L/ha: 26.0 N points
+    UAN28             = { N=SoilConstants.nCoefficient("UAN28"),     P=0.00, K=0.00 }, -- 215 L/ha: 25.7 N points
+    ANHYDROUS         = { N=SoilConstants.nCoefficient("ANHYDROUS"), P=0.00, K=0.00 }, -- 155 L/ha: 25.8 N points
+    AMS               = { N=SoilConstants.nCoefficient("AMS"),       P=0.00, K=0.00 }, -- 168 kg/ha: 11.8 N points
+    UREA              = { N=SoilConstants.nCoefficient("UREA"),      P=0.00, K=0.00 }, -- 168 kg/ha: 25.8 N points
+    AN                = { N=SoilConstants.nCoefficient("AN"),        P=0.00, K=0.00 }, -- 200 kg/ha: 23.0 N points
 
     -- Starter fertilizer (High-P pop-up)
     STARTER           = { N=63.5, P=595.0, K=0.00 }, -- 46.8 L/ha: ~8N, ~15P ppm
@@ -667,9 +774,11 @@ SoilConstants.FERTILIZER_PROFILES = {
     POTASH            = { N=0.00, P=0.00, K=100.0 }, -- 225 kg/ha: ~22.5 K pts/pass; 70-90 kg/ha ≈ 7-9 pts (realistic 1-pass fix)
     POLIFOSKA         = { N=5.4, P=143.0, K=50.0 },  -- 6-20-30 NPK compound; 250 kg/ha: ~1.4N +36P +12.5K ppm
 
-    -- Liquid equivalents (match dry profiles)
-    LIQUID_UREA       = { N=154.6, P=0.00, K=0.00 },
-    LIQUID_AMS        = { N=66.2,  P=0.00, K=0.00 },
+    -- Liquid forms. Urea and AMS solutions are mostly water, so a litre gives fewer N
+    -- points than the dry product. burnN keeps the over-rate burn of the dry form: a
+    -- full pass carries the same N, only diluted. The P and K liquids match dry.
+    LIQUID_UREA       = { N=SoilConstants.nCoefficient("LIQUID_UREA"), P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("UREA") }, -- 350 L/ha: 25.7 N points
+    LIQUID_AMS        = { N=SoilConstants.nCoefficient("LIQUID_AMS"),  P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("AMS") },  -- 385 L/ha: 11.8 N points
     LIQUID_MAP        = { N=11.1, P=411.5, K=0.00 },
     LIQUID_DAP        = { N=16.4, P=329.2, K=0.00 },
     LIQUID_POTASH     = { N=0.00, P=0.00, K=100.0 },
@@ -800,8 +909,9 @@ SoilConstants.BIGBAG = {
 -- ========================================
 -- These fill types are declared in modDesc.xml <fillTypes> and are available
 -- for purchase at in-game shops when compatible equipment mods are installed.
--- The entries here mirror the pricePerLiter values in modDesc.xml so that any
--- Lua code performing cost estimates or HUD display can read a single source.
+-- pricePerLiter here is the HELPER BUYING price: it wins over HookManager's
+-- FALLBACK_PRICES. The bulk price in fillTypes.xml and the shop tank or bag price
+-- are separate channels with their own figures.
 --
 -- Nutrient targeting:
 --   ANHYDROUS  →  N only  (82-0-0)
@@ -809,7 +919,7 @@ SoilConstants.BIGBAG = {
 --   POTASH     →  K only  (0-0-60)
 SoilConstants.PURCHASABLE_SINGLE_NUTRIENT = {
     ANHYDROUS = {
-        pricePerLiter = 1.85,   -- ~50 % premium over base LIQUIDFERTILIZER
+        pricePerLiter = 1.78,   -- urea's helper price per kg N x 0.765 (#1205)
         fillUnit      = "liquid",
         primaryNutrient = "N",
         description   = "Anhydrous Ammonia 82-0-0",
@@ -844,24 +954,36 @@ SoilConstants.STATUS_THRESHOLDS = {
 -- opt = optimal level for full yield. [#1196] The yield penalty starts at the lower edge of the
 --       window AUTO fills into, opt less two map steps (about 0.8): SoilFertilitySystem.yieldThresholds
 -- Legumes (soybean, peas, beans) have low N targets - they fix atmospheric N.
--- Root crops (potato, sugarbeet) have very high K targets - they partition K into tubers.
 -- Fallback "default" is used for unrecognised crops.
+-- On screen (PPM_DISPLAY) a target is N x3, P x0.6, K x4 ppm. [#1196] Seven targets were lowered
+-- (read 2026-12-05). Each new P and K value is at or above the soil test from which the guide
+-- advises little or no more of that nutrient, except sugarbeet K (160 ppm, one under 161):
+--   potato K 50 (200 ppm): University of Minnesota, irrigated potato (from 161 ppm only small rates,
+--     for high yield goals)
+--   sugarbeet K 40 (160 ppm), P 40 (24 ppm): University of Minnesota, sugarbeet (no K from 161 ppm,
+--     no P from Bray 21 ppm)
+--   sugarbeet N 55 (165 ppm, the wheat target): the guides give N as a season rate, not a soil
+--     level; the Minnesota sugarbeet and wheat rates put sugar beet's need at or below wheat's
+--   soybean, peas and beans K 40 (160 ppm, the wheat target): Ohio State (Tri-State) soybean critical
+--     level 100-120 ppm; NDSU field pea 100 ppm adequate, dry bean no K from 81 ppm
+-- The changed `min` values: potato K 35 (15 under its opt); the others the
+-- wheat row's (N 35, P 25, K 25).
 SoilConstants.CROP_NUTRIENT_TARGETS = {
     wheat      = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     barley     = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     maize      = { N = { min = 40, opt = 60 }, P = { min = 25, opt = 40 }, K = { min = 30, opt = 45 } },
     canola     = { N = { min = 45, opt = 65 }, P = { min = 30, opt = 45 }, K = { min = 30, opt = 45 } },
-    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 35, opt = 55 } },
+    soybean    = { N = { min = 15, opt = 30 }, P = { min = 30, opt = 50 }, K = { min = 25, opt = 40 } },
     sunflower  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 35, opt = 55 } },
-    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 60, opt = 80 } },
-    sugarbeet  = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 65, opt = 85 } },
+    potato     = { N = { min = 45, opt = 65 }, P = { min = 35, opt = 55 }, K = { min = 35, opt = 50 } },
+    sugarbeet  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     oat        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     oats       = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     rye        = { N = { min = 25, opt = 45 }, P = { min = 20, opt = 35 }, K = { min = 20, opt = 35 } },
     triticale  = { N = { min = 35, opt = 55 }, P = { min = 25, opt = 40 }, K = { min = 25, opt = 40 } },
     sorghum    = { N = { min = 30, opt = 50 }, P = { min = 20, opt = 35 }, K = { min = 25, opt = 40 } },
-    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
-    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
+    peas       = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
+    beans      = { N = { min = 15, opt = 30 }, P = { min = 25, opt = 45 }, K = { min = 25, opt = 40 } },
     luzerne    = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     clover     = { N = { min = 10, opt = 20 }, P = { min = 25, opt = 45 }, K = { min = 30, opt = 50 } },
     default    = { N = { min = 30, opt = 50 }, P = { min = 25, opt = 40 }, K = { min = 20, opt = 40 } },
@@ -1148,13 +1270,14 @@ SoilConstants.SPRAYER_RATE = {
     },
     -- first appended build-rate index, and the highest N points
     -- (FERTILIZER_PROFILES units) a product may carry and still unlock it. MAP 11,
-    -- DAP 16, POLIFOSKA 5, manures/compost < 4 qualify; STARTER 63, UREA 155, UAN 210+
+    -- DAP 16, POLIFOSKA 5, manures/compost < 4 qualify; STARTER 63, UREA 153, UAN 119+
     -- do not.
     BUILD_FIRST_INDEX         = 21,
     BUILD_MAX_PRODUCT_N       = 20,
-    -- the rate burn's N drain scales by min(1, profile.N / REF),
-    -- so a P/K product (N ~ 0) no longer drains nitrogen. UREA/UAN/AN/ANHYDROUS >= REF
-    -- keep the full drain; AMS/STARTER sit at ~0.65.
+    -- the rate burn's N drain scales by min(1, N / REF), where N is the profile's
+    -- burnN, else its N, so a P/K product (N ~ 0) no longer drains nitrogen.
+    -- UREA/UAN/AN/ANHYDROUS and LIQUID_UREA (burnN) >= REF keep the full drain;
+    -- AMS and LIQUID_AMS (burnN) sit at 0.70, STARTER at 0.64.
     BURN_N_SCALE_REF          = 100,
     DEFAULT_INDEX             = 10,    -- 1.0x
     BURN_RISK_THRESHOLD       = 1.25,  -- above this: chance of burn
@@ -1201,14 +1324,16 @@ SoilConstants.SPRAYER_RATE = {
         LIME              = { value =  2500.0, unit = "dry"    },  -- ~2230 lb/ac
         LIQUIDLIME        = { value =   374.0, unit = "liquid" },  -- 40 gal/ac (real fluid lime; was 2800 which was 6× too high)
         -- Nitrogen sources
-        UAN32             = { value =    60.8, unit = "liquid" },  -- ~6.5 gal/ac
-        UAN28             = { value =    60.8, unit = "liquid" },
-        ANHYDROUS         = { value =    28.0, unit = "liquid" },  -- ~3 gal/ac
+        -- A 1.0x pass of a liquid N source carries the N of one urea pass (about 77 kg/ha);
+        -- liquid AMS carries the N of one dry AMS pass (about 35 kg/ha). (#1205)
+        UAN32             = { value =   185.0, unit = "liquid" },  -- ~19.8 gal/ac
+        UAN28             = { value =   215.0, unit = "liquid" },  -- ~23.0 gal/ac
+        ANHYDROUS         = { value =   155.0, unit = "liquid" },  -- ~16.6 gal/ac
         AMS               = { value =   168.0, unit = "dry"    },  -- ~150 lb/ac
         UREA              = { value =   168.0, unit = "dry"    },
         AN                = { value =   200.0, unit = "dry"    },  -- ~178 lb/ac (200 kg/ha typical UK rate)
-        LIQUID_UREA       = { value =   168.0, unit = "liquid" },
-        LIQUID_AMS        = { value =   168.0, unit = "liquid" },
+        LIQUID_UREA       = { value =   350.0, unit = "liquid" },  -- ~37.4 gal/ac
+        LIQUID_AMS        = { value =   385.0, unit = "liquid" },  -- ~41.2 gal/ac
         -- Starter / P&K sources
         STARTER           = { value =    46.8, unit = "liquid" },  -- ~5 gal/ac
         MAP               = { value =   225.0, unit = "dry"    },
@@ -1334,7 +1459,7 @@ SoilConstants.WEED_PRESSURE = {
 -- Per-field 0-100 insect/pest infestation score.
 -- Grows daily, peaks in summer, rain accelerates it.
 -- Insecticide spray reduces pressure and suppresses regrowth.
--- Harvest disperses the pest population (resets to 30% of current).
+-- Harvest disperses the pest population (resets to 60% of current, once per crop cycle).
 SoilConstants.PEST_PRESSURE = {
     -- Daily base growth rate (points/day) by current pressure tier
     GROWTH_RATE_LOW    = 0.8,   -- 0-20:  slow colonisation phase
@@ -1378,8 +1503,11 @@ SoilConstants.PEST_PRESSURE = {
     -- Days insecticide suppresses pest growth after application
     INSECTICIDE_DURATION_DAYS = 30,
 
-    -- On harvest: pest pressure resets to this fraction of current value
-    -- (insects disperse when the host crop is removed).
+    -- On harvest: pest pressure resets to this fraction of current value, one time
+    -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
+    -- once per frame of cutting, so it applies this at the first cut of a crop cycle
+    -- only (pestHarvestResetDone: clear on a field with no reset yet, set at the
+    -- reset, cleared at each sowing).
     -- #737 option D: was 0.30. Pest grows ~8.52 pts/year at the low tier, and with
     -- an annual harvest the pre-harvest steady state is P = A / (1 - f), so at
     -- f = 0.30 the field converged on 12.2 and could NEVER reach the first costing
@@ -1714,6 +1842,88 @@ SoilConstants.DISEASE_REGISTRY = {
     peanuts     = { "early_leaf_spot", "late_leaf_spot", "peanut_rust", "pod_rot" },
 }
 SoilConstants.DISEASE_REGISTRY_DEFAULT = { "leaf_spot", "rust", "powdery_mildew" }
+
+-- #1210 HOST STEP (src/carry/HostStep.lua): the host read and the tillage classes.
+SoilConstants.HOST_STEP = {
+    START_SHARE      = 0.5,   -- a host starts at this share of the polygon's pixels living
+    END_SHARE        = 0.25,  -- a stored host ends at or below this share living of that crop
+    READ_SLICE_M     = 30,    -- Z extent of one slice of a fruit's state read (the #1037 slice)
+    PRESENCE_PER_STEP = 4,    -- fruit presence checks a frame step makes
+    GRID_MAX_POINTS  = 200,   -- the point-grid fallback: at most this many points a polygon
+    GRID_MIN_STEP_M  = 8,     -- and at least this spacing
+    -- The share of the residue one full pass leaves on the surface, per tillage class
+    -- (Missouri Extension G1650; Purdue AY-269).
+    TILL_SURFACE = { plough = 0.05, chisel = 0.60, disc = 0.45, subsoiler = 0.85, strip = 0.70 },
+}
+
+-- #1210 DISEASE CARRY-OVER. Between crops a pathogen survives as inoculum on residue (R),
+-- as resting structures in the soil (S), or only on a living plant (L, no record). A host
+-- end turns the disease pressure into a record that decays with the half-life H (months),
+-- that burial reduces for R pathogens, and that infects a later crop that is a host.
+-- hosts: "listed" = every crop whose DISEASE_REGISTRY list has this id; "same" = the same
+-- crop only (CROP_ALIAS names count as one crop); "group" = any crop that lists an id of
+-- the same group. H leaves about 12 % after the extension advice's host-free interval
+-- (Purdue BP-56, BP-84; Ohio State PLPATH-CER-07; CPN; AHDB; Manitoba; spec SF-A3 sec. 2).
+SoilConstants.DISEASE_CARRY = {
+    S             = 0.09,  -- inoculum infection, points per month per point of effective record
+    MAX_RECORDS   = 3,
+    DROP_BELOW    = 0.5,   -- a record below this amount is dropped
+    NAME_MIN      = 5,     -- a record of at least this effective amount names the onset
+    BURIED_ACTIVE = 0.1,   -- the buried share of residue that still releases spores
+    BAND_LOW      = 10,    -- effective amount below this: low
+    BAND_HIGH     = 25,    -- above this: high; between: moderate
+    HYBRID        = { cls = "R", h = 8, hosts = "hybrid" },
+    PATHOGENS = {
+        septoria_tritici  = { cls = "R", h = 6,   hosts = "listed" },
+        fhb               = { cls = "R", h = 8,   hosts = "listed" },
+        ergot             = { cls = "R", h = 4,   hosts = "listed", buriedDead = true },
+        stripe_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_rust         = { cls = "L", h = 0.5, hosts = "same" },
+        powdery_mildew    = { cls = "L", h = 0.5, hosts = "same" },
+        tan_spot          = { cls = "R", h = 10,  hosts = "listed" },
+        net_blotch        = { cls = "R", h = 10,  hosts = "same" },
+        ramularia         = { cls = "R", h = 3,   hosts = "same" },
+        crown_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        leaf_blotch       = { cls = "R", h = 4,   hosts = "same" },
+        nclb              = { cls = "R", h = 8,   hosts = "same" },
+        common_rust       = { cls = "L", h = 0.5, hosts = "same" },
+        gray_leaf_spot    = { cls = "R", h = 8,   hosts = "same" },
+        sclerotinia_stem  = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        white_mold        = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        pod_rot           = { cls = "S", h = 24,  hosts = "group", group = "sclerotinia" },
+        sunflower_rust    = { cls = "R", h = 4,   hosts = "same" },
+        downy_mildew      = { cls = "S", h = 36,  hosts = "same" },
+        late_blight       = { cls = "L", h = 0.5, hosts = "same" },
+        early_blight      = { cls = "R", h = 8,   hosts = "same" },
+        cercospora_leaf   = { cls = "R", h = 8,   hosts = "same" },
+        frogeye           = { cls = "R", h = 8,   hosts = "same" },
+        phytophthora_root = { cls = "S", h = 36,  hosts = "same" },
+        asian_rust        = { cls = "L", h = 0.5, hosts = "same" },
+        ascochyta_blight  = { cls = "R", h = 10,  hosts = "same" },
+        bean_anthracnose  = { cls = "R", h = 8,   hosts = "same" },
+        root_rot          = { cls = "S", h = 60,  hosts = "listed" },
+        verticillium_wilt = { cls = "R", h = 4,   hosts = "same" },
+        leaf_spot         = { cls = "R", h = 6,   hosts = "same" },
+        alfalfa_rust      = { cls = "L", h = 0.5, hosts = "same" },
+        clover_anthracnose = { cls = "R", h = 6,  hosts = "same" },
+        pasmo             = { cls = "R", h = 8,   hosts = "same" },
+        anthracnose       = { cls = "R", h = 6,   hosts = "same" },
+        rust              = { cls = "L", h = 0.5, hosts = "same" },
+        taro_leaf_blight  = { cls = "L", h = 0.5, hosts = "same" },
+        corm_rot          = { cls = "S", h = 36,  hosts = "same" },
+        early_leaf_spot   = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        late_leaf_spot    = { cls = "R", h = 10,  hosts = "group", group = "peanut_leaf_spot" },
+        peanut_rust       = { cls = "L", h = 0.5, hosts = "same" },
+    },
+    -- Crop names that are one crop for "same" (the registry keys several spellings).
+    CROP_ALIAS = {
+        peas = "pea", driedpeas = "pea", beans = "bean", greenbean = "bean",
+        pintobean = "bean", pintobeans = "bean", chickpeas = "chickpea", lentils = "lentil",
+        peanuts = "peanut", luzerne = "alfalfa", flax = "linseed",
+    },
+    -- Maize and sorghum residue always carries Fusarium graminearum for a later wheat (CPN FHB).
+    FHB_SOURCES = { maize = true, sorghum = true },
+}
 
 -- Crop family for the CD-10 hybrid count ruling (2026-08-01): ONE resistant complex per
 -- crop family, the default kept for everything else. The family is the right unit because

@@ -30,6 +30,8 @@ function SoilSensorManager.new()
     self.variableRate = {}
     -- System 3: per-section rate cache - vehicleId → { [sectionRef] = multiplier }
     self.sectionRates = {}
+    self.sectionRateSource = {}   -- [vehicleId] = the fill type index the stored rates are for
+    self.sectionRateTime = {}     -- [vehicleId] = g_currentMission.time of the tick that stored them
     return self
 end
 
@@ -124,8 +126,32 @@ function SoilSensorManager:getSectionRate(vehicleId, section)
 end
 
 --- Clears per-section rates for a vehicle (call at start of each tick).
-function SoilSensorManager:clearSectionRates(vehicleId)
+--- source (the fill type index) names the product whose rates are stored next. Returns the
+--- cleared table when the same source stored it (nil otherwise), so a hook blends only from
+--- its own earlier rates for the same product.
+function SoilSensorManager:clearSectionRates(vehicleId, source)
+    local prev = self.sectionRates[vehicleId]
+    local prevSource = self.sectionRateSource[vehicleId]
     self.sectionRates[vehicleId] = nil
+    self.sectionRateSource[vehicleId] = source
+    self.sectionRateTime[vehicleId] = g_currentMission ~= nil and g_currentMission.time or nil
+    if source == nil or prevSource ~= source then return nil end
+    return prev
+end
+
+--- The rates stored on this tick for this product (source, the fill type index), or nil.
+--- Rates left from an earlier tick (a hook returned before its clear) or from another
+--- product never share a product's credit.
+function SoilSensorManager:getCurrentSectionRates(vehicleId, source)
+    if source == nil or self.sectionRateSource[vehicleId] ~= source then return nil end
+    local now = g_currentMission ~= nil and g_currentMission.time or nil
+    if now == nil or self.sectionRateTime[vehicleId] ~= now then return nil end
+    return self.sectionRates[vehicleId]
+end
+
+--- The product (fill type index) the stored rates are for, or nil.
+function SoilSensorManager:getSectionRateSource(vehicleId)
+    return self.sectionRateSource[vehicleId]
 end
 
 -- ── Lifecycle ─────────────────────────────────────────────
@@ -135,4 +161,6 @@ function SoilSensorManager:delete()
     self.vehicleSensors = {}
     self.variableRate   = {}
     self.sectionRates   = {}
+    self.sectionRateSource = {}
+    self.sectionRateTime = {}
 end

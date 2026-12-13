@@ -191,7 +191,7 @@ local function _rateString(profileKey, nutrientKey, deficit, rrMult, fieldArea)
 end
 
 -- Builds a two-product action string for a nutrient, e.g.:
---   "UREA 220 kg/ha (1056 kg)  ·  UAN32 139 L/ha (667 L)"
+--   "UREA 220 kg/ha (1056 kg)  ·  UAN32 240 L/ha (1150 L)"
 -- Falls back to a static hint when rates cannot be computed.
 local function _nutrientActionText(currentVal, targetVal, rrMult, fieldArea, products, staticFallback)
     local deficit = math.max(0, targetVal - currentVal)
@@ -275,7 +275,10 @@ function SoilTreatmentDialog.buildPrescription(fieldId)
     local nCmp = info.nitrogen.exact or info.nitrogen.value
     local pCmp = info.phosphorus.exact or info.phosphorus.value
     local kCmp = info.potassium.exact or info.potassium.value
-    if nCmp < nPoor then
+    if info.nitrogenExempt then
+        -- #1192: soybean or pea standing; no N product, one muted line instead
+        rx.n = _action(tr("sf_treat_n_not_needed", "N: not needed while the crop stands"), COLOR_DIM)
+    elseif nCmp < nPoor then
         rx.n = _action(_nutrientActionText(info.nitrogen.value, targetN, rrMult, fieldArea,
             { {"UREA","N"}, {"UAN32","N"} }, "Apply UREA or UAN32"), COLOR_POOR)
     elseif nCmp < nFair then
