@@ -7,7 +7,7 @@
             <set path="vehicle.storeData.brand"                      value="LIZARD"/>
             <set path="vehicle.storeData.name"                        value="$l10n_sf_bigBag_anhydrous_name"/>
             <set path="vehicle.storeData.image"                       value="$data/objects/pallets/liquidTank/store_fertilizerTankHelm.png"/>
-            <set path="vehicle.storeData.price"                       value="3700"/>
+            <set path="vehicle.storeData.price"                       value="4000"/>
             <set path="vehicle.storeData.showInStore"                 value="false"/>
             <set path="vehicle.storeData.functions.function"          value="$l10n_sf_bigBag_anhydrous_function"/>
             <set path="vehicle.storeData.specs.fillTypes"             value="ANHYDROUS"/>
