@@ -734,7 +734,9 @@ SoilConstants.HARVEST_HA_FACTOR = 8.0
 -- the real one on purpose: a poor field recovers in a few seasons and P stays a planning
 -- decision. Harvest removal (CROP_EXTRACTION) and organic P (no source for P per tonne) are
 -- NOT on this scale. N and K of every product are unchanged. The values below are the V1.7
--- value x 0.27, rounded, written out so a reader sees them.
+-- value x 0.27, rounded to the figure that gives a round pass total (STARTER 161.0 is 160.65,
+-- DAP 89.0 is 88.88, POLIFOSKA 38.6 is 38.61), written out so a reader sees them.
+-- The formula above no longer derives these eight P values: do not re-derive them from it.
 -- Amendment burn (#437) tuning. A freshly-sown / seedling annual has no leaf canopy to
 -- scorch, so applying starter fertilizer or a pre-plant amendment at/just after seeding
 -- must NOT burn it (#681). The burn only applies once the crop has established past this
