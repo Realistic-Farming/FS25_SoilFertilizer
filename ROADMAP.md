@@ -560,6 +560,15 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-06: disease grows only under a living crop and carries to the next crop as inoculum (#1210)
+
+- [x] Disease pressure grows only under a living host crop. A host read over the field polygons (each fruit's growth states, sliced over frames) finds the crop; a harvest ends the host at the first daily pass with no combine cut.
+- [x] At the host end the crop's peak pressure becomes an inoculum record: residue-borne pathogens decay over months and ploughing buries most of them (0.145 left active after a full plough); soil-borne pathogens last years and tillage does not help; rusts, mildews and late blight leave nothing. Maize and sorghum leave Fusarium head blight for a later wheat.
+- [x] A record feeds only a later crop that is a host of the same pathogen, every day, with the season and the dry damping, also under fungicide protection; it names the onset. The crop rotation multiplier on disease is gone (the records model rotation).
+- [x] A fungicide on a field with no crop has no effect; a named treatment there is refused and costs nothing (a sprayer still uses its product). No flat disease cut per tillage pass; no spread or boundary seeding without a host.
+- [x] An inoculum line in the field dialog and the scout report; the rotation planner shows more disease where a record waits. Saved, loaded (XML and StateLedger) and synced.
+- [x] Bars: `SF-A3-host_step_spec_test.lua` and `SF-A3-disease_carry_spec_test.lua` on the world `SF-A3-host_world.lua`; batteries `mutate_sf_a3_host_step.py` and `mutate_sf_a3_disease_carry.py` (counts in the PR).
+- [~] Not proved: multiplayer, a dedicated server, a real new career, contract fields in game.
 ## 2026-12-04: soybean, pea and beans leave nitrogen (#1203)
 
 - [x] A soybean, pea or bean harvest removes its net soil N: gross N x a net factor (soybean 0.25, pea 0.15, field beans 0.20, green beans 0.25). P and K do not change. FS25 `PEA` reads the N of the `peas` row.
