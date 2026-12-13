@@ -742,3 +742,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-13: the rate keys are in the key help only with a sprayer or spreader
+- [x] Rate up, rate down, auto rate and variable rate were in the key help of every vehicle, at high priority. Rate up, rate down and auto rate now register only while the vehicle is or tows a fertilizer applicator (the same test the rate panel uses); variable rate registers only where its key can act (a sprayer on the vehicle or one joint down). They come and go when an implement is attached or detached. In a combine or a plough tractor the Soil rows go from 8 to 4.
+- [x] Bar `SF-rate_keys_applicator_only_test.lua` (53 assertions; 16 rows fail on development), through the real `SoilContextInput` and `installContextInput`. `mutate_sf_rate_keys_applicator_only.py`: 26 of 26 mutants killed.
+- [~] Not proved: multiplayer; see the pull request for the in-game result.
