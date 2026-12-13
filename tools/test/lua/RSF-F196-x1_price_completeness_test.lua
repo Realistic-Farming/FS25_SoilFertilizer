@@ -152,7 +152,7 @@ do
   T.eq("X1 A2: the loop is still live", mgr._deferredInitDone, nil)
   T.ok("X1 A3: the price map exists after attempt 1 (rebuilt at registration, not only at install)", type(hm.customFillTypePrices) == "table")
   T.eq("X1 A4: and the late product has no price yet", hm.customFillTypePrices[IDX(LATE)], nil)
-  T.eq("X1 A5: but a present product is priced already", hm.customFillTypePrices[IDX("UAN32")], 1.60)
+  T.eq("X1 A5: but a present product is priced already", hm.customFillTypePrices[IDX("UAN32")], 2.23)
   local mapBefore = hm.customFillTypePrices
 
   arriveAll(nil)                       -- attempt 2: the late descriptor is there

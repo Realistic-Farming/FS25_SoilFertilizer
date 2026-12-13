@@ -47,6 +47,14 @@ local function getTimeGuard()
     return (g_currentMission ~= nil and g_currentMission.timeGuard) or nil
 end
 
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+function SoilMaterialDownBridge.modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 --- Register the two accruals. Server only: the layer does not exist elsewhere.
 ---
 --- firstPeriodPolicy = "skip" on BOTH, stated explicitly because the scheduler's
@@ -79,14 +87,14 @@ function SoilMaterialDownBridge.registerAccruals(materialDown)
             flowClass         = "calendar",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.AGE_TICK,
-            onSettle          = function(ctx) materialDown:onAgeTick(ctx) end,
+            onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialDown:onAgeTick(ctx) end end,
         })
         okMaint = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_MAINTENANCE, {
             cadence           = "day",
             flowClass         = "calendar",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
-            onSettle          = function(ctx) materialDown:onMaintenanceTick(ctx) end,
+            onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialDown:onMaintenanceTick(ctx) end end,
         })
     end)
 
@@ -134,7 +142,7 @@ function SoilMaterialDownBridge.registerConditionAccrual(materialWetness)
             flowClass         = "calendar",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.CONDITION_ACCRUAL,
-            onSettle          = function(ctx) materialWetness:onConditionAccrual(ctx) end,
+            onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialWetness:onConditionAccrual(ctx) end end,
         })
     end)
     if not ok or not okReg then
@@ -192,7 +200,7 @@ function SoilMaterialDownBridge.registerHayMember(hayBet)
             flowClass         = "calendar",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.MEMBER_RESOLUTION,
-            onSettle          = function(ctx) hayBet:onSettle(ctx) end,
+            onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then hayBet:onSettle(ctx) end end,
         })
     end)
     if not ok or not okReg then
@@ -237,7 +245,7 @@ function SoilMaterialDownBridge.registerLadderPass(yardLadder)
             flowClass         = "calendar",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
-            onSettle          = function(ctx) yardLadder:onLadderPass(ctx) end,
+            onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then yardLadder:onLadderPass(ctx) end end,
         })
     end)
     if not ok or not okReg then
