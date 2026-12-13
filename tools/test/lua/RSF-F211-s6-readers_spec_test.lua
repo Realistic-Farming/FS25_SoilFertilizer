@@ -190,8 +190,8 @@ group("E", function()
     for day = 101, 105 do weatherDay(day) end
     hayDay(106)
     local r2 = rec[#rec].out
-    T.eq("E6 dried to the floor, the field reads fit (14.6%, at or under the 20% line); with conversion gated off the ground is untouched",
-        wet(4, 9) .. "/" .. r2.status .. "/" .. num(r2.pct) .. "/" .. num(HEIGHT.total(GR)) .. "/" .. num(HEIGHT.total(FT.DRYGRASS_WINDROW)), "38/ok/14.5669/1200/0")
+    T.eq("E6 dried to the floor, the field reads fit (18.9%, still at or under the 20% line, but by 1.1 points where the placeholder left 5.4); with conversion gated off the ground is untouched",
+        wet(4, 9) .. "/" .. r2.status .. "/" .. num(r2.pct) .. "/" .. num(HEIGHT.total(GR)) .. "/" .. num(HEIGHT.total(FT.DRYGRASS_WINDROW)), "49/ok/18.8976/1200/0")
     HayBet.ENABLE_CONVERSION = true
     local okc = pcall(hayDay, 107)
     HayBet.ENABLE_CONVERSION = false

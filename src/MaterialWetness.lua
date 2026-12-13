@@ -75,26 +75,42 @@ MaterialWetness.WATER_RECORD_DAYS = 30
 -- humidity and temperature. Bilinearly interpolated, CLAMPED at the table edges,
 -- NEVER extrapolated.
 --
--- *** THESE NUMBERS ARE PLACEHOLDERS AND MUST BE RECONCILED BEFORE SHIP. ***
--- The brief fixes the ceiling table as literature-derived (Purdue NRAES-5) and
--- carries it in the workspace SDS, which is not in this repo. The MECHANISM below
--- is what the brief specifies in detail and is what the tests pin; the table is one
--- swap away. These values are plausible hay EMC figures and are NOT the ruled ones.
+-- RULED 2026-07-30 (Arissani, delivered by Claude(A)) and re-confirmed by the
+-- 2026-07-31 numbers addendum, which states in terms that the EMC ceiling table
+-- and the Fahrenheit bridge are unchanged and literature-fixed. The figures are
+-- Purdue NRAES-5, percent moisture WET BASIS. The ruling requires bilinear
+-- interpolation between cells, CLAMPED at both edges and NEVER extrapolated:
+-- past 95 F or below 70 F would invent agronomy we do not have, and clamping
+-- says honestly that we are outside the data.
+--
+-- Checked independently against Cornell's hosted original of NRAES-5, 'Silage
+-- and Hay Preservation', printed page 22 / PDF page 33, Table 19, titled 'Final
+-- moisture content (%) of baled hay as dependent on air temperature and relative
+-- humidity' and sourced there to Hill et al. 1976. The same sixteen numbers.
+--
+-- What the publication measures is BALED HAY's final moisture content. Reading
+-- it as the drying floor for material lying down is the project's own
+-- interpretation, and it is deliberately not extended to any other material
+-- type on the strength of this table.
+--
+-- Humidity dominates: thirty points across the RH axis at 80 F. Temperature is
+-- not negligible: five points across the temperature axis at 70 percent RH,
+-- which is why one axis was never enough.
 --
 -- The table is indexed in FAHRENHEIT. The engine reports CELSIUS (confirmed from
 -- the LUADOC: USE_FAHRENHEIT is a display setting and the unit texts list celsius
 -- first; WeatherGuard's own SEASON_TEMP of {12,22,10,2} is Celsius too). The bridge
 -- is therefore a real conversion and it happens at EXACTLY ONE SITE below - a
 -- Celsius value read as Fahrenheit lands in the wrong row and nothing complains.
-MaterialWetness.EMC_TEMPS_F = { 40, 60, 80, 100 }
-MaterialWetness.EMC_RH_PCT  = { 20, 40, 60, 80, 90 }
+MaterialWetness.EMC_TEMPS_F = { 70, 80, 85, 95 }
+MaterialWetness.EMC_RH_PCT  = { 30, 50, 70, 90 }
 MaterialWetness.EMC_TABLE = {
-    { 7.5, 10.8, 14.2, 19.5, 24.0 },   -- 40 F
-    { 6.8, 10.0, 13.3, 18.4, 22.7 },   -- 60 F
-    { 6.2,  9.3, 12.5, 17.4, 21.5 },   -- 80 F
-    { 5.7,  8.7, 11.8, 16.5, 20.4 },   -- 100 F
+    { 10, 13, 21, 39 },   -- 70 F
+    {  8, 12, 20, 38 },   -- 80 F
+    {  7, 10, 18, 37 },   -- 85 F
+    {  5,  8, 16, 36 },   -- 95 F
 }
-MaterialWetness.EMC_TABLE_IS_PLACEHOLDER = true
+MaterialWetness.EMC_TABLE_IS_PLACEHOLDER = false
 
 -- THE UNIT BRIDGE. One site, on purpose.
 function MaterialWetness.celsiusToFahrenheit(c)
