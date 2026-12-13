@@ -127,9 +127,11 @@ group("disabled but system still initialised (SoilDisable then SoilEnable)", fun
     host()
     local mgr, reads = newManager(true)
     mgr.settings.enabled = false
-    gui():consoleCommandSoilEnable()
+    local msg = gui():consoleCommandSoilEnable()
     T.eq("C1 the mod is on", mgr.settings.enabled, true)
-    T.eq("C2 activation ran (the save was loaded)", reads(), 1)
+    T.eq("C2 the save was not re-read", reads(), 0)
+    T.eq("C3 live N stays 20", mgr.soilSystem.fieldData[7].nitrogen, 20)
+    T.eq("C4 the answer is the enable message", msg, "Soil & Fertilizer Mod enabled")
 end)
 
 group("enabled but not initialised: activation still runs", function()
