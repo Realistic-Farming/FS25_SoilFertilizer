@@ -15,7 +15,7 @@ do
       fieldArea = 3.5, nitrogen = 55.0, phosphorus = 40.0, potassium = 30.0,
       organicMatter = 4.2, pH = 6.4,
       lastCrop = "wheat", lastCrop2 = "barley", lastCrop3 = "canola",
-      rotationBonusDaysLeft = 3, lastHarvest = 12, fertilizerApplied = 220.0,
+      legumeCreditHa = 1.25, rotationBonusDaysLeft = 3, lastHarvest = 12, fertilizerApplied = 220.0,
       weedPressure = 5.0, herbicideDaysLeft = 2, pestPressure = 3.0, insecticideDaysLeft = 1,
       diseasePressure = 17.0, fungicideDaysLeft = 4, activeDisease = "septoria",
       dryDayCount = 6, burnDaysLeft = 2, coverageFraction = 0.5, compaction = 11.0,
@@ -48,6 +48,7 @@ do
   T.eq("roundtrip: lastCrop2", b.lastCrop2, "barley")
   T.eq("roundtrip: lastCrop3", b.lastCrop3, "canola")
   T.eq("roundtrip: rotationBonusDaysLeft", b.rotationBonusDaysLeft, 3)
+  T.near("roundtrip: legumeCreditHa", b.legumeCreditHa, 1.25)
   T.eq("roundtrip: lastHarvest", b.lastHarvest, 12)
   T.near("roundtrip: fertilizerApplied", b.fertilizerApplied, 220.0)
   T.near("roundtrip: weedPressure", b.weedPressure, 5.0)

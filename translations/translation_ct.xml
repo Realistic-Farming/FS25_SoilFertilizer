@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="翻耕獎勵" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="啟用/禁用翻耕對土壤肥力的好處（改善氮和有機質）" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Residue Incorporation" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Enable/disable nutrient release from crop residue worked into soil by tillage tools (cultivators, plows, strip-till, direct drills)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="開啟/關閉耕作機具與免耕播種機翻入土壤的作物殘茬所帶來的有機質。收穫殘茬在第一次作業時只添加一次，不含 N、P、K。翻入的覆蓋作物或綠肥還會添加 N、P、K。關閉時，耕耘機也不會造成有機質損失。" eh="51b40325" />
     <e k="sf_weed_pressure_short" v="雜草壓力" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="啟用/禁用動態雜草生長及其對產量的影響" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="病蟲害壓力" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="殺蟲劑" eh="5650eeef" />
     <e k="sf_fungicide_title" v="殺菌劑" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="[EN] IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="db7dfc87" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="[EN] IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="ceca3b39" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="[EN] IBC Anhydrous Ammonia 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="d8eec5de" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="大袋尿素 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="a2d905dc" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Big Bag AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="d5f6bb4d" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="大袋 AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="52cbe4bc" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="大袋 MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="a8c90d06" />
     <e k="sf_bigBag_dap_name" v="大袋 DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="be40f0f6" />
     <e k="sf_bigBag_liquid_urea_name" v="[EN] IBC Liquid Urea" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="2cb4eeeb" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="[EN] IBC Liquid AMS" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="73a75155" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="[EN] IBC Liquid MAP" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="de3da62c" />
     <e k="sf_bigBag_liquid_dap_name" v="[EN] IBC Liquid DAP" eh="82fb3c06" />
@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="為田地施肥" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="使用任何標準噴霧器或撒布機施肥。本模組可識別所有原版肥料以及 9 種自定義類型（UAN-32、MAP、鉀肥等）。每種類型恢復不同的養分--詳見肥料類別查看完整簡介。" eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="收穫耗損" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收穫都會從田中移除養分。高需求作物（馬鈴薯、甜菜、大豆）的耗損明顯高於低需求作物（大麥、燕麥）。每次收穫週期後請重新檢查 HUD 或土壤報告。" eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="每次收穫都會從田中移除養分。高需求作物（馬鈴薯、甜菜、油菜）的耗損明顯高於低需求作物（大麥、燕麥）。大豆和豌豆能固定自身所需的大部分氮，因此從土壤中帶走的氮很少。每次收穫週期後請重新檢查 HUD 或土壤報告。" eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="難度" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="三種難度等級" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="液態石灰 (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="作物輪作" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="輪作獎勵" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="在非豆科作物後種植豆科作物（大豆、豌豆、蠶豆），會在每年春季增加為期 3 天的免費氮素提升。" eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="收穫大豆、豌豆或豆類後，下一個春季會增加氮：最多 4.5 點（HUD 上為 13.5 ppm），四季豆之後減半。數量依種植豆科作物的面積占該農地的比例而定。每次收穫只給一次。需要開啟作物輪作。" eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="作物疲勞" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="連續兩季種植同一種作物會使養分提取量增加 15%%。請輪作作物以避免土壤疲勞。" eh="1613f3c6" />
 
@@ -677,7 +677,7 @@
     <e k="sf_desc_seasonalEffects" v="Season-driven soil changes" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="Rain causes nutrient leaching" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Plow bonus for soil recovery" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="Tillage releases residue nutrients" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="耕作將殘茬翻入土壤成為有機質（僅一次）" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Track and penalize weed spread" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Track insect pest infestation" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Track fungal crop diseases" eh="0858395f" />
@@ -970,7 +970,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="d1ead06b" />
     <e k="sf_guide_p3_28" v="POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="42800253" />
-    <e k="sf_guide_p3_30" v="2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="SEASONAL NOTES" eh="bb392619" />
@@ -1528,6 +1528,8 @@
     <e k="sf_report_rotation_na" v="不適用" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s 已停止：在混合、禁止或未知的地塊上，目標施肥已暫停。仍可手動施用。" eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="一名幫手已停止：在混合、禁止或未知的地塊上，目標施肥已暫停。仍可手動施用。" eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s 已停止：在未種植的土地上，目標施肥已暫停。仍可手動施用。" eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="一名幫手已停止：在未種植的土地上，目標施肥已暫停。仍可手動施用。" eh="5e2a588c" />
     <e k="sf_target_failed_title" v="目標施肥" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="田地 %d：產品已消耗，但本地 N/P/K 結果未確認。目標自動已停止；仍可手動施用。" eh="29d18403" />
     <e k="sf_tgt_title_last" v="上次自動作業" eh="831631b1" />
@@ -1600,5 +1602,9 @@
     <e k="sf_tgt_pda_scope" v="一條作業軌跡，並非整塊田地" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="再多會超過 %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="手動計畫目標" eh="e44e77d3" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 </l10n>

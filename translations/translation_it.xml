@@ -25,7 +25,7 @@
     <e k="sf_plowing_bonus_short" v="Bonus Aratura" eh="541ec752" />
     <e k="sf_plowing_bonus_long" v="Attiva/disattiva benefici aratura per fertilità suolo (miglior azoto e materia organica)" eh="fe701c1c" />
     <e k="sf_residue_incorporation_short" v="Incorporamento residui" eh="f4352cb5" />
-    <e k="sf_residue_incorporation_long" v="Attiva/disattiva il rilascio di nutrienti dai residui colturali incorporati nel suolo dagli strumenti di lavorazione (coltivatori, aratri, strip-till, semina diretta)" eh="2e43448f" />
+    <e k="sf_residue_incorporation_long" v="Attiva/disattiva la sostanza organica dai residui colturali che gli attrezzi di lavorazione e le seminatrici dirette incorporano nel suolo. Le stoppie la aggiungono una sola volta, al primo passaggio, senza N, P o K. Una coltura di copertura o un sovescio incorporato aggiunge anche N, P e K. Se disattivato, anche i coltivatori non causano perdita di sostanza organica." eh="51b40325" />
     <e k="sf_weed_pressure_short" v="Pressione infestanti" eh="53f8b936" />
     <e k="sf_weed_pressure_long" v="Attiva/disattiva la crescita dinamica delle erbe infestanti e l'impatto sulla resa" eh="ac99a865" />
     <e k="sf_pest_pressure_short" v="Pressione parassiti" eh="18a7c2be" />
@@ -147,17 +147,17 @@
     <e k="sf_insecticide_title" v="Insetticida" eh="5650eeef" />
     <e k="sf_fungicide_title" v="Fungicida" eh="e8512698" />
     <e k="sf_bigBag_uan32_name" v="IBC UAN 32-0-0" eh="574747ce" />
-    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +44N ppm/ha @ 60.8 L/ha" eh="db7dfc87" />
+    <e k="sf_bigBag_uan32_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 185 L/ha" eh="ba735d5e" />
     <e k="sf_bigBag_uan28_name" v="IBC UAN 28-0-0" eh="7eeec815" />
-    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +38N ppm/ha @ 60.8 L/ha" eh="ceca3b39" />
+    <e k="sf_bigBag_uan28_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 215 L/ha" eh="59b43103" />
     <e k="sf_bigBag_anhydrous_name" v="IBC Ammoniaca anidra 82-0-0" eh="fb09e6ce" />
-    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +67N ppm/ha @ 28 L/ha" eh="d8eec5de" />
+    <e k="sf_bigBag_anhydrous_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 155 L/ha" eh="f1455add" />
     <e k="sf_bigBag_urea_name" v="Big Bag Urea 46-0-0" eh="8e8cbaae" />
-    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +78N ppm/ha @ 168 kg/ha" eh="a2d905dc" />
+    <e k="sf_bigBag_urea_function" v="[EN] Nitrogen Fertilizer (dry) - +77N ppm/ha @ 168 kg/ha" eh="32fd5cc8" />
     <e k="sf_bigBag_an_name" v="Big Bag AN 34.5-0-0" eh="45f56f60" />
-    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +68N ppm/ha @ 200 kg/ha" eh="7ac87840" />
+    <e k="sf_bigBag_an_function" v="[EN] Nitrogen Fertilizer (dry) - +69N ppm/ha @ 200 kg/ha" eh="0a57f18a" />
     <e k="sf_bigBag_ams_name" v="Big Bag AMS 21-0-0-24S" eh="7f71ee68" />
-    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +33N ppm/ha @ 168 kg/ha" eh="52cbe4bc" />
+    <e k="sf_bigBag_ams_function" v="[EN] Nitrogen Fertilizer (dry) - +35N ppm/ha @ 168 kg/ha" eh="99b1f288" />
     <e k="sf_bigBag_map_name" v="Big Bag MAP 11-52-0" eh="8a5a059b" />
     <e k="sf_bigBag_map_function" v="[EN] Phosphorus Fertilizer (dry) - +8N +56P ppm/ha @ 225 kg/ha" eh="a8c90d06" />
     <e k="sf_bigBag_dap_name" v="Big Bag DAP 18-46-0" eh="fb4e9987" />
@@ -167,9 +167,9 @@
     <e k="sf_bigBag_polifoska_name" v="[EN] Big Bag Polifoska 6-20-30" eh="33366162" />
     <e k="sf_bigBag_polifoska_function" v="[EN] NPK Fertilizer (dry) - +4N +21P +50K ppm/ha @ 250 kg/ha" eh="d6a84718" />
     <e k="sf_bigBag_liquid_urea_name" v="Big Bag Urea Liquida" eh="c40b906f" />
-    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +78N ppm/ha @ 168 L/ha" eh="2cb4eeeb" />
+    <e k="sf_bigBag_liquid_urea_function" v="[EN] Nitrogen Fertilizer (liquid) - +77N ppm/ha @ 350 L/ha" eh="fd8b1d32" />
     <e k="sf_bigBag_liquid_ams_name" v="Big Bag AMS Liquido" eh="32e6c8bb" />
-    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +33N ppm/ha @ 168 L/ha" eh="73a75155" />
+    <e k="sf_bigBag_liquid_ams_function" v="[EN] Nitrogen Fertilizer (liquid) - +35N ppm/ha @ 385 L/ha" eh="f63db55e" />
     <e k="sf_bigBag_liquid_map_name" v="Big Bag MAP Liquido" eh="4628addb" />
     <e k="sf_bigBag_liquid_map_function" v="[EN] Phosphorus Fertilizer (liquid) - +8N +56P ppm/ha @ 225 L/ha" eh="de3da62c" />
     <e k="sf_bigBag_liquid_dap_name" v="Big Bag DAP Liquido" eh="82fb3c06" />
@@ -256,7 +256,7 @@
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertilizzazione dei Campi" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Applica fertilizzante con qualsiasi irroratrice o spandiconcime standard. La mod riconosce i tipi base più 9 tipi personalizzati (UAN-32, MAP, Potassio, ecc.). Ogni tipo ripristina nutrienti diversi - vedi la categoria Fertilizzanti per i profili completi." eh="fe906e29" />
     <e k="helpLine_sf_gs_p2_harvest_title" v="Esaurimento al Raccolto" eh="a67b6cb5" />
-    <e k="helpLine_sf_gs_p2_harvest_text" v="Ogni raccolto rimuove nutrienti dal campo. Colture esigenti (patate, barbabietole, soia) consumano molto più di quelle leggere (orzo, avena). Ricontrolla l'HUD dopo ogni ciclo di raccolta." eh="63f90ed4" />
+    <e k="helpLine_sf_gs_p2_harvest_text" v="Ogni raccolto rimuove nutrienti dal campo. Colture esigenti (patate, barbabietole, colza) consumano molto più di quelle leggere (orzo, avena). Soia e piselli fissano gran parte del proprio azoto, quindi tolgono poco N dal terreno. Ricontrolla l'HUD dopo ogni ciclo di raccolta." eh="d0021d40" />
 
     <e k="helpLine_sf_gs_p3_title" v="Difficoltà" eh="7b29ca96" />
     <e k="helpLine_sf_gs_p3_levels_title" v="Tre Livelli di Difficoltà" eh="52611188" />
@@ -357,7 +357,7 @@
     <e k="sf_liquidlime_title" v="Calce Liquida (pH+)" eh="d4ec4bb9" />
     <e k="helpLine_sf_nu_p4_title" v="Rotazione Colture" eh="def2c162" />
     <e k="helpLine_sf_nu_p4_bonus_title" v="Bonus Rotazione" eh="2831a7ac" />
-    <e k="helpLine_sf_nu_p4_bonus_text" v="Coltivare una leguminosa (soia, piselli, fagioli) dopo una non leguminosa aggiunge una spinta gratuita di azoto ogni primavera per 3 giorni." eh="e1fce95b" />
+    <e k="helpLine_sf_nu_p4_bonus_text" v="Dopo un raccolto di soia, piselli o fagioli, la primavera successiva aggiunge azoto: fino a 4,5 punti (13,5 ppm sull'HUD), la metà dopo i fagiolini. La quantità segue la parte del terreno su cui cresceva la leguminosa. Ogni raccolto vale una volta. Richiede la rotazione delle colture." eh="1842b647" />
     <e k="helpLine_sf_nu_p4_fatigue_title" v="Stanchezza del Terreno" eh="236a590c" />
     <e k="helpLine_sf_nu_p4_fatigue_text" v="Seminare la stessa coltura per due stagioni consecutive aumenta l'estrazione di nutrienti del 15%. Alterna le colture per evitare la stanchezza del suolo." eh="1613f3c6" />
 
@@ -674,7 +674,7 @@
     <e k="sf_desc_seasonalEffects" v="Cambiamenti del suolo basati sulle stagioni" eh="f515f484" />
     <e k="sf_desc_rainEffects" v="La pioggia causa il lisciviamento dei nutrienti" eh="82fec75d" />
     <e k="sf_desc_plowingBonus" v="Bonus aratura per il recupero del suolo" eh="23522b97" />
-    <e k="sf_desc_residueIncorporation" v="La lavorazione del terreno rilascia i nutrienti dai residui" eh="e8cd556b" />
+    <e k="sf_desc_residueIncorporation" v="La lavorazione incorpora le stoppie come sostanza organica, una sola volta" eh="3bccfd3a" />
     <e k="sf_desc_weedPressure" v="Monitora e penalizza la diffusione delle erbacce" eh="df20c38d" />
     <e k="sf_desc_pestPressure" v="Monitora l'infestazione di insetti nocivi" eh="12b3412e" />
     <e k="sf_desc_diseasePressure" v="Monitora le malattie fungine delle colture" eh="0858395f" />
@@ -957,7 +957,7 @@
     <e k="sf_guide_p3_27" v="[EN] 4. Check OM - add manure or compost if low." eh="08abc4f1" />
     <e k="sf_guide_p3_28" v="[EN] POST-HARVEST ACTIONS" eh="eb52e29f" />
     <e k="sf_guide_p3_29" v="[EN] 1. Nitrogen is depleted - apply fertilizer soon." eh="b2c1db96" />
-    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, clover) add free N" eh="75f466af" />
+    <e k="sf_guide_p3_30" v="[EN] 2. Legume crops (soy, peas) add free N" eh="b819da79" />
     <e k="sf_guide_p3_31" v="bonus for the NEXT season automatically." eh="80169436" />
     <e k="sf_guide_p3_32" v="[EN] 3. Add manure or compost to build OM long-term." eh="dc25a4c7" />
     <e k="sf_guide_p3_33" v="[EN] SEASONAL NOTES" eh="bb392619" />
@@ -1515,6 +1515,8 @@
     <e k="sf_report_rotation_na" v="N/D" eh="382b0f51" />
     <e k="sf_target_ai_boundary" v="%s fermato: concimazione mirata in pausa su terreno misto, negato o sconosciuto. L'applicazione manuale resta disponibile." eh="c410a13f" />
     <e k="sf_target_ai_boundary_host" v="Un aiutante si è fermato: concimazione mirata in pausa su terreno misto, negato o sconosciuto. L'applicazione manuale resta disponibile." eh="abf38208" />
+    <e k="sf_target_ai_bare_ground" v="%s fermato: concimazione mirata in pausa su terreno non seminato. L'applicazione manuale resta disponibile." eh="9cfdcbd6" />
+    <e k="sf_target_ai_bare_ground_host" v="Un aiutante si è fermato: concimazione mirata in pausa su terreno non seminato. L'applicazione manuale resta disponibile." eh="5e2a588c" />
     <e k="sf_target_failed_title" v="Concimazione mirata" eh="45fbf3bf" />
     <e k="sf_target_failed_body" v="Campo %d: il prodotto è stato consumato, ma il risultato N/P/K locale non è confermato. L'automatico mirato è stato fermato; l'applicazione manuale resta disponibile." eh="29d18403" />
     <e k="sf_tgt_title_last" v="Ultimo passaggio AUTO" eh="831631b1" />
@@ -1587,6 +1589,10 @@
     <e k="sf_tgt_pda_scope" v="Un'impronta, non tutto il campo" eh="d96e3c9b" />
     <e k="sf_tgt_pda_binding" v="Di più supererebbe %s" eh="53a1a1fe" />
     <e k="sf_tgt_pda_manual_targets" v="Obiettivi del piano manuale" eh="e44e77d3" />
+    <e k="sf_n_fixed_by_crop" v="[EN] Fixed" eh="4457d440" />
+    <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
+    <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
+    <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
 </elements>
 
 

@@ -39,7 +39,7 @@
 -- widths, controller and viewport behaviour, and real dedicated-server delivery. The
 -- TESTING row names those observations.
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua, src/ui/SoilHUD.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua, src/ui/SoilHUD.lua
 --!text: translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 SoilLogger.debug = function() end
@@ -756,6 +756,21 @@ group(function()
   T.ok("C8 NAMED: a client with no snapshot waits for the server", has(d, "AUTO: waiting for the server"))
   T.eq("C9 and predicts nothing (no legacy target line, no notice)",
        tostring(hasPrefix(d, EN.sf_sprayer_target)) .. "/" .. #CW.notices, "false/0")
+end)
+group(function()
+  -- AUTO does not take a planter or a cultivator: no result ever comes for one
+  for _, spec in ipairs({ "spec_sowingMachine", "spec_cultivator" }) do
+    clientWorld({ product = DAP })
+    CW.v[spec] = { workAreaParameters = {} }
+    frame(CW.hud)
+    T.eq("C10 NAMED: a client shows no waiting block for a machine with " .. spec, blockText(draw(CW.hud)), nil)
+    serverWorld({ product = DAP })
+    W.v[spec] = { workAreaParameters = {} }
+    autoOn(W.v)
+    run(W.v, 4)
+    frame(W.hud)
+    T.eq("C11 and neither does the host, with " .. spec, blockText(draw(W.hud)), nil)
+  end
 end)
 group(function()
   -- a post-spend failure reaches a client: product spent, local N/P/K not confirmed
