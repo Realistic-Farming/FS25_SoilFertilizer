@@ -7021,8 +7021,16 @@ function HookManager:installSprayerAreaHook()
                             -- Identity only: one physical unit is counted once. Two distinct
                             -- tanks holding the same product remain the open question the brief
                             -- names, and the name dedup below is unchanged.
+                            -- SOIL-FINISH helper-buy: with sprayVehicle == nil the product is
+                            -- bought (native getExternalFill) and no local unit is drained, so the
+                            -- pass product is already booked once by the primary path. A local
+                            -- unit holding that same product is not a second tank in that case:
+                            -- replaying it booked every litre twice (round 2: 4442 L booked against
+                            -- about 2566 L real). A secondary holding a DIFFERENT product still
+                            -- replays.
                             local wapU5b   = spraySpec.workAreaParameters
                             local excluded = {}
+                            local boughtProduct = wapU5b ~= nil and wapU5b.sprayVehicle == nil
                             if wapU5b and wapU5b.sprayVehicle == self then
                                 if wapU5b.sprayVehicleFillUnitIndex ~= nil then
                                     excluded[wapU5b.sprayVehicleFillUnitIndex] = true
@@ -7055,6 +7063,7 @@ function HookManager:installSprayerAreaHook()
                                 -- costs only that unit. No drain, no credit, no coverage for
                                 -- it; every other unit, the driving one included, is unaffected.
                                 if not excluded[fuIdx] and fu.fillLevel > 0 and fu.fillType and fu.fillType > 0
+                                        and not (boughtProduct and fu.fillType == fillTypeIndex)
                                         and not hookMgrRef:isRefusedProduct(fu.fillType) then
                                     local ft = g_fillTypeManager:getFillTypeByIndex(fu.fillType)
                                     local ftName = ft and ft.name or nil
