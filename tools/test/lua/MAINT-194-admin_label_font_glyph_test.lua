@@ -18,7 +18,7 @@
 -- Two-sided: on development a83ec6e6, L1 and L2 fail.
 -- No battery: a non-logic change (one drawn string).
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/utils/SoilUtils.lua, src/utils/SoilL10n.lua, src/ui/SoilSettingsPanel.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/utils/SoilUtils.lua, src/utils/SoilL10n.lua, src/SoilSensorManager.lua, src/ui/SoilSettingsPanel.lua
 
 -- Engine render calls: sinks that keep every string drawn.
 local drawn = {}
@@ -66,3 +66,40 @@ T.ok("L0 [reached: the real new and toggle open the panel on its landing page, a
      ok and panel:isOpen() and panel.page == "landing" and #drawn > 0)
 T.eq("L1 NAMED: the admin button's label is plain ADMIN", adminLabel, "ADMIN")
 T.eq("L2 NAMED: no landing-page string carries a glyph from the blocks the font lacks", badGlyphs(), "")
+
+do
+  local machine, requests = {}, {}
+  local mode = SoilSensorManager.MODE
+  local available = true
+  g_SoilFertilityManager = {
+    getSmartSensorCabState = function(_, id)
+      if available then return id == mode.NUTRIENT, machine end
+    end,
+    setSmartSensorCabState = function(_, id, value, vehicle)
+      requests[#requests + 1] = { id, value, vehicle }
+    end,
+  }
+  panel.isAdmin = function() return false end
+  panel:handleClick("admin_action_nav_smart_systems", { actionId = "nav_smart_systems" })
+  panel:draw()
+  local function button(id)
+    for _, rect in ipairs(panel._clickRects) do
+      if rect.id == id then return rect end
+    end
+  end
+  local pest = button("sensor_" .. mode.PEST .. "_on")
+  local disease = button("sensor_" .. mode.DISEASE .. "_on")
+  local nutrients = button("sensor_" .. mode.NUTRIENT .. "_off")
+  T.ok("cab controls render for an ordinary non-admin", pest and disease and nutrients)
+  T.eq("ordinary driver does not gain the global setting toggle", button("toggle_off_smartSensorEnabled"), nil)
+  if pest then panel:handleClick(pest.id, pest.data) end
+  T.eq("cab selection submits the chosen local machine", requests[1] and requests[1][3], machine)
+  T.eq("cab selection submits the chosen sensor", requests[1] and requests[1][1], mode.PEST)
+  T.eq("cab selection submits the explicit value", requests[1] and requests[1][2], true)
+  available = false
+  panel:draw()
+  T.eq("ineligible cab draws no sensor action", button("sensor_" .. mode.PEST .. "_on"), nil)
+  panel:handleClick("back")
+  if pest then panel:handleClick(pest.id, pest.data) end
+  T.eq("stale mouse action from another page cannot route a request", #requests, 1)
+end
