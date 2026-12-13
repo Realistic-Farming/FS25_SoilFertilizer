@@ -24,7 +24,7 @@ local NC = NeighbourCrossing
 
 local function roll(csMgr, arcs)
   g_currentMission = csMgr and { cropStressManager = csMgr } or nil
-  local field = { fungicideDaysLeft = 0, diseasePressure = 40, _snCenter = { x = 0, z = 0 } }
+  local field = { fungicideDaysLeft = 0, hostLive = true, diseasePressure = 40, _snCenter = { x = 0, z = 0 } }
   local savedHash, savedSeed = SpatialPressures.hash, SpatialPressures.seedBoundaryOrigin
   SpatialPressures.hash = function() return 0.01 end
   SpatialPressures.seedBoundaryOrigin = function() return true end
