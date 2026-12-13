@@ -567,6 +567,22 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `establishment_scs_scale_entry_test.lua` (121 assertions through `dailyKillCheck`, field and per-cell paths); development fails 77 of its rows. Twenty-five hand mutants in `mutate_sf_establishment_scs_scale.py`, all killed.
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
+## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
+
+- [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
+- [x] The harvest, the ZoneYield capture, the monitor forecast and `SoilFieldForecast` use one helper and agree. The status word, the need flag, urgency (also the painted layer), the treatment plan and dialog, the PDA treatment list and merged rows, the map's limiting nutrient and the sprayer panel judge a standing crop against the same thresholds; bare ground and stubble are judged on the default row for P and K.
+- [x] Bar: `SF-1196-yield_crop_targets_test.lua` (271 assertions; on development 72 fail and four groups stop because the helpers do not exist). Its table checks hold both target tables, so the bar passes with or without the target-table change of #1196 (checked on a merged tree). `mutate_sf1196_yield_crop_targets.py`: 39 mutants, see the PR.
+- [~] Must ship in the same release as the target-table change of #1196.
+- [~] Not proved: multiplayer; the usual owned-field capture with a patchy field (the capture did not run in normal play, #1206).
+## 2026-12-06: disease grows only under a living crop and carries to the next crop as inoculum (#1210)
+
+- [x] Disease pressure grows only under a living host crop. A host read over the field polygons (each fruit's growth states, sliced over frames) finds the crop; a harvest ends the host at the first daily pass with no combine cut.
+- [x] At the host end the crop's peak pressure becomes an inoculum record: residue-borne pathogens decay over months and ploughing buries most of them (0.145 left active after a full plough); soil-borne pathogens last years and tillage does not help; rusts, mildews and late blight leave nothing. Maize and sorghum leave Fusarium head blight for a later wheat.
+- [x] A record feeds only a later crop that is a host of the same pathogen, every day, with the season and the dry damping, also under fungicide protection; it names the onset. The crop rotation multiplier on disease is gone (the records model rotation).
+- [x] A fungicide on a field with no crop has no effect; a named treatment there is refused and costs nothing (a sprayer still uses its product). No flat disease cut per tillage pass; no spread or boundary seeding without a host.
+- [x] An inoculum line in the field dialog and the scout report; the rotation planner shows more disease where a record waits. Saved, loaded (XML and StateLedger) and synced.
+- [x] Bars: `SF-A3-host_step_spec_test.lua` and `SF-A3-disease_carry_spec_test.lua` on the world `SF-A3-host_world.lua`; batteries `mutate_sf_a3_host_step.py` and `mutate_sf_a3_disease_carry.py` (counts in the PR).
+- [~] Not proved: multiplayer, a dedicated server, a real new career, contract fields in game.
 ## 2026-12-04: soybean, pea and beans leave nitrogen (#1203)
 
 - [x] A soybean, pea or bean harvest removes its net soil N: gross N x a net factor (soybean 0.25, pea 0.15, field beans 0.20, green beans 0.25). P and K do not change. FS25 `PEA` reads the N of the `peas` row.
