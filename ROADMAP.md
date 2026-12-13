@@ -742,3 +742,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game (single player, automated): see the pull request for the development against branch table.
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
+
+## 2026-12-12: mineral phosphorus on a compressed scale (#1263)
+
+- [x] The eight mineral P coefficients (MAP, LIQUID_MAP, DAP, LIQUID_DAP, POLIFOSKA, FERTILIZER, LIQUIDFERTILIZER, STARTER) are 0.27 of the old value. One 1.0x MAP pass adds 25 points = 15 ppm, was 92.6 = 55.6. Real pass about 5.9 ppm (Iowa State PM 1688, Ohio State BMP fact sheet: 20 kg P2O5 per ppm), so the game pass is 2.6 times real on purpose.
+- [x] N and K of every product, organic P, harvest removal, rates and prices are unchanged. The AUTO weights move (P is a smaller share of FERTILIZER and POLIFOSKA); the target dose for MAP is 270 kg/ha per 30 point P need.
+- [x] Bars: `SF-1263-phosphorus_scale_spec_test.lua`, `SF-1263-phosphorus_auto_rate_spec_test.lua`; `mutate_sf1263_phosphorus_scale.py`.
+- [~] Not fixed here: potassium has the same problem (own proposal); organic P has no source.

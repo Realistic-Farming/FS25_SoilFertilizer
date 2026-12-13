@@ -731,3 +731,10 @@
 - [~] Owed: a multiplayer client read of the flag.
 - [ ] Known limits: one read point per field (the screens change back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours do not change; a merged PDA block's PRODUCTS plan is the lead field's; after a load of an old save, the captured yield layer keeps its old cells until the next capture (the cutter does not read them for a reopened receipt).
 - [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged; pea has no row in `CROP_EXTRACTION`. AUTO, the player tools and FarmTablet come in their own pull requests; until they merge, AUTO and the legacy rate still size a dose on N.
+
+## 2026-12-12: mineral phosphorus on a compressed scale (#1263)
+
+- [x] The eight mineral P coefficients (MAP, LIQUID_MAP, DAP, LIQUID_DAP, POLIFOSKA, FERTILIZER, LIQUIDFERTILIZER, STARTER) are 0.27 of the old value. One 1.0x MAP pass adds 25 points = 15 ppm, was 92.6 = 55.6. Real pass about 5.9 ppm (Iowa State PM 1688, Ohio State BMP fact sheet: 20 kg P2O5 per ppm), so the game pass is 2.6 times real on purpose.
+- [x] N and K of every product, organic P, harvest removal, rates and prices are unchanged. The AUTO weights move (P is a smaller share of FERTILIZER and POLIFOSKA); the target dose for MAP is 270 kg/ha per 30 point P need.
+- [x] Bars: `SF-1263-phosphorus_scale_spec_test.lua`, `SF-1263-phosphorus_auto_rate_spec_test.lua`; `mutate_sf1263_phosphorus_scale.py`.
+- [~] Not fixed here: potassium has the same problem (own proposal); organic P has no source.

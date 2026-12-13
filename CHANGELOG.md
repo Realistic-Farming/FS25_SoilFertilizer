@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Mineral phosphorus fertilizers raise soil P by 0.27 of the old amount: one MAP pass at 225 kg/ha adds 25 points (15 ppm on the HUD), was 92.6 points (55.6 ppm). A real pass is about 6 ppm (#1263).
 - Rate burn now needs an established crop under the boom, and its N drain scales with the product's N content (#1143).
 - Added build rate steps 2.5x-4.0x (indices 21-24) for low-N P/K/lime products; the HUD rate bar spans more steps (#1143).
 - N leaching now varies by N source (blended per field); K/P rain leach reduced (#1143).
