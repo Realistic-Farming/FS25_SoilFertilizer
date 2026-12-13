@@ -72,7 +72,7 @@ MUTATIONS = [
     ('M7', 'the OM gain divided by days per month', 'SFS',
      [('if entry.OM then field.organicMatter = math.max(0, math.min(limits.ORGANIC_MATTER_MAX, field.organicMatter + entry.OM * factor * tunFert)) end', 'if entry.OM then field.organicMatter = math.max(0, math.min(limits.ORGANIC_MATTER_MAX, field.organicMatter + entry.OM * factor * tunFert / ((g_currentMission.environment and g_currentMission.environment.daysPerPeriod) or 1))) end', 1)]),
     ('M8', 'straw and plough residue OM rescaled 10x, decay unchanged (D2 b)', 'CONST',
-     [('    OM_RATE = 0.06,', '    OM_RATE = 0.006,', 1), ('    PLOW = {\n        OM = 0.15,', '    PLOW = {\n        OM = 0.015,', 1)]),
+     [('    OM_RATE = 0.06,', '    OM_RATE = 0.006,', 1), ('SoilConstants.RESIDUE_INCORPORATION = {\n    OM = 0.15,', 'SoilConstants.RESIDUE_INCORPORATION = {\n    OM = 0.015,', 1)]),
     ('M9', 'the panel keeps the 8 % rule for organics', 'PANEL',
      [('if v > 0 and (v >= threshold or (isOrganic and nd.profileKey == "OM")) then', 'if v > 0 and v >= threshold then', 1)]),
     ('M10', 'the panel shows the OM row for any product', 'PANEL',
