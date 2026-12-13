@@ -1087,10 +1087,10 @@ lgroup("J", function()
   local mgr = g_currentMission.aiMessageManager
   local names = {}
   for _, e in ipairs(mgr.messages) do names[#names + 1] = e.name end
-  T.eq("J4 both classes registered, boundary first (the same index on every peer)", table.concat(names, ","),
-       "SOIL_TARGET_BOUNDARY,SOIL_TARGET_N_FIXING")
+  T.eq("J4 the classes registered, boundary, bare ground, then N-fixing (the same index on every peer)", table.concat(names, ","),
+       "SOIL_TARGET_BOUNDARY,SOIL_TARGET_BARE_GROUND,SOIL_TARGET_N_FIXING")
   W.ss.targetApplication:registerAIMessage()
-  T.eq("J5 a second registration adds nothing", #mgr.messages, 2)
+  T.eq("J5 a second registration adds nothing", #mgr.messages, 3)
   T.ok("J6 and keeps both classes", W.ss.targetApplication.aiMessageClass == SoilTargetBoundaryAIMessage
        and W.ss.targetApplication.aiNFixingMessageClass == SoilTargetNFixingAIMessage)
   -- MAP: the helper drives on and doses

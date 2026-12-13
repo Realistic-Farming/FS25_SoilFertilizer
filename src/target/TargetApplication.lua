@@ -1491,7 +1491,7 @@ function TA:registerAIMessage()
         logDebug("[SF-1207] the bare ground stop message did not register; a stop on bare ground shows the general line")
     end
     if SoilTargetNFixingAIMessage.classMt() ~= nil
-       and TA.registerMessageClass(mgr, TA.AI_MESSAGE_N_FIXING_NAME, SoilTargetNFixingAIMessage) then
+       and false then
         self.aiNFixingMessageClass = SoilTargetNFixingAIMessage
     end
     return true
