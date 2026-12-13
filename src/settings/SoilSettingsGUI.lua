@@ -1486,20 +1486,26 @@ function SoilSettingsGUI:consoleCommandFieldForecast(fieldId)
             end
 
             local thresh   = ys.OPTIMAL_THRESHOLD
-            -- The harvest's own N/P/K share (#1192: one formula, so soybean and pea are
-            -- not cut for N here either).
-            local penalty, tier = g_SoilFertilityManager.soilSystem:_nutrientPenalty(cropLower,
-                info.nitrogen.value, info.phosphorus.value, info.potassium.value)
+            -- [#1196] The harvest's own N/P/K share, from the field record's averages (the
+            -- values the harvest and the monitor read), against the crop's own thresholds.
+            -- #1192: one formula, so soybean and pea are not cut for N here either.
+            local ss = g_SoilFertilityManager.soilSystem
+            local fd = ss.fieldData and ss.fieldData[fid] or {}
+            local penalty, tier = ss:_nutrientPenalty(cropLower,
+                fd.nitrogen or info.nitrogen.value, fd.phosphorus or info.phosphorus.value,
+                fd.potassium or info.potassium.value)
             local tierData   = ys.TIERS[tier] or ys.TIERS[ys.DEFAULT_TIER]
             local penaltyPct = math.floor(penalty * 100 + 0.5)
             -- Use getFieldUrgency so this score matches the Soil Report sort order
-            local urgency    = math.floor(g_SoilFertilityManager.soilSystem:getFieldUrgency(fid) + 0.5)
+            local urgency    = math.floor(ss:getFieldUrgency(fid) + 0.5)
 
-            -- Recommendations
+            -- Recommendations: below the field's need level (getFieldInfo.needLevels), else 50
+            local lv = info.needLevels or {}
             local recs = {}
-            if info.nitrogen.value   < thresh and not info.nitrogenExempt then table.insert(recs, "Apply Nitrogen") end
-            if info.phosphorus.value < thresh then table.insert(recs, "Apply Phosphorus") end
-            if info.potassium.value  < thresh then table.insert(recs, "Apply Potassium")  end
+            local function v(x) return x.exact or x.value end
+            if v(info.nitrogen)   < (lv.N or thresh) and not info.nitrogenExempt then table.insert(recs, "Apply Nitrogen")   end
+            if v(info.phosphorus) < (lv.P or thresh) then table.insert(recs, "Apply Phosphorus") end
+            if v(info.potassium)  < (lv.K or thresh) then table.insert(recs, "Apply Potassium")  end
             if info.pH ~= nil and info.pH < 6.0 then table.insert(recs, "Apply Lime") end
             if (info.weedPressure or 0) > 20  then table.insert(recs, "Apply Herbicide") end
 

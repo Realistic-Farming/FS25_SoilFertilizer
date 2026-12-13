@@ -572,6 +572,12 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
+
+- [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
+- [x] Two existing tests changed their numbers, not their intent: `yield_test.lua` (25 % below the crop's own threshold) and `RSF-F219-handful_ph_grain_spec_test.lua` (fixture P 45, so the field has no other need).
+- [~] Owed: ship with the target-table change of #1196 in one release; rebase against #1200 (soybean and pea N) when one of the two merges.
+- [ ] Known gaps: the PDA farm averages keep the fixed levels; a client does not have `sownCrop`; the critical-field alert tests ownership with the local player's farm (existing).
 ## Disease carry-over (#1210) (2026-12-06)
 
 - [x] `src/carry/HostStep.lua`: the host read, `_hostStep` (start at half living, end at a quarter, deferred by a cut since the last pass), the shared month clock, the worked share per tillage class (the hooks pass the class; the weeder adds nothing), save and load.
