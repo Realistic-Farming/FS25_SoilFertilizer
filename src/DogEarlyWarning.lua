@@ -435,6 +435,9 @@ function DogEarlyWarning:update(dt)
     -- The context check runs before the cadence return, so a late or changed actor
     -- never meets an old context's barn rows.
     self:_refreshContext()
+    -- SoilDisable (settings.enabled == false): no more HUD warnings. Only an explicit false counts.
+    local sfm = g_SoilFertilityManager
+    if sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false then return end
     self.lastScan = self.lastScan + dt
     if self.lastScan < DogEarlyWarning.CADENCE_MS then return end
     self.lastScan = 0

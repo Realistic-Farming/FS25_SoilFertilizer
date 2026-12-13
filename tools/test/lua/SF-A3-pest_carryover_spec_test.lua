@@ -113,8 +113,15 @@ local function hostField(s, fid, crop, pressure, over)
 end
 
 --- Harvest: n combine cuts through onHarvest, then the ground reads as stubble.
+local RESET = SoilConstants.PEST_PRESSURE.HARVEST_RESET_FRACTION
 local function harvest(s, fid, crop, n)
   local idx = HW.FRUITS[crop].index   -- a cut of the host fruit itself
+  -- The first cut of a crop cycle multiplies the pressure by RESET one time (onHarvest,
+  -- development #1221). The rows below name the pressure that is LEFT after that reset
+  -- (the number the carry-over is made from), so a field that has not had its reset yet
+  -- gets its pressure divided by RESET here, and the cuts bring it back to that number.
+  local fd = s.fieldData[fid]
+  if fd and s.settings.pestPressure and fd.pestHarvestResetDone ~= true then fd.pestPressure = (fd.pestPressure or 0) / RESET end
   for _ = 1, n or 300 do s:onHarvest(fid, idx, 10, 0.5, 1) end
   W.paint(fid, crop, 0, 1.0)
 end
@@ -138,7 +145,8 @@ do
   local s = newSys()
   local f = hostField(s, 2, "MAIZE", 20)
   harvest(s, 2, "MAIZE", 300)
-  T.near("B2: 300 onHarvest calls leave the pest pressure at 20", f.pestPressure, 20, 1e-9)
+  T.near("B2: 300 onHarvest calls apply the 0.60 reset one time: the pressure is 20 (not 0)", f.pestPressure, 20, 1e-9)
+  T.eq("B2: ...and the reset flag is set", f.pestHarvestResetDone, true)
   W.day(s, 2, f)   -- the pass right after the cuts: cutSincePass defers the host end
   T.near("B2: the pass with cuts since the last pass keeps 20 (no growth on stubble)",
          f.pestPressure, 20, 1e-9)
@@ -262,23 +270,23 @@ local function ticks(fn, n, areaHa) for _ = 1, n do fn(areaHa) end end
 do
   local s = newSys()
   local f = carryField(s, 10)
-  ticks(function(a) s:onPlowing(10, a, false, 0, "plough") end, 1000, f.fieldArea / 1000)
+  ticks(function(a) s:onPlowing(10, a, false, 0, nil, "plough") end, 1000, f.fieldArea / 1000)
   T.near("B7: 1000 plough ticks that add up to the field give till 0.6", f.pestCarryTill, 0.6, 1e-6)
-  ticks(function(a) s:onPlowing(10, a, false, 0, "plough") end, 1000, f.fieldArea / 1000)
+  ticks(function(a) s:onPlowing(10, a, false, 0, nil, "plough") end, 1000, f.fieldArea / 1000)
   T.near("B7: plough then plough stays 0.6", f.pestCarryTill, 0.6, 1e-6)
-  ticks(function(a) s:onCultivation(10, a, false, 0, "disc") end, 1000, f.fieldArea / 1000)
+  ticks(function(a) s:onCultivation(10, a, false, 0, nil, "disc") end, 1000, f.fieldArea / 1000)
   T.near("B7: plough then disc gives 0.48 (classes multiply)", f.pestCarryTill, 0.48, 1e-6)
 
   local s2 = newSys()
   local g = carryField(s2, 11)
-  s2:onPlowing(11, g.fieldArea * 0.1, false, 0, "plough")
+  s2:onPlowing(11, g.fieldArea * 0.1, false, 0, nil, "plough")
   T.near("B7: a 10% plough strip gives 0.96", g.pestCarryTill, 0.96, 1e-6)
 
   local s3 = newSys()
   local h = carryField(s3, 12, "maize")
   ticks(function(a) s3:onMulching(12, a, 1.0) end, 100, h.fieldArea / 100)
   T.near("B7: a mulcher over a maize carry-over gives 0.7", h.pestCarryTill, 0.7, 1e-6)
-  ticks(function(a) s3:onPlowing(12, a, false, 0, "plough") end, 100, h.fieldArea / 100)
+  ticks(function(a) s3:onPlowing(12, a, false, 0, nil, "plough") end, 100, h.fieldArea / 100)
   T.near("B7: mulcher then plough on maize gives 0.42", h.pestCarryTill, 0.42, 1e-6)
 
   local s4 = newSys()
@@ -288,12 +296,12 @@ do
 
   local s5 = newSys()
   local x = carryField(s5, 14)
-  ticks(function(a) s5:onCultivation(14, a, nil, nil, "weeder") end, 100, x.fieldArea / 100)
+  ticks(function(a) s5:onCultivation(14, a, nil, nil, nil, "weeder") end, 100, x.fieldArea / 100)
   T.near("B7: a weeder pass changes nothing", x.pestCarryTill, 1.0, 1e-9)
 
   local s6 = newSys()
   local y = carryField(s6, 15)
-  ticks(function(a) s6:onCultivation(15, a, false, 0, "subsoiler") end, 100, y.fieldArea / 100)
+  ticks(function(a) s6:onCultivation(15, a, false, 0, nil, "subsoiler") end, 100, y.fieldArea / 100)
   T.near("B7: a subsoiler pass gives 0.9", y.pestCarryTill, 0.9, 1e-6)
 
   -- A maize carry-over that a wheat crop left in place: the mulcher on the wheat
@@ -315,7 +323,7 @@ do
   -- does not change the pressure (it counts only toward a later carry-over).
   local s7 = newSys()
   local z = hostField(s7, 16, "WHEAT", 30)
-  ticks(function(a) s7:onPlowing(16, a, false, 0, "plough") end, 10, z.fieldArea / 10)
+  ticks(function(a) s7:onPlowing(16, a, false, 0, nil, "plough") end, 10, z.fieldArea / 10)
   T.near("B7: no flat pest reduction on a plough pass", z.pestPressure, 30, 1e-9)
 end
 
@@ -324,7 +332,7 @@ do
   local s = newSys()
   local f = hostField(s, 20, "MAIZE", 20)
   harvest(s, 20, "MAIZE")
-  ticks(function(a) s:onPlowing(20, a, false, 0, "plough") end, 100, f.fieldArea / 100)
+  ticks(function(a) s:onPlowing(20, a, false, 0, nil, "plough") end, 100, f.fieldArea / 100)
   W.paint(20, nil, 0, 0)   -- ploughed: no fruit
   W.day(s, 20, f); W.day(s, 20, f)
   T.near("B8: harvest, plough the same day, then the pass: carry = 20 x 0.5 x 0.6 = 6",
@@ -339,7 +347,7 @@ do
   local f = hostField(s, 23, "MAIZE", 20)
   harvest(s, 23, "MAIZE")
   W.day(s, 23, f)   -- the pass with cuts: the end waits
-  ticks(function(a) s:onPlowing(23, a, false, 0, "plough") end, 100, f.fieldArea / 100)
+  ticks(function(a) s:onPlowing(23, a, false, 0, nil, "plough") end, 100, f.fieldArea / 100)
   s:onSowing(23, f.fieldArea, HW.FRUITS.WHEAT.index, nil)
   W.paint(23, "WHEAT", 1.0, 0)   -- ploughed and drilled wheat
   W.day(s, 23, f)                -- maize ends and wheat starts in this pass
@@ -417,7 +425,7 @@ do
   local s = newSys()
   local f = carryField(s, 32)
   -- No pass runs while unowned. The plough hook still calls the entry.
-  ticks(function(a) s:onPlowing(32, a, false, 0, "plough") end, 10, f.fieldArea / 10)
+  ticks(function(a) s:onPlowing(32, a, false, 0, nil, "plough") end, 10, f.fieldArea / 10)
   T.near("B11: a plough on an unowned field still lowers the carry-over's till", f.pestCarryTill, 0.6, 1e-6)
   local before = CARRY(s, f)
   W.day(s, 32, f, 12)   -- bought back after 12 months

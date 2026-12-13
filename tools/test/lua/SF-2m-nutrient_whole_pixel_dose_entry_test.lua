@@ -334,10 +334,13 @@ local function auditKey(vm, key, inside, want, tol)
   return { good = good, bad = bad, outside = outside, saturated = saturated, worst = worst }
 end
 -- All four keys together: one combined claim, per-key counts for diagnosis.
-local function auditAll(vm, inside, want, tol)
+-- tolOM: organic matter is written by error diffusion (OM map precision), so a pixel holds
+-- the floor or the ceiling of the exact dose, one raw step either side of the rounded want.
+-- The mean over the pixels is checked in SF-OM-map_sub_step_pass_test.lua.
+local function auditAll(vm, inside, want, tol, tolOM)
   local r, totalBad, totalOutside, totalSat = {}, 0, 0, 0
   for _, key in ipairs(KEYS) do
-    r[key] = auditKey(vm, key, inside, want[key], tol)
+    r[key] = auditKey(vm, key, inside, want[key], key == "organicMatter" and (tolOM or tol) or tol)
     totalBad = totalBad + r[key].bad
     totalOutside = totalOutside + r[key].outside
     totalSat = totalSat + r[key].saturated
@@ -438,7 +441,7 @@ for _, rule in ipairs({ "centre", "touch" }) do
     -- step" -- a tolerance of 1 would silently absorb a dropped rounding step
     -- (floor and round differ by at most 1), which is exactly how M9 survived
     -- the first run of this battery. Confirmed clean at tol 0 on the fix.
-    local r = auditAll(s.valueMaps, sweptCentres(A_OPTS, 0, endAlong), want, 0)
+    local r = auditAll(s.valueMaps, sweptCentres(A_OPTS, 0, endAlong), want, 0, 1)
     T.ok(tag .. "0 [reached: want N=" .. want.nitrogen .. " P=" .. want.phosphorus
          .. " K=" .. want.potassium .. " OM=" .. want.organicMatter .. " raw steps a pass]",
          want.nitrogen > 0 and want.phosphorus > 0 and want.potassium > 0 and want.organicMatter > 0)
@@ -591,8 +594,10 @@ group("DOT narrow-tool dot", function()
   runPass(s, o)
   local dots = callsNear(s.valueMaps, 5.0, 1e-6)
   T.ok("DOT0 [reached: " .. dots .. " narrow-tool dot writes over 121 ticks]", dots > 0)
+  -- OM map precision: the OM dot is banked on the field (a tick's dose is below one raw
+  -- step), so it writes only when the bank holds a whole step: N, P, K = 3 calls here.
   T.eq("DOT1 NAMED: the narrow-tool dot writes only on the first tick, once per key "
-       .. "(N, P, K, OM = 4 calls), nothing for the other 120 ticks", dots, 4)
+       .. "(N, P, K = 3 calls; OM waits in the bank), nothing for the other 120 ticks", dots, 3)
 end)
 
 -- F: with PositionalPH = nil, the old strip path still writes N (fallback

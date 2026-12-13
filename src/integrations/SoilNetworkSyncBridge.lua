@@ -102,6 +102,7 @@ end
 --   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
 --   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210)
 --   pestCarry, pestCarryGroup (SF-A3)
+--   legumeCreditHa
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
     local n = 0
@@ -171,6 +172,8 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
             and field.pestCarryAmount * (field.pestCarryTill or 1) or (field.pestCarry or 0)
         arr[#arr + 1] = pestCarry
         arr[#arr + 1] = (pestCarry > 0 and field.pestCarryGroup) or ""
+        -- Legume N balance: the owed legume area, so a client reads the server's status.
+        arr[#arr + 1] = field.legumeCreditHa or 0
     end
     arr[1] = n
     return arr
@@ -265,6 +268,7 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
         field.pestCarry = clamp(arr[i], 0, 100); i = i + 1
         local pcg = arr[i]; i = i + 1
         field.pestCarryGroup = (type(pcg) == "string" and pcg ~= "") and pcg or nil
+        field.legumeCreditHa = clamp(arr[i], 0, nil); i = i + 1
 
         out[fieldId] = field
     end

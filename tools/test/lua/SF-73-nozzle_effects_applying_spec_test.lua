@@ -141,4 +141,17 @@ do
   enginePaints(v)
   frame(v)
   T.eq("C6 a refused result past its expiry is no answer: the local paint decides again", tostring(shown(v, 1)), "true")
+  -- a held cycle: between two pixel rows nothing is planned yet and the sprayer sprays
+  local held = result(true, 0, "5")
+  held.doseState, held.fieldId = "INACTIVE", 7
+  ss.targetApplication:receive(v, held)
+  enginePaints(v)
+  frame(v)
+  T.eq("C7 NAMED: a held result leaves the client's nozzles on", tostring(shown(v, 1)) .. "/" .. tostring(shown(v, 2)), "true/true")
+  local idle = result(true, 0, "6")
+  idle.doseState = "INACTIVE"          -- no field: the machine is not working, not a hold
+  ss.targetApplication:receive(v, idle)
+  enginePaints(v)
+  frame(v)
+  T.eq("C8 an inactive result with no field is not a hold: no spray", tostring(shown(v, 1)), "false")
 end
