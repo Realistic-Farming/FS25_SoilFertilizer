@@ -153,6 +153,20 @@ local function getActionKey(actionName, fallback)
     return fallback
 end
 
+-- getFieldInfo exposes nutrient records as {value, exact, status}; older/mock
+-- callers may still provide scalar values. The cab panel needs a number for
+-- math.min, while nil must remain unavailable and numeric zero remains valid.
+local function sensorNutrientValue(value)
+    if type(value) == "table" then
+        value = value.exact
+        if type(value) ~= "number" then return nil end
+    elseif type(value) ~= "number" then
+        return nil
+    end
+    if value ~= value or value == math.huge or value == -math.huge then return nil end
+    return value
+end
+
 -- ── Main draw ────────────────────────────────────────────
 
 function SoilSmartSensorPanel:draw()
@@ -376,7 +390,9 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
         local dis  = fd.diseasePressure or 0
         pestVal    = pest > 0 and string.format("%.0f%%", pest) or ""
         diseaseVal = dis  > 0 and string.format("%.0f%%", dis)  or ""
-        local n, p, k = fd.nitrogen, fd.phosphorus, fd.potassium
+        local n = sensorNutrientValue(fd.nitrogen)
+        local p = sensorNutrientValue(fd.phosphorus)
+        local k = sensorNutrientValue(fd.potassium)
         if n ~= nil and p ~= nil and k ~= nil then
             local lowest = math.min(n, p, k)
             nutrVal = string.format("%.0f", lowest)
