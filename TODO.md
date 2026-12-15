@@ -777,3 +777,8 @@
 - [x] `onEnvironmentUpdate` sums the leach time and the leach-time weighted rain scale per frame and calls `applyRainEffects` once per `SoilConstants.RAIN.RAIN_LEACH_INTERVAL_MS` (1000 real ms), once per `IRRIGATION_LEACH_MAX_GAME_MS` of game time, and when the rain ends (`_flushRainLeach`).
 - [x] Bar `sf_perf_rain_leach_batch_test.lua` (pass counts and totals against the per-frame calls); battery `mutate_sf_perf_rain_leach_batch.py`. `sf_leach_game_time_test.lua` closes the open window before it reads the total.
 - [~] Owed: multiplayer; other maps.
+
+## 2026-12-13: every spray route reports its input to organic certification
+
+- [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
+- [~] Owed: multiplayer; a real herbicide on a vehicle in game.
