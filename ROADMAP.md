@@ -757,8 +757,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer (each machine computes the flag from its own density maps); the capture for each map square in normal play (#1206). The N map layer keeps soil-test colours. AUTO, Smart Sensor, variable rate, See and Spray and FarmTablet follow in their own pull requests.
 - Design origin: #1192, the maintainer's decisions of 2026-12-04 and the answers of 2026-12-06 (a dead crop is not standing; the N word is "Good"; the language values come later).
 
-## 2026-12-12: the rain leach runs about once a second (perf)
+## 2026-12-12: the crop-biomass probe skips a tool that is not working (perf)
 
+- [x] The probe on the cultivator, plough, drill and mulcher read the tool's position and the crop on every tick, a parked or raised tool included. It now asks the engine's own `getIsWorkAreaActive` first and returns when no work area is active. In the performance audit of 2026-12-12 the probe was 6 to 9 microseconds per frame with two parked tools and about half of the mod's garbage per frame.
+- [~] Not covered: multiplayer, other maps. The mulcher's end hook needs no change: `spec.isWorking` is false on a tick with no active work area.
+## 2026-12-12: the rain leach runs about once a second (perf)
 - [x] While it rained, the leach ran one full pass over every owned field on every frame. In the performance audit of 2026-12-12 that cost 0.57 ms and 74 KB of garbage per frame with 109 fields. The leach is linear in leach time, so the frames are now summed and applied once per second of real time (`RAIN_LEACH_INTERVAL_MS`), once per game hour of passed time (sleep), and when the rain ends. The rain scale is averaged weighted by leach time, so the total equals the per-frame total.
 - [x] A window is applied under one day rule (real rain or the short-month fill) and is closed at a day change, so the rule and the daily pass see the right time. Switching `rainEffects` off drops the open window.
 - [~] Not covered: multiplayer, other maps. The total equals the per-frame total exactly without SeasonalCropStress. With it, the pass reads the moisture and the frozen-ground and event state when it runs (up to one second later, up to one game hour in sleep), and the stronger of rain and irrigation is taken on the window's mean rain scale. A save inside a window loses under one second of leach.
