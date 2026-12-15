@@ -8439,6 +8439,28 @@ function HookManager:sampleGrassStateAt(worldX, worldZ)
     return { fruit = idx, growth = fs.growthState or 0 }
 end
 
+--- True when the tool may be working this tick: one of its non-auxiliary work areas
+--- passes the engine's own getIsWorkAreaActive (ground contact, direction, lowered).
+--- Answers true whenever that cannot be told (no work-area spec, no function, a throw),
+--- so the probe then runs as it did before.
+---@param veh table
+---@return boolean
+function HookManager:_anyWorkAreaActive(veh)
+    local waSpec = veh.spec_workArea
+    if type(waSpec) ~= "table" or type(waSpec.workAreas) ~= "table"
+       or type(veh.getIsWorkAreaActive) ~= "function" then
+        return true
+    end
+    local auxiliary = WorkAreaType and WorkAreaType.AUXILIARY
+    for _, wa in ipairs(waSpec.workAreas) do
+        if wa.type == nil or wa.type ~= auxiliary then
+            local ok, active = pcall(veh.getIsWorkAreaActive, veh, wa)
+            if not ok or active then return true end
+        end
+    end
+    return false
+end
+
 --- Install an onStartWorkAreaProcessing probe on a tillage/mulch spec. It runs BEFORE
 --- the work-area functions clear the fruit, samples the crop biomass at the implement
 --- position, and stashes it on the vehicle as `_sfCropBiomass` for the matching end hook
@@ -8471,6 +8493,12 @@ function HookManager:installCropBiomassProbe(class, className)
             local residueOn     = mgr.settings.residueIncorporation
             local grassPreserve = mgr.settings.compactionEnabled and hookMgrRef:isDeepGrasslandTool(vehSelf)
             if not residueOn and not grassPreserve then return end
+
+            -- WorkArea raises this event every tick for every ticking tool, a parked or
+            -- raised one included. When no work area is active the engine processes
+            -- nothing this tick (and the Mulcher's isWorking stays false), so the stash
+            -- reset above is all that is needed: skip the position and density reads.
+            if not hookMgrRef:_anyWorkAreaActive(vehSelf) then return end
 
             local node = vehSelf.rootNode
             if not node then return end
