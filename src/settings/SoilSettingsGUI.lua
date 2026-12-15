@@ -1194,7 +1194,23 @@ end
 
 function SoilSettingsGUI:consoleCommandSoilEnable()
     if g_SoilFertilityManager and g_SoilFertilityManager.settings then
+        -- #1277: already on and running. activateSoilSystem re-reads soilData.xml into the live
+        -- soil system, so a repeat SoilEnable rolled every field back to the last save. Nothing
+        -- to switch on: answer and leave the live state alone. An enabled mod that never finished
+        -- activating (no soil system, not initialised, or only started by a bare initialize()) still
+        -- falls through to activation.
+        local mgr = g_SoilFertilityManager
+        local running = mgr.soilSystem ~= nil and mgr.soilSystem.isInitialized == true
+            and mgr._soilActivated == true
+        if mgr.settings.enabled == true and running then
+            return "Soil & Fertilizer Mod is already enabled; nothing reloaded (live soil data kept)"
+        end
         requestSettingChange("enabled", true)
+        -- SoilDisable only flips the setting: the soil system stays initialised and keeps its live
+        -- field data. Switching back on needs no activation, and activation would reload the save.
+        if running then
+            return "Soil & Fertilizer Mod enabled"
+        end
         -- Full activation, not just soilSystem:initialize(): if the mod loaded disabled,
         -- onMissionStarted skipped the minimap heatmap, per-crop tuning, and field-data
         -- load too, so a bare initialize() left the monitor/layer half-dead. activateSoilSystem

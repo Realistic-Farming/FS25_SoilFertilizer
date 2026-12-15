@@ -2984,6 +2984,8 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
         end
         self.lastUpdateMonotonicDay = monoDay
         if self.frozenGround ~= nil then self.frozenGround:closeDay() end  -- #1177
+        -- An open rain window belongs to the day that ends: apply it first.
+        if (self._rainLeachAccumMs or 0) > 0 then self:_flushRainLeach() end
         self:updateDailySoil(elapsed)
         -- Advance organic transitions (uses the monotonic day internally).
         if g_SoilFertilityManager and g_SoilFertilityManager.organic then
@@ -3014,9 +3016,31 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
         local factor, ts = self:_leachTimeFactor()
         local leachMs = dt * factor
         local rainScale = self:getEffectiveRainScale()
-        if rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD then
-            -- Raining: per-frame leach (existing cadence), now moisture-aware per field.
-            self:applyRainEffects(leachMs, rainScale)
+        local raining = rainScale and rainScale > SoilConstants.RAIN.MIN_RAIN_THRESHOLD
+        -- The rain ended: apply what the last window collected before anything else.
+        if not raining and (self._rainLeachAccumMs or 0) > 0 then self:_flushRainLeach() end
+        if raining then
+            -- Raining: the leach is linear in leach time, so the frames are summed and
+            -- applied about once a second, not as one full pass over every owned field
+            -- per frame (perf audit: 0.57 ms and 74 KB per frame at 109 fields). The
+            -- rain scale is averaged weighted by leach time, so a changing sky gives the
+            -- same total as the per-frame calls. The pass also runs once a game hour has
+            -- passed, so that sleep stays about hourly.
+            local rainCfg = SoilConstants.RAIN
+            -- A window is applied under ONE day rule (real rain or SF's fill, #740): when the
+            -- rule changes, the window so far is applied under the rule it was collected under.
+            if (self._rainLeachAccumMs or 0) > 0 and self._rainLeachAccumFilled ~= (self._rainWasFilled == true) then
+                self:_flushRainLeach()
+            end
+            if (self._rainLeachAccumMs or 0) == 0 then self._rainLeachAccumFilled = (self._rainWasFilled == true) end
+            self._rainLeachAccumMs = (self._rainLeachAccumMs or 0) + dt
+            self._rainLeachAccumLeachMs = (self._rainLeachAccumLeachMs or 0) + leachMs
+            self._rainLeachAccumScaled = (self._rainLeachAccumScaled or 0) + leachMs * rainScale
+            self._rainLeachAccumGameMs = (self._rainLeachAccumGameMs or 0) + dt * (ts or 0)
+            if self._rainLeachAccumMs >= rainCfg.RAIN_LEACH_INTERVAL_MS
+               or self._rainLeachAccumGameMs >= rainCfg.IRRIGATION_LEACH_MAX_GAME_MS then
+                self:_flushRainLeach()
+            end
             self._irrigLeachAccumMs = 0
             self._irrigLeachAccumLeachMs = 0
             self._irrigLeachAccumGameMs = 0
@@ -3040,6 +3064,32 @@ function SoilFertilitySystem:onEnvironmentUpdate(env, dt)
                 self:applyRainEffects(accumLeachMs, 0)  -- rainScale 0; per-field SCS moisture drives it
             end
         end
+    else
+        -- Rain effects off: an open window is dropped, as the per-frame code dropped its time.
+        self._rainLeachAccumMs = 0
+        self._rainLeachAccumLeachMs = 0
+        self._rainLeachAccumScaled = 0
+        self._rainLeachAccumGameMs = 0
+        self._rainLeachAccumFilled = nil
+    end
+end
+
+--- Applies the rain leach collected since the last pass (see onEnvironmentUpdate): the
+--- summed leach time with the leach-time weighted mean rain scale, then clears the window.
+function SoilFertilitySystem:_flushRainLeach()
+    local leachMs = self._rainLeachAccumLeachMs or 0
+    local scaled = self._rainLeachAccumScaled or 0
+    self._rainLeachAccumMs = 0
+    self._rainLeachAccumLeachMs = 0
+    self._rainLeachAccumScaled = 0
+    self._rainLeachAccumGameMs = 0
+    local filled = self._rainLeachAccumFilled
+    self._rainLeachAccumFilled = nil
+    if leachMs > 0 then
+        local current = self._rainWasFilled
+        if filled ~= nil then self._rainWasFilled = filled end
+        self:applyRainEffects(leachMs, scaled / leachMs)
+        self._rainWasFilled = current
     end
 end
 
@@ -9380,8 +9430,8 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         -- The owner flag is server state, so this reads true on a client too, and before the
         -- first boom cell is counted, after a reload and after a product switch. Read it only
         -- together with a session coverage above 0 (the HUD's Pass line and the sprayer panel's
-        -- cells both do); on a client, where no sync carries the session coverage, that is
-        -- never so, the HUD draws no Pass line and the panel shows 0% with no "~". One gap is
+        -- cells both do). The batch and single-field sync events carry the session coverage and
+        -- the owner flag, so a client reads the same pair as the server. One gap is
         -- known: on a sectioned rig the first metres of a pass are counted by the 2 m overlap
         -- cells before the first 10 m cell sets the owner, so in those first metres the flag reads
         -- true with a small coverage above 0 and the labels say estimated (owed, MAINTENANCE
