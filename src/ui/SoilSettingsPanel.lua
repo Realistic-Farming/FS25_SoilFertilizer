@@ -190,6 +190,22 @@ local CATEGORIES = {
     },
 }
 
+-- The Map Overlay option names each value with the map's own layer key
+-- (SoilMapOverlay.LAYER_KEYS, 0 = Off to 12 = Organic status), in value order, so
+-- the option and the map cannot name a layer differently. main.lua sources
+-- SoilMapOverlay.lua before this file.
+local function mapLayerLabelKeys()
+    local keys = SoilMapOverlay ~= nil and SoilMapOverlay.LAYER_KEYS or nil
+    local list = {}
+    if type(keys) ~= "table" then return list end
+    local i = 0
+    while keys[i] ~= nil do
+        list[#list + 1] = keys[i]
+        i = i + 1
+    end
+    return list
+end
+
 -- ── Multi-option labels (i18n key names resolved at draw time via tr())
 local MULTI_OPTS = {
     difficulty        = {"sf_diff_1", "sf_diff_2", "sf_diff_3"},
@@ -203,9 +219,7 @@ local MULTI_OPTS = {
     hudFontSize       = {"sf_hud_font_1", "sf_hud_font_2", "sf_hud_font_3"},
     hudTransparency   = {"sf_hud_trans_1", "sf_hud_trans_2", "sf_hud_trans_3",
                          "sf_hud_trans_4", "sf_hud_trans_5"},
-    activeMapLayer    = {"sf_layer_1", "sf_layer_2", "sf_layer_3", "sf_layer_4",
-                         "sf_layer_5", "sf_layer_6", "sf_layer_7", "sf_layer_8",
-                         "sf_layer_9", "sf_layer_10", "sf_layer_11", "sf_layer_12"},
+    activeMapLayer    = mapLayerLabelKeys(),
     overlayDensity    = {"sf_density_1", "sf_density_2", "sf_density_3"},
 }
 
@@ -1750,8 +1764,8 @@ function SoilSettingsPanel:drawMultiControl(rightX, y, settingId, locked)
     local opts    = MULTI_OPTS[settingId]
     if not opts then return end
     -- Map the setting value to its option label via def.min, not a fixed base of 1.
-    -- activeMapLayer ranges 0-10 (0=Off → sf_layer_1); all other number settings
-    -- start at 1, where val - min + 1 == val and behaviour is unchanged.
+    -- activeMapLayer ranges 0-12 (value 0 = Off is the first label); all other number
+    -- settings start at 1, where val - min + 1 == val and behaviour is unchanged.
     local def        = SettingsSchema.byId[settingId]
     local minVal     = (def and def.min) or 1
     local val        = self:getValue(settingId)
@@ -1775,7 +1789,7 @@ function SoilSettingsPanel:drawMultiControl(rightX, y, settingId, locked)
     -- Middle label
     self:drawRect(midX, y, labelW, TOGGLE_H, {0.10, 0.11, 0.15, 0.90})
     self:drawText(midX + labelW * 0.5, y + TOGGLE_H * 0.18, TS_TINY,
-        current, C.white, RenderText.ALIGN_CENTER, false)
+        current, C.white, RenderText.ALIGN_CENTER, false, labelW)
 
     -- Right arrow [►]
     local rHover = not locked and self:hitTest(rightBX, y, arrowW, TOGGLE_H, self.mouseX, self.mouseY)
