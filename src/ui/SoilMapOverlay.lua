@@ -1464,11 +1464,13 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
                 end
             end
         end
+        -- [#1196] Each against the field's need level (getFieldInfo.needLevels), else fair
+        local lv = info.needLevels or {}
         if not info.nitrogenExempt then   -- #1192: N is never limiting while soybean or pea stands
-            checkNutrient(info.nitrogen.value or 0, (T.nitrogen and T.nitrogen.fair) or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
+            checkNutrient(info.nitrogen.exact   or info.nitrogen.value   or 0, lv.N or (T.nitrogen   and T.nitrogen.fair)   or 50, tr("sf_map_layer_n", "Nitrogen (N)"))
         end
-        checkNutrient(info.phosphorus.value or 0, (T.phosphorus and T.phosphorus.fair) or 30, tr("sf_map_layer_p", "Phosphorus (P)"))
-        checkNutrient(info.potassium.value  or 0, (T.potassium  and T.potassium.fair)  or 80, tr("sf_map_layer_k", "Potassium (K)"))
+        checkNutrient(info.phosphorus.exact or info.phosphorus.value or 0, lv.P or (T.phosphorus and T.phosphorus.fair) or 30, tr("sf_map_layer_p", "Phosphorus (P)"))
+        checkNutrient(info.potassium.exact  or info.potassium.value  or 0, lv.K or (T.potassium  and T.potassium.fair)  or 80, tr("sf_map_layer_k", "Potassium (K)"))
         addRow(tr("sf_map_limiting", "Limiting"), limLabel, limR, limG, limB)
 
         local crop = cropTitle(info.lastCrop) or tr("sf_hud_fallow", "Fallow")
@@ -2422,7 +2424,7 @@ function SoilMapOverlay:updateMinimapCentroids(force)
 end
 
 -- Renders the active soil layer as coloured centroid dots on the HUD minimap.
--- Guards: skips when PDA is open (fullscreen), minimap is hidden (state ≤ 1),
+-- Guards: skips when PDA is open (fullscreen), minimap is hidden (state ≤ 1), the HUD is hidden,
 -- no layer is selected, or running on a dedicated server (no HUD).
 -- Uses ingameMap.layout:getMapObjectPosition() for world→screen projection;
 -- the layout handles clipping automatically (circle clips to circle, etc.).
@@ -2433,6 +2435,10 @@ function SoilMapOverlay:onDrawMinimap(ingameMap)
     if ingameMap.state == nil or ingameMap.state <= 1 then return end
     -- Suppress minimap dots when any full-screen GUI is open (pause menu, dialogs, etc.)
     if g_gui ~= nil and g_gui:getIsGuiVisible() then return end
+    -- The engine draws the minimap only with the base HUD (HUD:drawBaseHUD, called while
+    -- hud:getIsVisible() is true), so with the HUD hidden there is no minimap to draw on.
+    local hud = g_currentMission ~= nil and g_currentMission.hud or nil
+    if hud ~= nil and type(hud.getIsVisible) == "function" and not hud:getIsVisible() then return end
 
     local layerIdx = self.settings.activeMapLayer or 0
     if layerIdx <= 0 then return end

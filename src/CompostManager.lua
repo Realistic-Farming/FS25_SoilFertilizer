@@ -195,6 +195,14 @@ end
 -- Accrual (Time Guard day tick; SF fallback when absent)
 -- =========================================================
 
+-- SoilDisable (settings.enabled == false) stops this file's Time Guard pass: Time Guard still
+-- calls what was registered at load. Only an explicit false counts, so a bench or a
+-- load-order moment with no manager is not a disable.
+local function modSwitchedOff()
+    local sfm = g_SoilFertilityManager
+    return sfm ~= nil and sfm.settings ~= nil and sfm.settings.enabled == false
+end
+
 function CompostManager:_ensureAccrual()
     if self._tgAccrualRegistered then return end
     local tg = (g_currentMission ~= nil and g_currentMission.timeGuard) or g_timeGuard
@@ -207,7 +215,7 @@ function CompostManager:_ensureAccrual()
             priority = CompostManager.ACCURAL_PRIORITY,
             onSettle = function(ctx)
                 local days = (ctx ~= nil and ctx.boundariesCrossed) or 1
-                if g_currentMission ~= nil and g_currentMission:getIsServer() then
+                if not modSwitchedOff() and g_currentMission ~= nil and g_currentMission:getIsServer() then
                     self:tickDay(days)
                 end
             end,
@@ -223,6 +231,10 @@ function CompostManager:updateDayFallback()
     local env = g_currentMission ~= nil and g_currentMission.environment
     local day = env ~= nil and (env.currentMonotonicDay or env.currentDay) or nil
     if day == nil or day == self.lastProcessedDay then return end
+    -- Off: the day passes unprocessed. The counter moves with the clock, so SoilEnable
+    -- resumes at today and never replays the disabled days in one frame (the Time Guard
+    -- path drops them the same way).
+    if modSwitchedOff() then self.lastProcessedDay = day return end
     local skipped = (self.lastProcessedDay ~= nil) and (day - self.lastProcessedDay) or 1
     self.lastProcessedDay = day
     if self:_isServer() and skipped > 0 then
@@ -275,6 +287,38 @@ function CompostManager:deserialize(data)
             if tonumber(id) and self.nextBatchId <= id then self.nextBatchId = id + 1 end
         end
     end
+end
+
+-- Own-file fallback (no StateLedger): the batches in <savegame>/SAVE_FILE, written with the
+-- career save and read at load. ledgerActive is set by main.lua when the ledger took the block.
+CompostManager.ledgerActive = false
+
+function CompostManager:_filePath()
+    local mi = g_currentMission ~= nil and g_currentMission.missionInfo or nil
+    if mi == nil or mi.savegameDirectory == nil then return nil end
+    return mi.savegameDirectory .. "/" .. CompostManager.SAVE_FILE
+end
+
+function CompostManager:saveFallback()
+    if CompostManager.ledgerActive or not self:_isServer() then return false end
+    local path = self:_filePath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local ok, why = MaterialDownCodec.saveFile(path, "compost", self:serialize())
+    if not ok then SoilLogger.warning("[Compost] own-file save failed: %s", tostring(why)) end
+    return ok
+end
+
+function CompostManager:loadFallback()
+    if CompostManager.ledgerActive or not self:_isServer() then return false end
+    local path = self:_filePath()
+    if path == nil or MaterialDownCodec == nil then return false end
+    local data, why = MaterialDownCodec.loadFile(path, "compost")
+    if data == nil then
+        if why ~= "MISSING" then SoilLogger.warning("[Compost] own-file load failed: %s", tostring(why)) end
+        return false
+    end
+    self:deserialize(data)
+    return true
 end
 
 function CompostManager:_markDirty()

@@ -250,7 +250,10 @@ function SpatialPressures:run(selfSoilSystem, fieldId, field, day, fieldPoly, ne
     -- with how hard the year is pressing, so a calm year spawns none.
     local origins = 0
     local pestRaised  = (field.pestPressure    or 0) > (field._prevPest    or 0)
-    local diseaseRaised = (field.diseasePressure or 0) > (field._prevDisease or 0)
+    -- #1210: disease origins and spread only under a living host crop, and not while a
+    -- combine cut defers the host end (the same test as the field's disease growth).
+    local diseaseHost = field.hostLive == true and not (field._hostEvent and field._hostEvent.pendingEnd)
+    local diseaseRaised = diseaseHost and (field.diseasePressure or 0) > (field._prevDisease or 0)
 
     if diseaseRaised then
         local weights, totalW = {}, 0
@@ -363,7 +366,7 @@ function SpatialPressures:run(selfSoilSystem, fieldId, field, day, fieldPoly, ne
                     if not fullPest and seedPest > 0 then
                         ncell.pestPressure = math.min(100, (ncell.pestPressure or 0) + 8)
                     end
-                    if not fullDisease and seedDisease > 0 then
+                    if diseaseHost and not fullDisease and seedDisease > 0 then
                         ncell.diseasePressure = math.min(100, (ncell.diseasePressure or 0) + 4)
                     end
                 end

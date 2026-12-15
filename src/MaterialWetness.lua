@@ -623,11 +623,33 @@ function MaterialWetness:readSky()
     return sky
 end
 
---- Rain for TODAY only. getEffectiveRain floors its argument at zero, so asking it
---- about yesterday silently answers about today; never ask it about the past.
+--- Rain for TODAY only. Per-day reader: decided on Weather Guard #13 (option E), the
+--- material's rain is what the real forecast shows for the day, with no climate fill.
+--- getForecastDayRain (Weather Guard #12) returns {rainScale, rainHours, coveredHours}
+--- for the whole calendar day, or nil when it cannot say. The scale is the largest of
+--- the day's rain items, the unit getEffectiveRain gives; a day whose items never pass
+--- Weather Guard's rain threshold has rainHours 0 and reads dry, as before.
+---
+--- Without Weather Guard day reads (an older Weather Guard) this falls back to
+--- getEffectiveRain(0), the read this function had before, which carries the fill.
+--- It floors its argument at zero, so never ask it about the past.
+---
+--- A day read of nil (no forecast item overlaps today, or the rain scale is
+--- unreadable) is a day with no known rain: nil, which the wet pass treats as dry.
+--- The fill is NOT used as a second opinion there; that is the case the decision
+--- takes it out of. Ignorance of the sky is read from getCurrentSky, as before.
 function MaterialWetness:readRainToday()
     local wg = weatherGuard()
-    if wg == nil or wg.getEffectiveRain == nil then return nil end
+    if wg == nil then return nil end
+    if type(wg.getForecastDayRain) == "function" then
+        local ok, day = pcall(function() return wg:getForecastDayRain(0) end)
+        if not ok or type(day) ~= "table" then return nil end
+        local scale = tonumber(day.rainScale)
+        local hours = tonumber(day.rainHours)
+        if scale == nil or hours == nil or hours <= 0 then return nil end
+        return { rainScale = scale, isRaining = true }
+    end
+    if wg.getEffectiveRain == nil then return nil end
     local ok, rain = pcall(function() return wg:getEffectiveRain(0) end)
     if not ok then return nil end
     -- getEffectiveRain returns an identical zero-table on ten error paths and on two
