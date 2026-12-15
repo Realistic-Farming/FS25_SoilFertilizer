@@ -572,6 +572,10 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## Chemical durations take the suite reference month of 15 days (Time Guard #11) (2026-12-10)
+- [x] `DurationScaling.lua`: reference from Time Guard, fallback 15; `Constants.lua`: `REFERENCE_DPP = 15`, counts x5, `ABSENT_DPP = 3`. Bar `SF-ref15-duration_reference_test.lua` (43 assertions), 18 of 18 mutants killed.
+- [~] In game (owed): see the PR body.
+- [ ] Open: should the counts stay 35/14/30/7 at the new reference (a balance change, about 5 times shorter)?
 ## The waterlogging kill stays above field capacity (2026-12-10)
 - [x] `EstablishmentFailure:_scsFieldCapacity`, `:_mmThreshold`, `:_waterlogged`; `effectiveThreshold(field, compaction, fc)`; both call sites in `_checkEstablishingField` (field path and per-cell path) read the scale once per check.
 - [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
