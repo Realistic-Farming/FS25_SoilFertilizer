@@ -148,7 +148,13 @@ function SoilMasterHUDBridge.drawCabTools()
 
     -- The application-rate strip alone, not the whole Soil Monitor: SoilHUD:draw
     -- would bring the monitor back, which is exactly what hide-all removes.
-    if sfm.soilHUD and sfm.soilHUD.initialized and sfm.soilHUD.drawSprayerRatePanel then
+    -- The strip still follows the game HUD, as SoilHUD:draw and the four cab panels
+    -- below do (hud:getIsVisible, HUD.lua:383); edit mode draws it.
+    local gameHud = g_currentMission ~= nil and g_currentMission.hud or nil
+    local gameHudHidden = gameHud ~= nil and type(gameHud.getIsVisible) == "function"
+        and not gameHud:getIsVisible()
+    if sfm.soilHUD and sfm.soilHUD.initialized and sfm.soilHUD.drawSprayerRatePanel
+        and (not gameHudHidden or sfm.soilHUD.editMode) then
         sfm.soilHUD:drawSprayerRatePanel()
     end
     if sfm.variableRatePanel then sfm.variableRatePanel:draw() end
