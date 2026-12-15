@@ -1,3 +1,8 @@
+-- The native HUD renderer uses the engine text style setters.
+RenderText = RenderText or { ALIGN_LEFT = 0, ALIGN_RIGHT = 1, ALIGN_CENTER = 2, VERTICAL_ALIGN_MIDDLE = 1 }
+setTextBold = setTextBold or function() end
+setTextColor = setTextColor or function() end
+setTextAlignment = setTextAlignment or function() end
 -- SF-1063-hud_pass_estimated_test.lua
 --
 -- #1063: the HUD's per-pass "Pass: N% (product)" line says "estimated" when the coverage
@@ -33,7 +38,7 @@
 -- What this bar does NOT prove: the look of the line on screen and real text widths. The
 -- TESTING row names those observations.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilPalette.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua
 --!text: translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
 
 SoilLogger.debug = function() end
@@ -179,7 +184,7 @@ group("block 6", function()
   local ok, res, drawn, g = drawRows(lines, function(size, t) return size * 0.5 * #t end)
   T.ok("D1 the rows drew (" .. tostring(res) .. ")", ok)
   T.eq("D2 one row per line, in order", #drawn == 2 and (drawn[1].text .. "|" .. drawn[2].text) or "wrong", "short|also short")
-  T.near("D3 a row that fits is drawn at full size", drawn[1].size, 0.010, 1e-12)
+  T.near("D3 a row that fits is drawn at shared body size", drawn[1].size, SoilHUD.getTextSize("body"), 1e-12)
   T.near("D4 each row has its own slot (the second sits one LINE_H below the first)",
          drawn[1].y - drawn[2].y, SoilHUD.LINE_H * g.s, 1e-12)
   T.near("D5 the returned y is the last row's slot", res, g.cy - 2 * SoilHUD.LINE_H * g.s, 1e-12)
@@ -189,11 +194,12 @@ group("block 7", function()
   -- A row 1.5x the inner width is drawn at two thirds size, so it ends at the inner edge.
   local pad = SoilHUD.PAD
   local inner = 0.2 - 2 * pad
-  local widthOf = function(size, t) return (t == "wide") and size * (inner * 1.5 / 0.010) or size * 0.1 end
+  local bodySize = SoilHUD.getTextSize("body")
+  local widthOf = function(size, t) return (t == "wide") and size * (inner * 1.5 / bodySize) or size * 0.1 end
   local _, _, drawn = drawRows({ "wide", "narrow" }, widthOf)
   T.near("D7 a row wider than the inner width is drawn smaller to fit", widthOf(drawn[1].size, "wide"), inner, 1e-9)
-  T.near("D8 and its size is the full size scaled by inner / width", drawn[1].size, 0.010 / 1.5, 1e-9)
-  T.near("D9 the next row is unaffected", drawn[2].size, 0.010, 1e-12)
+  T.near("D8 and its size is the full size scaled by inner / width", drawn[1].size, bodySize / 1.5, 1e-9)
+  T.near("D9 the next row is unaffected", drawn[2].size, bodySize, 1e-12)
 end)
 group("block 8", function()
   -- No text-width function (a bench world): the rows still draw, at full size.
@@ -203,14 +209,14 @@ group("block 8", function()
   getTextWidth = nil
   local ok = pcall(SoilHUD.drawCoverageLines, setmetatable({}, { __index = SoilHUD }), { "x" }, 0.1, 0.5, 0.2, 1.0, 1.0)
   renderText, getTextWidth = saved[1], saved[2]
-  T.ok("D10 with no getTextWidth the row still draws, at full size", ok and drawn[1] == 0.010)
+  T.ok("D10 with no getTextWidth the row still draws, at shared body size", ok and drawn[1] == SoilHUD.getTextSize("body"))
 end)
 group("block 9", function()
   -- At another HUD scale and font size the padding scales with the panel: a row at 1.2x the
   -- inner width is fitted to exactly that inner width, a row that fits keeps the scaled size.
   local s, fm, pw = 1.5, 1.2, 0.2
   local inner = pw - 2 * SoilHUD.PAD * s
-  local full = 0.010 * fm * s
+  local full = SoilHUD.getTextSize("body") * fm * s
   local widthOf = function(size, t) return (t == "wide") and size * (inner * 1.2 / full) or size * (inner * 0.5 / full) end
   local ok, res, drawn = drawRows({ "wide", "fits" }, widthOf, s, fm)
   T.ok("D11 the rows drew at scale 1.5 and font 1.2 (" .. tostring(res) .. ")", ok and #drawn == 2)

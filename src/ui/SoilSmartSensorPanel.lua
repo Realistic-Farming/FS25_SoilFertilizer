@@ -25,11 +25,43 @@
 SoilSmartSensorPanel = SoilSmartSensorPanel or {}
 local SoilSmartSensorPanel_mt = Class(SoilSmartSensorPanel)
 
+local function drawSoilText(x, y, size, text)
+    if SoilHUD ~= nil and type(SoilHUD.drawStyledText) == "function" then
+        return SoilHUD.drawStyledText(x, y, size, text)
+    end
+    return renderText(x, y, size, text)
+end
+local function setSoilTextColor(r, g, b, a)
+    if SoilHUD ~= nil and type(SoilHUD.setTextColor) == "function" then
+        return SoilHUD.setTextColor(r, g, b, a)
+    end
+    return setTextColor(r, g, b, a)
+end
+local function setSoilTextAlignment(alignment)
+    if SoilHUD ~= nil and type(SoilHUD.setTextAlignment) == "function" then
+        return SoilHUD.setTextAlignment(alignment)
+    end
+    return setTextAlignment(alignment)
+end
+local function setSoilTextBold(enabled)
+    if SoilHUD ~= nil and type(SoilHUD.setTextBold) == "function" then
+        return SoilHUD.setTextBold(enabled)
+    end
+    return setTextBold(enabled)
+end
+local function soilTextSize(role, scale)
+    if SoilHUD ~= nil and type(SoilHUD.getTextSize) == "function" then
+        return SoilHUD.getTextSize(role, scale)
+    end
+    local defaults = { title = 0.014, body = 0.012, secondary = 0.010 }
+    return defaults[role] * (scale or 1)
+end
+
 -- Panel geometry at scale 1.0 (normalized screen space, Y=0 bottom)
 SoilSmartSensorPanel.ROW_H   = 0.024   -- height per sensor row
-SoilSmartSensorPanel.PAD     = 0.006   -- inner padding
+SoilSmartSensorPanel.PAD     = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.padding or 0.005   -- inner padding
 SoilSmartSensorPanel.TITLE_H = 0.022   -- title bar height
-SoilSmartSensorPanel.GAP     = 0.007   -- gap between this panel and the rate panel above
+SoilSmartSensorPanel.GAP     = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.gap or 0.006   -- gap between this panel and the rate panel above
 
 -- Colors (shared with SoilHUD palette - data indicators only)
 SoilSmartSensorPanel.C_BORDER   = {0.20, 0.20, 0.20, 0.40}
@@ -273,8 +305,10 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     local bgR = 0.05 + rTheme.r * 0.04
     local bgG = 0.05 + rTheme.g * 0.04
     local bgB = 0.05 + rTheme.b * 0.04
-    local alpha = SoilConstants.HUD and SoilConstants.HUD.TRANSPARENCY_LEVELS
-        and SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3] or 0.70
+    local alpha = SoilHUD ~= nil and type(SoilHUD.getPanelOpacity) == "function"
+        and SoilHUD.getPanelOpacity(self.settings)
+        or (SoilConstants.HUD and SoilConstants.HUD.TRANSPARENCY_LEVELS
+            and SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3]) or 0.6
 
     local renderer = SoilHUD and SoilHUD.getBaseGameRenderer and SoilHUD.getBaseGameRenderer() or nil
     local usedNativePanel = renderer ~= nil and renderer.renderPanel ~= nil
@@ -301,14 +335,14 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     end
 
     -- Title text (shifted left in edit mode to leave room for collapse button)
-    local titleFs  = 0.009 * s
+    local titleFs  = soilTextSize("title", s)
     local titleCX  = hud.editMode and (panelX + pw * 0.42) or (panelX + pw * 0.5)
     local titleBarY = panelY + panelH - titleH * 0.5 - titleFs * 0.3
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_CENTER)
-    setTextColor(1, 1, 1, 0.90)
-    renderText(titleCX, titleBarY, titleFs, g_i18n:getText("sf_sensor_panel_title"))
-    setTextBold(false)
+    setSoilTextBold(true)
+    setSoilTextAlignment(RenderText.ALIGN_CENTER)
+    setSoilTextColor(1, 1, 1, 0.90)
+    drawSoilText(titleCX, titleBarY, titleFs, g_i18n:getText("sf_sensor_panel_title"))
+    setSoilTextBold(false)
 
     -- Collapse / expand button (edit mode only)
     self.collapseButtonRect = nil
@@ -317,25 +351,25 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
         local cbX  = panelX + pw - cbSz - 0.003*s
         local cbY  = panelY + panelH - titleH + (titleH - cbSz) * 0.5
         self:drawRect(cbX, cbY, cbSz, cbSz, {0.18, 0.28, 0.38, 0.85})
-        setTextBold(true)
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(1, 1, 1, 0.90)
-        renderText(cbX + cbSz * 0.5, cbY + cbSz * 0.18, titleFs, collapsed and "+" or "-")
-        setTextBold(false)
+        setSoilTextBold(true)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(1, 1, 1, 0.90)
+        drawSoilText(cbX + cbSz * 0.5, cbY + cbSz * 0.18, titleFs, collapsed and "+" or "-")
+        setSoilTextBold(false)
         self.collapseButtonRect = { x = cbX, y = cbY, w = cbSz, h = cbSz }
     end
 
     -- When collapsed, skip body content
     if collapsed then
-        setTextColor(1, 1, 1, 1)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(1, 1, 1, 1)
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
         return
     end
 
     -- No sprayer: frame drawn for hit-testing only (edit+independent mode without vehicle)
     if not sprayer then
-        setTextColor(1, 1, 1, 1)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(1, 1, 1, 1)
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
         return
     end
 
@@ -367,13 +401,13 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
         { label = g_i18n:getText("sf_pda_weed_label"), on = weedOn,    val = weedVal    },
     }
 
-    local fs     = 0.0075 * s
-    local fsDim  = 0.0065 * s
+    local fs     = soilTextSize("secondary", s)
+    local fsDim  = fs * 0.85
     local tx     = panelX + pad
     local valX   = panelX + pw - pad
     local rowY   = panelY + pad
 
-    setTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
 
     for i = #rows, 1, -1 do
         local row  = rows[i]
@@ -393,20 +427,20 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
 
         -- Label
         local labelC = row.on and SoilSmartSensorPanel.C_VALUE or SoilSmartSensorPanel.C_DIM
-        setTextColor(labelC[1], labelC[2], labelC[3], labelC[4] or 1.0)
-        renderText(tx + 0.010*s, midY - fs * 0.45, fs, row.label)
+        setSoilTextColor(labelC[1], labelC[2], labelC[3], labelC[4] or 1.0)
+        drawSoilText(tx + 0.010*s, midY - fs * 0.45, fs, row.label)
 
         -- Pressure readout (always shown when > 0)
         if row.val ~= "" then
-            setTextColor(SoilSmartSensorPanel.C_LABEL[1], SoilSmartSensorPanel.C_LABEL[2],
+            setSoilTextColor(SoilSmartSensorPanel.C_LABEL[1], SoilSmartSensorPanel.C_LABEL[2],
                 SoilSmartSensorPanel.C_LABEL[3], 1.0)
-            renderText(tx + 0.010*s, midY - fsDim * 0.45 - fsDim * 1.1, fsDim, row.val)
+            drawSoilText(tx + 0.010*s, midY - fsDim * 0.45 - fsDim * 1.1, fsDim, row.val)
         end
     end
 
-    setTextColor(1, 1, 1, 1)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextBold(false)
+    setSoilTextColor(1, 1, 1, 1)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextBold(false)
 end
 
 -- Hot-reload: preserve the class table and patch the already-constructed panel.

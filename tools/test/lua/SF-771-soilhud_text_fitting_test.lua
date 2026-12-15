@@ -37,7 +37,7 @@
 -- What this bar does NOT prove: real glyph widths (the model is linear) and the look of the
 -- panel on screen. The TESTING row names the in-game check.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/utils/UIHelper.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/utils/UIHelper.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua, src/ui/SoilPalette.lua
 --!text: translations/translation_en.xml
 
 SoilLogger.debug = function() end
@@ -226,7 +226,7 @@ end
 local function nominalSizes(hud)
   local fm = SoilConstants.HUD.FONT_SIZE_MULTIPLIERS[hud.settings.hudFontSize or 2]
   local out = {}
-  for _, base in ipairs({ 0.012, 0.011, 0.010, 0.009, 0.008, 0.007 }) do out[#out + 1] = base * fm * hud.scale end
+  for _, base in ipairs({ 0.014, 0.012, 0.010, 0.009, 0.008, 0.007 }) do out[#out + 1] = base * fm * hud.scale end
   return out
 end
 
@@ -273,11 +273,14 @@ group("U", function()
 
   local savedTW = getTextWidth
   local plain, plainW = {}, nil
-  local sRender, sAlign = renderText, setTextAlignment
+  local sRender, sAlign, sColor, sBold = renderText, setTextAlignment, setTextColor, setTextBold
   renderText = function(x, y, size, t) plain[#plain + 1] = { size = size, text = t } end
+  setTextAlignment = function() end
+  setTextColor = function() end
+  setTextBold = function() end
   getTextWidth = nil
   plainW = SoilHUD.drawFitted(0, 0, 0.010, "x", 0.5)
-  renderText = sRender
+  renderText, setTextAlignment, setTextColor, setTextBold = sRender, sAlign, sColor, sBold
   getTextWidth = savedTW
   T.ok("U6 with no getTextWidth the run still draws at full size and the width is 0",
        plain[1] ~= nil and plain[1].size == 0.010 and plainW == 0)
@@ -305,14 +308,14 @@ group("E", function()
   local function run(text) for _, t in ipairs(drawn) do if t.text == text then return t end end end
   -- A run that fits its room is not touched: named runs, whole and at their own size.
   local untouched = {
-    { "title",       EN.sf_hud_title,        0.012 },
-    { "field",       string.format(EN.sf_hud_field, 7), 0.010 },
-    { "crop",        "Winter wheat",         0.010 },
-    { "N value",     "88/110",               0.010 },
-    { "P value",     "42/60",                0.010 },
-    { "K value",     "130/160",              0.010 },
-    { "OM value",    "3.2%",                 0.010 },
-    { "weed label",  EN.sf_hud_weeds,        0.010 },
+    { "title",       EN.sf_hud_title,        0.014 },
+    { "field",       string.format(EN.sf_hud_field, 7), 0.012 },
+    { "crop",        "Winter wheat",         0.012 },
+    { "N value",     "88/110",               0.012 },
+    { "P value",     "42/60",                0.012 },
+    { "K value",     "130/160",              0.012 },
+    { "OM value",    "3.2%",                 0.012 },
+    { "weed label",  EN.sf_hud_weeds,        0.012 },
   }
   for i, u in ipairs(untouched) do
     local t = run(u[2])
@@ -515,5 +518,67 @@ group("R", function()
       end
       T.ok("R" .. n .. kind .. "b no run is wider than 94% of the panel (the widest, " .. tostring(wide and wide:sub(1, 24)) .. ", is " .. worst .. ")", wide == nil)
     end
+  end
+end)
+
+-- =====================================================================
+-- GROUP S: the actual Soil monitor has the same effective style with and without MasterHUD
+-- =====================================================================
+local function captureMonitorStyle(scale, hosted)
+  local hud = frame({ scale = scale })
+  local renderer = SoilHUDStyleRenderer.new()
+  local panel, bars = nil, {}
+  local drawPanel = renderer.renderPanel
+  renderer.renderPanel = function(self, x, y, w, h, alpha)
+    panel = { x = x, y = y, w = w, h = h, alpha = alpha }
+    return drawPanel(self, x, y, w, h, alpha)
+  end
+  renderer.renderProgressBar = function(_self, x, y, w, h, fill, color, total)
+    bars[#bars + 1] = { x = x, y = y, w = w, h = h, fill = fill, total = total }
+    return true
+  end
+  local savedOverlayManager = g_overlayManager
+  g_overlayManager = {
+    createOverlay = function(_, name)
+      local overlay = { name = name }
+      function overlay:setColor(r, g, b, a) self.color = { r, g, b, a } end
+      function overlay:setDimension(w, h) self.dimension = { w, h } end
+      function overlay:setPosition(x, y) self.position = { x, y } end
+      function overlay:render() end
+      function overlay:delete() end
+      return overlay
+    end,
+  }
+  SoilHUD._standaloneStyleRenderer = nil
+  if not hosted then SoilHUD._standaloneStyleRenderer = renderer end
+  g_masterHUD = nil
+  g_currentMission.masterHUD = hosted and { renderer = renderer } or nil
+  SoilHUD.invalidateRendererBinding()
+  local ok, err, drawn = recording(function() hud:drawPanel() end)
+  g_overlayManager = savedOverlayManager
+  return { ok = ok, err = err, drawn = drawn, panel = panel, bars = bars }
+end
+
+group("S", function()
+  for _, scale in ipairs({ 1.0, 1.25 }) do
+    local host = captureMonitorStyle(scale, true)
+    local standalone = captureMonitorStyle(scale, false)
+    T.ok("S" .. scale .. " both actual monitor draws complete", host.ok and standalone.ok)
+    T.eq("S" .. scale .. " hosted and packaged monitor chrome is identical",
+      host.panel ~= nil and standalone.panel ~= nil
+        and host.panel.x == standalone.panel.x and host.panel.y == standalone.panel.y
+        and host.panel.w == standalone.panel.w and host.panel.h == standalone.panel.h
+        and host.panel.alpha == standalone.panel.alpha, true)
+    T.eq("S" .. scale .. " the same field state produces the same number of text runs",
+      #host.drawn, #standalone.drawn)
+    local same = #host.drawn == #standalone.drawn
+    for i = 1, math.min(#host.drawn, #standalone.drawn) do
+      local a, b = host.drawn[i], standalone.drawn[i]
+      if a.text ~= b.text or math.abs(a.x - b.x) > EPS or math.abs(a.y - b.y) > EPS
+      or math.abs(a.size - b.size) > EPS or a.bold ~= b.bold then same = false end
+    end
+    T.eq("S" .. scale .. " hosted and packaged text coordinates and sizes match", same, true)
+    T.near("S" .. scale .. " shared body size follows UI scale",
+      SoilHUD.getTextSize("body", scale), SoilHUDStyleRenderer.STYLE.bodyFontSize / 1000 * scale, EPS)
   end
 end)

@@ -1,3 +1,9 @@
+local function runLegumeScreenFixture()
+-- Each game source() runs in its own chunk. Keep the HUD outside the
+-- concatenated fixture chunk to respect Lua's 200-local limit.
+for _, path in ipairs({"src/ui/SoilPalette.lua", "src/ui/SoilHUDStyleRenderer.lua", "src/ui/SoilHUD.lua"}) do
+    assert(load(SOURCE_TEXT[path], "@" .. path))()
+end
 -- SF-1192-legume_screens_test.lua
 --
 -- #1192 part b, the drawn screens: while soybean or pea stands (getFieldInfo's
@@ -21,8 +27,8 @@
 --      "[EN] Fixed", eh the hash of the English text, and no screen falls back to the
 --      old long text (the HUD cut "Fixed by crop" to "Fixed by c..." at 1920x1200,
 --      in game 2026-12-03). The width itself is measured in game, with the game's font.
---!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilGuideDialog.lua
---!text: src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua, translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml
+--!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilGuideDialog.lua
+--!text: src/ui/SoilHUD.lua, src/ui/SoilSprayerInfoPanel.lua, src/ui/SoilMapOverlay.lua, src/ui/RfPdaSoilPanel.lua, src/ui/RfPdaSoilMerge.lua, src/ui/SoilPDAScreen.lua, src/ui/SoilFieldDetailDialog.lua, src/ui/SoilTreatmentDialog.lua, src/ui/SoilTreatmentRates.lua, translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml, src/ui/SoilPalette.lua, src/ui/SoilHUDStyleRenderer.lua
 
 SoilLogger.info = function() end
 SoilLogger.warning = function() end
@@ -288,7 +294,7 @@ group("G", function()
   T.ok("G1 the guide carries the soybean and pea line", found)
   T.ok("G1b right under the apply-nitrogen line", afterN)
   for path, src in pairs(text) do
-   if path:sub(1, 4) == "src/" then   -- the screens; the translation files are for group W
+   if path:sub(1, 4) == "src/" and path ~= "src/ui/SoilPalette.lua" and path ~= "src/ui/SoilHUDStyleRenderer.lua" then   -- screens, excluding shared drawing primitives
     local code = {}
     for line in src:gmatch("[^\n]*") do
       local c = line:gsub("%-%-.*$", "")
@@ -359,3 +365,6 @@ group("W", function()
     T.ok("W6 " .. f .. " falls back to the short word", src:find('"sf_n_fixed_by_crop", "Fixed")', 1, true) ~= nil)
   end
 end)
+
+end
+runLegumeScreenFixture()
