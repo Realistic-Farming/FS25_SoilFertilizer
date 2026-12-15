@@ -1603,6 +1603,11 @@ function SoilHUD:draw()
     if not g_currentMission then return end
 
     if not self.editMode then
+        -- The monitor, its rate panel and the work trails follow the base-game HUD, as the cab panels do:
+        -- FSBaseMission:draw draws the base HUD only while hud:getIsVisible() is true, and
+        -- HUD:getIsVisible returns hud.isVisible (HUD.lua:383).
+        if g_currentMission.hud and type(g_currentMission.hud.getIsVisible) == "function"
+            and not g_currentMission.hud:getIsVisible() then return end
         if g_gui and (g_gui:getIsGuiVisible() or g_gui:getIsDialogVisible()) then return end
         if g_currentMission.hud and g_currentMission.hud.ingameMap then
             if g_currentMission.hud.ingameMap.state == IngameMap.STATE_LARGE_MAP then return end
