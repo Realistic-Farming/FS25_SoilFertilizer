@@ -314,7 +314,8 @@ for (const tf of testFiles) {
       switched = true;
     }
     try {
-      parts.push(`-- <<< ${d} >>>\n` + readFileSync(join(REPO_ROOT, d), "utf8"));
+        const source = readFileSync(join(REPO_ROOT, d), "utf8");
+        parts.push(testSrc.includes("--!separate-load-scopes") ? "do\n" + source + "\nend\n" : source);
     } catch {
       console.log(c.red(`✗ ${tf}: cannot read declared dependency '${d}'`));
       hadError = true;

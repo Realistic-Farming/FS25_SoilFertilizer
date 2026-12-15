@@ -6,9 +6,10 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { P2_STAGE } from "./p2-stage.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const manifest = JSON.parse(readFileSync(join(HERE, "p2-integrated-consumers.json"), "utf8"));
+const manifest = JSON.parse(readFileSync(join(HERE, P2_STAGE === "integrated" ? "p2-scoped-consumers.json" : "p2-integrated-consumers.json"), "utf8"));
 const INTEGRATED_WIRING = [
   "src/grid/SoilFineGridSave.lua",
   "src/grid/SoilFineGridMissionOwner.lua",
@@ -33,6 +34,17 @@ export function verifyIntegratedConsumers(root, gate, actual, mainOrder) {
   if (!spec) return ["missing integrated consumer contract: " + gate];
   const order = Array.isArray(mainOrder) ? mainOrder : [];
   const integrated = INTEGRATED_WIRING.every((path) => order.filter((p) => p === path).length === 1);
+  if (P2_STAGE === "integrated") {
+    const required = [...INTEGRATED_WIRING, "src/grid/SoilFineGrid.lua",
+      "src/target/SoilSpotCycleCapture.lua", "src/target/SoilSpotIncidentJournal.lua",
+      "src/grid/SoilSpotGeometry.lua", "src/grid/SoilSpotNativePainter.lua",
+      "src/target/SoilSpotAuthority.lua", "src/network/SoilFineGridViewSync.lua",
+      "src/ground/SoilNativeSave.lua", "src/save/SoilScalarSnapshot.lua"];
+    const missing = required.filter((path) => order.filter((p) => p === path).length !== 1);
+    if (missing.length) return ["scoped C/D/E wiring missing or duplicated: " + missing.join(", ")];
+    if (order.indexOf("src/target/SoilSpotIncidentJournal.lua") > order.indexOf("src/grid/SoilApplicationReceipt.lua"))
+      return ["incident journal must load before receipt"];
+  }
   if (!integrated) return actual.length === 0 ? [] : ["pre-integration consumers: " + actual.join(", ")];
 
   const got = referenceInventory(actual);

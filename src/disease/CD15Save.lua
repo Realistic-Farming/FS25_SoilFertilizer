@@ -359,6 +359,152 @@ function S.writeHeaderXMLAt(x, key, h)
     end
 end
 
+local recoveryNativeOwner = SoilNativeSave
+local pinRecoveryStage = recoveryNativeOwner and recoveryNativeOwner.pinOriginalCareerXMLStage
+local recoveryClaims = setmetatable({}, { __mode = "k" })
+
+local function recoveryPath(path)
+    return type(path) == "string" and path:gsub("\\", "/"):gsub("/+$", "") or nil
+end
+
+-- A whole readable legacy roster is needed before carrying its parsed bytes
+-- forward. Versions before fieldCount recorded only the dense field elements.
+local function recoveryLegacyRoot(xml)
+    if hasXMLProperty(xml, "soilData") ~= true
+        or hasXMLProperty(xml, "soilData.snapshot") ~= false
+        or hasXMLProperty(xml, "soilData.fineCheckpoint") ~= false then return false end
+    local hasGround = hasXMLProperty(xml, "soilData.nativeSave#schema")
+    if hasGround ~= false and (hasGround ~= true or getXMLInt(xml, "soilData.nativeSave#schema") ~= 1) then
+        return false
+    end
+    local count = getXMLNumOfElements(xml, "soilData.field")
+    if not CD15Grid.isInteger(count) or count < 0 then return false end
+    local hasCount = hasXMLProperty(xml, "soilData#fieldCount")
+    if hasCount ~= false and (hasCount ~= true or getXMLInt(xml, "soilData#fieldCount") ~= count) then return false end
+    local seen = {}
+    for i = 0, count - 1 do
+        local field = string.format("soilData.field(%d)", i)
+        local id = getXMLInt(xml, field .. "#id")
+        if not CD15Grid.isInteger(id) or id < 1 or seen[id] then return false end
+        seen[id] = true
+    end
+    return hasXMLProperty(xml, string.format("soilData.field(%d)", count)) == false
+end
+
+local function withRecoveryXML(open, close, consume, borrowed, source)
+    local ok, raw = pcall(open)
+    if not ok or not CD15Grid.isInteger(raw) or raw <= 0 or raw == borrowed or raw == source then return nil end
+    local read, result = pcall(consume, raw)
+    local released, closed = pcall(close, raw)
+    if read and released and closed ~= false then return result end
+end
+
+-- Offered only to the scalar owner's refused, pre-load W1 save route.
+-- This stages one quarantine-only copy; the canonical original remains the
+-- recovery source and final promotion requires separate native evidence.
+function S.stageUnloadedLegacyQuarantine(manager, career)
+    local self, native, pin = S.current, recoveryNativeOwner, pinRecoveryStage
+    local owner, mission = native and native.current, g_currentMission
+    if self == nil or owner == nil or mission == nil or type(pin) ~= "function"
+        or SoilNativeSave ~= native or native.pinOriginalCareerXMLStage ~= pin
+        or type(manager) ~= "table" or g_SoilFertilityManager ~= manager or manager.soilSystem == nil
+        or rawget(manager, "soilLoadState") ~= nil or rawget(manager, "soilLoadWinner") ~= nil
+        or self.mission ~= mission or self.loadedSeen or self.decided or not self.evidenceAtInstall
+        or mission.stateLedger ~= nil or g_stateLedger ~= nil
+        or (SoilStateLedgerBridge ~= nil and SoilStateLedgerBridge.active == true) then
+        return false, "QUARANTINE_SCOPE_UNAVAILABLE"
+    end
+    local p, soil, installed = self.pending, manager.soilSystem, self.installHeader
+    local installedAttempt = S.attemptOf(installed)
+    if installedAttempt == nil or installedAttempt < 1 then return false, "QUARANTINE_ORIGINAL_UNVERIFIED" end
+    local lease, attempt, original, staging = pin(owner, career)
+    local participants, spec, headerKey = owner.participants, self.spec, S.HEADER_KEY
+    if type(lease) ~= "function" or p == nil or p.attemptId ~= attempt or p.composed or recoveryClaims[owner] == attempt
+        or recoveryPath(self.loadedDir) ~= original or type(participants) ~= "table"
+        or rawget(participants, S.PARTICIPANT_ID) ~= spec then return false, "QUARANTINE_SCOPE_UNAVAILABLE" end
+    local fine = SoilFineGridSave
+    local companions = fine and fine.fineSidecarPresence
+    local open, parse, dump, close = loadXMLFile, loadXMLFileFromMemory, saveXMLFileToMemory, delete
+    local save, present, has, remove, filename = saveXMLFileTo, fileExists, hasXMLProperty, removeXMLProperty, getXMLFilename
+    local function current()
+        return lease() and CD15Save == S and S.current == self and self.pending == p
+            and self.installHeader == installed and S.attemptOf(installed) == installedAttempt
+            and not p.composed and not p.headerWritten and not self.loadedSeen and not self.decided
+            and recoveryPath(self.loadedDir) == original and self.spec == spec
+            and native == SoilNativeSave and native.current == owner and native.pinOriginalCareerXMLStage == pin
+            and owner.participants == participants and rawget(participants, S.PARTICIPANT_ID) == spec
+            and S.HEADER_KEY == headerKey and g_SoilFertilityManager == manager and manager.soilSystem == soil
+            and rawget(manager, "soilLoadState") == nil and rawget(manager, "soilLoadWinner") == nil
+            and mission.stateLedger == nil and g_stateLedger == nil
+            and (SoilStateLedgerBridge == nil or SoilStateLedgerBridge.active ~= true)
+            and loadXMLFile == open and loadXMLFileFromMemory == parse and saveXMLFileToMemory == dump
+            and delete == close and saveXMLFileTo == save and fileExists == present and hasXMLProperty == has
+            and removeXMLProperty == remove and getXMLFilename == filename
+            and SoilFineGridSave == fine and (fine == nil or fine.fineSidecarPresence == companions)
+    end
+    if type(open) ~= "function" or type(parse) ~= "function" or type(dump) ~= "function"
+        or type(close) ~= "function" or type(save) ~= "function" or type(present) ~= "function"
+        or type(has) ~= "function" or type(remove) ~= "function" or type(filename) ~= "function"
+        or type(getXMLNumOfElements) ~= "function" or not current() then return false, "QUARANTINE_IO_UNAVAILABLE" end
+    recoveryClaims[owner] = attempt
+    local originalPath, destination = original .. "/soilData.xml", staging .. "/soilData.xml"
+    local stagedDisease = staging .. "/" .. S.PAYLOAD_FILE
+    local function standaloneLegacyOnly()
+        if type(companions) ~= "function" then return false end
+        local payload, seal = companions(original)
+        return payload == false and seal == false and present(original .. "/soilGroundConditionCompletion.xml") == false
+            and current()
+    end
+    local attempted = false
+    local function stageOpen()
+        return open("soilW1QuarantineReadback", destination)
+    end
+    local verified = withRecoveryXML(function() return open("soilW1Original", originalPath) end, close, function(raw)
+        if recoveryPath(filename(raw)) ~= originalPath or not standaloneLegacyOnly() then return false end
+        local image = dump(raw)
+        if type(image) ~= "string" or image == "" or not current() then return false end
+        return withRecoveryXML(function() return parse("soilW1Detached", image) end, close, function(clone)
+            if not recoveryLegacyRoot(clone) or getXMLNumOfElements(clone, headerKey) ~= 1 then return false end
+            local existing = S.validHeader(S.readHeaderXML(clone, headerKey))
+            local originalAttempt = S.attemptOf(existing)
+            if originalAttempt ~= installedAttempt
+                or remove(clone, headerKey) ~= true or has(clone, headerKey) ~= false then return false end
+            local other = dump(clone)
+            if type(other) ~= "string" or other == "" then return false end
+            local reason = existing.status == S.QUARANTINED and existing.reason or "NOT_RESTORED"
+            local quarantine = { schema = S.SCHEMA, status = S.QUARANTINED, reason = reason, originalAttemptId = originalAttempt }
+            S.writeHeaderXMLAt(clone, headerKey, quarantine)
+            local expected = dump(clone)
+            if type(expected) ~= "string" or expected == "" then return false end
+            local sameScalars = withRecoveryXML(function() return parse("soilW1Projection", expected) end, close,
+                function(projection)
+                    return remove(projection, headerKey) == true and has(projection, headerKey) == false
+                        and dump(projection) == other
+                end, clone, raw)
+            if sameScalars ~= true or not standaloneLegacyOnly() then return false end
+            local originalUnchanged = withRecoveryXML(function() return open("soilW1SourceReadback", originalPath) end,
+                close, function(check)
+                    return recoveryPath(filename(check)) == originalPath and dump(check) == image
+                end, raw, clone)
+            if originalUnchanged ~= true or present(destination) ~= false or present(stagedDisease) ~= false
+                or not current() then return false end
+            attempted = true
+            if save(clone, destination) ~= true or not current() then return false end
+            return withRecoveryXML(stageOpen, close, function(check)
+                if recoveryPath(filename(check)) ~= destination
+                    or not recoveryLegacyRoot(check) or dump(check) ~= expected then return false end
+                local header = S.readHeaderXML(check, headerKey)
+                return header ~= nil and header.schema == quarantine.schema and header.status == quarantine.status
+                    and header.reason == quarantine.reason and header.originalAttemptId == originalAttempt
+                    and header.attemptId == nil and header.geometryFingerprint == nil and header.payloadFile == nil
+                    and header.imageCount == nil and present(stagedDisease) == false and current()
+            end, clone, raw)
+        end, raw)
+    end)
+    if verified == true and current() then return true, "QUARANTINE_STAGE_VERIFIED" end
+    return false, attempted and "QUARANTINE_STAGE_UNVERIFIED" or "QUARANTINE_ORIGINAL_UNVERIFIED"
+end
+
 --- The header this save writes. Inside a native save it is the attempt's, composed once and
 --- shared by both writers; outside one, the header that describes the files on disk.
 function S:headerForSave()

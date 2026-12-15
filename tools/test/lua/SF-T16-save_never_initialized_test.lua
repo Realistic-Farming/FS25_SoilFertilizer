@@ -12,11 +12,14 @@
 
 local saved = {
   createXMLFile = createXMLFile, setXMLString = setXMLString, saveXMLFile = saveXMLFile, delete = delete,
+  fileExists = fileExists,
   CD15Save = CD15Save, FieldSentry_API = FieldSentry_API, GroundConditionSave = GroundConditionSave,
   SoilStateLedgerBridge = SoilStateLedgerBridge, SoilMaterialDownBridge = SoilMaterialDownBridge,
   missionInfo = g_currentMission.missionInfo, logInfo = SoilLogger.info,
 }
 local created, layerSaves, sysSaves
+-- The native file probe is present in FS25. This fixture starts with no fine sidecars.
+fileExists = function() return false end
 createXMLFile = function(_n, path) created[#created + 1] = path return 5 end
 setXMLString = function() end
 saveXMLFile = function() return true end
@@ -176,6 +179,37 @@ do
 
   getUserProfileAppPath, Files, copyFile, fileExists = sv.gup, sv.Files, sv.copyFile, sv.fileExists
   g_currentMission.missionInfo = sv.mi
+end
+
+fileExists = saved.fileExists
+
+-- A staged save must inspect the committed slot, even when the staging folder
+-- has no fine files. A missing or conflicting slot cannot authorize the write.
+do
+  local oldInfo, oldProfile, oldProbe = g_currentMission.missionInfo, getUserProfileAppPath, fileExists
+  getUserProfileAppPath = function() return "/profile/" end
+  g_currentMission.missionInfo = { savegameDirectory = "/profile/tempsavegame", savegameIndex = 20 }
+  local m = manager({ enabled = true, initialized = true })
+  fileExists = function() return false end
+  local receipt = SoilFertilityManager.saveSoilData(m)
+  T.eq("absent committed fine files allow the ordinary staged write", created[1], "/profile/tempsavegame/soilData.xml")
+  m.soilLoadState = nil
+  created, layerSaves, sysSaves = {}, 0, 0
+  for _, name in ipairs({ "soilFineGrid.xml", "soilFineGridSeal.xml" }) do
+    fileExists = function(path) return path == "/profile/savegame20/" .. name end
+    local receipt = SoilFertilityManager.saveSoilData(m)
+    T.eq("committed " .. name .. " holds the legacy save", receipt and receipt.reason, "LATCHED")
+    m.soilLoadState = nil
+    T.eq("no staging XML for " .. name, #created, 0)
+  end
+  fileExists = function() error("probe unavailable") end
+  local receipt = SoilFertilityManager.saveSoilData(m)
+  T.eq("uncertain committed probe holds", receipt and receipt.reason, "LATCHED")
+  m.soilLoadState = nil
+  g_currentMission.missionInfo.savegameIndex = nil
+  receipt = SoilFertilityManager.saveSoilData(m)
+  T.eq("staging without a slot holds", receipt and receipt.reason, "LATCHED")
+  g_currentMission.missionInfo, getUserProfileAppPath, fileExists = oldInfo, oldProfile, oldProbe
 end
 
 createXMLFile, setXMLString, saveXMLFile, delete = saved.createXMLFile, saved.setXMLString, saved.saveXMLFile, saved.delete

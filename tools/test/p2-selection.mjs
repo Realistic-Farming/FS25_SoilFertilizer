@@ -20,6 +20,11 @@ export const P2A_LUA_ARGS = ["--loads", "src/maps/SoilValueMaps.lua", "--exclude
 // These composition tests reach the same inventory and store. Keep the
 // historical isolated gates exact. The default full run exercises them all.
 const COMPOSITION_TESTS = [
+  "SOIL-2M-CDE-career-roundtrip_test.lua",
+  "SOIL-2M-P2D-field_membership_test.lua",
+  "SOIL-2M-P2D-legacy_load_winner_test.lua",
+  "SOIL-2M-P2D-startup_owner_test.lua",
+  "SOIL-2M-P2E-display_view_sync_test.lua",
   "SOIL-2M-NPK-staged-retry_test.lua",
   "SOIL-2M-legacy-byte-budget_test.lua",
   "SOIL-2M-P2E-held-kit-projection_test.lua",
@@ -30,7 +35,8 @@ const COMPOSITION_TESTS = [
   "SOIL-budget-refusal-observation_test.lua",
 ];
 export const P2B_LUA_ARGS = ["--loads", "src/config/AuthorityDisposition.lua",
-  ...COMPOSITION_TESTS.filter((name) => existsSync(join(LUA, name))).flatMap((name) => ["--exclude-test", name])];
+  ...COMPOSITION_TESTS.filter((name) => existsSync(join(LUA, name)) &&
+    readFileSync(join(LUA, name), "utf8").includes("src/config/AuthorityDisposition.lua")).flatMap((name) => ["--exclude-test", name])];
 //   P2-C   the receipt design, ownership event and direct pre-work permit files: every test that reaches src/grid/SoilFineGrid.lua, MINUS the two
 //          adopted Phase 1 bars, P2-B store gate bar and the separate permanent-gate entry test. The P2-B composite already runs its own bar.
 //          P2-C bar never names the P2-A or P2-B selector paths, so it can enter neither of those
@@ -59,7 +65,7 @@ const P2C_EXCLUDED_CANDIDATES = [
   ...COMPOSITION_TESTS,
 ];
 // Exclude only named files present in this checkout and reached by the store selector.
-export const P2C_EXCLUDED_BARS = P2C_EXCLUDED_CANDIDATES.filter((name) => {
+export const P2C_EXCLUDED_BARS = [...new Set(P2C_EXCLUDED_CANDIDATES)].filter((name) => {
   const path = join(LUA, name);
   if (!existsSync(path)) return false;
   const text = readFileSync(path, "utf8");

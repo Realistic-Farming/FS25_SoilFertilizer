@@ -81,7 +81,7 @@
 -- the same name, so a drift is a red check. Keeping the inventory and the value-map module off this
 -- bar's text is what keeps the accepted P2-A and P2-B selections exactly what they were. The layer
 -- domain table below is a copy that the Node gate compares to the real value maps.
---!load: src/grid/SoilFineGrid.lua, src/target/SoilSpotCycleCapture.lua
+--!load: src/grid/SoilFineGrid.lua, src/target/SoilSpotCycleCapture.lua, src/grid/SoilApplicationReceipt.lua
 
 local FG = SoilFineGrid
 

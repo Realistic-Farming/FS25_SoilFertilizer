@@ -562,6 +562,7 @@ end
 -- A store that carries `sc` is bound to the ONE shared membership sidecar and holds no owner
 -- map of its own. REG_OF keeps the registry out of the store (a store never references it).
 local REG_OF = setmetatable({}, { __mode = "k" })
+FG._displayMutationBatchDepth = 0
 
 local function own(x) return x.sc or x end
 
@@ -746,7 +747,14 @@ end
 function FG.setMembership(store, gx, gz, fieldId)
     if type(store) ~= "table" or not FG.onGrid(store.geom, gx, gz) then return false end
     if store.sc ~= nil then
+        local reg, previous = REG_OF[store.sc], FG.membershipOf(store, gx, gz)
         local ok, reason = regSetMembership(store, store.sc, gx, gz, fieldId)
+        if ok and reg ~= nil and previous ~= fieldId and FG._displayMutationBatchDepth == 0 then
+            local owner = SoilFineGridViewOwner
+            if type(owner) == "table" and type(owner.onFineGridMutation) == "function" then
+                pcall(owner.onFineGridMutation, reg, { { kind = "membership", gx = gx, gz = gz, fieldId = fieldId } })
+            end
+        end
         return ok, reason
     end
     if not isInteger(fieldId) or fieldId <= 0 then return false end
@@ -991,6 +999,15 @@ function FG.set(store, gx, gz, value, intendedFieldId)
             store.valueRevision = store.valueRevision + 1
         end
         t.values[lk] = value
+        local reg = store.sc ~= nil and REG_OF[store.sc] or nil
+        local fieldId = intendedFieldId or FG.membershipOf(store, gx, gz)
+        if reg ~= nil and fieldId ~= nil and FG._displayMutationBatchDepth == 0 then
+            local owner = SoilFineGridViewOwner
+            if type(owner) == "table" and type(owner.onFineGridMutation) == "function" then
+                pcall(owner.onFineGridMutation, reg, { { kind = "value", gx = gx, gz = gz,
+                    layer = store.layer, value = value, fieldId = fieldId } })
+            end
+        end
         return true
     end
     local tx, tz, klk = FG.tileOf(gx, gz)
@@ -1013,6 +1030,15 @@ function FG.set(store, gx, gz, value, intendedFieldId)
         end
     end
     local written = guarded(store, 64, apply, undo)
+    local reg = store.sc ~= nil and REG_OF[store.sc] or nil
+    local fieldId = intendedFieldId or FG.membershipOf(store, gx, gz)
+    if written and reg ~= nil and fieldId ~= nil and FG._displayMutationBatchDepth == 0 then
+        local owner = SoilFineGridViewOwner
+        if type(owner) == "table" and type(owner.onFineGridMutation) == "function" then
+            pcall(owner.onFineGridMutation, reg, { { kind = "value", gx = gx, gz = gz,
+                layer = store.layer, value = value, fieldId = fieldId } })
+        end
+    end
     return written
 end
 
@@ -2828,10 +2854,18 @@ function FG.applyBatch(reg, ops, injection)
     if BATCH_ACTIVE[reg] then return nil, "BATCH_REFUSED", "REENTRANT" end
     BATCH_ACTIVE[reg] = true
     local stagedSc
+    FG._displayMutationBatchDepth = FG._displayMutationBatchDepth + 1
     local ran, ok, result, detail = pcall(batchApply, reg, ops, injection, function(sc) stagedSc = sc end)
+    FG._displayMutationBatchDepth = FG._displayMutationBatchDepth - 1
     if stagedSc ~= nil then REG_OF[stagedSc] = nil end
     BATCH_ACTIVE[reg] = nil
     if not ran then return nil, "BATCH_REFUSED", ok end
+    if ok == true then
+        local owner = SoilFineGridViewOwner
+        if type(owner) == "table" and type(owner.onFineGridMutation) == "function" then
+            pcall(owner.onFineGridMutation, reg, ops)
+        end
+    end
     return ok, result, detail
 end
 
@@ -2853,8 +2887,10 @@ function FG.applyUnpublishedMigrationBatch(reg, ops)
     local base, before = batchByteBase(reg), batchCopyAffected(reg, list)
     local budget, limit = reg.agg.budget, AG.limit(reg)
     BATCH_ACTIVE[reg] = true
+    FG._displayMutationBatchDepth = FG._displayMutationBatchDepth + 1
     reg.agg.known, reg.agg.slack, reg.agg.budget = 0, 0, math.huge
     local ran, applied, reason = pcall(batchReplay, reg, list)
+    FG._displayMutationBatchDepth = FG._displayMutationBatchDepth - 1
     BATCH_ACTIVE[reg] = nil
     reg.agg.budget = budget
     if not ran or not applied then

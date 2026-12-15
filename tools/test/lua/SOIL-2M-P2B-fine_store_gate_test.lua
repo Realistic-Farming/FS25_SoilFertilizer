@@ -1,3 +1,4 @@
+--!separate-load-scopes
 -- 2 m Phase 2, slice B: the FINE-STORE RED GATE.
 -- (GO-20261128-BRIAN-SOIL-2M-P2B-RED-GATE, against the ACCEPTED P2-A inventory at
 -- 111abc0e07a7a03a67eba75c494842cb56ffa9eb, and RF-SOIL-2M-P2A-GEORGE-ADDENDUM-20261128-BRIAN

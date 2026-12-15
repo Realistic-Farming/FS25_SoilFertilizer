@@ -1,5 +1,5 @@
 -- Direct production-path checks for the receipt's mandatory physical permit.
---!load: src/grid/SoilFineGrid.lua, src/target/SoilSpotCycleCapture.lua, src/grid/SoilSpotGeometry.lua, src/grid/SoilApplicationReceipt.lua, src/target/SoilSpotPlanner.lua
+--!load: src/grid/SoilFineGrid.lua, src/target/SoilSpotCycleCapture.lua, src/grid/SoilSpotGeometry.lua, src/grid/SoilApplicationReceipt.lua, tools/test/fixtures/SoilSpotPlanner.lua
 
 AuthorityDisposition = {
     getsFineGridStore = function(row)
