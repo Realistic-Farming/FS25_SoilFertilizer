@@ -1582,6 +1582,8 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_blend_mixer_name" v="殺菌剤ミキサー" />
+    <e k="sf_blend_mixer_function" v="両側から2つの入口に充填し、徒歩で混合してから、対応する噴霧機に補給します。" />
 </elements>
 
 

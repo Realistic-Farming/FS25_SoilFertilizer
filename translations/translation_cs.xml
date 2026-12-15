@@ -1582,5 +1582,7 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_blend_mixer_name" v="杀菌剂混合机" />
+    <e k="sf_blend_mixer_function" v="从相对两侧填充两个入口，步行混合，然后从混合机为兼容的喷雾机补充药剂。" />
 </elements>
 </l10n>
