@@ -259,6 +259,11 @@ source(modDirectory .. "src/target/TargetFootprint.lua")
 source(modDirectory .. "src/target/TargetApplication.lua")
 source(modDirectory .. "src/FrozenGround.lua")          -- #1177: pauses leaching on frozen ground
 source(modDirectory .. "src/SoilFertilitySystem.lua")
+-- #1210: the shared host step (host read, host start and end, the carry month clock and
+-- the tillage worked shares). Hangs methods on SoilFertilitySystem, so it loads after it.
+source(modDirectory .. "src/carry/HostStep.lua")
+-- #1210: the disease carry-over records (inoculum between crops).
+source(modDirectory .. "src/carry/DiseaseCarry.lua")
 -- SF-79 POSITIONAL PH: the chemical-soil authority is the pH value map; the field
 -- number is a report derived from its written pixels. Hangs the private writer
 -- (`_applyPHFootprint`) and report/cache routines on SoilFertilitySystem, so it
@@ -493,6 +498,7 @@ local function loadedMission(mission, node)
         local mw = sfm and sfm.soilSystem and sfm.soilSystem.materialWetness
         if mw then
             SoilMaterialDownBridge.registerWaterLedger(mw)
+            SoilMaterialDownBridge.loadWaterFallback(mw)
             SoilMaterialDownBridge.registerConditionAccrual(mw)
         end
         -- [SF-44] THE HAY BET: settle pass member, priority 10 (before age tick).
@@ -783,13 +789,19 @@ local function load(mission)
             mission.compostManager = g_CompostManager
             local ledger = (mission.stateLedger ~= nil) and mission.stateLedger or g_stateLedger
             if ledger ~= nil and ledger.registerModule ~= nil then
-                pcall(function()
-                    ledger:registerModule(CompostManager.LEDGER_BATCHES, {
+                -- registerModule returns false when it refuses the module: then the own file keeps it.
+                local okReg, registered = pcall(function()
+                    return ledger:registerModule(CompostManager.LEDGER_BATCHES, {
                         serialize   = function() return g_CompostManager:serialize() end,
                         deserialize = function(data) g_CompostManager:deserialize(data) end,
                     })
                 end)
+                CompostManager.ledgerActive = okReg and registered == true
+            else
+                CompostManager.ledgerActive = false
             end
+            -- No StateLedger: the batches live in their own file in the savegame folder.
+            g_CompostManager:loadFallback()
         end
         -- #83 Cross-mod bridge for the FarmTablet FieldSentry app (read status + request toggles).
         if FieldSentry_API and FieldSentry_API.attachBridge then
@@ -1221,7 +1233,14 @@ function soilfertility()
     end
 end
 
+-- soilStatus prints the report; soilStatusText (below) builds it and is what the
+-- engine console command soilStatus returns (SoilSettingsGUI:consoleCommandStatus).
 function soilStatus()
+    print(soilStatusText() or "Soil & Fertilizer Mod not initialized")
+end
+
+-- The status report as text, or nil when the mod is not initialised. Read-only.
+function soilStatusText()
     if g_SoilFertilityManager and g_SoilFertilityManager.settings then
         local s = g_SoilFertilityManager.settings
         local isMultiplayer = g_currentMission and g_currentMission.missionDynamicInfo and g_currentMission.missionDynamicInfo.isMultiplayer
@@ -1233,7 +1252,7 @@ function soilStatus()
         -- #1177: map-wide frozen-ground state, with the streak towards the next change.
         local fgState = g_SoilFertilityManager.soilSystem and g_SoilFertilityManager.soilSystem.frozenGround
         local groundStatus = fgState ~= nil and fgState:statusText(isServer) or "unknown"
-        print(string.format(
+        return string.format(
             "=== Soil & Fertilizer Status ===\n" ..
             "Mode: %s\n" ..
             "Role: %s\n" ..
@@ -1262,10 +1281,9 @@ function soilStatus()
             tostring(s.rainEffects),
             groundStatus,
             tostring(s.plowingBonus)
-        ))
-    else
-        print("Soil & Fertilizer Mod not initialized")
+        )
     end
+    return nil
 end
 
 -- Debug: dump current vehicle's sprayer spec to diagnose visual effect issues
@@ -1315,6 +1333,7 @@ end
 -- Expose global console functions
 getfenv(0)["soilfertility"] = soilfertility
 getfenv(0)["soilStatus"] = soilStatus
+getfenv(0)["soilStatusText"] = soilStatusText
 getfenv(0)["SoilSprayerDebug"] = SoilSprayerDebug
 getfenv(0)["soilEnable"] = function()
     if g_SoilFertilityManager and g_SoilFertilityManager.settingsGUI then

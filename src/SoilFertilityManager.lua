@@ -56,6 +56,34 @@ local function sfOwnsHudKeys() return not __rfMhOwnsHudKeys() end
 local function sfHasOverlay(owner) return owner.soilMapOverlay ~= nil end
 local function sfHasSettingsPanel(owner) return owner.settingsPanel ~= nil end
 local function sfHasHudAndOwnsKeys(owner) return owner.soilHUD ~= nil and not __rfMhOwnsHudKeys() end
+-- The rate keys act on a fertilizer applicator, so they register only while the player's
+-- vehicle is or tows one. Rate up, rate down and auto rate use the rate panel's test; the
+-- variable rate key uses the lookup of its own handler (a sprayer on the vehicle or one joint
+-- down), so its row shows only where pressing it does something. The engine lists an action
+-- in the key help only while it is registered, active, bound and text-visible
+-- (InputBinding:storeDisplayActionEvents, InputBinding.lua:638), so an unregistered key has
+-- no row. This set is checked again at each end of a VEHICLE context modification. Entry and
+-- detach always start one; an attach starts one only through a selection change or a lower
+-- action, so _updateRateKeyPresence asks for one when the answer changes.
+-- A class field, not a file local: the offline test bench joins this file with others into
+-- one chunk, and that chunk is at Lua's limit of 200 locals.
+-- Each keeps on the manager the answer the last rebuild registered, for _updateRateKeyPresence.
+function SoilFertilityManager.rateKeysPresent(owner)
+    local yes = SoilFertilityManager.hasPlayerApplicator()
+    if type(owner) == "table" then
+        owner._rateKeysRegistered = yes
+        owner._rateKeyAsked = nil  -- a rebuild ran: an earlier request is answered
+    end
+    return yes
+end
+function SoilFertilityManager.variableRateKeyPresent(owner)
+    local yes = SoilFertilityManager.hasSensorVehicle()
+    if type(owner) == "table" then
+        owner._vrKeyRegistered = yes
+        owner._rateKeyAsked = nil  -- a rebuild ran: an earlier request is answered
+    end
+    return yes
+end
 
 local function sfSpec(action, handler, idField, present, after)
     return { action = action, handler = handler, idField = idField, present = present, after = after,
@@ -74,13 +102,13 @@ local SF_PLAYER_SPECS = {
     sfSpec("SF_HANDFUL",         "onHandfulInput",       "handfulEventId",       nil,                 sfHideRow),
 }
 
--- Cab set. Same actions as before F201; the F1-strip presentation is unchanged.
+-- Cab set. Same actions as before F201; the rate keys register only with an applicator.
 local SF_VEHICLE_SPECS = {
     sfSpec("SF_TOGGLE_HUD",      "onToggleHUDInput",       "vehicleHUDEventId",           sfOwnsHudKeys,       sfShowOnCabStrip),
-    sfSpec("SF_RATE_UP",         "onSprayerRateUpInput",   "rateUpEventId",               nil,                 sfShowOnCabStrip),
-    sfSpec("SF_RATE_DOWN",       "onSprayerRateDownInput", "rateDownEventId",             nil,                 sfShowOnCabStrip),
-    sfSpec("SF_TOGGLE_AUTO",     "onToggleAutoInput",      "toggleAutoEventId",           nil,                 sfShowOnCabStrip),
-    sfSpec("SF_VARIABLE_RATE",   "onVariableRateInput",    "variableRateEventId",         nil,                 sfShowOnCabStrip),
+    sfSpec("SF_RATE_UP",         "onSprayerRateUpInput",   "rateUpEventId",               SoilFertilityManager.rateKeysPresent, sfShowOnCabStrip),
+    sfSpec("SF_RATE_DOWN",       "onSprayerRateDownInput", "rateDownEventId",             SoilFertilityManager.rateKeysPresent, sfShowOnCabStrip),
+    sfSpec("SF_TOGGLE_AUTO",     "onToggleAutoInput",      "toggleAutoEventId",           SoilFertilityManager.rateKeysPresent, sfShowOnCabStrip),
+    sfSpec("SF_VARIABLE_RATE",   "onVariableRateInput",    "variableRateEventId",         SoilFertilityManager.variableRateKeyPresent, sfShowOnCabStrip),
     sfSpec("SF_OPEN_SETTINGS",   "onOpenSettingsInput",    "vehicleSettingsPanelEventId", sfHasSettingsPanel,  sfShowOnCabStrip),
     sfSpec("SF_HUD_DRAG",        "onHUDDragInput",         "vehicleHudDragEventId",       sfHasHudAndOwnsKeys, sfShowOnCabStrip),
     sfSpec("SF_MINIMAP_ZOOM",    "onMinimapZoomInput",     "vehicleMinimapZoomEventId",   sfHasOverlay,        sfHideRow),
@@ -604,6 +632,10 @@ function SoilFertilityManager:activateSoilSystem()
 
     if not ok then
         SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
+    else
+        -- SoilEnable reads this: a system that a bare initialize() started (the setting-change
+        -- event does that) is initialised but not activated, and still needs the full pass.
+        self._soilActivated = true
     end
 
     -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.
@@ -854,6 +886,17 @@ local function scanImpls(root)
     return nil
 end
 
+--- True while the local player's vehicle is, or tows, a fertilizer applicator: the same
+--- test SoilHUD:getCurrentSprayer makes before it shows the rate panel (the driven vehicle,
+--- then its attacher-joint tree), so the rate keys and the rate panel come and go together.
+---@return boolean
+function SoilFertilityManager.hasPlayerApplicator()
+    local v = getPlayerVehicle()
+    if v == nil then return false end
+    if SoilFertilityManager.isFertilizerApplicator(v) then return true end
+    return scanImpls(v) ~= nil
+end
+
 -- Returns the vehicle that owns the sprayer rate for the current player.
 -- For rate adjustment, we always return the root vehicle (tractor) so the rate
 -- is stored on the vehicle the player is sitting in. This ensures the rate
@@ -933,7 +976,7 @@ function SoilFertilityManager:onMinimapZoomInput()
     end
 end
 
---- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Shift+G).
+--- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Right Shift+Comma, modDesc.xml).
 --- Kneel, read, show. The order is load bearing: the reveal must complete before
 --- the assemble so diseaseKnown reflects the just-knelt cell and never a stale
 --- pre-reveal read (SF-38 rule 5).
@@ -1152,6 +1195,54 @@ local function getSensorVehicle()
         end
     end
     return nil
+end
+
+--- The rate keys are decided at each rebuild of the VEHICLE context. The engine rebuilds on
+--- entry, on a detach (AttacherJoints.lua:2177) and on a selection change (Vehicle:selectVehicle).
+--- An attach rebuilds when the selection changes, or when the implement registers a lower
+--- action (Attachable:postAttach, Attachable.lua:1248-1253, VehicleActionController:addAction,
+--- VehicleActionController.lua:72). An implement that needs no lowering (a trailed sprayer or
+--- spreader) attached while the selection stays starts no rebuild (setSelectedVehicle requests
+--- nothing then, Vehicle.lua:2237-2284).
+--- Twice a second the applicator answers are compared with the answers the last rebuild
+--- registered (kept by rateKeysPresent and variableRateKeyPresent); on a difference the root
+--- vehicle is asked for a rebuild (Vehicle:requestActionEventUpdate, the call a detach makes),
+--- once for each wanted set, so the keys follow on the next frame.
+function SoilFertilityManager:_updateRateKeyPresence(dt)
+    self._rateKeyTimer = (self._rateKeyTimer or 0) + (dt or 0)
+    if self._rateKeyTimer < 500 then return end
+    self._rateKeyTimer = 0
+    local v = getPlayerVehicle()
+    if v == nil then
+        self._rateKeyAsked = nil
+        return
+    end
+    -- A passenger does not drive: the vehicle's input belongs to its driver
+    -- (Enterable:getIsEnteredForInput is isEntered and isControlled).
+    if type(v.getIsEnteredForInput) == "function" and not v:getIsEnteredForInput() then return end
+    -- Compare only the sets whose presence test a rebuild ran (an action missing from the
+    -- modDesc is skipped by reconcile, so its test never runs and its answer stays nil).
+    local regA, regS = self._rateKeysRegistered, self._vrKeyRegistered
+    if regA == nil and regS == nil then return end
+    local a = SoilFertilityManager.hasPlayerApplicator()
+    local sv = SoilFertilityManager.hasSensorVehicle()
+    if (regA == nil or a == regA) and (regS == nil or sv == regS) then
+        self._rateKeyAsked = nil
+        return
+    end
+    local want = (a and "A" or "-") .. (sv and "S" or "-")
+    if self._rateKeyAsked == want then return end
+    self._rateKeyAsked = want
+    local root = v.rootVehicle or v
+    if type(root.requestActionEventUpdate) == "function" then
+        root:requestActionEventUpdate()
+    end
+end
+
+--- True while onVariableRateInput has a vehicle to act on (getSensorVehicle above).
+---@return boolean
+function SoilFertilityManager.hasSensorVehicle()
+    return getSensorVehicle() ~= nil
 end
 
 local function showSensorMsg(name, on)
@@ -1409,6 +1500,18 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     -- state then, so nothing writes it twice).
     if SoilMaterialDownBridge and self.soilSystem.materialDown then
         SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
+    end
+
+    -- [D8] The sidecars that persist through StateLedger when it is present have an own
+    -- file when it is not. Each call no-ops when the ledger owns the state.
+    if SoilScoutingBridge and self.soilSystem.spatialScouting then
+        SoilScoutingBridge.saveFallback(self.soilSystem.spatialScouting)
+    end
+    if SoilMaterialDownBridge and self.soilSystem.materialWetness then
+        SoilMaterialDownBridge.saveWaterFallback(self.soilSystem.materialWetness)
+    end
+    if g_CompostManager ~= nil then
+        g_CompostManager:saveFallback()
     end
 end
 
@@ -1698,6 +1801,7 @@ function SoilFertilityManager:update(dt)
     -- RSF-F201: admission reset is the first input act of every update interval,
     -- before the #677 one-shot below, so its attempt marks survive the interval.
     SoilContextInput.resetAdmission(SoilContextInput.record(SoilFertilityManager, "_f201Input"))
+    self:_updateRateKeyPresence(dt)
 
     -- REFINED: periodic value-map sync round (MP drift detection). Server-only,
     -- every 5 real minutes. [#995] The round patches the rows written since the
@@ -2128,9 +2232,13 @@ function SoilFertilityManager:updateAutoRates(dt)
     if newIdx == nil then
         -- [SF-79 D] A product sized by pH on a field with no current pH report:
         -- "an unavailable required sample retains the selected rate", so nothing is
-        -- set and nothing is sent.
-        SoilLogger.debug("Auto-rate: vehicle %d holds index %d [%s on field %d] - pH unknown, rate held",
-            vehicle.id, currentIdx, fillType.name, fieldId)
+        -- set and nothing is sent. [#1192] The same for an N-only product on a field
+        -- where soybean or pea stands.
+        local prof = SoilConstants.FERTILIZER_PROFILES[fillType.name]
+        local why = (prof ~= nil and (prof.pH or 0) > 0 and type(fieldData.pH) ~= 'number')
+            and "pH unknown" or "N met on standing soybean or pea"
+        SoilLogger.debug("Auto-rate: vehicle %d holds index %d [%s on field %d] - %s, rate held",
+            vehicle.id, currentIdx, fillType.name, fieldId, why)
         return
     end
     if newIdx ~= currentIdx then
@@ -2171,8 +2279,9 @@ end
 ---@param fieldData table  Return value of SoilFertilitySystem:getFieldInfo()
 ---@param fillType  table  FillType object (has .name string)
 ---@return number|nil      1-based index into SoilConstants.SPRAYER_RATE.STEPS, or nil when
----                        the product is sized by pH and the pH is unknown, so no known term
----                        is left to size it by; the caller then holds the selected rate
+---                        no known term is left to size it by: the product is sized by pH and
+---                        the pH is unknown, or (#1192) it carries only N on a field where
+---                        soybean or pea stands; the caller then holds the selected rate
 ---                        (SF-79 D: "An unavailable required sample retains the selected rate")
 function SoilFertilityManager:calculateAutoRateIndex(fieldData, fillType)
     local steps    = SoilConstants.SPRAYER_RATE.STEPS
@@ -2210,11 +2319,14 @@ function SoilFertilityManager:calculateAutoRateIndex(fieldData, fillType)
             -- Each nutrient's deficit is weighted by its coefficient in the product profile,
             -- so a product is sized by the nutrients it actually carries. Returns nil when the
             -- profile contributes no weighted nutrients.
+            -- [#1192] On a field where soybean or pea stands (getFieldInfo's nitrogenExempt),
+            -- N is met: it leaves the weights, so the product is sized by what else it carries.
+            local nExempt = fieldData.nitrogenExempt == true
             local function weightedNutrientDeficit(includeOM)
                 local totalWeight     = 0
                 local weightedDeficit = 0
 
-                if profile.N and profile.N > 0 then
+                if profile.N and profile.N > 0 and not nExempt then
                     local deficit = math.max(0, targets.N - fieldData.nitrogen.value) / targets.N
                     weightedDeficit = weightedDeficit + deficit * profile.N
                     totalWeight     = totalWeight     + profile.N
@@ -2277,6 +2389,12 @@ function SoilFertilityManager:calculateAutoRateIndex(fieldData, fillType)
                     -- [SF-79 D] Sized by pH, and the pH is unknown: no known term is left.
                     -- Falling through to 1.0 would reset the selected rate, so return nil
                     -- and let the caller hold it.
+                    return nil
+                elseif nExempt and profile.N and profile.N > 0 then
+                    -- [#1192] N was its only term and N is met where soybean or pea stands:
+                    -- no known term is left to size it by. AUTO-off does not reset the index
+                    -- and the manual rate then applies it, so return nil and let the caller
+                    -- hold the index that is set now instead of the 1.0x fallback.
                     return nil
                 end
             end

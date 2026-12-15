@@ -60,11 +60,11 @@ Different crops take different amounts from your soil. Push the same field too h
 | 🟣 Sugar Beet | ●●●●○ | ●●●○○ | ●●●●● | Heaviest K of any crop |
 | 🌻 Sunflower | ●●●●○ | ●●●○○ | ●●●●○ | Moderate-high all round |
 | 🌼 Canola | ●●●●○ | ●●●○○ | ●●●●○ | High N demand, oilseed crop |
-| 🫘 Soybean | ●●●●● | ●●●○○ | ●●●○○ | Highest N - partial fixation assumed |
+| 🫘 Soybean | ●○○○○ | ●●●○○ | ●●●○○ | Fixes much of its own N, so a harvest removes 25% of the gross value |
 | 🌽 Maize | ●●●●○ | ●●●○○ | ●●●●○ | Large biomass, needs N and K |
 | 🌾 Wheat | ●●●○○ | ●●○○○ | ●●●○○ | Moderate - manageable with rotation |
 | 🌾 Barley / Oats / Rye | ●●●○○ | ●●○○○ | ●●●○○ | Light feeders, good rotation crops |
-| 🫛 Peas / Beans | ●●●●○ | ●●●○○ | ●●●●○ | Legumes - still need balanced soil |
+| 🫛 Peas / Beans | ●○○○○ | ●●●○○ | ●●●●○ | Legumes; a harvest removes 15% (pea), 20% (field beans) or 25% (green beans) of the gross N |
 
 ### 🔄 Crop Rotation
 
@@ -72,7 +72,8 @@ The mod tracks the last **3 harvested crops** per field and actively rewards goo
 
 | Situation | Effect |
 |---|---|
-| **Legume → Non-legume** (soybean, peas, or beans last season) | +0.5 N/day for the first 3 days of spring nitrogen fixation carry-over |
+| **After a soybean, pea or bean harvest** | A spring credit of 4.5 N points (2.25 after green beans), scaled by the share of the farmland that grew them, once per harvest |
+| **Alfalfa, clover or luzerne after a non-legume** | 1.5 N points in spring while the stand is the last crop and the crop before it was not a legume. A soybean, pea or bean credit owed on the same farmland is paid instead |
 | **Same crop two seasons running** | ×1.15 extraction multiplier on that harvest, 15% extra depletion across N, P, and K |
 | **Healthy alternation** | No modifier in either direction |
 
@@ -113,7 +114,7 @@ All three are visible in the HUD and the full Soil Report. Each can be toggled o
 
 | Product | Type | Primary benefit |
 |---|---|---|
-| UAN-32 / UAN-28 | Liquid nitrogen | Highest N/L of liquid sources |
+| UAN-32 / UAN-28 | Liquid nitrogen | Common liquid N; one pass carries about the N of one urea pass |
 | Anhydrous Ammonia | Liquid nitrogen | Maximum N concentration |
 | Starter 10-34-0 | Liquid P | In-furrow high-P starter |
 | Liquid Urea | Liquid N | Dissolved urea for sprayer application |
@@ -360,6 +361,7 @@ Open the developer console with **`~`** and type `soilfertility` for the full li
 | `SoilFieldForecast` | `<fieldId>` | Yield forecast and treatment recommendations for one field |
 | `SoilListFields` | - | List all tracked fields with current soil values |
 | `SoilShowSettings` | - | Print current settings to log |
+| `soilStatus` | - | Read-only mod status: mode, role, enabled, settings and the frozen-ground line. Works on a server, a client and in single player |
 | `SoilResetSettings` | - | Reset everything to defaults |
 | `SoilSaveData` | - | Force-save soil state now |
 | `SoilDebug` | - | Toggle verbose debug logging |
