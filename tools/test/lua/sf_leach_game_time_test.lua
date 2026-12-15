@@ -55,6 +55,7 @@ end
 local function runFrames(s, env, realMs, frameMs)
   local n = math.floor(realMs / frameMs + 0.5)
   for _ = 1, n do s:onEnvironmentUpdate(env, frameMs) end
+  if s._flushRainLeach then s:_flushRainLeach() end   -- the rain pass runs about once a second: close the open window
   return 80 - s.fieldData[1].nitrogen
 end
 
@@ -93,7 +94,7 @@ do
     T.near(string.format("C2 one game hour of rain at %dx leaches the same N as at 30x", ts), hourAt(ts), at30, at30 * 1e-6)
   end
   local env = mission(30, { rain = 0.5 }); local s = sys()
-  s:onEnvironmentUpdate(env, 16)
+  s:onEnvironmentUpdate(env, 16); if s._flushRainLeach then s:_flushRainLeach() end
   T.near("C3 at 30x one frame leaches the amount of its raw dt", 80 - s.fieldData[1].nitrogen, oldN(16, 0.5), 1e-12)
   env = mission(0, { rain = 0.5 }); s = sys()
   s:onEnvironmentUpdate(env, 16)
