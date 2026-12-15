@@ -90,22 +90,7 @@ end
 
 -- Returns the current sprayer vehicle, or nil if not in one.
 function SoilSmartSensorPanel:getActiveSprayer()
-    local player = g_localPlayer
-    if not player then return nil end
-    if type(player.getIsInVehicle) ~= "function" then return nil end
-    if not player:getIsInVehicle() then return nil end
-    local vehicle = player:getCurrentVehicle()
-    if not vehicle then return nil end
-    if vehicle.spec_sprayer then return vehicle end
-    local impl = vehicle.spec_attacherJoints and vehicle.spec_attacherJoints.attachedImplements
-    if impl then
-        for _, att in ipairs(impl) do
-            if att.object and att.object.spec_sprayer then
-                return att.object
-            end
-        end
-    end
-    return nil
+    return SoilSensorManager.resolvePlayerVehicle(g_localPlayer)
 end
 
 -- Returns the field ID and field info for the vehicle's current position.
@@ -400,7 +385,12 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     end
 
     -- One implement-wide truth replaces every reading when the sensors cannot act at all.
-    if not canAct then
+    local waiting = canAct and type(SoilNetworkEvents_IsCabSensorStateReady) == "function"
+        and not SoilNetworkEvents_IsCabSensorStateReady(sprayer)
+    if waiting then
+        local note = SoilL10n.tr("sf_sensor_sync_pending", "Waiting for sensor state")
+        pestVal, diseaseVal, nutrVal = note, note, note
+    elseif not canAct then
         local note = SoilL10n ~= nil
             and SoilL10n.tr("sf_sensor_no_sections", "No section control")
             or "No section control"
@@ -434,8 +424,10 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
         end
 
         -- Status dot
-        local dotC = row.on and SoilSmartSensorPanel.C_ON or SoilSmartSensorPanel.C_OFF
-        self:drawRect(tx, midY - 0.004*s, 0.007*s, 0.007*s, dotC)
+        if not waiting then
+            local dotC = row.on and SoilSmartSensorPanel.C_ON or SoilSmartSensorPanel.C_OFF
+            self:drawRect(tx, midY - 0.004*s, 0.007*s, 0.007*s, dotC)
+        end
 
         -- Label
         local labelC = row.on and SoilSmartSensorPanel.C_VALUE or SoilSmartSensorPanel.C_DIM

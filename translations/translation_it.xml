@@ -1603,6 +1603,7 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_sync_pending" v="In attesa dello stato dei sensori" />
 </elements>
 
 

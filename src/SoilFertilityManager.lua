@@ -1185,19 +1185,7 @@ end
 -- ── Smart Sensor toggle callbacks ────────────────────────
 
 local function getSensorVehicle()
-    local player = g_localPlayer
-    if not player or type(player.getIsInVehicle) ~= "function" then return nil end
-    if not player:getIsInVehicle() then return nil end
-    local v = player:getCurrentVehicle()
-    if not v then return nil end
-    if v.spec_sprayer then return v end
-    local impl = v.spec_attacherJoints and v.spec_attacherJoints.attachedImplements
-    if impl then
-        for _, att in ipairs(impl) do
-            if att.object and att.object.spec_sprayer then return att.object end
-        end
-    end
-    return nil
+    return SoilSensorManager.resolvePlayerVehicle(g_localPlayer)
 end
 
 --- The rate keys are decided at each rebuild of the VEHICLE context. The engine rebuilds on
@@ -1291,15 +1279,25 @@ end
 function SoilFertilityManager:getSmartSensorCabState(mode)
     local vehicle = getSensorVehicle()
     if not self.sensorManager or SoilSensorManager.MODE_FIELD[mode] == nil
-        or not vehicle or type(vehicle.id) ~= "number"
-        or not SoilSensorManager.canSwitchSections(vehicle) then return nil end
-    return self.sensorManager:isSensorEnabled(vehicle.id, mode), vehicle
+        or not vehicle or type(vehicle.id) ~= "number" then return nil end
+    local purchased = mode > SoilSensorManager.MODE.NUTRIENT
+    if purchased then
+        if SFSenseConfig == nil or not SFSenseConfig.canSwitch(vehicle, mode) then return nil end
+    elseif not SoilSensorManager.canSwitchSections(vehicle) then
+        return nil
+    end
+    if type(SoilNetworkEvents_IsCabSensorStateReady) == "function"
+        and not SoilNetworkEvents_IsCabSensorStateReady(vehicle) then return nil, nil, "SYNC" end
+    local stored = self.sensorManager:isSensorEnabled(vehicle.id, mode)
+    if purchased then return not stored, vehicle end
+    return stored, vehicle
 end
 
 function SoilFertilityManager:setSmartSensorCabState(mode, value, expectedVehicle)
     if type(value) ~= "boolean" then return false end
     local current, vehicle = self:getSmartSensorCabState(mode)
     if vehicle == nil or vehicle ~= expectedVehicle or current == value then return false end
+    if mode > SoilSensorManager.MODE.NUTRIENT then value = not value end
     return requestSensorValue(vehicle, mode, value)
 end
 
@@ -1327,6 +1325,8 @@ local function requestSensor(self, mode, labelKey, labelFallback, tag)
         SoilLogger.debug("[Sensor] %s refused for vehicle %d: no VWW sections", tag, vehicle.id)
         return
     end
+    if type(SoilNetworkEvents_IsCabSensorStateReady) == "function"
+        and not SoilNetworkEvents_IsCabSensorStateReady(vehicle) then return end
     local want = not self.sensorManager:isSensorEnabled(vehicle.id, mode)
     if requestSensorValue(vehicle, mode, want) then
         SoilLogger.debug("[Sensor] %s requested %s for vehicle %d", tag, want and "ON" or "OFF", vehicle.id)
@@ -1347,8 +1347,12 @@ function SoilFertilityManager:onSensorStateApplied(vehicle, mode, value)
         [SoilSensorManager.MODE.NUTRIENT] = { "sf_sensor_nutrient", "Nutrient Sensor" },
     }
     local k = keys[mode]
-    if k == nil then return end
-    showSensorMsg(SoilL10n.tr(k[1], k[2]), value)
+    if k ~= nil then
+        showSensorMsg(SoilL10n.tr(k[1], k[2]), value)
+    elseif SFSenseConfig ~= nil then
+        local label = SFSenseConfig.label(mode)
+        if label ~= nil then showSensorMsg(SoilL10n.tr(label, label), not value) end
+    end
 end
 
 function SoilFertilityManager:onSensorPestInput()

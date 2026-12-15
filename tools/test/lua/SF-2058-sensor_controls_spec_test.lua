@@ -28,12 +28,22 @@
 -- same sections, that the retry outlasts real vehicle streaming, or anything about the 2 m
 -- local decision, which is the grid slice. Those are Tina's cells.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/SoilSensorManager.lua, src/network/NetworkEvents.lua, src/SoilFertilityManager.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/SoilSensorManager.lua, src/specializations/SFSenseConfig.lua, src/network/NetworkEvents.lua, src/network/SoilSensorEvents.lua, src/SoilFertilityManager.lua
 --!text: modDesc.xml
 
 -- The whole bar runs inside ONE function. Lua 5.1 allows 200 locals per FUNCTION,
 -- and the concatenated main chunk of this spec plus its loaded modules is already at
 -- that ceiling, so a dozen harness locals at top level stop the file loading at all.
+local function fixtureUpvalue(fn, expected)
+    local index = 1
+    while true do
+        local name, value = debug.getupvalue(fn, index)
+        if name == nil then error("Missing test fixture upvalue: " .. expected) end
+        if name == expected then return value end
+        index = index + 1
+    end
+end
+
 local function sfRunBar()
 
 local MODE = SoilSensorManager.MODE
@@ -85,6 +95,16 @@ local function vehicle(id, netId, opts)
     return v
 end
 
+local function driverIn(farm, cab)
+    local driving = { currentVehicle = cab }
+    return {
+        farmId = farm,
+        stateMachine = { currentState = driving, states = { driving = driving } },
+        getIsInVehicle = function() return driving.currentVehicle ~= nil end,
+        getCurrentVehicle = function() return driving.currentVehicle end,
+    }
+end
+
 --- side: "host" is both server and client, "client" is a pure client, "dedi" is server only.
 local function world(side, vehicles)
     W.broadcasts, W.sent, W.warnings = {}, {}, 0
@@ -94,13 +114,17 @@ local function world(side, vehicles)
         end,
     }
     AT_CLIENT_FROM_SERVER.sendEvent = function(_, ev) W.sent[#W.sent + 1] = ev end
-    local client = { getServerConnection = function() return AT_CLIENT_FROM_SERVER end }
+    local client = {
+        serverConnection = AT_CLIENT_FROM_SERVER,
+        getServerConnection = function(self) return self.serverConnection end,
+    }
     if side == "host" then g_server, g_client = recorder, client
     elseif side == "client" then g_server, g_client = nil, client
     else g_server, g_client = recorder, nil end
 
-    local byNet = {}
-    for _, v in ipairs(vehicles or {}) do byNet[v._netId] = v end
+    local byNet, ids = {}, {}
+    for _, v in ipairs(vehicles or {}) do byNet[v._netId], ids[v] = v, v._netId end
+    recorder.objects, recorder.objectIds = byNet, ids
     NetworkUtil = {
         getObject = function(netId) return byNet[netId] end,
         getObjectId = function(v) return v and v._netId end,
@@ -110,8 +134,8 @@ local function world(side, vehicles)
     g_SoilFertilityManager = setmetatable({ sensorManager = sm }, { __index = SoilFertilityManager })
     g_currentMission = {
         connectionsToPlayer = {
-            [AT_HOST_FROM_FARM1] = { farmId = 1 },
-            [AT_HOST_FROM_FARM2] = { farmId = 2 },
+            [AT_HOST_FROM_FARM1] = driverIn(1, vehicles[1]),
+            [AT_HOST_FROM_FARM2] = driverIn(2, vehicles[1]),
         },
         hud = { showBlinkingWarning = function() W.warnings = W.warnings + 1 end },
         getPlayerByConnection = function(self, c) return self.connectionsToPlayer[c] end,
@@ -126,11 +150,7 @@ end
 
 --- Put the local player in a vehicle, which is what getSensorVehicle resolves.
 local function sitIn(v)
-    g_localPlayer = {
-        farmId = 1,
-        getIsInVehicle = function() return v ~= nil end,
-        getCurrentVehicle = function() return v end,
-    }
+    g_localPlayer = driverIn(1, v)
 end
 
 -- ══════════════════════════════════════════════════════════
@@ -148,7 +168,8 @@ group("A", function()
         sm:setSensor(1, 99, true), nil)
     T.eq("A6 and reading an unknown mode is false, never an error",
         sm:isSensorEnabled(1, 99), false)
-    T.eq("A7 the mode field map covers exactly three", #SoilSensorManager.MODE_FIELD, 3)
+    T.eq("A7 three original modes and five distinct purchase modes have wire values",
+        #SoilSensorManager.MODE_FIELD, 8)
 end)
 
 -- ══════════════════════════════════════════════════════════
@@ -235,6 +256,273 @@ group("C", function()
     deliver(SoilSensorToggleEvent.new(204, MODE.PEST, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
     T.eq("C10 bypassing the cab must not arm unsupported equipment", sm4:isPestEnabled(24), false)
     T.eq("C11 refusal must not echo fictional ON", #W.broadcasts, 0)
+
+    local other = vehicle(25, 205)
+    local a, b = vehicle(26, 206), vehicle(27, 207)
+    local entryA, entryB = { object = a }, { object = b }
+    local cab = { id = 28, _netId = 208,
+        spec_attacherJoints = { attachedImplements = { entryA, entryB } } }
+    local selected = entryA
+    cab.spec_attacherJoints.selectedImplement = entryA
+    a.spec_attachable, b.spec_attachable = { attacherVehicle = cab }, { attacherVehicle = cab }
+    cab.getSelectedImplement = function() return selected end
+    a.getAttacherVehicle = function() return cab end
+    b.getAttacherVehicle = function() return cab end
+    local sm5 = world("host", { cab, other, a, b })
+    sitIn(cab)
+    local _, prior = g_SoilFertilityManager:getSmartSensorCabState(MODE.PEST)
+    T.eq("C12 the first explicit selection is A", prior, a)
+    selected = entryB
+    cab.spec_attacherJoints.selectedImplement = entryB
+    local _, now = g_SoilFertilityManager:getSmartSensorCabState(MODE.PEST)
+    T.eq("C13 the next selection follows B even though A is first", now, b)
+    T.eq("C14 a stale panel click cannot request A",
+        g_SoilFertilityManager:setSmartSensorCabState(MODE.PEST, true, prior), false)
+    deliver(SoilSensorToggleEvent.new(205, MODE.PEST, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    deliver(SoilSensorToggleEvent.new(206, MODE.PEST, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    deliver(SoilSensorToggleEvent.new(207, MODE.PEST, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("C15 same farm second rig cannot be toggled from this cab", sm5:isPestEnabled(25), false)
+    T.eq("C16 old selection cannot apply after a server-visible selection change", sm5:isPestEnabled(26), false)
+    T.eq("C17 verified selection applies with the normal echo", sm5:isPestEnabled(27), true)
+    T.eq("C18 only the selected implement was echoed", #W.broadcasts, 1)
+    selected = nil
+    T.eq("C19 no selection with two attachments is ambiguous",
+        g_SoilFertilityManager:getSmartSensorCabState(MODE.PEST), nil)
+    b.getAttacherVehicle = function() return other end
+    T.eq("C20 detached implement is excluded even if its old record remains",
+        SoilSensorManager.resolveCabVehicle(cab), a)
+end)
+
+-- Both server entry points must use the same rules. A purchased-equipment
+-- lookup can invoke a provider before the command reaches the state write.
+group("server cab admission", function()
+    local bare, fitted = vehicle(141, 1401, { sections = false }), vehicle(142, 1402)
+    local localState = world("dedi", { bare, fitted })
+    sitIn(bare)
+    T.eq("direct local ON refuses a sprayer without section control",
+        SoilNetworkEvents_SendSensorToggle(bare, MODE.PEST, true), false)
+    T.eq("direct local refusal stores no ON flag", localState:isPestEnabled(141), false)
+    T.eq("direct local refusal raises no applied message", W.warnings, 0)
+    localState:setSensor(141, MODE.PEST, true)
+    T.eq("local OFF can retire a switch after section control is lost",
+        SoilNetworkEvents_SendSensorToggle(bare, MODE.PEST, false), true)
+    T.eq("retirement clears the existing flag", localState:isPestEnabled(141), false)
+
+    local priorUtil, priorOwner, priorItem = ConfigurationUtil, g_vehicleConfigurationManager, VehicleConfigurationItem
+    local priorAreas, priorProducts = WorkAreaType, g_fillTypeManager
+    ConfigurationUtil = { getConfigurationsFromXML = function() end, getDefaultConfigIdFromItems = function() return 1 end }
+    g_vehicleConfigurationManager = { addConfigurationType = function() end }
+    VehicleConfigurationItem = { new = function() return {} end }
+    WorkAreaType = { SPRAYER = 17 }
+    g_fillTypeManager = { getFillTypeByIndex = function(_, index) return { index = index, name = "LIQUIDFERTILIZER" } end }
+    local duringCapabilityCheck
+    T.eq("the fixture uses the actual purchased equipment verifier", SFSenseConfig.install(function(mode)
+        if duringCapabilityCheck ~= nil then duringCapabilityCheck() end
+        return mode == MODE.SPRAY_SENSE
+    end), true)
+    fitted.spec_sprayer.supportedSprayTypes = { 10 }
+    fitted.processSprayerArea = function() return 0, 0 end
+    fitted.spec_workArea = { workAreas = { { index = 1, type = WorkAreaType.SPRAYER,
+        functionName = "processSprayerArea", processingFunction = fitted.processSprayerArea } } }
+    fitted.configurations = { sfSpraySense = 1 }
+    sitIn(fitted)
+    T.eq("local request cannot set a purchased switch on unfitted equipment",
+        SoilNetworkEvents_SendSensorToggle(fitted, MODE.SPRAY_SENSE, true), false)
+    T.eq("local refusal stores no purchased stand-down", localState:isSensorEnabled(142, MODE.SPRAY_SENSE), false)
+
+    fitted.configurations.sfSpraySense = 2
+    local remoteState = world("host", { fitted, bare })
+    local driver = g_currentMission.connectionsToPlayer[AT_HOST_FROM_FARM1]
+    local selected = fitted
+    driver.getCurrentVehicle = function() return selected end
+    duringCapabilityCheck = function() selected = bare end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("a capability lookup that changes the server cab selection cannot switch the old rig",
+        remoteState:isSensorEnabled(142, MODE.SPRAY_SENSE), false)
+    T.eq("a refused stale selection produces no authoritative echo", #W.broadcasts, 0)
+
+    selected = fitted
+    W.broadcasts = {}
+    duringCapabilityCheck = nil
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("stable eligible purchased stand-down applies on the selected rig",
+        remoteState:isSensorEnabled(142, MODE.SPRAY_SENSE), true)
+    T.eq("the stable request has one authoritative echo", #W.broadcasts, 1)
+
+    remoteState:setSensor(142, MODE.SPRAY_SENSE, false)
+    W.broadcasts = {}
+    local resolve = NetworkUtil.getObject
+    duringCapabilityCheck = function()
+        NetworkUtil.getObject = function(netId)
+            if netId == 1402 then return bare end
+            return resolve(netId)
+        end
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("a network slot rebind during the equipment check cannot mutate the original vehicle",
+        remoteState:isSensorEnabled(142, MODE.SPRAY_SENSE), false)
+    T.eq("the rebound slot is not echoed", #W.broadcasts, 0)
+    NetworkUtil.getObject = resolve
+    duringCapabilityCheck = nil
+    local realCanSwitch = SFSenseConfig.canSwitch
+    SFSenseConfig.canSwitch = function() error("provider unavailable") end
+    T.ok("a failed equipment lookup is refused at the event boundary", pcall(deliver,
+        SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1))
+    T.eq("a failed equipment lookup changes no flag", remoteState:isSensorEnabled(142, MODE.SPRAY_SENSE), false)
+
+    SFSenseConfig.canSwitch = realCanSwitch
+    local flagWrites, appliedNotices = 0, 0
+    local write, notify = remoteState.setSensor, g_SoilFertilityManager.onSensorStateApplied
+    remoteState.setSensor = function(self, ...)
+        flagWrites = flagWrites + 1
+        return write(self, ...)
+    end
+    g_SoilFertilityManager.onSensorStateApplied = function(self, ...)
+        appliedNotices = appliedNotices + 1
+        return notify(self, ...)
+    end
+    local function expectNoCommit(label)
+        T.eq(label .. ": zero flag writes", flagWrites, 0)
+        T.eq(label .. ": zero notifications", appliedNotices, 0)
+        T.eq(label .. ": zero echoes", #W.broadcasts, 0)
+        write(remoteState, 142, MODE.SPRAY_SENSE, false)
+        flagWrites, appliedNotices, W.broadcasts = 0, 0, {}
+    end
+    local driving = driver.stateMachine.currentState
+    driver.getCurrentVehicle = function() return driving.currentVehicle end
+    local afterEquipment = false
+    duringCapabilityCheck = function() afterEquipment = true end
+    NetworkUtil.getObject = function(netId)
+        if afterEquipment then driving.currentVehicle = bare end
+        return resolve(netId)
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("final network lookup returning old rig after driver left")
+    NetworkUtil.getObject = resolve
+    afterEquipment, driving.currentVehicle = false, fitted
+    driver.getCurrentVehicle = function()
+        if afterEquipment then fitted.configurations.sfSpraySense = 1 end
+        return driving.currentVehicle
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("post-equipment cab read after bought option removed")
+
+    fitted.configurations.sfSpraySense = 2
+    afterEquipment = false
+    driver.getCurrentVehicle = function() return driving.currentVehicle end
+    NetworkUtil.getObject = function(netId)
+        local object = resolve(netId)
+        if afterEquipment then g_server.objects[netId] = bare end
+        return object
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("network lookup returning the former object while changing registration")
+    g_server.objects[1402], NetworkUtil.getObject = fitted, resolve
+    duringCapabilityCheck = nil
+
+    local originalUserId, otherUserId = 1410, 1411
+    driver.userId = originalUserId
+    local seats = { {}, { userId = otherUserId } }
+    fitted.spec_enterablePassenger = { passengerSeats = seats }
+    local passengerReadsAfterLookup, lastLookup = 0, false
+    fitted.getPassengerSeatIndexByPlayer = function(_, userId)
+        if lastLookup then passengerReadsAfterLookup = passengerReadsAfterLookup + 1 end
+        for index, seat in ipairs(seats) do
+            if seat.userId == userId then return index end
+        end
+    end
+
+    seats[1].userId = originalUserId
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("requester already in a passenger seat")
+    seats[1].userId = nil
+
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("stable driver in a cab with another passenger can toggle", flagWrites, 1)
+    T.eq("stable driver request publishes one notification", appliedNotices, 1)
+    T.eq("stable driver request publishes one echo", #W.broadcasts, 1)
+    write(remoteState, 142, MODE.SPRAY_SENSE, false)
+    flagWrites, appliedNotices, W.broadcasts = 0, 0, {}
+
+    afterEquipment = false
+    duringCapabilityCheck = function() afterEquipment = true end
+    NetworkUtil.getObject = function(netId)
+        if afterEquipment then
+            seats[1].userId = originalUserId
+            lastLookup = true
+        end
+        return resolve(netId)
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("last network lookup adds a passenger seat for the old driver")
+    T.eq("the final passenger check does not call the passenger getter", passengerReadsAfterLookup, 0)
+
+    seats[1].userId, afterEquipment, lastLookup = nil, false, false
+    NetworkUtil.getObject = function(netId)
+        if afterEquipment then driver.userId = 1412 end
+        return resolve(netId)
+    end
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    expectNoCommit("last network lookup changes the requester's user ID")
+    driver.userId, NetworkUtil.getObject = originalUserId, resolve
+
+    local passengerSpec, seatGetter = fitted.spec_enterablePassenger, fitted.getPassengerSeatIndexByPlayer
+    for _, case in ipairs({
+        { "entire passenger spec removed", function() fitted.spec_enterablePassenger = nil end },
+        { "passenger spec and capability both removed", function()
+            fitted.spec_enterablePassenger, fitted.getPassengerSeatIndexByPlayer = nil, nil
+        end },
+        { "seat capability removed", function() fitted.getPassengerSeatIndexByPlayer = nil end },
+        { "passenger spec replaced around the same seats", function()
+            fitted.spec_enterablePassenger = { passengerSeats = seats }
+        end },
+        { "seat list removed", function() passengerSpec.passengerSeats = nil end },
+        { "seat list has a malformed row", function() passengerSpec.passengerSeats = { false } end },
+        { "seat list replaced", function() passengerSpec.passengerSeats = { {} } end },
+    }) do
+        afterEquipment = false
+        NetworkUtil.getObject = function(netId)
+            if afterEquipment then case[2]() end
+            return resolve(netId)
+        end
+        deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+        expectNoCommit("last network lookup: " .. case[1])
+        fitted.spec_enterablePassenger, fitted.getPassengerSeatIndexByPlayer = passengerSpec, seatGetter
+        passengerSpec.passengerSeats = seats
+    end
+
+    NetworkUtil.getObject, duringCapabilityCheck = resolve, nil
+    fitted.getPassengerSeatIndexByPlayer = function(cab, userId)
+        local liveSeats = cab.spec_enterablePassenger.passengerSeats
+        for index = 1, #liveSeats do
+            if liveSeats[index].userId == userId then return index end
+        end
+    end
+    for _, case in ipairs({
+        { "passenger capability missing its initial spec", nil },
+        { "initial spec missing a seat list", {} },
+        { "initial seat list has a malformed row", { passengerSeats = { false } } },
+    }) do
+        fitted.spec_enterablePassenger = case[2]
+        T.ok(case[1] .. ": event read returns without throwing", pcall(deliver,
+            SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1))
+        expectNoCommit(case[1])
+    end
+
+    fitted.getPassengerSeatIndexByPlayer, fitted.spec_enterablePassenger = nil, nil
+    deliver(SoilSensorToggleEvent.new(1402, MODE.SPRAY_SENSE, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("stable driver in a passengerless cab writes once", flagWrites, 1)
+    T.eq("stable driver in a passengerless cab notifies once", appliedNotices, 1)
+    T.eq("stable driver in a passengerless cab echoes once", #W.broadcasts, 1)
+
+    local direct = world("dedi", { fitted })
+    sitIn(fitted)
+    SFSenseConfig.canSwitch = realCanSwitch
+    T.eq("eligible local purchased stand-down uses the same rules",
+        SoilNetworkEvents_SendSensorToggle(fitted, MODE.SPRAY_SENSE, true), true)
+    T.eq("the accepted local purchased flag is stored", direct:isSensorEnabled(142, MODE.SPRAY_SENSE), true)
+    ConfigurationUtil, g_vehicleConfigurationManager, VehicleConfigurationItem = priorUtil, priorOwner, priorItem
+    WorkAreaType, g_fillTypeManager = priorAreas, priorProducts
 end)
 
 -- ══════════════════════════════════════════════════════════
@@ -367,6 +655,412 @@ group("F", function()
         if string.find(w, "INCOMPLETE", 1, true) then saidIncomplete = true end
     end
     T.ok("F9 NAMED: and says INCOMPLETE rather than reporting a completed sync", saidIncomplete)
+
+    deliver(SoilSensorToggleEvent.new(701, MODE.DISEASE, true), SoilSensorToggleEvent, AT_CLIENT_FROM_SERVER)
+    local delayed = vehicle(71, 701)
+    NetworkUtil.getObject = function(netId) if netId == 701 then return delayed end end
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    sitIn(delayed)
+    T.eq("F10 expired state is unavailable after object resolves", SoilNetworkEvents_IsCabSensorStateReady(delayed), false)
+    T.eq("F11 object-ready use requests a refresh once", #W.sent, 1)
+    T.eq("F12 repeated reads do not flood refreshes", SoilNetworkEvents_IsCabSensorStateReady(delayed), false)
+    T.eq("F13 repeated reads send no additional refresh", #W.sent, 1)
+    T.eq("F13b partial echo does not open cab controls",
+        g_SoilFertilityManager:getSmartSensorCabState(MODE.PEST), nil)
+    T.eq("F13c partial late echo is preserved without claiming complete state", sm4:isDiseaseEnabled(71), true)
+    local refresh = W.sent[1]
+    local replies = {}
+    local hostState = SoilSensorManager.new()
+    g_SoilFertilityManager.sensorManager = hostState
+    g_server = {}
+    local sameFarmPlayer = g_currentMission.connectionsToPlayer[AT_HOST_FROM_FARM1]
+    sameFarmPlayer.getCurrentVehicle = function() return nil end
+    AT_HOST_FROM_FARM1.sendEvent = function(_, event) replies[#replies + 1] = event end
+    deliver(refresh, SoilSensorVehicleSyncRequest, AT_HOST_FROM_FARM1)
+    T.eq("F14 refresh from outside the cab gives no reply", #replies, 0)
+    sameFarmPlayer.stateMachine.currentState.currentVehicle = delayed
+    sameFarmPlayer.getCurrentVehicle = function() return delayed end
+    hostState:setSensor(71, MODE.PEST, true)
+    hostState:setSensor(71, MODE.DISEASE, true)
+    hostState:setSensor(71, MODE.MANURE_SENSE, true)
+    deliver(refresh, SoilSensorVehicleSyncRequest, AT_HOST_FROM_FARM1)
+    T.eq("F15 actual current cab gets one single-implement snapshot", #replies, 1)
+    g_server = nil
+    g_SoilFertilityManager.sensorManager = sm4
+    deliver(replies[1], SoilSensorSyncEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("F16 authoritative reply restores readiness", SoilNetworkEvents_IsCabSensorStateReady(delayed), true)
+    T.eq("F17 refresh restores original PEST ON", sm4:isPestEnabled(71), true)
+    T.eq("F18 previously deferred switch reads the current server value", sm4:isDiseaseEnabled(71), true)
+    T.eq("F19 late join refresh carries the purchased mode too", sm4:isSensorEnabled(71, MODE.MANURE_SENSE), true)
+end)
+
+-- Authoritative messages must keep their receiving link through object lookup.
+group("sensor receive scope", function()
+    local rig = vehicle(151, 1501)
+    local replacement = conn(true, 12)
+    local function changeLinkDuringLookup(found)
+        local client = g_client
+        NetworkUtil.getObject = function()
+            client.serverConnection = replacement
+            return found
+        end
+    end
+    local function snapshot(pest, disease, connection)
+        return deliver(SoilSensorSyncEvent.new({ { netId = 1501, pest = pest, disease = disease } }),
+            SoilSensorSyncEvent, connection)
+    end
+    local function toggle(connection)
+        return deliver(SoilSensorToggleEvent.new(1501, MODE.PEST, true),
+            SoilSensorToggleEvent, connection)
+    end
+
+    local snapshotState = world("client", { rig })
+    local stableLookup = NetworkUtil.getObject
+    changeLinkDuringLookup(rig)
+    snapshot(true, false, AT_CLIENT_FROM_SERVER)
+    T.eq("lookup changing the authenticated link cannot publish a complete old mask",
+        snapshotState:isPestEnabled(151), false)
+    T.eq("a superseded complete mask is not queued on the replacement link",
+        SoilNetworkEvents_PendingSensorSyncCount(), 0)
+    NetworkUtil.getObject = stableLookup
+    snapshot(false, true, replacement)
+    T.eq("the replacement link can still supply its own full mask", snapshotState:isDiseaseEnabled(151), true)
+
+    local directState = world("client", { rig })
+    sitIn(rig)
+    changeLinkDuringLookup(rig)
+    toggle(AT_CLIENT_FROM_SERVER)
+    T.eq("resolved delta cannot outlive the link that sent it", directState:isPestEnabled(151), false)
+    T.eq("refused old delta produces no cab feedback", W.warnings, 0)
+
+    local pendingState = world("client", { rig })
+    stableLookup = NetworkUtil.getObject
+    changeLinkDuringLookup(nil)
+    toggle(AT_CLIENT_FROM_SERVER)
+    T.eq("unresolved delta cannot be relabeled as coming from the new server",
+        SoilNetworkEvents_PendingSensorSyncCount(), 0)
+    NetworkUtil.getObject = stableLookup
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("a rejected delta cannot turn on a later resolved rig", pendingState:isPestEnabled(151), false)
+
+    local retryState = world("client", { rig })
+    stableLookup = NetworkUtil.getObject
+    NetworkUtil.getObject = function() return nil end
+    snapshot(true, false, AT_CLIENT_FROM_SERVER)
+    T.eq("a valid unresolved mask still queues in its owning session",
+        SoilNetworkEvents_PendingSensorSyncCount(), 1)
+    changeLinkDuringLookup(rig)
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("retry cannot apply a mask if vehicle resolution changes the link", retryState:isPestEnabled(151), false)
+    T.eq("retry retires the obsolete queued mask", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+    NetworkUtil.getObject = stableLookup
+    snapshot(false, true, replacement)
+    T.eq("retry retirement leaves the replacement link usable", retryState:isDiseaseEnabled(151), true)
+
+    local interleavedState = world("client", { rig })
+    stableLookup = NetworkUtil.getObject
+    NetworkUtil.getObject = function() return nil end
+    snapshot(true, false, AT_CLIENT_FROM_SERVER)
+    NetworkUtil.getObject = function()
+        g_client.serverConnection = replacement
+        NetworkUtil.getObject = function() return nil end
+        deliver(SoilSensorToggleEvent.new(1501, MODE.DISEASE, true), SoilSensorToggleEvent, replacement)
+        return rig
+    end
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("interrupted retry cannot consume the new link's pending delta",
+        SoilNetworkEvents_PendingSensorSyncCount(), 1)
+    T.eq("interrupted retry did not publish the initial mask", interleavedState:isPestEnabled(151), false)
+    NetworkUtil.getObject = stableLookup
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("the new link's pending delta applies after its vehicle resolves",
+        interleavedState:isDiseaseEnabled(151), true)
+
+    local previousManagerState = world("client", { rig })
+    stableLookup = NetworkUtil.getObject
+    local newManager = setmetatable({ sensorManager = SoilSensorManager.new() }, { __index = SoilFertilityManager })
+    NetworkUtil.getObject = function(netId)
+        g_SoilFertilityManager = newManager
+        return stableLookup(netId)
+    end
+    snapshot(true, false, AT_CLIENT_FROM_SERVER)
+    T.eq("a full mask cannot write into a manager displaced by object resolution",
+        previousManagerState:isPestEnabled(151), false)
+    T.eq("the old full mask is not installed into its replacement manager",
+        newManager.sensorManager:isPestEnabled(151), false)
+    NetworkUtil.getObject = stableLookup
+    snapshot(false, true, AT_CLIENT_FROM_SERVER)
+    T.eq("a subsequent full mask reaches the current manager", newManager.sensorManager:isDiseaseEnabled(151), true)
+end)
+
+-- Nested receipt order is known here: the newer message completes inside the
+-- older message's object lookup, before the older lookup returns.
+group("sensor pending slot ownership", function()
+    local rig = vehicle(152, 1502)
+    local otherLink = conn(true, 13)
+    local function snapshot(pest, disease, connection)
+        deliver(SoilSensorSyncEvent.new({ { netId = rig._netId, pest = pest, disease = disease } }),
+            SoilSensorSyncEvent, connection)
+    end
+    local function retry()
+        SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    end
+    local function seedExpiredAndQueued()
+        NetworkUtil.getObject = function() return nil end
+        snapshot(true, false, AT_CLIENT_FROM_SERVER)
+        for _ = 1, SoilSensorSyncEvent.RETRY_LIMIT do retry() end
+        snapshot(true, false, AT_CLIENT_FROM_SERVER)
+        local expired = fixtureUpvalue(SoilNetworkEvents_IsCabSensorStateReady, "sfExpiredSensorSync")
+        T.ok("the fixture has a refresh obligation before the interrupted retry", expired[rig._netId] ~= nil)
+        return expired, expired[rig._netId]
+    end
+
+    for _, case in ipairs({
+        { name = "same link, successor already applied", connection = AT_CLIENT_FROM_SERVER, pending = false },
+        { name = "same link, successor still pending", connection = AT_CLIENT_FROM_SERVER, pending = true },
+        { name = "different link, successor still pending", connection = otherLink, pending = true },
+    }) do
+        local sm = world("client", { rig })
+        local resolve = NetworkUtil.getObject
+        local expired, originalExpiry = seedExpiredAndQueued()
+        NetworkUtil.getObject = function(netId)
+            g_client.serverConnection = case.connection
+            NetworkUtil.getObject = case.pending and function() return nil end or resolve
+            snapshot(false, true, case.connection)
+            return resolve(netId)
+        end
+        retry()
+        T.eq(case.name .. ": the displaced mask never publishes PEST", sm:isPestEnabled(rig.id), false)
+        T.eq(case.name .. ": DISEASE reflects only completed work", sm:isDiseaseEnabled(rig.id), not case.pending)
+        T.eq(case.name .. ": only unresolved successor state remains queued",
+            SoilNetworkEvents_PendingSensorSyncCount(), case.pending and 1 or 0)
+        T.eq(case.name .. ": only the committed successor clears the refresh obligation",
+            expired[rig._netId], case.pending and originalExpiry or nil)
+
+        NetworkUtil.getObject = resolve
+        if case.pending then retry() end
+        T.eq(case.name .. ": the newest mask survives resolution",
+            tostring(sm:isPestEnabled(rig.id)) .. "/" .. tostring(sm:isDiseaseEnabled(rig.id)), "false/true")
+        T.eq(case.name .. ": the successor completes synchronization", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+        T.eq(case.name .. ": the cab is ready after the complete mask", SoilNetworkEvents_IsCabSensorStateReady(rig), true)
+    end
+
+    local deltas = world("client", { rig })
+    local resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function() return nil end
+    snapshot(true, true, AT_CLIENT_FROM_SERVER)
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = function() return nil end
+        deliver(SoilSensorToggleEvent.new(rig._netId, MODE.PEST, false),
+            SoilSensorToggleEvent, AT_CLIENT_FROM_SERVER)
+        return resolve(netId)
+    end
+    retry()
+    T.eq("a newer unresolved delta updates the same pending mask in place",
+        tostring(deltas:isPestEnabled(rig.id)) .. "/" .. tostring(deltas:isDiseaseEnabled(rig.id)), "false/true")
+    T.eq("the merged mask is consumed after the original lookup", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local immediateState = world("client", { rig })
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        snapshot(false, true, AT_CLIENT_FROM_SERVER)
+        return resolve(netId)
+    end
+    snapshot(true, false, AT_CLIENT_FROM_SERVER)
+    T.eq("a full mask with no prior pending entry cannot overwrite a nested newer mask",
+        tostring(immediateState:isPestEnabled(rig.id)) .. "/" .. tostring(immediateState:isDiseaseEnabled(rig.id)), "false/true")
+    T.eq("both resolved lookups leave no queued state", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+end)
+
+group("sensor receipt order before lookup", function()
+    local a, b, c = vehicle(155, 1505), vehicle(156, 1506), vehicle(157, 1507)
+    local function row(rig, pest, disease)
+        return { netId = rig._netId, pest = pest, disease = disease }
+    end
+    local function snapshot(entries)
+        deliver(SoilSensorSyncEvent.new(entries), SoilSensorSyncEvent, AT_CLIENT_FROM_SERVER)
+    end
+    local function delta(rig, mode, value)
+        deliver(SoilSensorToggleEvent.new(rig._netId, mode, value), SoilSensorToggleEvent, AT_CLIENT_FROM_SERVER)
+    end
+    local function flags(sm, rig)
+        return tostring(sm:isPestEnabled(rig.id)) .. "/" .. tostring(sm:isDiseaseEnabled(rig.id))
+    end
+    local function appliedNotices(rig, afterNotice)
+        local notices = {}
+        local manager = g_SoilFertilityManager
+        local original = manager.onSensorStateApplied
+        manager.onSensorStateApplied = function(self, vehicle, mode, value)
+            T.eq("applied notice belongs to the receiving rig", vehicle, rig)
+            notices[#notices + 1] = SoilSensorManager.MODE_FIELD[mode] .. "/" .. tostring(value)
+            original(self, vehicle, mode, value)
+            if afterNotice ~= nil then afterNotice(mode) end
+        end
+        return notices
+    end
+
+    local batch = world("client", { a, b, c })
+    local resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        snapshot({ row(b, false, true) })
+        return resolve(netId)
+    end
+    snapshot({ row(a, true, false), row(b, true, false), row(c, true, true) })
+    T.eq("older batch's first unaffected rig applies", flags(batch, a), "true/false")
+    T.eq("older unvisited row cannot reclaim a rig served by a newer mask", flags(batch, b), "false/true")
+    T.eq("older batch's later unaffected rig still applies", flags(batch, c), "true/true")
+    T.eq("applied masks leave no pending rows", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local batchThenDelta = world("client", { a, b, c })
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        delta(b, MODE.DISEASE, true)
+        return resolve(netId)
+    end
+    snapshot({ row(a, true, false), row(b, true, false), row(c, true, true) })
+    T.eq("partial delta on an unvisited rig preserves the independent full-mask bit",
+        flags(batchThenDelta, b), "true/true")
+    T.eq("the partial delta on B leaves later rig C's receipt available", flags(batchThenDelta, c), "true/true")
+    T.eq("resolved nested partial plus full mask consumes the rig's slot", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local deltaThenMask = world("client", { b })
+    sitIn(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        snapshot({ row(b, false, true) })
+        return resolve(netId)
+    end
+    delta(b, MODE.PEST, true)
+    T.eq("older immediate delta cannot undo a newer whole mask", flags(deltaThenMask, b), "false/true")
+    T.eq("the obsolete immediate delta gives no cab feedback", W.warnings, 0)
+    T.eq("the newer completed mask consumes the pending row", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local pendingMask = world("client", { b })
+    sitIn(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = function() return nil end
+        snapshot({ row(b, false, true) })
+        return resolve(netId)
+    end
+    delta(b, MODE.PEST, true)
+    T.eq("an old delta cannot publish while its newer full mask is still unresolved",
+        flags(pendingMask, b), "false/false")
+    T.eq("the newer unresolved mask keeps its slot", SoilNetworkEvents_PendingSensorSyncCount(), 1)
+    T.eq("waiting for the newer full mask produces no old delta feedback", W.warnings, 0)
+    NetworkUtil.getObject = resolve
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("retry applies the newer full mask after its rig resolves", flags(pendingMask, b), "false/true")
+
+    local twoDeltas = world("client", { b })
+    sitIn(b)
+    local notices = appliedNotices(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function() return nil end
+    snapshot({ row(b, false, false) })
+    for _ = 1, SoilSensorSyncEvent.RETRY_LIMIT do
+        SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    end
+    local expired = fixtureUpvalue(SoilNetworkEvents_IsCabSensorStateReady, "sfExpiredSensorSync")
+    local obligation = expired[b._netId]
+    T.ok("partial update fixture has a complete-mask refresh obligation", obligation ~= nil)
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        delta(b, MODE.DISEASE, true)
+        return resolve(netId)
+    end
+    delta(b, MODE.PEST, true)
+    T.eq("two ordered partial deltas retain their independent fields", flags(twoDeltas, b), "true/true")
+    table.sort(notices)
+    T.eq("both winning immediate modes receive exactly one applied notice",
+        table.concat(notices, ","), "disease/true,pest/true")
+    T.eq("partial deltas leave the complete-mask refresh obligation intact", expired[b._netId], obligation)
+    T.eq("resolved partial deltas leave no pending row", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+    local noticeCount = #notices
+    snapshot({ row(b, false, true) })
+    T.eq("current complete mask replaces partial fields and satisfies refresh", flags(twoDeltas, b), "false/true")
+    T.eq("valid current whole mask clears the obligation", expired[b._netId], nil)
+    T.eq("complete snapshot adds no applied notices", #notices, noticeCount)
+
+    local superseded = world("client", { b })
+    sitIn(b)
+    notices = appliedNotices(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = resolve
+        delta(b, MODE.PEST, false)
+        return resolve(netId)
+    end
+    delta(b, MODE.PEST, true)
+    T.eq("latest immediate same-mode delta wins", flags(superseded, b), "false/false")
+    T.eq("only the winning same-mode value receives an applied notice", table.concat(notices, ","), "pest/false")
+    T.eq("same-mode publication consumes its row", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local unresolved = world("client", { b })
+    sitIn(b)
+    notices = appliedNotices(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function() return nil end
+    delta(b, MODE.PEST, true)
+    T.eq("unresolved delta has no immediate applied notice", #notices, 0)
+    T.eq("unresolved delta remains pending", SoilNetworkEvents_PendingSensorSyncCount(), 1)
+    NetworkUtil.getObject = resolve
+    delta(b, MODE.DISEASE, true)
+    T.eq("later immediate delta also publishes the previously waiting value", flags(unresolved, b), "true/true")
+    T.eq("previously waiting mode stays silent when published", table.concat(notices, ","), "disease/true")
+    T.eq("publication consumes the merged pending row", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    local sameMode = world("client", { b })
+    sitIn(b)
+    resolve = NetworkUtil.getObject
+    NetworkUtil.getObject = function(netId)
+        NetworkUtil.getObject = function() return nil end
+        delta(b, MODE.PEST, false)
+        return resolve(netId)
+    end
+    delta(b, MODE.PEST, true)
+    T.eq("older lookup finishing after an unresolved newer delta applies the latest value", flags(sameMode, b), "false/false")
+    T.eq("the superseded mode delta gives no cab feedback", W.warnings, 0)
+    T.eq("the resolved rig has no remaining partial entry", SoilNetworkEvents_PendingSensorSyncCount(), 0)
+
+    for _, case in ipairs({
+        { "newer same-mode delta", function()
+            delta(b, MODE.DISEASE, false)
+        end, "pest/true,disease/false", "true/false", 0 },
+        { "newer full mask", function()
+            snapshot({ row(b, true, false) })
+        end, "pest/true", "true/false", 0 },
+        { "newer unresolved same-mode delta", function()
+            NetworkUtil.getObject = function() return nil end
+            delta(b, MODE.DISEASE, false)
+        end, "pest/true", "true/true", 1 },
+        { "newer independent mode", function()
+            delta(b, MODE.NUTRIENT, true)
+        end, "pest/true,nutrient/true,disease/true", "true/true", 0 },
+        { "new receiving connection", function()
+            g_client.serverConnection = {}
+        end, "pest/true", "true/true", 0 },
+    }) do
+        local dispatch = world("client", { b })
+        sitIn(b)
+        notices = appliedNotices(b, function(mode)
+            if mode == MODE.PEST then case[2]() end
+        end)
+        resolve = NetworkUtil.getObject
+        NetworkUtil.getObject = function(netId)
+            NetworkUtil.getObject = resolve
+            delta(b, MODE.DISEASE, true)
+            return resolve(netId)
+        end
+        delta(b, MODE.PEST, true)
+        T.eq(case[1] .. " during feedback leaves only current notices", table.concat(notices, ","), case[3])
+        T.eq(case[1] .. " during feedback preserves current flags", flags(dispatch, b), case[4])
+        T.eq(case[1] .. " during feedback preserves queue ownership", SoilNetworkEvents_PendingSensorSyncCount(), case[5])
+    end
 end)
 
 -- ══════════════════════════════════════════════════════════
@@ -429,6 +1123,19 @@ group("I", function()
     T.eq("I8 NAMED: two separately toggled modes both survive an all-off snapshot",
         tostring(sm3:isSensorEnabled(93, MODE.PEST)) .. "/"
         .. tostring(sm3:isSensorEnabled(93, MODE.NUTRIENT)), "true/true")
+
+    local v4 = vehicle(94, 904)
+    local sm4 = world("client", {})
+    deliver(SoilSensorSyncEvent.new({
+        { netId = 904, pest = true, disease = true, slurrySense = true, manureSense = true },
+    }), SoilSensorSyncEvent, AT_CLIENT_FROM_SERVER)
+    NetworkUtil.getObject = function(n) if n == 904 then return v4 end end
+    deliver(SoilSensorToggleEvent.new(904, MODE.PEST, false), SoilSensorToggleEvent, AT_CLIENT_FROM_SERVER)
+    SoilNetworkEvents_UpdatePendingSensorSync(SoilSensorSyncEvent.RETRY_MS)
+    T.eq("I9 object resolved before echo and old snapshot cannot restore ON", sm4:isPestEnabled(94), false)
+    T.eq("I10 reconciled snapshot still supplies disease", sm4:isDiseaseEnabled(94), true)
+    T.eq("I11 slurry stand-down survives the snapshot wire", sm4:isSensorEnabled(94, MODE.SLURRY_SENSE), true)
+    T.eq("I12 manure stand-down survives the snapshot wire", sm4:isSensorEnabled(94, MODE.MANURE_SENSE), true)
 end)
 
 -- ══════════════════════════════════════════════════════════
