@@ -560,6 +560,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-10: the waterlogging kill stays above Seasonal Crop Stress's field capacity (decision 6 on Seasonal Crop Stress #273)
+
+- [x] Seasonal Crop Stress water part A (Seasonal Crop Stress #292) publishes moisture as 0 = wilting point, 0.8 = field capacity, 1 = saturation. The establishment kill (`EstablishmentFailure.lua`) tripped at 0.85 minus up to 0.20 for compaction, times 0.85 for direct drilling, floor 0.5: 0.7225 for stubble and 0.5525 for a compacted stubble seedbed, below field capacity. With part A a seedbed at field capacity lost its crop.
+- [x] When Seasonal Crop Stress publishes `getFieldWater`, the trip point is field capacity plus a quarter of the way to saturation (0.85 at field capacity 0.8, today's number), shrunk by compaction and by the seedbed weight in the old proportions on that margin only: 0.8325 to 0.85 at field capacity 0.8, always above field capacity. The severity dial scales only the water above field capacity. A `getFieldWater` that raises or answers nothing reads as Seasonal Crop Stress's own 0.8. A Seasonal Crop Stress without `getFieldWater` (the released one) keeps every old number.
+- [x] Bar: `establishment_scs_scale_entry_test.lua` (121 assertions through `dailyKillCheck`, field and per-cell paths); development fails 77 of its rows. Twenty-five hand mutants in `mutate_sf_establishment_scs_scale.py`, all killed.
+- [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
+- Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 ## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
 
 - [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
@@ -731,6 +738,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
 - [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
 
+## 2026-12-11: without StateLedger the walked mask, the compost batches and the Water Record are saved in their own files (no issue)
+
+- [x] The career save now calls `SoilScoutingBridge.saveFallback` (it had no caller, so the mask was never written), `CompostManager:saveFallback` (`FS25_SoilFertilizer_Compost.xml`, a constant that nothing used) and `SoilMaterialDownBridge.saveWaterFallback` (`sfMaterialWaterBook.xml`). Each is read back at load (`CompostManager:loadFallback`, `SoilMaterialDownBridge.loadWaterFallback`; the mask already had its loader). All three do nothing while StateLedger carries the block, and on a client.
+- [x] Compost and the Water Record are written with `MaterialDownCodec` (new `saveFile` and `loadFile`, number-handle XML calls only), the same codec MaterialDown's own file uses.
+- [x] Bar `SF-d8-own_file_sidecars_test.lua` (52 assertions; development fails 45) and `mutate_d8_own_file_sidecars.py` (22 mutants, all killed).
+- [~] Not proved: the game itself (the real engine writing and reading the three files), and multiplayer. Stacked on the scouting handle fix (a4097706): the mask file only works with that fix.
+
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
 - [x] Soybean and pea fix their own nitrogen, so soil N no longer cuts their yield. Before, Soil averaged the N, P and K shortfalls for every crop: a soybean field on its own N target (N 30, P 50, K 55) lost 26.7 %. Now the N shortfall counts as 0 for soybean, pea and a map crop named peas, and the average stays over three nutrients, so low P and K cost these crops what they cost any other crop of the same tier. Green beans, field beans and the forage legumes keep the normal N rule.
@@ -747,3 +761,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 
 - [x] The probe on the cultivator, plough, drill and mulcher read the tool's position and the crop on every tick, a parked or raised tool included. It now asks the engine's own `getIsWorkAreaActive` first and returns when no work area is active. In the performance audit of 2026-12-12 the probe was 6 to 9 microseconds per frame with two parked tools and about half of the mod's garbage per frame.
 - [~] Not covered: multiplayer, other maps. The mulcher's end hook needs no change: `spec.isWorking` is false on a tick with no active work area.
+## 2026-12-12: the rain leach runs about once a second (perf)
+- [x] While it rained, the leach ran one full pass over every owned field on every frame. In the performance audit of 2026-12-12 that cost 0.57 ms and 74 KB of garbage per frame with 109 fields. The leach is linear in leach time, so the frames are now summed and applied once per second of real time (`RAIN_LEACH_INTERVAL_MS`), once per game hour of passed time (sleep), and when the rain ends. The rain scale is averaged weighted by leach time, so the total equals the per-frame total.
+- [x] A window is applied under one day rule (real rain or the short-month fill) and is closed at a day change, so the rule and the daily pass see the right time. Switching `rainEffects` off drops the open window.
+- [~] Not covered: multiplayer, other maps. The total equals the per-frame total exactly without SeasonalCropStress. With it, the pass reads the moisture and the frozen-ground and event state when it runs (up to one second later, up to one game hour in sleep), and the stronger of rain and irrigation is taken on the window's mean rain scale. A save inside a window loses under one second of leach.
