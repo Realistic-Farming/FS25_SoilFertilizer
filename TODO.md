@@ -572,6 +572,12 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The waterlogging kill stays above field capacity (2026-12-10)
+- [x] `EstablishmentFailure:_scsFieldCapacity`, `:_mmThreshold`, `:_waterlogged`; `effectiveThreshold(field, compaction, fc)`; both call sites in `_checkEstablishingField` (field path and per-cell path) read the scale once per check.
+- [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
+
 ## AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225) (2026-12-10)
 
 - [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
@@ -724,6 +730,11 @@
 - [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
 - [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
 
+## Sidecars without StateLedger (2026-12-11)
+- [x] Mask, compost batches and Water Record have an own file (bar 52 assertions, 22 of 22 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
+- [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
@@ -736,3 +747,35 @@
 - [~] Owed: a multiplayer client read of the flag.
 - [ ] Known limits: one read point per field (the screens change back when the centre is cut); in growth mode off a sown crop never leaves state 1, so it is never exempt; the N map layer colours do not change; a merged PDA block's PRODUCTS plan is the lead field's; after a load of an old save, the captured yield layer keeps its old cells until the next capture (the cutter does not read them for a reopened receipt).
 - [ ] Known gaps, not part of this change: N removal at a soybean or pea harvest is unchanged; pea has no row in `CROP_EXTRACTION`. AUTO, the player tools and FarmTablet come in their own pull requests; until they merge, AUTO and the legacy rate still size a dose on N.
+
+## Rate keys only with a fertilizer applicator (2026-12-13)
+- [x] `SoilFertilityManager.lua`: `SoilFertilityManager.hasPlayerApplicator()` (the driven vehicle, then its attacher-joint tree, as `SoilHUD:getCurrentSprayer`); `SF_RATE_UP`, `SF_RATE_DOWN`, `SF_TOGGLE_AUTO` and `SF_VARIABLE_RATE` in `SF_VEHICLE_SPECS` take presence tests: `SoilFertilityManager.rateKeysPresent` (calls it) for the first three, `SoilFertilityManager.variableRateKeyPresent` (calls the new `hasSensorVehicle`, the lookup of `onVariableRateInput`) for variable rate. A class field, not a file local, because the offline bench chunk is at Lua's 200-local limit.
+- [x] `RSF-F201-soil_input_context_test.lua` seats its player in a sprayer, so its full cab set count holds.
+- [x] `SoilFertilityManager:_updateRateKeyPresence` (called from `update`): twice a second it compares the two answers with the ones the last rebuild registered (kept by the presence tests) and, on a difference, calls `requestActionEventUpdate` on the root vehicle once for each wanted set. Not for a passenger (`getIsEnteredForInput`), and a set whose action is missing from the modDesc is left out of the comparison. The engine rebuilds the VEHICLE context on entry, detach, a selection change and the attach of a lowerable implement (its lower action), but not on the attach of an implement that needs no lowering while the selection stays.
+- [x] One new bar (53 assertions) and 26 of 26 mutants killed.
+- [~] Owed: in game, attach and detach a spreader with the key help open; multiplayer client.
+- [~] Owed: an in-game attach of a spreader to a tractor whose selection does not change, with the key help open.
+## Active Map Layer option labels from the map's layer keys (2026-12-13)
+- [x] `SoilSettingsPanel.lua`: `mapLayerLabelKeys()` builds the `activeMapLayer` option list from `SoilMapOverlay.LAYER_KEYS[0..12]`; the middle label of a multi option is drawn with `labelW` as its fit width; the range comment says 0 to 12.
+- [x] One new bar (20 assertions) and 14 of 14 mutants killed.
+- [~] Owed: an in-game look at the panel with the Yield and Organic status layers.
+- [ ] Known gap, not part of this change: the keys `sf_layer_1` to `sf_layer_12` stay in the 27 language files with no reader.
+## Soil Monitor, rate panel and work trails follow the game HUD (2026-12-13)
+- [x] `SoilHUD:draw`: returns while `g_currentMission.hud:getIsVisible()` is false, outside edit mode (covers the monitor, the rate panel and the work trails).
+- [x] `SoilMapOverlay:onDrawMinimap` (the fallback centroid dots): returns while the HUD is hidden.
+- [x] `SoilMasterHUDBridge.drawCabTools` (MasterHUD hide-all): the rate strip it draws follows the game HUD too, outside edit mode.
+- [x] One new bar (18 assertions) and 17 of 17 mutants killed.
+- [~] Owed: an in-game check with the HUD hidden in a sprayer.
+## Version dialog names the Read the Dirt action (2026-12-13)
+- [x] `xml/gui/SoilVersionDialog.xml`: the Read the Dirt Explore line names the action, no chord.
+- [x] Two comments that gave Shift+G as the default are corrected (`SoilVersionDialog.lua`, `SoilFertilityManager.lua`).
+- [x] One new bar (8 assertions) and 13 of 13 mutants killed.
+- [ ] Known gap, not part of this change: the Explore column is English-only XML; `SoilLiveHint.ACTION_KEYS.SF_HANDFUL` still names G, which only matters for an old changelog line.
+## Crop-biomass probe skips idle tools (perf, 2026-12-12)
+
+- [x] `HookManager:_anyWorkAreaActive(veh)`; the probe returns after resetting its stash when it is false. A tool whose work areas cannot be asked is sampled as before.
+- [x] Bar `sf_perf_biomass_probe_idle_test.lua` (position and density reads counted); battery `mutate_sf_perf_biomass_probe_idle.py`.
+## Rain leach once a second (perf, 2026-12-12)
+- [x] `onEnvironmentUpdate` sums the leach time and the leach-time weighted rain scale per frame and calls `applyRainEffects` once per `SoilConstants.RAIN.RAIN_LEACH_INTERVAL_MS` (1000 real ms), once per `IRRIGATION_LEACH_MAX_GAME_MS` of game time, and when the rain ends (`_flushRainLeach`).
+- [x] Bar `sf_perf_rain_leach_batch_test.lua` (pass counts and totals against the per-frame calls); battery `mutate_sf_perf_rain_leach_batch.py`. `sf_leach_game_time_test.lua` closes the open window before it reads the total.
+- [~] Owed: multiplayer; other maps.
