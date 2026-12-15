@@ -38,6 +38,11 @@ for _, h in ipairs({ "onToggleHUDInput", "onCycleMapLayerInput", "onOpenSettings
     sfm[h] = function() hits[h] = (hits[h] or 0) + 1 end
 end
 g_SoilFertilityManager = sfm
+-- The rate keys register only while the player's vehicle is or tows a fertilizer applicator
+-- (SoilFertilityManager.rateKeysPresent). This bar counts the full cab set, so the player sits in a sprayer.
+-- The applicator rule itself has its own bar: SF-rate_keys_applicator_only_test.lua.
+local sprayerVehicle = { id = 1, spec_sprayer = {} }
+g_localPlayer = { isOwner = true, getIsInVehicle = function() return true end, getCurrentVehicle = function() return sprayerVehicle end }
 
 -- GROUP A: install + activate
 sfm:installContextInput(mission)
