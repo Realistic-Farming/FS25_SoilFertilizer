@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 // Explicit review stage. Later slices advance this with their source and load lines.
-export const P2_STAGE = "foundation";
+export const P2_STAGE = "store";
 export const STORE = "src/grid/SoilFineGrid.lua";
 export const RECEIPT = "src/grid/SoilApplicationReceipt.lua";
 export const STORE_BARS = [

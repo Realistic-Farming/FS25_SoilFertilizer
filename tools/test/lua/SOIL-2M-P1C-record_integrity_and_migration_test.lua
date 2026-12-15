@@ -36,7 +36,7 @@
 -- and join cost are NOT OBTAINABLE from this seat and no row here pretends to measure them;
 -- they are returned as NOT TESTED with the reason.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/grid/SoilFineGrid.lua
 
 local function FG() return (type(SoilFineGrid) == "table") and SoilFineGrid or nil end
 local function has(name)

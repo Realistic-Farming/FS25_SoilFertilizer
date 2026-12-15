@@ -46,7 +46,7 @@
 --   * an in-engine Lua heap number is NOT obtainable from this seat and is deferred to
 --     the brief's step 4 native acceptance. No row here pretends otherwise.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/grid/SoilFineGrid.lua
 
 -- Presence-safe reach into the module under construction, so a build without it FAILS
 -- these rows instead of aborting the bar and reporting "0 failed"

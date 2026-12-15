@@ -79,7 +79,7 @@
 -- string.pack, string.unpack, string.packsize or another Lua 5.3-only library member.
 --
 -- The load line is the P2-A one: the inventory and its registry are on the bench, the store is not.
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/maps/SoilValueMaps.lua, src/config/AuthorityDisposition.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/maps/SoilValueMaps.lua, src/config/AuthorityDisposition.lua, src/grid/SoilFineGrid.lua
 
 -- THE FS25 ENGINE RUNS LUA 5.1. It has no string.pack, string.unpack or string.packsize, and the
 -- fengari harness (Lua 5.3) does. A store that quietly leans on them is green here and dead in the
