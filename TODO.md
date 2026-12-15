@@ -724,6 +724,11 @@
 - [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
 - [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
 
+## Sidecars without StateLedger (2026-12-11)
+- [x] Mask, compost batches and Water Record have an own file (bar 52 assertions, 22 of 22 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
+- [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.

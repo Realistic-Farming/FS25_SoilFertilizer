@@ -738,6 +738,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
 - [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
 
+## 2026-12-11: without StateLedger the walked mask, the compost batches and the Water Record are saved in their own files (no issue)
+
+- [x] The career save now calls `SoilScoutingBridge.saveFallback` (it had no caller, so the mask was never written), `CompostManager:saveFallback` (`FS25_SoilFertilizer_Compost.xml`, a constant that nothing used) and `SoilMaterialDownBridge.saveWaterFallback` (`sfMaterialWaterBook.xml`). Each is read back at load (`CompostManager:loadFallback`, `SoilMaterialDownBridge.loadWaterFallback`; the mask already had its loader). All three do nothing while StateLedger carries the block, and on a client.
+- [x] Compost and the Water Record are written with `MaterialDownCodec` (new `saveFile` and `loadFile`, number-handle XML calls only), the same codec MaterialDown's own file uses.
+- [x] Bar `SF-d8-own_file_sidecars_test.lua` (52 assertions; development fails 45) and `mutate_d8_own_file_sidecars.py` (22 mutants, all killed).
+- [~] Not proved: the game itself (the real engine writing and reading the three files), and multiplayer. Stacked on the scouting handle fix (a4097706): the mask file only works with that fix.
+
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
 - [x] Soybean and pea fix their own nitrogen, so soil N no longer cuts their yield. Before, Soil averaged the N, P and K shortfalls for every crop: a soybean field on its own N target (N 30, P 50, K 55) lost 26.7 %. Now the N shortfall counts as 0 for soybean, pea and a map crop named peas, and the average stays over three nutrients, so low P and K cost these crops what they cost any other crop of the same tier. Green beans, field beans and the forage legumes keep the normal N rule.
