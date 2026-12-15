@@ -535,8 +535,15 @@ end
 --- legacy rather than trusting stale files.
 function SoilMaterialDownBridge.saveStore(materialDown, missionInfo)
     if materialDown == nil or g_server == nil then return end
-    if type(materialDown.isArmed) ~= "function" or not materialDown:isArmed() then return end
-    if materialDown.loadState == nil or materialDown.loadState == MaterialDown.LOAD.PENDING then return end
+    -- The Ledger can save a delivered generation before this family is armed.
+    -- Carry its matching marker too, so a cold load can still authenticate it.
+    local pending = materialDown.loadState == MaterialDown.LOAD.PENDING
+    if pending then
+        if materialDown:pendingSaveEnvelope() == nil then return end
+    elseif type(materialDown.isArmed) ~= "function" or not materialDown:isArmed() then
+        return
+    end
+    if materialDown.loadState == nil then return end
     missionInfo = missionInfo or (g_currentMission ~= nil and g_currentMission.missionInfo or nil)
     local careerXml = missionInfo ~= nil and missionInfo.xmlFile or nil
     local backend = SoilMaterialDownBridge.ledgerActive and MaterialDown.BACKEND.STATELEDGER or MaterialDown.BACKEND.OWN_FILE
