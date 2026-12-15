@@ -4,8 +4,9 @@ vehicle.rootVehicle = vehicle
 g_localPlayer = { getIsInVehicle=function() return true end, getCurrentVehicle=function() return vehicle end }
 g_currentMission = { getIsClient=function() return true end }
 local rates = SprayerRateManager.new()
-local field = { pH=7.5, nitrogen={value=50}, phosphorus={value=50}, potassium={value=50}, organicMatter=4 }
-local hud = { cachedFieldId=7, getSprayerFillType=function() return {name="LIQUIDLIME"} end }
+-- Liquid urea on a non-legume field above the N target reaches 0.2x without a pH factor.
+local field = { pH=6.5, nitrogen={value=100}, phosphorus={value=50}, potassium={value=75}, organicMatter=5 }
+local hud = { cachedFieldId=7, getSprayerFillType=function() return {name="LIQUID_UREA"} end }
 local soil = { getFieldInfo=function() return field end, updatePHWorkAuto=function() return 1 end }
 local mgr = setmetatable({ settings={enabled=true,autoRateControl=true}, soilSystem=soil, soilHUD=hud,
     sprayerRateManager=rates, _autoRateTimer=0 }, {__index=SoilFertilityManager})

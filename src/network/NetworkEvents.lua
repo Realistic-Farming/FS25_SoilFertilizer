@@ -372,6 +372,10 @@ function SoilRequestFullSyncEvent:run(connection)
     -- empty-map join still delivers the mask. No-op for a non-ordinary farm.
     SoilNetworkEvents_SendScoutingMaskFull(connection)
 
+    -- Rate events normally describe changes only. A joining peer also needs
+    -- the manual selection and current AUTO state before the next toggle.
+    SoilNetworkEvents_SendSprayerRatesFull(connection)
+
     -- Step 2: nothing to batch - we're done.
     if fieldCount == 0 then return end
 
@@ -2161,6 +2165,30 @@ function SoilNetworkEvents_SendSprayerAutoMode(vehicle, enabled)
         local rm = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
         if rm then
             rm:setAutoMode(vehicle.id, enabled)
+        end
+    end
+end
+
+--- Send the same rate and mode events used for live changes to a joining peer.
+--- Manual first establishes the value restored by AUTO-off, then AUTO's live
+--- rate is applied without replacing that selection.
+function SoilNetworkEvents_SendSprayerRatesFull(connection)
+    if g_server == nil or connection == nil or type(connection.sendEvent) ~= "function" then return end
+    local manager = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
+    local vehicles = g_currentMission and g_currentMission.vehicleSystem and g_currentMission.vehicleSystem.vehicles
+    if manager == nil or vehicles == nil or NetworkUtil == nil then return end
+    for _, vehicle in pairs(vehicles) do
+        local id = vehicle and vehicle.id
+        if id ~= nil and not vehicle.isDeleted and not vehicle.isDeleting
+            and (manager.vehicleRates[id] ~= nil or manager.vehicleAutoModes[id] ~= nil) then
+            local netId = NetworkUtil.getObjectId(vehicle)
+            if netId ~= nil then
+                local auto = manager:getAutoMode(id)
+                local manual = auto and manager.vehicleManualRates[id] or manager:getIndex(id)
+                connection:sendEvent(SoilSprayerRateEvent.new(netId, manual, true))
+                connection:sendEvent(SoilSprayerAutoModeEvent.new(netId, auto))
+                if auto then connection:sendEvent(SoilSprayerRateEvent.new(netId, manager:getIndex(id), false)) end
+            end
         end
     end
 end
