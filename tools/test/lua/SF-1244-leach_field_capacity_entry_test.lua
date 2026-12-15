@@ -44,6 +44,7 @@ local function world(scale, moisture, fc, opts)
   elseif scale == "badfc" then cs.getFieldWater = function() return { fieldCapacity = fc } end
   elseif scale == "raise" then cs.getFieldWater = function() error("no record") end
   elseif scale == "nil" then cs.getFieldWater = function() return nil end end
+  g_server = {}   -- the leach runs on the server only (development)
   g_currentMission = { environment = env, cropStressManager = (scale ~= "none") and cs or nil }
   return s, env, calls
 end
