@@ -632,6 +632,10 @@ function SoilFertilityManager:activateSoilSystem()
 
     if not ok then
         SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
+    else
+        -- SoilEnable reads this: a system that a bare initialize() started (the setting-change
+        -- event does that) is initialised but not activated, and still needs the full pass.
+        self._soilActivated = true
     end
 
     -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.
@@ -972,7 +976,7 @@ function SoilFertilityManager:onMinimapZoomInput()
     end
 end
 
---- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Shift+G).
+--- [SF-39] THE HANDFUL PANEL. Input callback for SF_HANDFUL (default Right Shift+Comma, modDesc.xml).
 --- Kneel, read, show. The order is load bearing: the reveal must complete before
 --- the assemble so diseaseKnown reflects the just-knelt cell and never a stale
 --- pre-reveal read (SF-38 rule 5).
@@ -1496,6 +1500,18 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     -- state then, so nothing writes it twice).
     if SoilMaterialDownBridge and self.soilSystem.materialDown then
         SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
+    end
+
+    -- [D8] The sidecars that persist through StateLedger when it is present have an own
+    -- file when it is not. Each call no-ops when the ledger owns the state.
+    if SoilScoutingBridge and self.soilSystem.spatialScouting then
+        SoilScoutingBridge.saveFallback(self.soilSystem.spatialScouting)
+    end
+    if SoilMaterialDownBridge and self.soilSystem.materialWetness then
+        SoilMaterialDownBridge.saveWaterFallback(self.soilSystem.materialWetness)
+    end
+    if g_CompostManager ~= nil then
+        g_CompostManager:saveFallback()
     end
 end
 
