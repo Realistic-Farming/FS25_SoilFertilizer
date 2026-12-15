@@ -480,6 +480,7 @@ SoilConstants.RAIN = {
     -- The pass also runs once this much GAME time has passed (checked each frame), so
     -- moisture is read about once per game hour (in sleep, 30 real s is about 42 game hours).
     IRRIGATION_LEACH_MAX_GAME_MS = 3600000,
+    RAIN_LEACH_INTERVAL_MS = 1000,   -- rain leach pass cadence in real ms (frames are summed in between)
     -- #740 filled-day irrigation: on a short-month FILLED-wet day SF supplies the
     -- precipitation, so SCS's rain-reflecting moisture LEVEL is not counted (it would
     -- double-count). Real irrigation is still counted, read as the irrigation-only RATE

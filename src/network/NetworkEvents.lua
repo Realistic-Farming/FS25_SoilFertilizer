@@ -877,6 +877,33 @@ function SoilFullSyncEvent:getFieldCount()
     return count
 end
 
+-- The per-pass coverage and the just-sown crop ride the end of every per-field payload
+-- of the batch and the single-field events. Both events REPLACE the client's field table
+-- wholesale, and the client's field info reads these values (the HUD Pass line, the
+-- sprayer panel, the crop name before the crop shows), so a value that does not travel
+-- reads 0 or nil on the client. tilledSinceHarvest and noTillActive are read only by the
+-- server's daily soil step, so they stay off the wire.
+local function sfWriteSessionTail(streamId, field)
+    streamWriteFloat32(streamId, field.sessionCoverageFraction or 0)
+    streamWriteString(streamId, field.sessionLastProduct or "")
+    streamWriteBool(streamId, field._geometricCoverageOwner == true)
+    streamWriteString(streamId, field.sownCrop or "")
+end
+
+local function sfReadSessionTail(streamId)
+    local frac    = streamReadFloat32(streamId)
+    local product = streamReadString(streamId)
+    local owner   = streamReadBool(streamId)
+    local sown    = streamReadString(streamId)
+    if frac ~= frac then frac = 0 end   -- NaN falls to 0, not into the HUD
+    return {
+        sessionCoverageFraction = math.max(0, math.min(1, frac)),
+        sessionLastProduct      = product ~= "" and product or nil,
+        _geometricCoverageOwner = owner == true or nil,
+        sownCrop                = sown ~= "" and sown or nil,
+    }
+end
+
 -- ========================================
 -- FIELD BATCH SYNC EVENT (Server -> Client)
 -- ========================================
@@ -997,6 +1024,7 @@ function SoilFieldBatchSyncEvent:writeStream(streamId, connection)
         SoilNetworkEvents_WriteDiseaseCarry(streamId, field)
         SoilNetworkEvents_WritePestCarry(streamId, field)   -- SF-A3, after the disease carry
         SoilNetworkEvents_WritePestGrowth(streamId, field)   -- SF-A3 pest growth, after the pest carry
+        sfWriteSessionTail(streamId, field)
     end
 end
 
@@ -1088,6 +1116,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
         local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
         local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
         local pestDamagePct, pestOutlook = SoilNetworkEvents_ReadPestGrowth(streamId)   -- SF-A3 pest growth
+        local sessionTail = sfReadSessionTail(streamId)
 
         if type(fieldId) == "number" and fieldId >= 0 then
             self.batchFields[fieldId] = {
@@ -1134,6 +1163,7 @@ function SoilFieldBatchSyncEvent:readStream(streamId, connection)
             OrganicCertification.applyFieldOrganic(self.batchFields[fieldId], orgState, orgStart, orgCert, orgBreach)
             ResistanceBands.applyFieldBands(self.batchFields[fieldId], resBands)
             SoilNetworkEvents_ApplyDiseaseCarry(self.batchFields[fieldId], dcAmount, dcId, dcClass)
+            for k, v in pairs(sessionTail) do self.batchFields[fieldId][k] = v end
         end
     end
 
@@ -1191,8 +1221,7 @@ function SoilFieldBatchSyncEvent:run(connection)
             local layerSys = soilSystem.layerSystem
             if layerSys and layerSys.available then
                 for fieldId, field in pairs(soilSystem.fieldData) do
-                    local fsField = g_fieldManager and g_fieldManager.fields
-                                 and g_fieldManager.fields[fieldId]
+                    local fsField = SoilUtils.getFieldByFarmlandId(fieldId)
                     layerSys:writeFieldToLayers(fieldId, field, fsField)
                 end
                 local sfm = g_SoilFertilityManager
@@ -1336,6 +1365,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     local dcAmount, dcId, dcClass = SoilNetworkEvents_ReadDiseaseCarry(streamId)
     local pestCarry, pestCarryGroup = SoilNetworkEvents_ReadPestCarry(streamId)   -- SF-A3
     local pestDamagePct, pestOutlook = SoilNetworkEvents_ReadPestGrowth(streamId)   -- SF-A3 pest growth
+    local sessionTail = sfReadSessionTail(streamId)
 
     -- Clamp all values to valid ranges
     self.field = {
@@ -1400,6 +1430,7 @@ function SoilFieldUpdateEvent:readStream(streamId, connection)
     OrganicCertification.applyFieldOrganic(self.field, orgState, orgStart, orgCert, orgBreach)
     ResistanceBands.applyFieldBands(self.field, resBands)
     SoilNetworkEvents_ApplyDiseaseCarry(self.field, dcAmount, dcId, dcClass)
+    for k, v in pairs(sessionTail) do self.field[k] = v end
 
     self:run(connection)
 end
@@ -1476,6 +1507,7 @@ function SoilFieldUpdateEvent:writeStream(streamId, connection)
     SoilNetworkEvents_WriteDiseaseCarry(streamId, self.field)
     SoilNetworkEvents_WritePestCarry(streamId, self.field)   -- SF-A3, after the disease carry
     SoilNetworkEvents_WritePestGrowth(streamId, self.field)   -- SF-A3 pest growth, after the pest carry
+    sfWriteSessionTail(streamId, self.field)
 end
 
 function SoilFieldUpdateEvent:run(connection)
@@ -1517,8 +1549,7 @@ function SoilFieldUpdateEvent:run(connection)
         if g_server == nil then
             local layerSys = soilSys.layerSystem
             if layerSys and layerSys.available then
-                local fsField = g_fieldManager and g_fieldManager.fields
-                             and g_fieldManager.fields[self.fieldId]
+                local fsField = SoilUtils.getFieldByFarmlandId(self.fieldId)
                 layerSys:writeFieldToLayers(self.fieldId, newField, fsField)
                 local sfm = g_SoilFertilityManager
                 if sfm and sfm.soilMinimapLayer then sfm.soilMinimapLayer:markDirty() end

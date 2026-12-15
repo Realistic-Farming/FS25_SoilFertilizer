@@ -2426,7 +2426,7 @@ function SoilMapOverlay:updateMinimapCentroids(force)
 end
 
 -- Renders the active soil layer as coloured centroid dots on the HUD minimap.
--- Guards: skips when PDA is open (fullscreen), minimap is hidden (state ≤ 1),
+-- Guards: skips when PDA is open (fullscreen), minimap is hidden (state ≤ 1), the HUD is hidden,
 -- no layer is selected, or running on a dedicated server (no HUD).
 -- Uses ingameMap.layout:getMapObjectPosition() for world→screen projection;
 -- the layout handles clipping automatically (circle clips to circle, etc.).
@@ -2437,6 +2437,10 @@ function SoilMapOverlay:onDrawMinimap(ingameMap)
     if ingameMap.state == nil or ingameMap.state <= 1 then return end
     -- Suppress minimap dots when any full-screen GUI is open (pause menu, dialogs, etc.)
     if g_gui ~= nil and g_gui:getIsGuiVisible() then return end
+    -- The engine draws the minimap only with the base HUD (HUD:drawBaseHUD, called while
+    -- hud:getIsVisible() is true), so with the HUD hidden there is no minimap to draw on.
+    local hud = g_currentMission ~= nil and g_currentMission.hud or nil
+    if hud ~= nil and type(hud.getIsVisible) == "function" and not hud:getIsVisible() then return end
 
     local layerIdx = self.settings.activeMapLayer or 0
     if layerIdx <= 0 then return end
