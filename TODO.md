@@ -572,6 +572,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: multiplayer, solid products, the AI helper in buy mode and contracts are not tested.
 
+## The waterlogging kill stays above field capacity (2026-12-10)
+- [x] `EstablishmentFailure:_scsFieldCapacity`, `:_mmThreshold`, `:_waterlogged`; `effectiveThreshold(field, compaction, fc)`; both call sites in `_checkEstablishingField` (field path and per-cell path) read the scale once per check.
+- [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
 ## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
 
 - [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
@@ -719,6 +724,11 @@
 - [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
 - [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
 
+## Sidecars without StateLedger (2026-12-11)
+- [x] Mask, compost batches and Water Record have an own file (bar 52 assertions, 22 of 22 mutants killed).
+- [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
+- [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
@@ -738,3 +748,16 @@
 - [x] `SoilMasterHUDBridge.drawCabTools` (MasterHUD hide-all): the rate strip it draws follows the game HUD too, outside edit mode.
 - [x] One new bar (18 assertions) and 17 of 17 mutants killed.
 - [~] Owed: an in-game check with the HUD hidden in a sprayer.
+## Version dialog names the Read the Dirt action (2026-12-13)
+- [x] `xml/gui/SoilVersionDialog.xml`: the Read the Dirt Explore line names the action, no chord.
+- [x] Two comments that gave Shift+G as the default are corrected (`SoilVersionDialog.lua`, `SoilFertilityManager.lua`).
+- [x] One new bar (8 assertions) and 13 of 13 mutants killed.
+- [ ] Known gap, not part of this change: the Explore column is English-only XML; `SoilLiveHint.ACTION_KEYS.SF_HANDFUL` still names G, which only matters for an old changelog line.
+## Crop-biomass probe skips idle tools (perf, 2026-12-12)
+
+- [x] `HookManager:_anyWorkAreaActive(veh)`; the probe returns after resetting its stash when it is false. A tool whose work areas cannot be asked is sampled as before.
+- [x] Bar `sf_perf_biomass_probe_idle_test.lua` (position and density reads counted); battery `mutate_sf_perf_biomass_probe_idle.py`.
+## Rain leach once a second (perf, 2026-12-12)
+- [x] `onEnvironmentUpdate` sums the leach time and the leach-time weighted rain scale per frame and calls `applyRainEffects` once per `SoilConstants.RAIN.RAIN_LEACH_INTERVAL_MS` (1000 real ms), once per `IRRIGATION_LEACH_MAX_GAME_MS` of game time, and when the rain ends (`_flushRainLeach`).
+- [x] Bar `sf_perf_rain_leach_batch_test.lua` (pass counts and totals against the per-frame calls); battery `mutate_sf_perf_rain_leach_batch.py`. `sf_leach_game_time_test.lua` closes the open window before it reads the total.
+- [~] Owed: multiplayer; other maps.
