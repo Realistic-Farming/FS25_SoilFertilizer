@@ -1,4 +1,4 @@
---!load: src/utils/Logger.lua, src/integrations/SoilStateLedgerBridge.lua, src/TopographyCache.lua, src/integrations/SoilTopographyBridge.lua
+--!load: src/utils/Logger.lua, src/integrations/SoilStateLedgerBridge.lua, src/TopographyCache.lua, src/integrations/SoilTopographyBridge.lua, src/SoilFertilityManager.lua
 -- Read-only #1278 characterization. Modeled StateLedger and actual Soil bridge callbacks,
 -- actual topography cache, with only XML/filesystem and the primary soil object modeled.
 SLLogger={debug=function() end,info=function() end,warning=function() end,error=function() end}
@@ -48,8 +48,20 @@ XMLFile={create=function(_,path) return handle(path,{}) end,loadIfExists=functio
 function fileExists(path) return files[path]~=nil end
 local function mission()
  local owner=newLedger()
- g_currentMission={missionInfo={savegameDirectory='disposable'},stateLedger=owner,getIsServer=function() return true end}
+ g_currentMission={missionInfo={savegameDirectory='disposable'},stateLedger=owner,terrainSize=48,
+  environmentAreaSystem={getWaterYAtWorldPosition=function() return 1 end},getIsServer=function() return true end}
  return owner
+end
+local function activationManager(soilSystem,topography)
+ soilSystem.initialize=soilSystem.initialize or function(self) self.isInitialized=true end
+ soilSystem.prePopulateAllZoneData=soilSystem.prePopulateAllZoneData or function() end
+ local mgr={soilSystem=soilSystem,topography=topography,
+  loadSoilData=function() end,seedGRLEFromFieldData=function() end,
+  initGuiParts=function() end,_groundMissionStarted=function() end,
+  registerGrowthFamilyDispatch=function() end}
+ setmetatable(mgr,{__index=SoilFertilityManager})
+ topography.installTerrainListener=function() return true end
+ return mgr
 end
 local first=mission()
 local topo=TopographyCache.new({})
@@ -94,4 +106,49 @@ reopened._waterDist[7]=57
 third:save()
 local normal=readLedger(path)
 T.eq('initialized changes are written normally',normal.SoilFertilizer_Topography.waterDist[7],57)
+
+-- An older disabled save can contain the zero-size table emitted before the topography
+-- cache was built. It remains the only valid source while disabled, but must stop winning
+-- serialization after the real manager activation has rebuilt a compatible cache.
+local invalidOld={schema=1,cellSize=12,axisX=0,axisZ=0,waterDist={}}
+ledgerFiles[path]={
+ SoilFertilizer_Soil=clone(original.SoilFertilizer_Soil),
+ SoilFertilizer_Topography=invalidOld,
+}
+local fourth=mission()
+local disabledSoil={isInitialized=false,getSoilStateTable=function() return {fields={[7]={nitrogen=80}}} end}
+local disabledTopo=TopographyCache.new({})
+local disabledMgr=activationManager(disabledSoil,disabledTopo)
+SoilStateLedgerBridge.register(disabledMgr)
+SoilTopographyBridge.register(disabledMgr)
+fourth:parseFile()
+T.eq('old zero-size block is rejected before cache build',SoilTopographyBridge.applyPending(disabledTopo),false)
+fourth:save()
+T.eq('disabled save passes the old pending block through unchanged',readLedger(path).SoilFertilizer_Topography.axisX,0)
+
+g_server={}
+T.eq('real manager enable activates successfully',disabledMgr:activateSoilSystem(),true)
+T.eq('manager built the current 4-cell axis',disabledTopo.axisX,4)
+T.eq('manager built the current 4-cell depth',disabledTopo.axisZ,4)
+T.eq('old dimensions remain rejected after build',SoilTopographyBridge.applyPending(disabledTopo),false)
+fourth:save()
+local rebuilt=readLedger(path)
+T.eq('next owner save publishes built axis instead of stale zero-size pending data',rebuilt.SoilFertilizer_Topography.axisX,4)
+T.eq('next owner save publishes built depth',rebuilt.SoilFertilizer_Topography.axisZ,4)
+local builtWater=rebuilt.SoilFertilizer_Topography.waterDist
+local waterCount=0
+for _ in pairs(builtWater) do waterCount=waterCount+1 end
+T.eq('next owner save publishes all 16 rebuilt water cells',waterCount,16)
+T.eq('primary soil history remains in the same generation',rebuilt.SoilFertilizer_Soil.soil.fields[7].nitrogen,80)
+
+local fifth=mission()
+local coldSoil={isInitialized=false,getSoilStateTable=function() return {fields={[7]={nitrogen=80}}} end}
+local coldTopo=TopographyCache.new({})
+local coldMgr=activationManager(coldSoil,coldTopo)
+SoilStateLedgerBridge.register(coldMgr)
+SoilTopographyBridge.register(coldMgr)
+fifth:parseFile()
+T.eq('cold manager activation uses normal topography builder',coldMgr:activateSoilSystem(),true)
+T.eq('cold current geometry agrees with saved generation',coldTopo.axisX,4)
+T.eq('cold load applies rebuilt water grid',coldTopo._waterDist[1],builtWater[1])
 T.summary()

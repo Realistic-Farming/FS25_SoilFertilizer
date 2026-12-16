@@ -20,7 +20,8 @@ SoilTopographyBridge.ledgerActive = false
 SoilTopographyBridge.syncActive   = false
 
 -- A Ledger can deliver before the Soil system initializes. Keep that exact
--- payload until the matching cache accepts it, including saves while disabled.
+-- payload through disabled saves; after the real cache build, a rejected old
+-- shape must not keep overriding the current cache's serializable state.
 local ledgerRegistration
 function SoilTopographyBridge.applyPending(topo)
     local r = ledgerRegistration
@@ -49,7 +50,7 @@ function SoilTopographyBridge.register(mgr)
             ledgerRegistration = r
             return ledger:registerModule(SoilTopographyBridge.LEDGER_MODULE, {
                 serialize = function()
-                    if r.pending ~= nil then return r.pending end
+                    if r.pending ~= nil and topo.isInitialized ~= true then return r.pending end
                     return topo:getStateTable()
                 end,
                 deserialize = function(data)
