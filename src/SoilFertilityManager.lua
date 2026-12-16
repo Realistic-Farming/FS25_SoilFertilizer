@@ -1418,6 +1418,13 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     if self.soilSystem.isInitialized ~= true then
         SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")
         self:_carryForwardSoilFiles(savegamePath)
+        -- MaterialDown can already have an authenticated pending generation in the elected
+        -- StateLedger even though this Soil session never initialized. Preserve its matching
+        -- career marker before the native save replaces careerSavegame.xml; saveStore itself
+        -- refuses incomplete, foreign or mismatched pending envelopes.
+        if SoilMaterialDownBridge and self.soilSystem.materialDown then
+            SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
+        end
         return
     end
 

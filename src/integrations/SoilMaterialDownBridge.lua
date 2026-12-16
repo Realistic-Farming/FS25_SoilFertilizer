@@ -530,9 +530,8 @@ end
 
 --- Save the store: marker UNAVAILABLE, freeze the one envelope, write the own file on
 --- that backend, then EXPECTED only for a complete snapshot that reached its backend.
---- Runs only while the family is armed and its load was decided; a save from a session
---- where the family is off writes nothing, and the next live load treats the world as
---- legacy rather than trusting stale files.
+--- Runs for an armed, decided store, or for a pending load only when its marker-selected
+--- generation and metadata validate. A disabled session without that proof writes nothing.
 function SoilMaterialDownBridge.saveStore(materialDown, missionInfo)
     if materialDown == nil or g_server == nil then return end
     -- The Ledger can save a delivered generation before this family is armed.

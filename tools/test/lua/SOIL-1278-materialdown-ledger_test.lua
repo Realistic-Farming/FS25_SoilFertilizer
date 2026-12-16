@@ -1,4 +1,4 @@
---!load: src/utils/Logger.lua, src/MaterialDown.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua
+--!load: src/utils/Logger.lua, src/MaterialDown.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilityManager.lua
 -- Real Soil bridge callbacks with modeled external Ledger and game XML/filesystem.
 SLLogger={debug=function() end,info=function() end,warning=function() end,error=function() end}
 SoilLogger={debug=function() end,info=function() end,warning=function() end,error=function() end}
@@ -54,10 +54,19 @@ function hasXMLProperty(x,k)
 end
 function setXMLString(x,k,v) x[k]=v end
 function delete() end
+function getUserProfileAppPath() return 'profile/' end
+Files={new=function(path)
+ T.eq('manager carry-forward reads the committed career directory',path,'profile/savegame2')
+ return {files={{filename='soilData.xml',isDirectory=false}}}
+end}
+function copyFile(src,dst)
+ files[dst]=clone(files[src])
+ return files[dst]~=nil
+end
 local function mission()
  local owner=newLedger()
  local marker={}
- g_currentMission={missionInfo={savegameDirectory='disposable',isValid=true,xmlFile=marker},stateLedger=owner,
+ g_currentMission={missionInfo={savegameDirectory='disposable',savegameIndex=2,isValid=true,xmlFile=marker},stateLedger=owner,
   getIsServer=function() return true end}
  return owner,marker
 end
@@ -71,6 +80,15 @@ local function save(owner,md,marker)
  md:openSaveInvocation({})
  SoilMaterialDownBridge.saveStore(md,g_currentMission.missionInfo)
  owner:save()
+ files['disposable/careerSavegame.xml']=clone(marker)
+end
+local function saveDisabledThroughManager(owner,md,marker)
+ local manager={soilSystem={isInitialized=false,materialDown=md}}
+ setmetatable(manager,{__index=SoilFertilityManager})
+ manager:saveSoilData(g_currentMission.missionInfo)
+ owner:save()
+ -- FS25 recreates careerSavegame.xml for the staged save, so the marker must be re-emitted
+ -- into this new document in the same save callback.
  files['disposable/careerSavegame.xml']=clone(marker)
 end
 local first,marker=mission()
@@ -102,7 +120,8 @@ second:parseFile()
 T.eq('delivered while pending',pending.loadState,MaterialDown.LOAD.PENDING)
 T.eq('payload not yet live',pending.objects['yl_1'],nil)
 -- Ordinary save with the family unarmed, before YardLadder:_ensureLoaded.
-save(second,pending,marker2)
+files['profile/savegame2/soilData.xml']={legacy='retained'}
+saveDisabledThroughManager(second,pending,marker2)
 local saved=readLedger(path).SoilFertilizer_MaterialDown
 T.eq('pending retains complete status',saved.saveStatus,MaterialDown.SAVE_STATUS.COMPLETE)
 T.eq('pending retains row',saved.objects and saved.objects['yl_1'] and saved.objects['yl_1'].portions[1].condition,0.37)
@@ -110,11 +129,16 @@ T.eq('pending retains metadata',saved.baleConditionMeta and saved.baleConditionM
 T.eq('pending retains active fields',saved.activeFields and saved.activeFields[1],13)
 T.eq('pending retains watermark',saved.ageAppliedThroughDay,7)
 T.eq('pending retains stream',saved.objects and saved.objects.yl_1 and saved.objects.yl_1.portions[1].sourceStreamId,'ys_3')
-save(second,pending,marker2)
+saveDisabledThroughManager(second,pending,marker2)
 local repeated=readLedger(path).SoilFertilizer_MaterialDown
 T.eq('repeated pending save retains row',repeated.objects and repeated.objects.yl_1 and repeated.objects.yl_1.portions[1].condition,0.37)
 T.eq('pending retains generation',saved.saveGeneration,original.saveGeneration)
 T.eq('pending marker expected',marker2[SoilMaterialDownBridge.MARKER_KEY..'#state'],'EXPECTED')
+T.eq('pending marker selects StateLedger',marker2[SoilMaterialDownBridge.MARKER_KEY..'#backend'],MaterialDown.BACKEND.STATELEDGER)
+T.eq('pending marker matches exact saved generation',tonumber(marker2[SoilMaterialDownBridge.MARKER_KEY..'#generation']),original.saveGeneration)
+T.eq('disabled manager save keeps marker on replacement career XML',
+ readLedger(path).SoilFertilizer_MaterialDown.saveGeneration,original.saveGeneration)
+T.eq('disabled manager save carries the legacy Soil document',files['disposable/soilData.xml'] and files['disposable/soilData.xml'].legacy,'retained')
 T.eq('pending does not adopt rows',pending.objects['yl_1'],nil)
 local third,marker3=mission()
 local cold=MaterialDown.new()
@@ -155,4 +179,28 @@ wrongDoor:beginLoad({state='EXPECTED',schema=MaterialDown.ENVELOPE_SCHEMA,backen
 wrongDoor:deserialize(original,MaterialDown.BACKEND.STATELEDGER)
 T.eq('wrong backend never promoted',wrongDoor:serialize().saveStatus,MaterialDown.SAVE_STATUS.UNAVAILABLE)
 T.eq('wrong backend cold decision',wrongDoor:finishLoad(),MaterialDown.LOAD.UNAVAILABLE)
+local selectedMarker={state='EXPECTED',schema=MaterialDown.ENVELOPE_SCHEMA,
+ backend=MaterialDown.BACKEND.STATELEDGER,generation=original.saveGeneration}
+local missingGeneration=MaterialDown.deepCopy(original)
+missingGeneration.saveGeneration=nil
+local missingGenerationLoad=MaterialDown.new()
+missingGenerationLoad:beginLoad(selectedMarker,false)
+missingGenerationLoad:deserialize(missingGeneration,MaterialDown.BACKEND.STATELEDGER)
+T.eq('pending save refuses a payload with no generation',missingGenerationLoad:pendingSaveEnvelope(),nil)
+local missingMeta=MaterialDown.deepCopy(original)
+missingMeta.baleConditionMeta=nil
+local missingMetaLoad=MaterialDown.new()
+missingMetaLoad:beginLoad(selectedMarker,false)
+missingMetaLoad:deserialize(missingMeta,MaterialDown.BACKEND.STATELEDGER)
+T.eq('pending save refuses missing bale-condition metadata',missingMetaLoad:pendingSaveEnvelope(),nil)
+local previousServer=g_server
+local nonServerMarker={}
+g_server=nil
+local nonServerManager={soilSystem={isInitialized=false,materialDown=pending}}
+setmetatable(nonServerManager,{__index=SoilFertilityManager})
+g_currentMission.missionInfo.xmlFile=nonServerMarker
+nonServerManager:saveSoilData(g_currentMission.missionInfo)
+g_server=previousServer
+T.eq('non-server manager save cannot publish a pending marker',
+ nonServerMarker[SoilMaterialDownBridge.MARKER_KEY..'#state'],nil)
 T.summary()
