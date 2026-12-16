@@ -94,7 +94,6 @@ local function joinedSaveRedirectCurrent(row)
     end
     return true, nil, phase
 end
-end
 
 function Owner.current(row, allowVerifiedSaveRedirect)
     local mission, manager, soil = row.mission, row.manager, row.soil
