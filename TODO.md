@@ -782,3 +782,9 @@
 
 - [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
 - [~] Owed: multiplayer; a real herbicide on a vehicle in game.
+
+## 2026-12-15: two read getters for the machine in use (#1285)
+
+- [x] `src/SoilFertilityManager.lua`: `getSprayerView`, `getHarvestView`. `src/ui/SoilSprayerInfoPanel.lua`: `activeNutrientRows` (the 8 % filter, shared with draw).
+- [x] Bar `SF-1285-machine_views_test.lua`; battery `mutate_sf_1285_machine_views.py`.
+- [~] Owed: multiplayer client.
