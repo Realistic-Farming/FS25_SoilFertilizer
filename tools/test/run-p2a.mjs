@@ -27,7 +27,7 @@ if (process.argv.includes("--list-selection")) {
 }
 
 const luaOk = run("P2-A Lua gate (via the runner's --loads selection, P2-B bar excluded by exact name)",
-  [join(HERE, "run-tests.mjs"), ...P2A_LUA_ARGS]);
+  [join(HERE, "run-tests.mjs"), ...P2A_LUA_ARGS, "--require-phase-bars"]);
 const nodeOk = run("P2-A Node retirement gate",
   [join(HERE, "p2a-retirement-gate.mjs")]);
 

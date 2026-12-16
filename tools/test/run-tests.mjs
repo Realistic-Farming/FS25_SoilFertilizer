@@ -18,9 +18,10 @@
 // itself load under `local _ENV` shaped exactly like modEnv, so a source that reads
 // an engine global the wrong way fails on the bench the way it fails in a game.
 //
-// Usage:  node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection]
+// Usage:  node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection] [--require-phase-bars]
 //         (--exclude-test drops one EXACT test file name from a --loads selection; --list-selection
 //          prints the selected file names and exits 0 without running anything)
+//         (--require-phase-bars makes a named phase composite fail if an enrolled bar is deferred)
 //         (--loads runs only the tests that can reach that file; see Selection below)
 // Exit:   0 = all assertions passed, 1 = any failure, Lua load error, or bad selection.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -214,6 +215,7 @@ function srcLoaderRefs() {
 const loadsArgs = [];
 const excludeArgs = [];
 let listSelection = false;
+let requirePhaseBars = false;
 for (let i = 2; i < process.argv.length; i++) {
   if (process.argv[i] === "--loads" && i + 1 < process.argv.length) {
     loadsArgs.push(process.argv[++i]);
@@ -227,7 +229,11 @@ for (let i = 2; i < process.argv.length; i++) {
     listSelection = true;
     continue;
   }
-  console.log(c.red(`Unknown argument '${process.argv[i]}'. Usage: node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection]`));
+  if (process.argv[i] === "--require-phase-bars") {
+    requirePhaseBars = true;
+    continue;
+  }
+  console.log(c.red(`Unknown argument '${process.argv[i]}'. Usage: node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection] [--require-phase-bars]`));
   process.exit(1);
 }
 const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
@@ -297,7 +303,7 @@ for (const tf of testFiles) {
   if (prerequisite !== null) {
     deferredCount += 1;
     console.log(c.dim("DEFERRED " + tf + " until " + prerequisite + " is commissioned in its owning slice"));
-    if (loadsPaths.length) hadError = true;
+    if (requirePhaseBars) hadError = true;
     continue;
   }
   const testPath = join(LUA_DIR, tf);
@@ -391,12 +397,13 @@ if (loadsPaths.length === 0) {
   }
 }
 
-// P2-B node gate (GO-20261128-BRIAN-SOIL-2M-P2B-RED-GATE): the same shape, additive. It proves the
-// adopted Phase 1 bars still match their pinned origin, the module and the bar load lines move
-// together, and no shipped file names the new store before slices D and E exist. Fail closed when
-// the gate file is missing; the composite tools/test/run-p2b.mjs runs it with the Lua bar.
+// P2-B node gate (GO-20261128-BRIAN-SOIL-2M-P2B-RED-GATE): run in the store or receipt phase,
+// where its inventory contract is owned. It proves the adopted Phase 1 bars still match their
+// pinned origin, module/load-line pairing, and store-consumer boundary. The foundation suite keeps
+// its general source checks separate from this later-phase inventory. The named P2-B composite
+// fails closed when its phase owner or bar is absent.
 let gateBFailed = false;
-if (loadsPaths.length === 0) {
+if (loadsPaths.length === 0 && P2_STAGE !== "foundation") {
   const gateBPath = join(HERE, "p2b-store-gate.mjs");
   if (!existsSync(gateBPath)) {
     console.log(c.red("\nP2-B store gate file is MISSING (tools/test/p2b-store-gate.mjs); the full suite fails closed."));
@@ -410,12 +417,11 @@ if (loadsPaths.length === 0) {
   }
 }
 
-// P2-C node gate (QUEUE-20261130-BRIAN-SOIL-2M-P2C-CHECKPOINT): the same shape, additive. It proves
-// the receipt bar is clean and its fault map is sound, the third composite selects the new bar alone,
-// and no shipped file names the receipt before slices D and E reconcile. Fail closed when the gate
-// file is missing; the composite tools/test/run-p2c.mjs runs it with the Lua bar.
+// P2-C node gate (QUEUE-20261130-BRIAN-SOIL-2M-P2C-CHECKPOINT): run in the receipt phase, where its
+// fault map, selection and receipt-consumer inventory are in scope. The foundation and store stages
+// defer this later contract; the named P2-C composite fails closed unless the receipt owner exists.
 let gateCFailed = false;
-if (loadsPaths.length === 0) {
+if (loadsPaths.length === 0 && P2_STAGE === "receipt") {
   const gateCPath = join(HERE, "p2c-receipt-gate.mjs");
   if (!existsSync(gateCPath)) {
     console.log(c.red("\nP2-C receipt gate file is MISSING (tools/test/p2c-receipt-gate.mjs); the full suite fails closed."));

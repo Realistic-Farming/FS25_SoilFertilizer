@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { P2B_LUA_ARGS } from "./p2-selection.mjs";
+import { P2_STAGE } from "./p2-stage.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const run = (label, args) => {
@@ -30,8 +31,13 @@ if (process.argv.includes("--list-selection")) {
   process.exit(r.status === 0 ? 0 : 1);
 }
 
+if (P2_STAGE === "foundation") {
+  console.error("P2-B requires the store phase; current 2 m stage is foundation.");
+  process.exit(1);
+}
+
 const luaOk = run("P2-B Lua bars (via the runner's --loads selection)",
-  [join(HERE, "run-tests.mjs"), ...P2B_LUA_ARGS]);
+  [join(HERE, "run-tests.mjs"), ...P2B_LUA_ARGS, "--require-phase-bars"]);
 const p2aOk = run("P2-A Node retirement gate (activation barrier: six at-cutover paths)",
   [join(HERE, "p2a-retirement-gate.mjs")]);
 const p2bOk = run("P2-B Node gate (provenance, pairing, no live consumer)",
