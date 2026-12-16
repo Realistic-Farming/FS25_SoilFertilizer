@@ -6865,7 +6865,7 @@ function HookManager:installSprayerAreaHook()
                         sfCreditedLiters = sfCreditedLiters + sectionLiters
                     end
                     if herbOnlyDirect and soilSys.onHerbicideAppliedDirect then
-                        soilSys:onHerbicideAppliedDirect(fId, herbEffectiveness, sectionLiters * herbAreaFraction)
+                        soilSys:onHerbicideAppliedDirect(fId, herbEffectiveness, sectionLiters * herbAreaFraction, fillType.name)
                     end
                     if pestOnlyDirect and soilSys.onInsecticideAppliedDirect then
                         soilSys:onInsecticideAppliedDirect(fId, pestEffectiveness, sectionLiters, fillType.name)
@@ -7113,7 +7113,7 @@ function HookManager:installSprayerAreaHook()
                                                         end
                                                     end
                                                     if herbOnly2 and soilSys.onHerbicideAppliedDirect then
-                                                        soilSys:onHerbicideAppliedDirect(fId2, herbE, sLiters2 * herbAreaFraction)
+                                                        soilSys:onHerbicideAppliedDirect(fId2, herbE, sLiters2 * herbAreaFraction, ftName)
                                                     end
                                                     if pestOnly2 and soilSys.onInsecticideAppliedDirect then
                                                         soilSys:onInsecticideAppliedDirect(fId2, pestE, sLiters2, ftName)
