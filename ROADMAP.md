@@ -828,3 +828,16 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The field batch and update events carry the pass coverage, last product, owner flag and sown crop in a session tail, clamped and symmetric on write and read, with server-only fields kept off the wire (PR #1267).
 - [x] A pure client finds the engine Field by farmland id when it paints the soil layers, with no array-index fallback (PR #1270).
 - [x] Typing SoilEnable while Soil is already running keeps the live soil data and reloads nothing (issue #1277, PR #1279).
+
+## 2026-12-16: catch-up lines for the drilling, disease and screen fixes
+
+- [x] Drilling advice reads ground as risky from 0.75 on the millimetre moisture scale, with the old 0.5 kept on the old scale (#1249 rule 5, PR #1253).
+- [x] The disease wet threshold is 0.7 on the millimetre scale, old 0.75 fallthrough kept, weather fallback unchanged (#1249 rule 3, PR #1254).
+- [x] The Admin page keeps the latest action result visible in a fixed strip after the output popup closes, with the rows and scrollbar using the space above it (PR #1292).
+- [x] Soil map overlays are reset and deleted when Soil unloads, and the draw hook clears its overlay state (PR #1297).
+- [x] A bound crop polygon close to one hectare resolves its mapped area for the field calculation instead of being rejected (PR #1298).
+- [x] The minimap layer cycle can reach Off again (PR #1299).
+- [x] Disease treatment advice requires a scout result for the field or patch; unscouted reads unknown (PR #1303).
+- [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
+- [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
+- [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
