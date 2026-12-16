@@ -1289,18 +1289,31 @@ function soilStatusText()
     return nil
 end
 
--- Debug: dump current vehicle's sprayer spec to diagnose visual effect issues
+-- Debug: dump the controlled vehicle's (or its attached implement's) sprayer spec to
+-- diagnose visual effect and swath-width problems. Console command: sfSprayerDebug.
 function SoilSprayerDebug()
     local vehicle = SoilUtils.getLocalPlayerVehicle()
     if not vehicle then
         print("[SoilSprayerDebug] No controlled vehicle")
         return
     end
-    local spec = vehicle.spec_sprayer
-    if not spec then
+    -- The vehicle itself when it sprays, else the first attached implement that does.
+    local target = nil
+    local function findSprayer(obj, depth)
+        if target ~= nil or obj == nil or depth > 4 then return end
+        if obj.spec_sprayer then target = obj return end
+        local aj = obj.spec_attacherJoints
+        for _, impl in ipairs(aj and aj.attachedImplements or {}) do
+            findSprayer(impl and impl.object, depth + 1)
+        end
+    end
+    findSprayer(vehicle, 0)
+    if target == nil then
         print("[SoilSprayerDebug] Vehicle has no spec_sprayer")
         return
     end
+    vehicle = target
+    local spec = vehicle.spec_sprayer
 
     local fm = g_fillTypeManager
     local fillUnitIdx = vehicle:getSprayerFillUnitIndex()
@@ -1319,18 +1332,77 @@ function SoilSprayerDebug()
     print(string.format("  spec.effects count=%d", spec.effects and #spec.effects or 0))
     print(string.format("  spec.sprayTypes count=%d", spec.sprayTypes and #spec.sprayTypes or 0))
 
+    local function ftName(idx)
+        local ft = fm and fm:getFillTypeByIndex(idx)
+        return tostring(ft and ft.name or idx)
+    end
+    -- A spray type lists its fill types as an array of indices or as a set keyed by index.
+    local function ftNamesOf(list)
+        if type(list) ~= "table" then return "nil" end
+        local names = {}
+        for k, val in pairs(list) do
+            if type(k) == "number" and val == true then names[#names + 1] = ftName(k)
+            elseif type(val) == "number" then names[#names + 1] = ftName(val) end
+        end
+        table.sort(names)
+        return table.concat(names, ",")
+    end
     for i, st in ipairs(spec.sprayTypes or {}) do
-        local ftNames = st.fillTypes and table.concat(st.fillTypes, ",") or "nil"
-        print(string.format("  sprayType[%d]: fillTypes=[%s]  effects=%d  animNodes=%d",
-            i, ftNames,
+        print(string.format("  sprayType[%d]: fillTypes=[%s]  effects=%d  animNodes=%d  usageScale.workingWidth=%s",
+            i, ftNamesOf(st.fillTypes),
             st.effects and #st.effects or 0,
-            st.animationNodes and #st.animationNodes or 0))
+            st.animationNodes and #st.animationNodes or 0,
+            tostring(st.usageScale and st.usageScale.workingWidth)))
     end
 
     local activeSprayType = vehicle:getActiveSprayType()
     print(string.format("  getActiveSprayType() = %s", activeSprayType and "FOUND" or "nil"))
+    print(string.format("  activeSprayType.index=%s  fillTypes=[%s]  currentFillType=%s",
+        tostring(activeSprayType and activeSprayType.index),
+        activeSprayType and ftNamesOf(activeSprayType.fillTypes) or "nil",
+        ftName(fillType)))
     print(string.format("  _soilEffectsActive=%s  _soilManagedFillType=%s",
         tostring(spec._soilEffectsActive), tostring(spec._soilManagedFillType)))
+
+    -- Swath width: what the engine says per work area, and what Soil uses for its footprint.
+    local workAreas = vehicle.spec_workArea and vehicle.spec_workArea.workAreas or {}
+    for i, wa in ipairs(workAreas) do
+        local w = "n/a"
+        if type(vehicle.getWorkAreaWidth) == "function" then
+            local okW, v = pcall(vehicle.getWorkAreaWidth, vehicle, i)
+            w = okW and tostring(v) or "error"
+        end
+        print(string.format("  workArea[%d]: getWorkAreaWidth=%s  sprayType=%s", i, w, tostring(wa.sprayType)))
+    end
+    local ss = g_SoilFertilityManager and g_SoilFertilityManager.soilSystem
+    local hm = ss and ss.hookManager
+    if hm == nil then
+        print("  Soil swath width: hook manager not available")
+        return
+    end
+    local okN, nodes = pcall(hm._collectBoomNodes, hm, vehicle)
+    nodes = okN and nodes or {}
+    local okW, implWW = pcall(hm._implWorkingWidth, hm, vehicle)
+    local okS, stWW = pcall(hm._sprayTypeWorkingWidth, hm, vehicle)
+    local path = (#nodes >= 2) and "boom nodes" or "fallback (working width)"
+    print(string.format("  Soil swath width: path=%s  boomNodes=%d  sprayTypeWorkingWidth=%s  implWorkingWidth=%s",
+        path, #nodes, tostring(okS and stWW or nil), tostring(okW and implWW or nil)))
+    local okL, line = pcall(hm.getBoomLineEndpoints, hm, vehicle, 0, 0)
+    if okL and type(line) == "table" then
+        print(string.format("  Soil footprint span=%.2f m", math.sqrt((line.bx - line.ax) ^ 2 + (line.bz - line.az) ^ 2)))
+    else
+        print("  Soil footprint span=none")
+    end
+end
+
+-- Console command: the engine console only runs registered commands, so the global
+-- function above could not be typed. Output goes to the console and the log.
+function consoleSprayerDebug()
+    SoilSprayerDebug()
+    return "sfSprayerDebug: see output above"
+end
+if addConsoleCommand ~= nil then
+    addConsoleCommand("sfSprayerDebug", "Dump the sprayer and swath width of the vehicle you drive", "consoleSprayerDebug", nil)
 end
 
 -- Expose global console functions
