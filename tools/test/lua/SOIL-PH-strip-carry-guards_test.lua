@@ -12,7 +12,7 @@ local def = PositionalPH.phDef()
 local upr = PositionalPH.unitsPerRaw()
 
 local function rig(cells)
-  local r = { calls = {}, refuse = false, domain = 'd1' }
+  local r = { calls = {}, appliedCount = 0, refuse = false, refuseCall = nil, domain = 'd1' }
   r.vm = {
     available = true,
     terrainSize = 2048,
@@ -23,7 +23,8 @@ local function rig(cells)
     setPolygonWhere = function() return true end,
     applyRawDeltaToPolygonBand = function(_, _, _, delta)
       r.calls[#r.calls + 1] = delta
-      if r.refuse then return nil end
+      if r.refuse or r.refuseCall == #r.calls then return nil end
+      r.appliedCount = r.appliedCount + 1
       return {}
     end,
   }
@@ -72,7 +73,7 @@ local b = bank and bank.cells and bank.cells['514:512']
 T.near('grouping: first cell keeps its remainder', a and a.amount or -1, upr * 0.2, upr * 1e-7)
 T.near('grouping: second cell keeps its remainder', b and b.amount or -1, upr * 0.2, upr * 1e-7)
 
--- A refused footprint ends the pass: later frames write nothing, even once the map accepts again.
+-- A refusal holds this pass, but the next pass may recover after PASS_GAP_MS.
 r = rig({ { x = 1, z = 1 } })
 T.eq('refusal: first strip seeds', r.strip(0, 1, 1.2), 'seeded')
 r.refuse = true
@@ -81,6 +82,41 @@ T.eq('refusal: the refused write was attempted once', #r.calls, 1)
 r.refuse = false
 T.eq('refusal: the pass stays held after the map accepts again', r.strip(2, 3, 1.2), 'held')
 T.eq('refusal: the held pass replays no cells', #r.calls, 1)
+T.eq('refusal: the exact configured gap remains held',
+  r.strip(3, 3 + PositionalPH.PASS_GAP_MS, 1.2), 'held')
+T.eq('refusal: a pass after the configured gap gets a fresh anchor',
+  r.strip(4, 3 + 2 * PositionalPH.PASS_GAP_MS + 1, 1.2), 'seeded')
+T.eq('refusal: the fresh pass can write a new strip',
+  r.strip(5, 3 + 2 * PositionalPH.PASS_GAP_MS + 2, 1.2), 'written')
+T.eq('refusal: only the fresh strip was attempted after recovery', #r.calls, 2)
+
+-- A partial multi-cell footprint keeps its accepted native write and refuses
+-- replay for the rest of this pass. A later pass can accept new strip dose.
+r = rig({ { x = 1, z = 1 }, { x = 5, z = 1 } })
+T.eq('partial: first strip seeds', r.strip(0, 1, 1.2), 'seeded')
+r.refuseCall = 2
+T.eq('partial: later cell refusal holds the footprint', r.strip(1, 2, 1.2), 'held')
+T.eq('partial: both cell writes were attempted once', #r.calls, 2)
+T.eq('partial: first cell write remains applied', r.appliedCount, 1)
+T.eq('partial: the refusal is held on this pass record', r.field._phPass and r.field._phPass.held, true)
+local partialBank = r.field._phStripPending
+local pendingFirst = partialBank and partialBank.cells and partialBank.cells['512:512']
+local pendingSecond = partialBank and partialBank.cells and partialBank.cells['514:512']
+T.near('partial: first cell retains its fractional remainder', pendingFirst and pendingFirst.amount or -1,
+  upr * 0.2, upr * 1e-7)
+T.near('partial: refused cell retains only its fractional remainder', pendingSecond and pendingSecond.amount or -1,
+  upr * 0.2, upr * 1e-7)
+r.refuseCall = nil
+T.eq('partial: same pass remains held after recovery', r.strip(2, 3, 1.2), 'held')
+T.eq('partial: same-pass retry makes no extra write', #r.calls, 2)
+T.eq('partial: the exact configured gap remains held',
+  r.strip(3, 3 + PositionalPH.PASS_GAP_MS, 1.2), 'held')
+T.eq('partial: next pass starts after PASS_GAP_MS',
+  r.strip(4, 3 + 2 * PositionalPH.PASS_GAP_MS + 1, 1.2), 'seeded')
+T.eq('partial: new strip dose is written on the next tick',
+  r.strip(5, 3 + 2 * PositionalPH.PASS_GAP_MS + 2, 1.2), 'written')
+T.eq('partial: only one earlier and two new cell attempts occurred', #r.calls, 4)
+T.eq('partial: earlier accepted write and both new writes remain', r.appliedCount, 3)
 
 -- Without a terrain size the cells cannot be keyed, so the strip writes nothing.
 r = rig({ { x = 1, z = 1 } })

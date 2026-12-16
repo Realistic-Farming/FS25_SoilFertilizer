@@ -520,7 +520,6 @@ end
 --- pass is in exactly one of them and gets one pass's dose.
 ---@return string 'seeded' | 'reset' | 'held' | 'written' | 'empty'
 function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, boomLen, nowMs)
-    if field._phPassHeld == true then return 'held' end
     local pass = field._phPass
     if pass == nil or pass.product ~= sd.product or pass.time == nil
         or nowMs < pass.time or (nowMs - pass.time) > PositionalPH.PASS_GAP_MS then
@@ -617,7 +616,6 @@ function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, bo
             -- A writer may have partially touched its raster before refusing.
             -- Stop this pass rather than replaying those cells on a later tick.
             pass.held = true
-            field._phPassHeld = true
             return 'held'
         end
     end
