@@ -754,6 +754,12 @@
 - [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
 - [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.
 
+## The no-rain leach starts at field capacity on the millimetre scale (2026-12-12, #1244)
+- [x] `applyRainEffects` reads `getFieldWater(fieldId).fieldCapacity` once per field on a real day; `RAIN.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT` (0.8) when the read gives nothing; 0.55 when Seasonal Crop Stress has no `getFieldWater`.
+- [x] Bar `SF-1244-leach_field_capacity_entry_test.lua` and 16 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: the rain-day amplifier (kept by D3) reads the millimetre moisture; `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
