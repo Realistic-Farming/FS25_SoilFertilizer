@@ -819,3 +819,17 @@
 - [x] `src/network/NetworkEvents.lua`: `sfWriteSessionTail` and `sfReadSessionTail` on the batch and update events, values clamped to 0..1 with NaN handled (PR #1267).
 - [x] `src/utils/SoilUtils.lua`: `getFieldByFarmlandId` by `farmland.id`; the three client paint call sites use it (PR #1270).
 - [x] `src/SoilFertilityManager.lua`: `_soilActivated` set only on activate success; `src/settings/SoilSettingsGUI.lua`: `SoilEnable` short-circuits while running (PR #1279, issue #1277).
+
+## 2026-12-16: catch-up docs for PRs #1253, #1254 and #1292-#1316
+
+- [x] `SoilFertilitySystem.lua` and `Constants.lua`: drilling risky ground from 0.75 on the millimetre scale, old 0.5 without Seasonal Crop Stress's field water (PR #1253).
+- [x] `CD15Day.lua` and `CD15Model.lua`: disease wet threshold 0.7 on the millimetre scale, old 0.75 fallthrough, weather fallback unchanged (PR #1254).
+- [x] `SoilSettingsPanel.lua`: admin result strip, scrollbar proportions (PR #1292).
+- [x] `SoilMapOverlay.lua` and `SoilMinimapLayer.lua`: reset-then-delete on unload (PR #1297).
+- [x] `SoilFertilitySystem.lua` `_resolveCropAreaHa`: bound near-1ha polygon area (PR #1298).
+- [x] `SoilMapOverlay.lua`: layer cycle wraps to Off (PR #1299).
+- [x] `SoilTreatmentDialog.lua`: disease advice gated on a scout result; one new key in all 26 languages (PR #1303).
+- [x] `SoilVersionDialog.lua` and its XML: live Read the Dirt chord line (PR #1307).
+- [x] `SoilHUD.lua`: localized compaction label in Field Info Needs (PR #1308).
+- [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
+- [~] Owed: in-game checks per each PR's TESTING row.
