@@ -10,22 +10,19 @@
 -- Pure data: no require, no engine global, no side effect, so the gate can load it alone.
 --
 -- FIELD NOTES, because later slices key off this table:
---   writers/readers are CODE-FORM source references, file.lua:entryPoint, each one derived
---     from the AST rather than written by hand. A reference that genuinely does not exist
---     yet is a labelled `UNRESOLVED: <why>` hold, which is a statement that NO path exists,
---     never a claim that one does.
+--   Writers and readers are expected source references in file.lua:entryPoint form.
+--   The Node gate checks native-map and retirement references against the AST.
+--   `UNRESOLVED: <why>` records a reference that has not been established.
 --   interpolation answers one question: may a consumer interpolate this value spatially
---     between neighbouring cells? The six fenced layers are states, fruit indices, packed
---     bytes or memberships, so they are categorical by construction. Rows with no
---     neighbouring cells (zone, record, scalar, native) are categorical for the same
---     reason: there is nothing to interpolate between.
+--     between neighbouring cells? State, index, witness and unknown-sentinel layers
+--     must be sampled without interpolation. Rows with no neighbouring cells (zone,
+--     record, scalar, native) are also categorical.
 --   adapters are functions that CONFIGURE a native path without writing it. The gate refuses
 --     an adapter that calls an engine write primitive, because that would make it a writer.
---   note is DOCUMENTATION and is not a checked claim. Every other field here is checked:
---     the gate audits kind, grain, writers, readers, adapters, reset, saveLoad, mpVisibility,
---     disposition, interpolation and every retirement, and for native-map rows it checks the
---     SEMANTICS of each ref, that the named function really calls an engine primitive of that
---     direction, because a function that merely exists proves nothing.
+--   The Lua gate checks registry coverage, field shape and selected invariants such as
+--   visibility, ephemeral layers and categorical sampling. Fields such as grain, reset
+--   and saveLoad record expected behavior; the gates do not verify each against its
+--   implementation. Native-map entries and declared retirements have source checks.
 --   retirements carry a PHASE. `at-cutover` means the old path is STILL LIVE today and its
 --     absence proof is queued for the gate named in cutoverGate; the C-D-E activation
 --     cutover flips these to `done`, where absence is demanded. Proving absence now would
@@ -40,7 +37,7 @@ AuthorityDisposition = {
 
         {
             name = "nitrogen", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:vmSeedField",
@@ -56,7 +53,7 @@ AuthorityDisposition = {
 
         {
             name = "phosphorus", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:vmSeedField",
@@ -72,7 +69,7 @@ AuthorityDisposition = {
 
         {
             name = "potassium", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:vmSeedField",
@@ -88,7 +85,7 @@ AuthorityDisposition = {
 
         {
             name = "pH", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
               "src/PositionalPH.lua:runDelta",
@@ -104,7 +101,7 @@ AuthorityDisposition = {
 
         {
             name = "organicMatter", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:vmSeedField",
@@ -120,7 +117,7 @@ AuthorityDisposition = {
 
         {
             name = "compaction", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_compactPixel",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:relieveCompactionInQuad",
@@ -136,7 +133,7 @@ AuthorityDisposition = {
 
         {
             name = "weedPressure", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_vmMirrorDisplayField",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:onStripTill",
@@ -151,7 +148,7 @@ AuthorityDisposition = {
 
         {
             name = "pestPressure", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_vmMirrorDisplayField",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:applyFertilizer",
@@ -167,7 +164,7 @@ AuthorityDisposition = {
 
         {
             name = "diseasePressure", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_vmMirrorDisplayField",
               "src/SpatialScouting.lua:SpatialScouting:overlayField",
@@ -178,12 +175,12 @@ AuthorityDisposition = {
             },
             reset = "daily recompute; the unscouted sentinel is a state, not a value",
             saveLoad = "persisted", mpVisibility = "synced",
-            disposition = "fine-authority", interpolation = "linear",
+            disposition = "fine-authority", interpolation = "categorical",
         },
 
         {
             name = "urgency", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_vmMirrorDisplayField",
             },
@@ -197,7 +194,7 @@ AuthorityDisposition = {
 
         {
             name = "yieldEfficiency", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/ZoneYield.lua:ZoneYield:_writeRegion",
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:_vmMirrorDisplayField",
@@ -213,7 +210,7 @@ AuthorityDisposition = {
 
         {
             name = "organicStatus", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilitySystem.lua:SoilFertilitySystem:paintOrganicStatus",
             },
@@ -227,7 +224,7 @@ AuthorityDisposition = {
 
         {
             name = "materialAge", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/MaterialDown.lua:MaterialDown:onAgeTick",
               "src/MaterialDown.lua:MaterialDown:noteMaterialAt",
@@ -243,7 +240,7 @@ AuthorityDisposition = {
 
         {
             name = "materialWetness", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/MaterialWetness.lua:MaterialWetness:dryPass",
               "src/MaterialWetness.lua:MaterialWetness:wetPass",
@@ -254,12 +251,12 @@ AuthorityDisposition = {
             },
             reset = "daily settle; rain and sun move it",
             saveLoad = "persisted", mpVisibility = "server-only",
-            disposition = "fine-authority", interpolation = "linear",
+            disposition = "fine-authority", interpolation = "categorical",
         },
 
         {
             name = "trafficDrag", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/SoilFertilityManager.lua:SoilFertilityManager:_maybeWriteTrafficDrag",
             },
@@ -274,7 +271,7 @@ AuthorityDisposition = {
 
         {
             name = "growthCreditDays", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/GrowthCredit.lua:GrowthCredit:_writePair",
               "src/GrowthCredit.lua:GrowthCredit:_clearPair",
@@ -290,7 +287,7 @@ AuthorityDisposition = {
 
         {
             name = "growthCreditFruit", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/GrowthCredit.lua:GrowthCredit:_writePair",
               "src/GrowthCredit.lua:GrowthCredit:_clearPair",
@@ -306,7 +303,7 @@ AuthorityDisposition = {
 
         {
             name = "growthBlockState", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/GrowthBlock.lua:GrowthBlock:_writePair",
               "src/GrowthBlock.lua:GrowthBlock:_clearPair",
@@ -322,7 +319,7 @@ AuthorityDisposition = {
 
         {
             name = "growthBlockFruit", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/GrowthBlock.lua:GrowthBlock:_writePair",
               "src/GrowthBlock.lua:GrowthBlock:_clearPair",
@@ -338,7 +335,7 @@ AuthorityDisposition = {
 
         {
             name = "groundMembership", kind = "layer",
-            grain = "2 m cell",
+            grain = "legacy map pixel (2 m standard, 4 m on 16x)",
             writers = {
               "src/ground/GroundConditionCoordinator.lua:GroundConditionCoordinator:_writeMemberBit",
               "src/ground/GroundConditionCoordinator.lua:GroundConditionCoordinator:_membershipRebuild",

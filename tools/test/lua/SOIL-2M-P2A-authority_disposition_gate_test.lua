@@ -302,7 +302,7 @@ local function auditInventory(inv, defs)
       if def.ephemeral and row.saveLoad ~= "rebuilt-not-persisted" then
         bad("%q is ephemeral in LAYER_DEFS but saveLoad=%s", def.key, tostring(row.saveLoad))
       end
-      if MUST_BE_CATEGORICAL[def.key] and row.interpolation ~= "categorical" then
+      if (MUST_BE_CATEGORICAL[def.key] or def.unknownRaw ~= nil) and row.interpolation ~= "categorical" then
         bad("%q is categorical by construction but marked %s", def.key, tostring(row.interpolation))
       end
     end
@@ -429,9 +429,8 @@ T.ok("2M-P2A6 NAMED: the ephemeral layer is recorded as rebuilt, never persisted
     return true
   end))
 
-T.ok("2M-P2A7 NAMED: all SIX categorical and packed layers are marked categorical, "
-  .. "growthCreditDays included, whose high bit is a witness that interpolation can fabricate or "
-  .. "erase, so no later consumer can justify averaging any of them between cells", chk(function()
+T.ok("2M-P2A7 NAMED: categorical, packed and unknown-sentinel layers refuse interpolation, "
+  .. "preserving real measurements and the meaning of witness bits", chk(function()
     local _, problems = auditInventory(AuthorityDisposition, defs)
     for _, p in ipairs(problems) do
       if p:find("categorical", 1, true) or p:find("no inventory", 1, true) then
