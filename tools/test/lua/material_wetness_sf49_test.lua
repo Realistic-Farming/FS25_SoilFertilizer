@@ -136,8 +136,6 @@ local RULED_EMC = {
   {  7, 10, 18, 37 },
   {  5,  8, 16, 36 },
 }
-T.ok("the table is no longer flagged placeholder",
-     MaterialWetness.EMC_TABLE_IS_PLACEHOLDER == false)
 T.eq("the temperature axis is the ruled one",
      table.concat(MaterialWetness.EMC_TEMPS_F, ","), table.concat(RULED_F, ","))
 T.eq("the humidity axis is the ruled one",

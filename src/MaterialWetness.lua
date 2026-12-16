@@ -75,23 +75,19 @@ MaterialWetness.WATER_RECORD_DAYS = 30
 -- humidity and temperature. Bilinearly interpolated, CLAMPED at the table edges,
 -- NEVER extrapolated.
 --
--- RULED 2026-07-30 (Arissani, delivered by Claude(A)) and re-confirmed by the
--- 2026-07-31 numbers addendum, which states in terms that the EMC ceiling table
--- and the Fahrenheit bridge are unchanged and literature-fixed. The figures are
--- Purdue NRAES-5, percent moisture WET BASIS. The ruling requires bilinear
--- interpolation between cells, CLAMPED at both edges and NEVER extrapolated:
--- past 95 F or below 70 F would invent agronomy we do not have, and clamping
--- says honestly that we are outside the data.
---
--- Checked independently against Cornell's hosted original of NRAES-5, 'Silage
--- and Hay Preservation', printed page 22 / PDF page 33, Table 19, titled 'Final
+-- The four-by-four values are reproduced in Cornell's hosted NRAES-5, *Silage
+-- and Hay Preservation*, Table 19 (printed page 22 / PDF page 33), "Final
 -- moisture content (%) of baled hay as dependent on air temperature and relative
--- humidity' and sourced there to Hill et al. 1976. The same sixteen numbers.
+-- humidity"; that table cites Hill et al. (1976):
+-- https://ecommons.cornell.edu/bitstream/handle/1813/69422/NRAES-005.pdf?sequence=1#page=34
+-- Values are percent moisture, wet basis. The project applies this published
+-- baled-hay table as the drying floor for hay lying in a windrow. That use as a
+-- floor is the model's explicit interpretation; it does not extend the table to
+-- other materials.
 --
--- What the publication measures is BALED HAY's final moisture content. Reading
--- it as the drying floor for material lying down is the project's own
--- interpretation, and it is deliberately not extended to any other material
--- type on the strength of this table.
+-- Use bilinear interpolation between the supplied nodes. Clamp both axes at
+-- their published endpoints; do not extrapolate below 70 F, above 95 F, below
+-- 30% RH or above 90% RH.
 --
 -- Humidity dominates: thirty points across the RH axis at 80 F. Temperature is
 -- not negligible: five points across the temperature axis at 70 percent RH,
@@ -110,8 +106,6 @@ MaterialWetness.EMC_TABLE = {
     {  7, 10, 18, 37 },   -- 85 F
     {  5,  8, 16, 36 },   -- 95 F
 }
-MaterialWetness.EMC_TABLE_IS_PLACEHOLDER = false
-
 -- THE UNIT BRIDGE. One site, on purpose.
 function MaterialWetness.celsiusToFahrenheit(c)
     return (tonumber(c) or 0) * 9 / 5 + 32
@@ -608,11 +602,6 @@ function MaterialWetness:arm(valueMaps, materialDown, soilSystem)
     self.allocations, self.allocationOrder = {}, {}   -- a fresh mission seals afresh
     self.armed        = true
     self.stoodDown    = false
-    if MaterialWetness.EMC_TABLE_IS_PLACEHOLDER then
-        SoilLogger.warning(
-            "[MaterialWetness] the EMC ceiling table is PLACEHOLDER data pending the ruled NRAES-5 " ..
-            "figures; the drying floor is approximate until it is swapped")
-    end
     SoilLogger.info("[OK] MaterialWetness armed (server-only)")
     return true
 end
