@@ -587,6 +587,11 @@
 - [x] `rerollUnownedFields` asks it: a field with a running or finished, undismissed contract is kept (T18); an offered contract and plain open land are re-rolled; an id the map does not know is kept.
 - [x] Bar `FarmOfRecord_spec_test.lua` (53 assertions) and 23 hand mutants (`mutate_farm_of_record.py`), all killed.
 - [~] Draft until the decisions on #1246 are made. Not proved: the game itself, client reads, the dismiss path.
+## AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225) (2026-12-10)
+
+- [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
+- [~] In game (owed): a corner or an angled field end on a normal field, with a helper (the base AI may keep the boom down with more than 10 percent off field).
+- [ ] Open: off-field ground of another farmland at the edge (own land on a second farmland, buyable unowned land) still refuses. An off-field gap inside a field on the field's own farmland (a pond, a tree island) is dosed and charged like a verge, up to 10 percent.
 ## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
 
 - [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
@@ -788,3 +793,9 @@
 
 - [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
 - [~] Owed: multiplayer; a real herbicide on a vehicle in game.
+
+## 2026-12-15: catch-up docs for PRs #1267, #1270 and #1279
+
+- [x] `src/network/NetworkEvents.lua`: `sfWriteSessionTail` and `sfReadSessionTail` on the batch and update events, values clamped to 0..1 with NaN handled (PR #1267).
+- [x] `src/utils/SoilUtils.lua`: `getFieldByFarmlandId` by `farmland.id`; the three client paint call sites use it (PR #1270).
+- [x] `src/SoilFertilityManager.lua`: `_soilActivated` set only on activate success; `src/settings/SoilSettingsGUI.lua`: `SoilEnable` short-circuits while running (PR #1279, issue #1277).
