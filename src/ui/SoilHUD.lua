@@ -1405,7 +1405,7 @@ end
 -- The set is built from g_fieldManager.fields keyed on field.farmland.id, the same source
 -- scanFields uses. It runs every frame the HUD draws, so it is cached and rebuilt when the
 -- field table is replaced or its count changes.
-local _flHasField, _flCount, _flSource = nil, -1, nil
+local _farmlandFieldCache = { hasField = nil, count = -1, source = nil }
 function SoilHUD.farmlandHasField(farmlandId)
     local fields = g_fieldManager and g_fieldManager.fields
     if fields == nil then
@@ -1414,15 +1414,19 @@ function SoilHUD.farmlandHasField(farmlandId)
     end
     local n = 0
     for _ in pairs(fields) do n = n + 1 end
-    if _flHasField == nil or n ~= _flCount or fields ~= _flSource then
-        _flHasField, _flCount, _flSource = {}, n, fields
+    if _farmlandFieldCache.hasField == nil
+       or n ~= _farmlandFieldCache.count
+       or fields ~= _farmlandFieldCache.source then
+        _farmlandFieldCache.hasField = {}
+        _farmlandFieldCache.count = n
+        _farmlandFieldCache.source = fields
         for _, f in pairs(fields) do
             if type(f) == "table" and f.farmland ~= nil and f.farmland.id ~= nil then
-                _flHasField[f.farmland.id] = true
+                _farmlandFieldCache.hasField[f.farmland.id] = true
             end
         end
     end
-    return _flHasField[farmlandId] == true
+    return _farmlandFieldCache.hasField[farmlandId] == true
 end
 
 -- ── Toggle visibility (J key) ────────────────────────────
