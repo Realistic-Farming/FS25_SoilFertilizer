@@ -133,14 +133,9 @@ function SoilStateLedgerBridge.register(mgr)
     local ok, err = pcall(function()
         ledger:registerModule(SoilStateLedgerBridge.MODULE_ID, {
             serialize = function()
-                -- Preserve the delivered primary block while Soil is disabled or
-                -- its scalar load is unresolved. The sidecar may be saved then too.
+                -- Preserve the primary soil history the ledger already delivered while Soil is disabled.
                 local soil = mgr.soilSystem
-                local idle = type(soil) == "table" and soil.isInitialized == false
-                local states = type(SoilFertilityManager) == "table" and SoilFertilityManager.LOAD_STATE or nil
-                local unresolved = states ~= nil and mgr.soilLoadState ~= nil
-                    and mgr.soilLoadState ~= states.NONE and mgr.soilLoadState ~= states.VALID
-                if idle or unresolved then
+                if type(soil) == "table" and soil.isInitialized == false then
                     local kept = SoilStateLedgerBridge.pendingState
                     if type(kept) == "table" then return kept end
                     return nil
