@@ -10,6 +10,7 @@
 -- Group B goes through the real rerollUnownedFields. Group C is a source scan.
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/FarmOfRecord.lua, src/SoilFertilitySystem.lua, src/settings/SoilSettingsGUI.lua
+--!text: src/FarmOfRecord.lua
 
 local FOR = FarmOfRecord
 SoilLogger.info = function() end
@@ -200,17 +201,36 @@ group("B reroll", function()
     end)(), "2")
 end)
 
--- ── C: no local farm id and no farm 1 default in the helper ────────────────────
+-- ── C: no local farm id and no farm 1 default in the helper; the canonical copy ──────
+-- fengari has no io.open: the runner hands the text in as SOURCE_TEXT (--!text above).
+-- Before R-142 this group read the file with io.open, which is nil here, so it passed with
+-- a "skipped" row and checked nothing.
 group("C source scan", function()
-    local f = io and io.open and io.open("src/FarmOfRecord.lua", "r")
-    if f == nil then T.ok("C source scan skipped (no file access on this runner)", true); return end
-    local src = f:read("*a"); f:close()
+    local src = SOURCE_TEXT ~= nil and SOURCE_TEXT["src/FarmOfRecord.lua"] or nil
+    T.ok("C0 the helper source is readable by the bar", type(src) == "string" and #src > 1000)
+    if type(src) ~= "string" then return end
     local code = src:gsub("%-%-[^\n]*", "")
     T.ok("C1 the helper never reads getFarmId()", not code:find("getFarmId", 1, true))
     T.ok("C2 the helper never reads farmlandMapping directly", not code:find("farmlandMapping", 1, true))
     for _, bad in ipairs({ "g_localPlayer", "getUserByUserId", "SINGLEPLAYER_FARM_ID", "playerUserId", "or 1%f[%D]" }) do
         T.ok("C3 the helper never reads " .. bad, not code:find(bad, 1, bad:find("%%") == nil))
     end
+    -- R-142 decision 5: contractor access is not read by the helper
+    for _, bad in ipairs({ "canFarmAccessOtherId", "canFarmAccess", "accessHandler", "getIsAccessible" }) do
+        T.ok("C4 the helper never reads contractor access (" .. bad .. ")", not code:find(bad, 1, true))
+    end
+    -- R-142 decision 4: the input is the farmland id, never an index of g_fieldManager.fields
+    T.ok("C5 the helper never reads g_fieldManager", not code:find("g_fieldManager", 1, true))
+    -- R-142 decision 1: the canonical file reads nothing of Soil Fertilizer, so a
+    -- byte-identical copy works in another mod
+    for _, bad in ipairs({ "SoilLogger", "SoilConstants", "SoilFertilitySystem", "g_SoilFertilityManager",
+                           "SoilNetworkEvents", "NpcSoilBridge", "modDirectory", "source(" }) do
+        T.ok("C6 the canonical file reads nothing of Soil Fertilizer (" .. bad .. ")", not code:find(bad, 1, true))
+    end
+    T.ok("C6b no other mod-level global (g_currentMod*, g_modManager, a Soil* name)",
+         not code:find("g_currentMod", 1, true) and not code:find("g_modManager", 1, true) and not code:find("Soil%u"))
+    T.ok("C7 the file says it is the canonical copy and that copies stay byte-identical",
+         src:find("CANONICAL FILE", 1, true) ~= nil and src:find("byte-identical", 1, true) ~= nil)
 end)
 
 g_farmlandManager, g_missionManager, NpcSoilBridge, TargetApplication =

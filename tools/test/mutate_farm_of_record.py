@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """FarmOfRecord and the T18 reroll consumer: does the bar catch the wrong versions?
 
-Twenty-three mutants, each a plausible way to get the farm of record wrong, and each must
+Twenty-seven mutants, each a plausible way to get the farm of record wrong, and each must
 send FarmOfRecord_spec_test.lua RED. Every edit asserts it LANDED by exact occurrence
 count; restore is proved by sha256. Run from tools/test:  py mutate_farm_of_record.py
 """
@@ -76,6 +76,18 @@ MUTATIONS = [
      [("    if FarmOfRecord == nil then\n", "    if false then\n", 1)]),
     ("M23 a mission whose getter is missing is treated as not started", FOR,
      [("elseif inProgress == nil or isFinished == nil then unreadable = true end", "end", 1)]),
+    # R-142 (2026-12-15): decisions 1, 4 and 5 as source rows (group C reads SOURCE_TEXT)
+    ("M24 the helper reads contractor access (decision 5)", FOR,
+     [("    if isFarmId(owner) then return owner, FOR.OWNED, nil end\n",
+       "    if isFarmId(owner) then\n        local ah = g_currentMission ~= nil and g_currentMission.accessHandler or nil\n        if ah ~= nil and ah.canFarmAccessOtherId ~= nil then owner = owner end\n        return owner, FOR.OWNED, nil\n    end\n", 1)]),
+    ("M25 forField takes an index of g_fieldManager.fields (decision 4)", FOR,
+     [("    local id = type(field) == \"table\" and type(field.farmland) == \"table\" and field.farmland.id or nil\n",
+       "    if type(field) == \"number\" and g_fieldManager ~= nil then field = g_fieldManager.fields[field] end\n    local id = type(field) == \"table\" and type(field.farmland) == \"table\" and field.farmland.id or nil\n", 1)]),
+    ("M26 the canonical file logs through Soil Fertilizer (decision 1)", FOR,
+     [("    if id == nil then return nil, FOR.UNKNOWN, nil end\n",
+       "    if id == nil then if SoilLogger ~= nil then SoilLogger.debug(\"FarmOfRecord: no farmland\") end return nil, FOR.UNKNOWN, nil end\n", 1)]),
+    ("M27 the canonical-file note is dropped (decision 1)", FOR,
+     [("-- CANONICAL FILE (decision R-142", "-- SHARED FILE (decision R-142", 1)]),
 ]
 
 

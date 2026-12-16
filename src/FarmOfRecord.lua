@@ -4,6 +4,13 @@
 -- "owner == 0"), and the ways disagree on land nobody owns: a farm working a contract
 -- (mission) on unowned land is the responsible farm for that work, and no mod could say so.
 --
+-- CANONICAL FILE (decision R-142 on FS25_SoilFertilizer #1246, 2026-12-15). This file and
+-- its bar (tools/test/lua/FarmOfRecord_spec_test.lua) live in FS25_SoilFertilizer. Another
+-- mod that needs the answer carries a byte-identical copy of this file and a check that the
+-- copy is byte-identical; a change is made here first and then copied. The file reads
+-- nothing of Soil Fertilizer, so a copy works in any mod (each mod has its own Lua
+-- environment, so copies do not clash).
+--
 -- CONTRACT
 --   FarmOfRecord.forFarmland(farmlandId)  -> farmId|nil, reason, mission|nil
 --   FarmOfRecord.forPosition(x, z)        -> same, plus the farmland id as a 4th value
@@ -37,6 +44,10 @@
 -- ownership asks on the server.
 --
 -- NOT COVERED: farm-to-farm contractor access is not a mission; the landowner is returned.
+-- The helper does not read contractor access (accessHandler:canFarmAccessOtherId); a caller
+-- that needs it asks it itself, and decides itself whether to bill or credit a contractor.
+-- A parcel NPC Favor has flipped to farm 1 reads as owned by farm 1: NPC Favor must not ask
+-- about a parcel it flipped (the flip is dropped in its rewrite).
 FarmOfRecord = FarmOfRecord or {}
 local FOR = FarmOfRecord
 
