@@ -18,7 +18,7 @@
 -- it); only the text a player reads is resolved.
 --
 --!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/utils/SoilUtils.lua, src/config/Constants.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua
---!text: src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/utils/SoilUtils.lua
+--!text: src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/utils/SoilUtils.lua, xml/gui/rfEscProfiles.xml, xml/gui/RfPdaMenuPage.xml, xml/gui/SoilTreatmentDialog.xml
 
 local TITLES = {
     UREA = "Harnstoff", UAN32 = "UAN 32 Fluessig", POTASH = "Kali",
@@ -123,6 +123,29 @@ T.ok("PARTC-11 B5 the rate and total are still computed",
 T.ok("PARTC-11 B6 the alternate is still flagged as one and still reads liquid units",
     uan ~= nil and uan.isAlternate == true and has(uan.rate, "L/ha"))
 
+-- B1a. Shipped long translations must reach resizable UI text elements intact.
+local shippedTitles = {
+    UREA = "Urea 46-0-0 (N)",
+    UAN32 = "UAN 32 Nitrogén műtrágya (N)",
+    LIQUID_POTASH = "Liquid Potash (K)",
+}
+_G.g_fillTypeManager = {
+    getFillTypeByName = function(_self, name)
+        local title = shippedTitles[name]
+        return title and { title = title } or nil
+    end,
+}
+setInfo({ nitrogen = { value = 10 } })
+rows = SoilTreatmentRates.buildPlanTableRows(1)
+urea, uan = rowFor(rows, "UREA"), rowFor(rows, "UAN32")
+T.ok("PARTC-11 B6a shipped long English and Hungarian titles survive into product rows",
+    urea ~= nil and urea.product == shippedTitles.UREA .. " · spreader"
+    and uan ~= nil and uan.product == "or " .. shippedTitles.UAN32 .. " · sprayer/tank")
+local longNext = SoilTreatmentRates.buildNextStepLine(1)
+T.ok("PARTC-11 B6b the long-title Next tip is passed intact to its bounded UI element",
+    has(longNext, shippedTitles.UREA) and has(longNext, "kg/ha"))
+installFillTypes()
+
 -- B2. Poor potassium: LIQUID_POTASH is the filmed case.
 setInfo({ potassium = { value = 5 } })
 rows = SoilTreatmentRates.buildPlanTableRows(1)
@@ -208,6 +231,18 @@ T.ok("PARTC-11 C3 the potassium action names both products by title (the filmed 
 T.ok("PARTC-11 C4 the dialog still prints the amount",
     rx ~= nil and rx.k ~= nil and has(rx.k.text, "kg/ha") and has(rx.k.text, "L/ha"))
 
+_G.g_fillTypeManager = {
+    getFillTypeByName = function(_self, name)
+        local title = shippedTitles[name]
+        return title and { title = title } or nil
+    end,
+}
+rx = SoilTreatmentDialog.buildPrescription(1)
+T.ok("PARTC-11 C5 the dialog keeps the shipped full titles before TextElement fitting",
+    rx ~= nil and rx.n ~= nil and has(rx.n.text, shippedTitles.UREA)
+    and has(rx.n.text, shippedTitles.UAN32)
+    and rx.k ~= nil and has(rx.k.text, shippedTitles.LIQUID_POTASH))
+
 -- ══════════════════════════════════════════════════════════════════════════════
 -- D. Source bars. The defect was one surface fixed and another not, which only a
 --    per-surface check sees.
@@ -215,8 +250,12 @@ T.ok("PARTC-11 C4 the dialog still prints the amount",
 local RATES  = SOURCE_TEXT["src/ui/SoilTreatmentRates.lua"]
 local DIALOG = SOURCE_TEXT["src/ui/SoilTreatmentDialog.lua"]
 local UTILS  = SOURCE_TEXT["src/utils/SoilUtils.lua"]
+local PROFILES = SOURCE_TEXT["xml/gui/rfEscProfiles.xml"]
+local PDA_XML = SOURCE_TEXT["xml/gui/RfPdaMenuPage.xml"]
+local DIALOG_XML = SOURCE_TEXT["xml/gui/SoilTreatmentDialog.xml"]
 T.ok("PARTC-11 D0 all three sources are readable",
-    type(RATES) == "string" and type(DIALOG) == "string" and type(UTILS) == "string")
+    type(RATES) == "string" and type(DIALOG) == "string" and type(UTILS) == "string"
+    and type(PROFILES) == "string" and type(PDA_XML) == "string" and type(DIALOG_XML) == "string")
 T.ok("PARTC-11 D1 the resolver is defined once",
     select(2, UTILS:gsub("function SoilUtils%.getProductDisplayName", "")) == 1)
 T.ok("PARTC-11 D2 the dialog resolves through the shared resolver and keeps no private copy",
@@ -228,3 +267,25 @@ T.ok("PARTC-11 D3 the Rates file resolves through the shared resolver and keeps 
 T.ok("PARTC-11 D4 neither file formats a bare profileKey into player text any more",
     RATES:find('string.format("%s %d %s (%d %s)", profileKey', 1, true) == nil
     and DIALOG:find('string.format("%s %d %s (%d %s)", profileKey', 1, true) == nil)
+local function profileBlock(xml, profileName)
+    local startAt = xml:find('<Profile name="' .. profileName .. '"', 1, true)
+    if startAt == nil then return "" end
+    local endAt = xml:find("</Profile>", startAt, true)
+    return endAt and xml:sub(startAt, endAt + #"</Profile>" - 1) or ""
+end
+local cellProfile = profileBlock(PROFILES, "RF_ProductCellDense")
+local nextProfile = profileBlock(PROFILES, "RF_TreatNext")
+local actionProfile = profileBlock(DIALOG_XML, "sfTreat_action")
+T.ok("PARTC-11 D5 dense product cells resize within one line with a readable 10px floor",
+    has(cellProfile, '<textMaxNumLines value="1"/>')
+    and has(cellProfile, '<textLayoutMode value="resize"/>')
+    and has(cellProfile, '<textMinSize value="10px"/>'))
+T.ok("PARTC-11 D6 Next uses the engine resize layout within its three-line box",
+    has(nextProfile, '<textLayoutMode value="resize"/>')
+    and has(nextProfile, '<textMinSize value="14px"/>')
+    and PDA_XML:find('id="treatNextLabel"', 1, true) ~= nil
+    and PDA_XML:find('textMaxNumLines="3"', PDA_XML:find('id="treatNextLabel"', 1, true), true) ~= nil)
+T.ok("PARTC-11 D7 dialog action rows resize long localized products in one line",
+    has(actionProfile, '<textMaxNumLines value="1"/>')
+    and has(actionProfile, '<textLayoutMode value="resize"/>')
+    and has(actionProfile, '<textMinSize value="10px"/>'))
