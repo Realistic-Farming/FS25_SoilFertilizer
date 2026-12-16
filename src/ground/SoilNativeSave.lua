@@ -244,7 +244,7 @@ do
         end
     end
 
-    function joinedStage.live(self, window, allowFrozen, skipFreshLease)
+    function joinedStage.live(self, window, allowFrozen, skipFreshLease, allowFrozenWriterRestore)
         if joinedStage.windows[self] ~= window
             or window.phase ~= "PINNING" and window.phase ~= "BEGUN"
                 and not (allowFrozen == true and window.phase == "FROZEN") then return false, "WINDOW_PHASE" end
@@ -262,8 +262,10 @@ do
         local pinningStaged = window.phase == "PINNING" and careerPath == window.staging and chain ~= window.chainBefore
         local pathCurrent = pinningUnbound or pinningStaged
             or window.phase ~= "PINNING" and careerPath == window.staging
+        local restoredFrozenWriter = allowFrozenWriterRestore == true and window.phase == "FROZEN"
+            and window.freezeWriterVerified == true and chain == window.chainBefore
         local chainCurrent = pinningUnbound or pinningStaged
-            or window.phase ~= "PINNING" and chain ~= window.chainBefore
+            or window.phase ~= "PINNING" and (chain ~= window.chainBefore or restoredFrozenWriter)
         if M.current ~= self or self.closed or self.mode ~= "JOINED" or self.mission ~= mission then
             return false, "BOUNDARY_OWNER"
         end
@@ -378,6 +380,11 @@ do
     function M:noteJoinedFreeze(id, spec, context)
         local window = joinedStage.find(self, id, spec, context)
         if window == nil or window.phase ~= "BEGUN" then return false end
+        local live = joinedStage.live(self, window)
+        if not live then return false end
+        -- The live check proves StockGuard's writer wrapper is still installed
+        -- for the active attempt at this freeze point.
+        window.freezeWriterVerified = true
         window.phase = "FROZEN"
         return true
     end
@@ -424,6 +431,20 @@ do
             or expectedContext ~= nil and window.context ~= expectedContext
             then return false, "WINDOW_SCOPE" end
         local live, reason = joinedStage.live(self, window, true, true)
+        if not live then return false, reason or "WINDOW_NOT_LIVE" end
+        return true, window.original, window.staging, window.attemptId, window.phase
+    end
+
+    -- Read-only owner lifetime witness. After freeze, StockGuard may restore
+    -- the inherited career writer before finishing its surrounding save. The
+    -- already verified freeze records that the staged writer really ran; this
+    -- witness never grants a scalar or file write lease.
+    function M:isJoinedCareerXMLStageOwnerContextCurrent(career)
+        local window = joinedStage.windows[self]
+        if window == nil or window.career ~= career or window.phase ~= "FROZEN" then
+            return false, "WINDOW_PHASE"
+        end
+        local live, reason = joinedStage.live(self, window, true, true, true)
         if not live then return false, reason or "WINDOW_NOT_LIVE" end
         return true, window.original, window.staging, window.attemptId, window.phase
     end

@@ -76,9 +76,24 @@ local function joinedSaveRedirectCurrent(row)
     end
     local ok, live, original, staging, _, phase = pcall(
         boundary.isJoinedCareerXMLStageContextCurrent, boundary, info)
-    return ok and live == true and original == row.directory
-        and staging == info.savegameDirectory
-        and (phase == "PINNING" or phase == "BEGUN" or phase == "FROZEN")
+    if not ok then return false, "WITNESS_ERROR" end
+    if live ~= true and original == "CAREER_WRITER_CHANGED"
+        and type(boundary.isJoinedCareerXMLStageOwnerContextCurrent) == "function" then
+        ok, live, original, staging, _, phase = pcall(
+            boundary.isJoinedCareerXMLStageOwnerContextCurrent, boundary, info)
+        if not ok then return false, "OWNER_WITNESS_ERROR" end
+    end
+    if live ~= true then
+        local reason = type(original) == "string" and original:match("^[A-Z_]+$") and original or "WITNESS_REFUSED"
+        return false, reason, type(phase) == "string" and phase:match("^[A-Z_]+$") and phase or nil
+    end
+    if original ~= row.directory then return false, "ORIGINAL_MISMATCH", phase end
+    if staging ~= info.savegameDirectory then return false, "STAGING_MISMATCH", phase end
+    if phase ~= "PINNING" and phase ~= "BEGUN" and phase ~= "FROZEN" then
+        return false, "PHASE_REFUSED", type(phase) == "string" and phase:match("^[A-Z_]+$") and phase or nil
+    end
+    return true, nil, phase
+end
 end
 
 function Owner.current(row, allowVerifiedSaveRedirect)

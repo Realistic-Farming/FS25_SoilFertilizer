@@ -438,6 +438,33 @@ do
     T.eq("actual scalar participant completes", context.results.soilGroundCondition.state, "READY")
     T.eq("actual production map participant refusal reason", context.results.soilFineGrid.reason, nil)
     T.eq("actual production map participant freezes the grid", context.results.soilFineGrid.state, "READY")
+    -- StockGuard can restore the inherited career writer after the freeze
+    -- callback but before its native save attempt finishes. The write witness
+    -- remains strict; only the read-only owner witness can span that interval.
+    savedRawWriter = rawget(info, "saveToXMLFile")
+    rawset(info, "saveToXMLFile", nil)
+    contextLive, contextOriginal = boundary:isJoinedCareerXMLStageContextCurrent(info)
+    T.eq("ordinary write-scope witness refuses the restored career writer", contextLive, false)
+    T.eq("write refusal identifies the changed writer chain", contextOriginal, "CAREER_WRITER_CHANGED")
+    T.eq("native boundary exposes the separate read-only owner witness",
+        type(boundary.isJoinedCareerXMLStageOwnerContextCurrent), "function")
+    if type(boundary.isJoinedCareerXMLStageOwnerContextCurrent) == "function" then
+        contextLive, contextOriginal, contextStage, _, contextPhase =
+            boundary:isJoinedCareerXMLStageOwnerContextCurrent(info)
+    else
+        contextLive, contextOriginal, contextStage, contextPhase = false, "OWNER_WITNESS_UNAVAILABLE", nil, nil
+    end
+    T.eq("read-only owner witness accepts only the frozen restored-writer window", contextLive, true)
+    T.eq("read-only witness retains original career identity", contextOriginal, identity.directory)
+    T.eq("read-only witness retains exact staging directory", contextStage, stage)
+    T.eq("read-only witness requires a verified frozen phase", contextPhase, "FROZEN")
+    ownerRow.fresh = false
+    started, stagedOwnerState = SoilFineGridMissionOwner.update(mission, 16)
+    ownerRow.fresh = true
+    T.eq("active owner update remains accepted after verified writer restoration", started, true)
+    T.eq("owner remains pending rather than publishing before normal save finish",
+        stagedOwnerState, "WAITING_FOR_FIRST_SAVE")
+    rawset(info, "saveToXMLFile", savedRawWriter)
     local state = ledgerCallbacks.serialize()
     T.ok("actual bridge scalar snapshot remains serializable alongside the map image", type(state) == "table")
     T.ok("actual bridge emits the Soil scalar block", type(state.soil) == "table")
