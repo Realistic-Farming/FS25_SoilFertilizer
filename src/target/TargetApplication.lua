@@ -55,6 +55,11 @@ TA.HELPER_STOP_DISTANCE = 10    -- metres
 -- Reasons that never stop the helper themselves: their cycles are "paused" (their travel
 -- counts toward the stop, see TA.guardKind).
 local NOT_COUNTED = { UNKNOWN_PRODUCT = true, FOOTPRINT_PRIMING = true }
+-- Reasons whose cycles are neutral for the helper guard: no travel counted, nothing reset.
+-- NOZZLE_PARTIAL (Soil's overlap prevention shut some nozzles, for example at a lane end) is
+-- paused and does not count toward the 10 m stop, like a cycle with no field ground under the
+-- boom (decision R-141 on #1225, 2026-12-15). A field of TA: no new file-level local.
+TA.GUARD_NEUTRAL = { NOZZLE_PARTIAL = true }
 
 -- (No new file-level locals here: the test prelude loads every source into one Lua chunk,
 -- which allows 200 locals. The guard helpers below are fields of TA.)
@@ -1134,7 +1139,8 @@ end
 ---   "paused":  no dose yet, but nothing refused the ground (priming, an unknown product, a
 ---              refusal with no reason, an accepted hold); its travel counts ("AUTO paused the
 ---              whole way"), but it never stops the helper itself.
----   "neutral": no field ground under the polygons; no travel counted, nothing reset.
+---   "neutral": no field ground under the polygons, or a partial nozzle shut-off
+---              (TA.GUARD_NEUTRAL); no travel counted, nothing reset.
 ---   "reset":   progress, an accepted closure, or the machine not working (native-inactive).
 function TA.guardKind(plan, progress)
     if progress then return "reset" end
@@ -1142,6 +1148,9 @@ function TA.guardKind(plan, progress)
         if plan.nativeInactive then return "reset" end
         local reasons = plan.reasons or {}
         if #reasons == 0 then return "paused" end
+        for _, r in ipairs(reasons) do
+            if TA.GUARD_NEUTRAL[r] then return "neutral" end
+        end
         for _, r in ipairs(reasons) do
             if NOT_COUNTED[r] then return "paused" end
         end

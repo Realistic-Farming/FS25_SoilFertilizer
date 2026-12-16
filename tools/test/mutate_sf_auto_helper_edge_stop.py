@@ -118,6 +118,18 @@ MUTATIONS = [
        '            if not ck or not living then add("UNSUPPORTED_CROP") elseif core[key] then fieldCells = fieldCells + 1 end\n', 1)]),
     ('G19', 'a missing position keeps the old one', 'TA',
      [('        g.lastX, g.lastZ = nil, nil   -- the next readable cycle measures from itself\n', '', 1)]),
+    # R-141 on #1225 (2026-12-15): NOZZLE_PARTIAL is paused and not counted (neutral)
+    ('N1', 'NOZZLE_PARTIAL counted as before R-141', 'TA',
+     [('TA.GUARD_NEUTRAL = { NOZZLE_PARTIAL = true }\n', 'TA.GUARD_NEUTRAL = {}\n', 1)]),
+    ('N2', 'NOZZLE_PARTIAL paused (its travel counts) instead of neutral', 'TA',
+     [('            if TA.GUARD_NEUTRAL[r] then return "neutral" end\n', '            if TA.GUARD_NEUTRAL[r] then return "paused" end\n', 1)]),
+    ('N3', 'NOZZLE_PARTIAL resets the guard', 'TA',
+     [('            if TA.GUARD_NEUTRAL[r] then return "neutral" end\n', '            if TA.GUARD_NEUTRAL[r] then return "reset" end\n', 1)]),
+    ('N4', 'every refusal before the witness made neutral (boundary refusals no longer stop)', 'TA',
+     [('        if plan.fieldCells == 0 then return "neutral" end\n', '        if plan.fieldCells == 0 or plan.geometry == nil or plan.reasons[1] == "FARM_ACCESS" then return "neutral" end\n', 1)]),
+    ('N5', 'a neutral cycle (no field ground or NOZZLE_PARTIAL) adds its travel', 'TA',
+     [('    if kind == "neutral" then return false end\n    g.travel = (g.travel or 0) + step\n',
+       '    g.travel = (g.travel or 0) + step\n    if kind == "neutral" then return false end\n', 1)]),
 ]
 
 

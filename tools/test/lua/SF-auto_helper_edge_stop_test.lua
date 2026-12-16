@@ -210,5 +210,22 @@ do
   T.ok("R16 after a cycle with no readable position, the next cycle measures from itself (no 6 m step; travel "
        .. string.format("%.2f", g.guard.travel) .. ")", g.guard.travel > 2.5 and g.guard.travel < 3.1)
 end
+-- R-141 on #1225 (2026-12-15): NOZZLE_PARTIAL (a partial nozzle shut-off, a refusal before the
+-- witness, so no geometry) is paused and not counted, like no field ground under the boom.
+local NOZZLE = { refused = true, reasons = { "NOZZLE_PARTIAL" } }
+T.eq("R17 NOZZLE_PARTIAL alone never stops the helper (30 m)", drive(st(), { NOZZLE }, 0.1, 30), nil)
+at = drive(st(), { COUNTED, NOZZLE }, 0.1, 60)
+T.ok("R18 its travel does not count: counted and NOZZLE_PARTIAL in turn stop only after 10 m of the counted cycles' own travel ("
+     .. tostring(at) .. " m moved)", at ~= nil and at >= 2 * D - 0.2 - 1e-9 and at < 2 * D + 0.3)
+do
+  local g = st()
+  drive(g, { COUNTED }, 0.1, 9)
+  drive(g, { NOZZLE }, 0.1, 5)
+  local first = drive(g, { COUNTED }, 0.1, 2)
+  T.ok("R19 and it resets nothing: 9 m counted, 5 m NOZZLE_PARTIAL, then the counted refusals stop within 2 m",
+       first ~= nil and first <= 1.2)
+end
+T.eq("R20 a boundary refusal (FARM_ACCESS) still counts and stops after 10 m",
+     drive(st(), { { refused = true, reasons = { "FARM_ACCESS" }, geometry = { areaKey = "WA1" } } }, 0.1, 30) ~= nil, true)
 
 T.summary()

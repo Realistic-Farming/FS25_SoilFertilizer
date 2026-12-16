@@ -1361,6 +1361,37 @@ do
   T.eq("E11.11 helper buy: zero native paint", NATIVE.paints - p0, 0)
 end
 do
+  -- R-141 on #1225 (2026-12-15): a NOZZLE_PARTIAL cycle is paused and does not count toward
+  -- the helper's 10 m stop, like a cycle with no field ground under the boom. A helper whose
+  -- left section stays shut by overlap prevention for 20 m (an earlier pass covered the strip
+  -- under its left tip from z -30 to 30) refuses every cycle with NOZZLE_PARTIAL and is not
+  -- stopped. Before: two refused cycles stopped it (development), or 10 m of them (R-117).
+  newWorld({ vww = true, overlap = true })
+  paintCarrier(40, 39.8, 39.8)
+  W.ss:markBoomCells(7, { { x = -5, z = -25 }, { x = -5, z = -15 }, { x = -5, z = -5 },
+                          { x = -5, z = 5 }, { x = -5, z = 15 }, { x = -5, z = 25 } })
+  local fine = {}
+  for x = -9, -1, 2 do for z = -29, 29, 2 do fine[#fine + 1] = { x = x, z = z } end end
+  W.ss:markOverlapCells(7, fine)
+  g_currentMission.time = g_currentMission.time + 15000     -- older than the wing grace
+  W.v.ai = true
+  autoOn(W.v)
+  local z0, seen, other = W.v.rootNode.z, 0, {}
+  for _ = 1, 200 do
+    run(W.v, 1)
+    local r = W.ss:getApplicationTargetResult(W.v)
+    if r and r.reasons and r.reasons[1] == "NOZZLE_PARTIAL" then seen = seen + 1
+    elseif r and r.reasons and r.reasons[1] and r.reasons[1] ~= "FOOTPRINT_PRIMING" then
+      other[#other + 1] = r.reasons[1]                   -- the first cycle primes; any other reason is a fault
+    end
+  end
+  local travelled = W.v.rootNode.z - z0
+  T.ok("E11.21 the helper's part-blocked boom refuses NOZZLE_PARTIAL over the whole run (" .. seen ..
+       " of 200 cycles, " .. string.format("%.1f", travelled) .. " m; other reasons: " .. table.concat(other, ",") .. ")",
+       seen >= 190 and travelled >= 19 and #other == 0)
+  T.eq("E11.22 NAMED (R-141): 20 m of NOZZLE_PARTIAL cycles do not stop the helper", #NATIVE.stops, 0)
+end
+do
   -- a fully covered field: the prepend blocks the whole pass (coverage >= 99%)
   newWorld({ vww = true, overlap = true })
   paintCarrier(40, 39.8, 39.8)
