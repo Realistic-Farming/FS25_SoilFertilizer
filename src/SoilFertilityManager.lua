@@ -2878,6 +2878,148 @@ function SoilFertilityManager:getFieldGrowthSummaryStatus(fieldId)
     return status
 end
 
+-- ============================================================
+-- MACHINE VIEWS (cross-mod read surface, #1285)
+--
+-- Two read-only getters for a companion mod that shows the state of the machine
+-- the local player drives. Each returns a NEW plain table, or nil when there is
+-- no such machine (no player, not in a vehicle, no HUD, a dedicated server).
+-- Each calls the functions Soil's own HUD and panels call, so the values equal
+-- the ones on Soil's own screens. No state change, no event, no network traffic.
+-- They report the machine of the local player only and read no field values
+-- except the harvest panel's own yield estimate; soil values stay behind
+-- getFieldInfo and its land rules.
+-- ============================================================
+
+-- (module functions on the class, not file locals: the main chunk is near Lua's 200-local limit)
+function SoilFertilityManager._copyPlain(v, depth, seen)
+    local t = type(v)
+    if t == "function" or t == "userdata" or t == "thread" then return nil end
+    if t ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] ~= nil then return seen[v] end
+    -- Only plain data goes out: an object with a metatable (a vehicle, an engine table) or
+    -- anything deeper than the limit is left out, never handed over by reference.
+    if getmetatable(v) ~= nil or depth > 6 then return nil end
+    local out = {}
+    seen[v] = out
+    for k, x in pairs(v) do
+        local kt = type(k)
+        if kt == "string" or kt == "number" then out[k] = SoilFertilityManager._copyPlain(x, depth + 1, seen) end
+    end
+    return out
+end
+-- A view that throws gives nil, the same as no machine, so the first failure of each getter
+-- is logged once: a broken view must not look like a player on foot.
+function SoilFertilityManager._viewFailed(name, err)
+    SoilFertilityManager._viewFailedLogged = SoilFertilityManager._viewFailedLogged or {}
+    if SoilFertilityManager._viewFailedLogged[name] then return end
+    SoilFertilityManager._viewFailedLogged[name] = true
+    SoilLogger.warning("%s failed, returning nil: %s", name, tostring(err))
+end
+
+function SoilFertilityManager._buildSprayerView(self)
+    local hud = self.soilHUD
+    if hud == nil or type(hud.getCurrentSprayer) ~= "function" then return nil end
+    local sprayer = hud:getCurrentSprayer()
+    if sprayer == nil then return nil end
+
+    -- The rate key is the root vehicle when a tanker and a boom are separate (#754),
+    -- the same id the HUD uses for SprayerRateManager.
+    local root = sprayer.rootVehicle
+    local rateVehicleId = (((root and root ~= sprayer) and (root.id or 0)) or sprayer.id) or 0
+
+    local view = { vehicle = sprayer, rateVehicleId = rateVehicleId, nutrientRows = {} }
+
+    local fillType = hud:getSprayerFillType(sprayer)
+    if fillType ~= nil then
+        view.fillTypeName  = fillType.name
+        view.fillTypeIndex = fillType.index
+        local profile = SoilConstants and SoilConstants.FERTILIZER_PROFILES
+            and SoilConstants.FERTILIZER_PROFILES[fillType.name]
+        if SoilSprayerInfoPanel ~= nil and type(SoilSprayerInfoPanel.activeNutrientRows) == "function" then
+            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile)) do
+                view.nutrientRows[#view.nutrientRows + 1] = nd.label
+            end
+        end
+    end
+
+    local rm = self.sprayerRateManager
+    if rm ~= nil then
+        view.rateIndex      = rm:getIndex(rateVehicleId)
+        view.rateMultiplier = rm:getMultiplier(rateVehicleId)
+        view.autoMode       = rm:getAutoMode(rateVehicleId)
+    end
+
+    local base = hud:getRateConfig(fillType, sprayer)
+    if base ~= nil then view.baseRate = { value = base.value, unit = base.unit } end
+
+    -- The AUTO target view the HUD built for this applicator on its last frame. The HUD
+    -- builds it with side effects (a notice), so it is copied, never rebuilt here.
+    if hud._cachedTargetView ~= nil and hud._cachedSprayer == sprayer then
+        view.targetView = SoilFertilityManager._copyPlain(hud._cachedTargetView, 0)
+    end
+    return view
+end
+
+--- The applicator that the local player drives, as the Soil rate keys see it, or nil.
+--- { vehicle, rateVehicleId, fillTypeName, fillTypeIndex, rateIndex, rateMultiplier,
+---   autoMode, baseRate = { value, unit } or nil, nutrientRows = { "N", "P", ... },
+---   targetView = <copy of the AUTO target view> or nil }
+--- targetView is the HUD's last built view for this applicator (up to a frame old, absent while
+--- the HUD does not update); the other fields are read live. getCurrentSprayer's own debug-log
+--- state is the only thing the call touches.
+--- @return table|nil
+function SoilFertilityManager:getSprayerView()
+    local ok, view = pcall(SoilFertilityManager._buildSprayerView, self)
+    if not ok then
+        SoilFertilityManager._viewFailed("getSprayerView", view)
+        return nil
+    end
+    return view
+end
+
+function SoilFertilityManager._buildHarvestView(self)
+    local panel = self.harvesterPanel
+    if panel == nil or type(panel.getActiveCombine) ~= "function" then return nil end
+    local combine = panel:getActiveCombine()
+    if combine == nil then return nil end
+
+    local view = { vehicle = combine }
+    local tank = panel:getGrainTank(combine)
+    local crop = panel:getCropFillType(combine, tank)
+    if crop ~= nil then
+        view.cropFillTypeName  = crop.name
+        view.cropFillTypeIndex = crop.index
+        -- The panel's own field info for the field under the combine (a getFieldInfo result).
+        -- Only when the panel's last scan was of this combine, never a field left from another.
+        local info = (panel._cachedCombine == combine) and panel._fieldInfo or nil
+        view.yieldEstimate = panel:computeYieldEstimate(crop, info)
+    end
+    -- The panel keeps its session counter after the player leaves a combine, so it is
+    -- reported only for a combine the panel has scanned: never a past harvest's litres.
+    if panel._cachedCombine == combine then
+        view.sessionGrainLitres = panel._sessGrainL
+        view.sessionFieldId     = panel._lastHarvFId
+    end
+    return view
+end
+
+--- The combine that the local player drives, or nil.
+--- { vehicle, cropFillTypeName, cropFillTypeIndex, yieldEstimate = <t/ha> or nil,
+---   sessionGrainLitres, sessionFieldId }
+--- yieldEstimate, sessionGrainLitres and sessionFieldId come from the harvester panel's own scan
+--- (every 0.5 s): nil for the first half second in a combine, and while the panel is off.
+--- @return table|nil
+function SoilFertilityManager:getHarvestView()
+    local ok, view = pcall(SoilFertilityManager._buildHarvestView, self)
+    if not ok then
+        SoilFertilityManager._viewFailed("getHarvestView", view)
+        return nil
+    end
+    return view
+end
+
 --- One immutable complete ground-only region plan for a farmland (the SF-54
 --- condition source). Ground-only: no fruit identity, state or growth period.
 --- @return table|nil
