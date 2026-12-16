@@ -100,9 +100,9 @@ function M.record(home, key)
 end
 
 --- Reconcile PLAYER actions after the engine announces a control-binding change.
---- A registration can be refused while another active action owns the same chord.
---- Once the player resets or rebinds controls, this message is the engine's
---- supported signal that the action bindings have changed. Clear this
+--- A registration may be unavailable for a transient reason. Once the player
+--- resets or rebinds controls, this message is the engine's supported signal that
+--- the action bindings have changed. Clear this
 --- participant's per-update refusal memo first: the native PlayerInputComponent
 --- subscriber may already have called our wrapper in the same message dispatch.
 function M.installBindingChangeListener(record)

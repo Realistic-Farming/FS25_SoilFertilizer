@@ -134,18 +134,19 @@ T.eq("F201 SF F2 toggle handle cleared", sfm.toggleHUDEventId, nil)
 T.ok("F201 SF F3 scout kept", b.events[sfm.scoutEventId] ~= nil)
 g_masterHUD = nil
 
--- GROUP G: a native refusal caused by a colliding chord is retried when the
--- engine publishes changed bindings. This also clears an earlier same-frame
--- refusal memo if PlayerInputComponent's subscriber ran first.
+-- GROUP G: a temporary unavailable registration result is retried when the
+-- engine publishes changed bindings. The model does not claim a native cause
+-- for the refusal. This also clears an earlier same-frame refusal memo if
+-- PlayerInputComponent's subscriber ran first.
 local scoutId = sfm.scoutEventId
 b:beginActionEventsModification("PLAYER")
 b:removeActionEvent(scoutId)
 b:endActionEventsModification()
 sfm.scoutEventId = nil
 local nativeRegister = b.registerActionEvent
-local chordCollision = true
+local registrationAvailable = false
 b.registerActionEvent = function(self, actionName, ...)
-    if actionName == "SF_SCOUT" and chordCollision then
+    if actionName == "SF_SCOUT" and not registrationAvailable then
         self.attempts = self.attempts + 1
         self.refused = self.refused + 1
         return false, nil
@@ -154,11 +155,11 @@ b.registerActionEvent = function(self, actionName, ...)
 end
 SoilContextInput.resetAdmission(record)
 sfm:registerPlayerContextInputEvents(b)
-T.eq("F201 SF G1 refused Scout stays absent while collision remains", b:count("PLAYER", "SF_SCOUT"), 0)
-T.eq("F201 SF G2 collision refusal leaves Treatment present", b:count("PLAYER", "SF_TREATMENT"), 1)
--- Model Reset Keys removing the conflicting binding before the engine's
--- INPUT_BINDINGS_CHANGED notification.
-chordCollision = false
+T.eq("F201 SF G1 unavailable Scout registration stays absent", b:count("PLAYER", "SF_SCOUT"), 0)
+T.eq("F201 SF G2 unavailable Scout registration leaves Treatment present", b:count("PLAYER", "SF_TREATMENT"), 1)
+-- Model an input-binding change before the engine's INPUT_BINDINGS_CHANGED
+-- notification. This fixture does not identify which action, if any, owned the chord.
+registrationAvailable = true
 g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
 T.eq("F201 SF G3 changed bindings readmit the missing Scout event", b:count("PLAYER", "SF_SCOUT"), 1)
 T.ok("F201 SF G4 readmitted Scout handle is current", sfm.scoutEventId ~= nil and b.events[sfm.scoutEventId] ~= nil)
@@ -169,6 +170,31 @@ T.eq("F201 SF G6 Scout callback reaches live manager", hits.onScoutInput, 1)
 local treatmentEvent = b:first("PLAYER", "SF_TREATMENT")
 treatmentEvent.callback(treatmentEvent.targetObject, treatmentEvent.actionName, 1)
 T.eq("F201 SF G7 Treatment callback remains live", hits.onTreatmentInput, 1)
+
+-- GROUP G2: also cover Soil's listener running before PlayerInputComponent's
+-- native subscriber. Soil recovers Scout; the later native rebuild must not duplicate it.
+local currentScout = b:first("PLAYER", "SF_SCOUT")
+if currentScout ~= nil then
+    b:beginActionEventsModification("PLAYER")
+    b:removeActionEvent(currentScout.id)
+    b:endActionEventsModification()
+end
+sfm.scoutEventId = nil
+registrationAvailable = false
+SoilContextInput.resetAdmission(record)
+sfm:registerPlayerContextInputEvents(b)
+T.eq("F201 SF G2a unavailable Scout remains absent before retry", b:count("PLAYER", "SF_SCOUT"), 0)
+registrationAvailable = true
+local listeners = g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED]
+T.eq("F201 SF G2b native and Soil subscribers are present", #listeners, 2)
+listeners[1], listeners[2] = listeners[2], listeners[1]
+local reverseOrderAttempts = b.attempts
+g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
+T.eq("F201 SF G2c Soil-first delivery restores Scout", b:count("PLAYER", "SF_SCOUT"), 1)
+T.ok("F201 SF G2d native rebuild does not duplicate Scout",
+    b.attempts == reverseOrderAttempts + 1 and b:count("PLAYER", "SF_SCOUT") == 1)
+T.eq("F201 SF G2e Treatment remains single after reverse-order recovery",
+    b:count("PLAYER", "SF_TREATMENT"), 1)
 
 -- GROUP H: keys reach the owner; retire makes targets inert and restores nothing
 local ev = b:first("VEHICLE", "SF_RATE_UP")
