@@ -573,6 +573,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-10: one farm-of-record helper (proposal #1246)
+- [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
 ## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
 
 - [x] With AUTO on, off-field cells under the boom are no longer a refusal while they are 10 percent or less of the cells the boom meets (the field's own farmland, farmland 0 and the not-buyable farmland id). The product is charged for the full boom width, as the base game does. A manual edge pass doses.

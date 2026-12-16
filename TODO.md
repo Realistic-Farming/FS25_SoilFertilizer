@@ -582,6 +582,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
 
+## One farm-of-record helper; the reroll keeps a field under a contract (proposal #1246, 2026-12-10)
+- [x] `src/FarmOfRecord.lua`: `forFarmland`, `forPosition`, `forField` return farm id, reason (`owned`, `contract`, `finished`, `offered`, `none`, `notFarmland`, `unknown`) and the mission. Read only; no local farm id, no farm 1 default.
+- [x] `rerollUnownedFields` asks it: a field with a running or finished, undismissed contract is kept (T18); an offered contract and plain open land are re-rolled; an id the map does not know is kept.
+- [x] Bar `FarmOfRecord_spec_test.lua` (53 assertions) and 23 hand mutants (`mutate_farm_of_record.py`), all killed.
+- [~] Draft until the decisions on #1246 are made. Not proved: the game itself, client reads, the dismiss path.
 ## AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225) (2026-12-10)
 
 - [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
