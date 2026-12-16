@@ -498,6 +498,88 @@ do
         coldRegistry and coldRegistry.sc.ownedCount, candidate and candidate.sc.ownedCount)
     T.eq("cold readback preserves a measured nutrient cell",
         coldRegistry and F.isMeasured(coldRegistry.stores.nitrogen, 4, 3), true)
+    -- A later ordinary StockGuard save temporarily puts an already-published
+    -- registry's save session into PENDING/STAGED while the career points at
+    -- the exact native staging path. The map owner must remain readable, while
+    -- the stricter effect/planner predicate stays closed until finish.
+    local coldInfo = coldMission.missionInfo
+    local coldGround = GroundConditionSave.new(coldMission)
+    coldGround:activate()
+    T.eq("cold career registers the normal ground save participant",
+        coldBoundary:register("soilGroundCondition", coldGround.spec), true)
+    T.eq("cold career joins the installed StockGuard owner", coldBoundary:installForMission({}), "JOINED")
+    T.eq("normal cold career starts with its committed map owner ready",
+        SoilFineGridMissionOwner.start(coldMission, coldManager), true)
+    local ownerRow = SoilFineGridMissionOwner.active
+    T.eq("the restored owner begins ready", ownerRow.state, "READY")
+    local careerWriter = function() return true end
+    local stockGuardWriter = function() return true end
+    coldInfo.saveToXMLFile = careerWriter
+    local saveController = { currentSavegame = coldInfo, isSavingGame = true }
+    local stage2 = final .. "/tempsavegame-owner-regression"
+    local context2 = { mission = coldMission, careerSave = coldInfo, controller = saveController,
+        attemptId = 72, stagingDirectory = stage2, ownBoundary = false,
+        results = { soilGroundCondition = { state = "PENDING" }, soilFineGrid = { state = "PENDING" } } }
+    local fineSpec = coldBoundary.participants.soilFineGrid
+    local groundSpec = coldBoundary.participants.soilGroundCondition
+    T.eq("native StockGuard begins the ordinary saved-career window",
+        coldBoundary:noteJoinedBegin("soilFineGrid", fineSpec, context2), true)
+    fineSpec.beginAttempt(context2)
+    groundSpec.beginAttempt(context2)
+    coldInfo.savegameDirectory = stage2
+    coldInfo.saveToXMLFile = stockGuardWriter
+    T.eq("strict live/effect registry refuses the staging interval",
+        S.isLiveRegistry(coldMission, coldSoil, coldRegistry), false)
+    local ownerOk, ownerState = SoilFineGridMissionOwner.update(coldMission, 16)
+    T.eq("map owner remains active during an accepted ordinary save", ownerOk, true)
+    T.eq("map owner retains READY instead of retiring the published registry", ownerState, "READY")
+    T.eq("map accessor returns the same committed registry during staging",
+        SoilFineGridMissionOwner.registry(coldMission), coldRegistry)
+    local beginWitness, beginWitnessReason = coldBoundary:isJoinedCareerXMLStageContextCurrent(coldInfo, context2)
+    T.eq("native begin witness remains current before freeze (" .. tostring(beginWitnessReason) .. ")",
+        beginWitness, true)
+    local savedAttempt = context2.attemptId
+    context2.attemptId = savedAttempt + 1
+    T.eq("wrong attempt cannot extend read-only map ownership",
+        SoilFineGridMissionOwner.live(ownerRow, coldRegistry), false)
+    context2.attemptId = savedAttempt
+    T.eq("ordinary save writes the native scalar receipt", coldGround:stampSoilData({}, true, false), true)
+    local groundFreeze = groundSpec.freezeAfterCareerXML(context2)
+    T.eq("ordinary save grounds its joined freeze receipt", groundFreeze.state, "READY")
+    context2.results.soilGroundCondition = groundFreeze
+    local fineFreeze = fineSpec.freezeAfterCareerXML(context2)
+    T.eq("real fine-grid callback stages the committed registry", fineFreeze.state, "READY")
+    context2.results.soilFineGrid = fineFreeze
+    ownerOk, ownerState = SoilFineGridMissionOwner.update(coldMission, 16)
+    T.eq("map owner stays ready after the committed image is staged", ownerOk, true)
+    T.eq("staged save does not retire the map owner", ownerState, "READY")
+    coldInfo.saveToXMLFile = careerWriter -- StockGuard restores it after the participant freeze.
+    local ownerWitness, ownerOriginal, ownerStage, ownerAttempt, ownerPhase =
+        coldBoundary:isJoinedCareerXMLStageOwnerContextCurrent(coldInfo)
+    T.eq("native read-only witness accepts the exact restored-writer save window", ownerWitness, true)
+    T.eq("restored-writer witness retains career path", ownerOriginal, final)
+    T.eq("restored-writer witness retains staging path", ownerStage, stage2)
+    T.eq("restored-writer witness retains attempt identity", ownerAttempt, savedAttempt)
+    T.eq("restored-writer witness is limited to verified freeze", ownerPhase, "FROZEN")
+    ownerOk, ownerState = SoilFineGridMissionOwner.update(coldMission, 16)
+    T.eq("map owner survives the verified StockGuard writer restoration", ownerOk, true)
+    T.eq("map owner remains READY after writer restoration", ownerState, "READY")
+    T.eq("effect authority remains closed after writer restoration",
+        S.isLiveRegistry(coldMission, coldSoil, coldRegistry), false)
+    coldInfo.savegameDirectory = final
+    for _, name in ipairs({ "soilFineGrid.xml", "soilFineGridSeal.xml" }) do
+        files[final .. "/" .. name] = files[stage2 .. "/" .. name]
+    end
+    fineSpec.finishAttempt(context2, Savegame.ERROR_OK, final)
+    groundSpec.finishAttempt(context2, Savegame.ERROR_OK, final)
+    T.eq("completed save retires the read-only joined-window witness",
+        coldBoundary:isJoinedCareerXMLStageOwnerContextCurrent(coldInfo), false)
+    ownerOk, ownerState = SoilFineGridMissionOwner.update(coldMission, 16)
+    T.eq("map owner resumes strict committed authority after normal save", ownerOk, true)
+    T.eq("map owner returns READY after normal save", ownerState, "READY")
+    T.eq("the ordinary save preserves the same committed registry", coldSoil.fineGridRegistry, coldRegistry)
+    T.eq("strict effect registry reopens only after the save completes",
+        S.isLiveRegistry(coldMission, coldSoil, coldRegistry), true)
     local mismatchedInfo = { savegameDirectory = final .. "/foreign", isValid = true,
         savegameIndex = 9, mapId = "riverbendTest", getSavegameDirectory = resolver }
     local mismatchedMission = { missionInfo = mismatchedInfo, terrainSize = 2048, stockGuard = guard }

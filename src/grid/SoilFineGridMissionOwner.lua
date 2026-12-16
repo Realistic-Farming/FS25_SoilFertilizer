@@ -150,7 +150,10 @@ end
 function Owner.live(row, registry)
     if registry == nil or not Owner.boundaryCurrent(row) or SoilFineGridSave ~= row.save
         or SoilFineGrid ~= row.grid or row.soil.fineGridRegistry ~= registry then return false end
-    local ok, live = pcall(row.save.isLiveRegistry, row.mission, row.soil, registry)
+    local checker = type(row.save.isOwnerReadableRegistry) == "function"
+        and row.save.isOwnerReadableRegistry or row.save.isLiveRegistry
+    if type(checker) ~= "function" then return false end
+    local ok, live = pcall(checker, row.mission, row.soil, registry)
     return ok and live == true and Owner.boundaryCurrent(row)
         and SoilFineGridSave == row.save and SoilFineGrid == row.grid
         and row.soil.fineGridRegistry == registry

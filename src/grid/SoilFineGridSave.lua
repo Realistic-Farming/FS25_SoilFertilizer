@@ -1103,6 +1103,36 @@ local function register(mission, soil, boundary, registry, pending, organicSchem
         local attempt = active
         return attempt ~= nil and current() and ownsAttemptScope(attempt, context, allowFinal)
     end
+    local function readOnlyJoinedSaveCurrent()
+        local attempt = active
+        local context = attempt ~= nil and attempt.context or nil
+        if attempt == nil or context == nil or attempt.readOnlyRegistryAtBegin ~= true
+            or attempt.mode ~= "JOINED" or boundary.mode ~= "JOINED"
+            or (session.state ~= "PENDING" and session.state ~= "STAGED") or active ~= attempt
+            or not ownsAttemptScope(attempt, context, true)
+            or SoilNativeSave ~= native or native.current ~= boundary or boundary.closed
+            or type(boundary.isJoinedCareerXMLStageContextCurrent) ~= "function" then return false end
+        local ok, live, original, staging, attemptId, phase = pcall(
+            boundary.isJoinedCareerXMLStageContextCurrent, boundary, career, context)
+        if not ok or live ~= true then
+            local writerRestored = ok and live ~= true and original == "CAREER_WRITER_CHANGED"
+                and type(boundary.isJoinedCareerXMLStageOwnerContextCurrent) == "function"
+            if not writerRestored then return false end
+            ok, live, original, staging, attemptId, phase = pcall(
+                boundary.isJoinedCareerXMLStageOwnerContextCurrent, boundary, career)
+        end
+        if not ok or live ~= true or normalPath(original) ~= final
+            or normalPath(staging) ~= attempt.staging or attemptId ~= attempt.attemptId
+            or (phase ~= "PINNING" and phase ~= "BEGUN" and phase ~= "FROZEN")
+            or normalPath(career.savegameDirectory) ~= attempt.staging
+            or not ownsAttemptScope(attempt, context, false) then return false end
+        local participantOk, participantActive = pcall(boundary.isParticipantActive,
+            boundary, PARTICIPANT, spec)
+        return participantOk and participantActive == true and active == attempt
+            and (session.state == "PENDING" or session.state == "STAGED")
+            and ownsAttemptScope(attempt, context, false)
+    end
+    session.readOnlyJoinedSaveCurrent = readOnlyJoinedSaveCurrent
     local function freshJoinedPinCurrent(candidate)
         local context = active ~= nil and active.context or nil
         if candidate ~= boundary then return false, "SESSION_BOUNDARY_MISMATCH" end
@@ -1549,6 +1579,8 @@ local function register(mission, soil, boundary, registry, pending, organicSchem
             local scalarCurrent, directScalar = pinScalarLoad(soil)
             active = { context = context, career = context.careerSave, scalarCurrent = scalarCurrent, directScalar = directScalar,
                 pairedScalarRequired = paired,
+                readOnlyRegistryAtBegin = soil.fineGridRegistry == registry and registry.sc.committed == true
+                    and pending == nil,
                 careerSlot = career.savegameIndex, careerIdentity = boundary.careerIdentity,
                 mission = context.mission, controller = context.controller, attemptId = context.attemptId,
                 ownBoundary = context.ownBoundary, mode = boundary.mode,
@@ -2043,6 +2075,25 @@ function S.isLiveRegistry(mission, soil, registry)
     local hold = SoilFineGrid.holdState(registry)
     return hold ~= nil and not hold.held and registry.sc.committed == true
         and SoilFineGrid.permissionRevision(registry) ~= nil
+end
+
+-- The map owner may keep displaying an already committed registry during the
+-- exact joined StockGuard save that temporarily marks the save session pending.
+-- This read-only lifetime check does not grant planner, treatment, or write
+-- authority; those callers continue to use isLiveRegistry above.
+function S.isOwnerReadableRegistry(mission, soil, registry)
+    local session = sessions[soil]
+    if session == nil or session.mission ~= mission or session.registry ~= registry
+        or sessions[soil] ~= session or soil.fineGridRegistry ~= registry or scalarLatched(soil) then return false end
+    local committed = (session.state == nil or session.state == "COMMITTED") and session.current()
+    local joinedSave = (session.state == "PENDING" or session.state == "STAGED")
+        and type(session.readOnlyJoinedSaveCurrent) == "function"
+        and session.readOnlyJoinedSaveCurrent() == true
+    if not committed and not joinedSave then return false end
+    local hold = SoilFineGrid.holdState(registry)
+    return hold ~= nil and not hold.held and registry.sc.committed == true
+        and SoilFineGrid.permissionRevision(registry) ~= nil
+        and sessions[soil] == session and soil.fineGridRegistry == registry
 end
 
 -- A first-migration candidate may be fully scanned and registered with the
