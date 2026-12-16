@@ -1136,7 +1136,7 @@ function SoilHUD:buildFieldInfoLines(info)
     if weedPct    >= weedMed    then table.insert(needs, SoilL10n.tr("sf_hud_weeds", SoilL10n.tr("sf_pda_weed_label", "Weed Risk")))   end
     if pestPct    >= pestMed    then table.insert(needs, SoilL10n.tr("sf_hud_pests", SoilL10n.tr("sf_pda_pest_label", "Pests")))   end
     if diseasePct >= diseaseMed and not diseaseHidden then table.insert(needs, SoilL10n.tr("sf_hud_disease", SoilL10n.tr("sf_pda_disease_label", "Disease"))) end
-    if compPct    > 10          then table.insert(needs, SoilL10n.tr("sf_hud_compaction", SoilL10n.tr("sf_map_layer_compaction", "Compaction"))) end
+    if compPct    > 10          then table.insert(needs, SoilL10n.tr("sf_map_layer_compaction", "Compaction")) end
 
     local protected = SoilL10n.tr("sf_hud_protected", "(protected)")
     local function pressureLine(pct, active)
