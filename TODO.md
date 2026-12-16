@@ -581,6 +581,12 @@
 - [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
+
+## AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225) (2026-12-10)
+
+- [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
+- [~] In game (owed): a corner or an angled field end on a normal field, with a helper (the base AI may keep the boom down with more than 10 percent off field).
+- [ ] Open: off-field ground of another farmland at the edge (own land on a second farmland, buyable unowned land) still refuses. An off-field gap inside a field on the field's own farmland (a pond, a tree island) is dosed and charged like a verge, up to 10 percent.
 ## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
 
 - [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
