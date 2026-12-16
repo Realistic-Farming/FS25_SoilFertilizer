@@ -209,3 +209,55 @@ g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
 T.eq("F201 SF H4 retired listener cannot recreate Scout", b:count("PLAYER", "SF_SCOUT"), scoutCount)
 T.eq("F201 SF H5 PLAYER wrapper not restored", PlayerInputComponent.registerActionEvents, wPlayer)
 T.eq("F201 SF H6 VEHICLE wrapper not restored", InputBinding.endActionEventsModification, wVehicle)
+
+-- GROUP I: the native #1302 collision trace showed a saved Controls change
+-- without a live active-binding rebuild. This model covers Soil's real retry
+-- path and the fresh-binding restart boundary; the native cause and outcome
+-- are evidenced separately by the 2026-12-16 f85e3c62 PC trace.
+local savedControlCenterConflict = true
+local activeControlCenterConflict = true
+local collisionBinding = F201Model.newBinding()
+InputBinding, g_inputBinding = collisionBinding, collisionBinding
+b = collisionBinding
+local collisionNativeRegister = collisionBinding.registerActionEvent
+collisionBinding.registerActionEvent = function(self, actionName, ...)
+    if actionName == "SF_SCOUT" and activeControlCenterConflict then
+        self.attempts = self.attempts + 1
+        self.refused = self.refused + 1
+        return false, nil
+    end
+    return collisionNativeRegister(self, actionName, ...)
+end
+mission = { getIsClient = function() return true end, getIsServer = function() return true end }
+g_currentMission = mission
+sfm.mission = mission
+sfm:installContextInput(mission)
+PlayerInputComponent.registerActionEvents(nativeInputComponent)
+T.eq("F201 SF I1 competing active action refuses Scout", b:count("PLAYER", "SF_SCOUT"), 0)
+
+-- Controls deletion updates the saved image, but the current native action
+-- still owns the chord. INPUT_BINDINGS_CHANGED asks Soil to retry; it does not
+-- itself rebuild that active native binding list.
+savedControlCenterConflict = false
+g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
+T.eq("F201 SF I2 saved Control Center binding is cleared", savedControlCenterConflict, false)
+T.eq("F201 SF I3 active Control Center owner remains until cold reload", activeControlCenterConflict, true)
+T.eq("F201 SF I4 same-session retry stays refused under active conflict", b:count("PLAYER", "SF_SCOUT"), 0)
+
+-- A new game process builds a fresh binding table from the saved Controls
+-- image. Model that boundary by retiring the old listener and giving the same
+-- production owner a new native binding/mission before normal registration.
+SoilContextInput.retire(record)
+activeControlCenterConflict = savedControlCenterConflict
+local coldBinding = F201Model.newBinding()
+InputBinding, g_inputBinding = coldBinding, coldBinding
+b = coldBinding
+mission = { getIsClient = function() return true end, getIsServer = function() return true end }
+g_currentMission = mission
+sfm.mission = mission
+sfm:installContextInput(mission)
+PlayerInputComponent.registerActionEvents(nativeInputComponent)
+T.eq("F201 SF I5 cold binding rebuild restores one Scout event", b:count("PLAYER", "SF_SCOUT"), 1)
+local coldScout = b:first("PLAYER", "SF_SCOUT")
+if coldScout ~= nil then coldScout.callback(coldScout.targetObject, coldScout.actionName, 1) end
+T.eq("F201 SF I6 cold-registered Scout reaches the live manager", hits.onScoutInput, 2)
