@@ -1,19 +1,15 @@
--- SOIL-HELPER-BUY-double_booking_test.lua: a helper-bought pass books its product once.
+-- SOIL-HELPER-BUY-double_booking_test.lua: validates secondary product credit
+-- against the sprayer source recorded for the current pass.
 --
--- Round 2 on the Ally (2026-12-12): an AI helper spread lime on field 13 and Soil booked
--- 4442 L against about 2566 L really spread. The helper buys its product (native
--- getExternalFill, sprayVehicle == nil), the tank stays full, and the multi-tank replay in
--- the sprayer area hook then enumerated that same full tank as a secondary: drained it,
--- credited and painted it a second time, and refunded the drain. RSF-F196 U5b excluded the
--- driving unit only when sprayVehicle == self.
+--   H1  external-fill pass and same-product local unit: primary product once;
+--   H2  external-fill pass and different-product secondary: both products once;
+--   H3  self-sourced pass: driving unit excluded, different secondary retained;
+--   H4  two local tanks of one product: the distinct secondary still replays;
+--   H5  nurse-vehicle source: a local same-product secondary still replays;
+--   H6  no-fill pass: the inactive work area performs no application or replay.
 --
---   H1  helper buy, one tank holding the pass product: credited exactly once;
---   H2  helper buy plus a secondary tank of a DIFFERENT product: each product once;
---   H3  hand-driven (sprayVehicle == self) with the same two tanks: unchanged;
---   H4  hand-driven with two distinct tanks of one product: the secondary still replays
---       (the open question the brief names is not decided by this fix).
---
--- What this bar does NOT prove: native external-fill billing, real tank drain, painting.
+-- This source-model fixture tests Soil's installed work-area hook. It does not
+-- measure native external-fill billing or physical tank movement.
 --!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
 
 FillType = FillType or { UNKNOWN = 0 }
@@ -92,14 +88,19 @@ local function newSprayer(opts)
   if opts.source == "self" then source = v elseif opts.source == "other" then source = { id = "nurse" } end
   v.spec_sprayer = {
     workAreaParameters = {
-      sprayFillType = opts.drivingType or 50, usage = 2.0, sprayFillLevel = 900, isActive = true,
+      sprayFillType = opts.drivingType or 50, usage = 2.0,
+      sprayFillLevel = opts.sprayFillLevel == nil and 900 or opts.sprayFillLevel,
+      isActive = opts.isActive ~= false,
       sprayVehicle = source, sprayVehicleFillUnitIndex = opts.sourceIndex,
     },
     effects = {}, sprayTypes = {},
   }
   v.spec_fillUnit = { fillUnits = opts.units }
   local classTable = {}
-  classTable.processSprayerArea = function() return 250, 3 end
+  classTable.processSprayerArea = function(self)
+    if self.spec_sprayer.workAreaParameters.sprayFillLevel <= 0 then return 0, 0 end
+    return 250, 3
+  end
   v.processSprayerArea = classTable.processSprayerArea
   local wa = { functionName = "processSprayerArea" }
   wa.processingFunction = v.processSprayerArea
@@ -149,6 +150,19 @@ do
   local seen = runPass({ units = units, source = "self", sourceIndex = 1, ownIndex = 1 })
   T.eq("H4a: hand-driven with two distinct tanks of one product: the second tank still replays", countOf(seen, 50), 2)
   T.ok("H4b: and is drained", units[2].fillLevel < 500)
+end
+do
+  local units = { [1] = { fillLevel = 0, fillType = 50 }, [2] = { fillLevel = 500, fillType = 50 } }
+  local seen = runPass({ units = units, source = "other", sourceIndex = 1, ownIndex = 1 })
+  T.eq("H5a: a nurse vehicle is a distinct native source, so local same-product secondary credit remains", countOf(seen, 50), 2)
+  T.ok("H5b: the local secondary is still drained", units[2].fillLevel < 500)
+end
+do
+  local units = { [1] = { fillLevel = 0, fillType = 50 }, [2] = { fillLevel = 500, fillType = 50 } }
+  local seen = runPass({ units = units, source = "none", sourceIndex = nil, ownIndex = 1,
+    sprayFillLevel = 0, isActive = false })
+  T.eq("H6a: empty native fill level produces no Soil application", #seen.calls, 0)
+  T.eq("H6b: and the local same-product unit is left untouched", units[2].fillLevel, 500)
 end
 
 Sprayer, Utils, g_SoilFertilityManager = savedSprayer, savedUtils, savedSfm

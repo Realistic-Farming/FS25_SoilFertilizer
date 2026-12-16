@@ -7021,13 +7021,11 @@ function HookManager:installSprayerAreaHook()
                             -- Identity only: one physical unit is counted once. Two distinct
                             -- tanks holding the same product remain the open question the brief
                             -- names, and the name dedup below is unchanged.
-                            -- SOIL-FINISH helper-buy: with sprayVehicle == nil the product is
-                            -- bought (native getExternalFill) and no local unit is drained, so the
-                            -- pass product is already booked once by the primary path. A local
-                            -- unit holding that same product is not a second tank in that case:
-                            -- replaying it booked every litre twice (round 2: 4442 L booked against
-                            -- about 2566 L real). A secondary holding a DIFFERENT product still
-                            -- replays.
+                            -- Native external fill sets sprayVehicle to nil. The primary path
+                            -- already credits that bought pass product, so a same-product local
+                            -- secondary is not replayed. Other products remain independent
+                            -- secondaries. The native no-fill processing path returns before it
+                            -- marks a work area active, and this hook also requires positive fill.
                             local wapU5b   = spraySpec.workAreaParameters
                             local excluded = {}
                             local boughtProduct = wapU5b ~= nil and wapU5b.sprayVehicle == nil
