@@ -115,8 +115,9 @@ T.eq("SC14: patching a vehicle twice adds nothing", #fresh.spec_sprayer.sprayTyp
 
 -- Late registration: a type added to the category after the hook ran reaches loaded vehicles.
 T.eq("SC15: before registration the late type has no slot", id(loaded[2], "LATESOLID"), nil)
-fm:addFillTypeToCategory(IDX.LATESOLID, 1)
+local addResult = fm:addFillTypeToCategory(IDX.LATESOLID, 1)
 T.eq("SC16: a type added to FERTILIZER later gets the solid slot on a loaded vehicle", id(loaded[2], "LATESOLID"), "solid")
+T.eq("SC24: the engine still gets the return value of addFillTypeToCategory (FillTypeManager.lua:158 reads it)", addResult, true)
 
 -- No category API (older or stripped manager): the name floor still works, no error.
 do

@@ -18,14 +18,15 @@ MUTATIONS = [
  ("M03-swapped-categories", HM, [("categoryNames(\"FERTILIZER\")", "categoryNames(\"LIQUIDFERTILIZER\")", 1), ("local catLiquid = categoryNames(\"LIQUIDFERTILIZER\")", "local catLiquid = categoryNames(\"FERTILIZER\")", 1)], "categories swapped"),
  ("M04-manure-allowed", HM, [("MANURE = true, LIQUIDMANURE = true, DIGESTATE = true, LIME = true", "LIME = true", 1)], "manure types injected"),
  ("M05-lime-allowed", HM, [("DIGESTATE = true, LIME = true }", "DIGESTATE = true }", 1)], "lime injected"),
- ("M06-no-late-hook", HM, [("if cat == \"FERTILIZER\" or cat == \"LIQUIDFERTILIZER\" then", "if false then", 1)], "late registration ignored"),
- ("M07-late-only-liquid", HM, [("if cat == \"FERTILIZER\" or cat == \"LIQUIDFERTILIZER\" then", "if cat == \"LIQUIDFERTILIZER\" then", 1)], "late solid ignored"),
+ ("M06-no-late-hook", HM, [('if result and (cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER") then', "if false then", 1)], "late registration ignored"),
+ ("M07-late-only-liquid", HM, [('if result and (cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER") then', 'if result and cat == "LIQUIDFERTILIZER" then', 1)], "late solid ignored"),
  ("M08-floor-dropped", HM, [("for _, list in ipairs({ solidNames, catSolid }) do", "for _, list in ipairs({ catSolid }) do", 1)], "name floor dropped"),
  ("M09-dup-inject", HM, [("not existing[name] and not (list == catSolid and ownSlot[name])", "not (list == catSolid and ownSlot[name])", 1)], "no duplicate guard"),
  ("M10-herbicide-gets-category", HM, [("if hasFert then\n                    for _, list", "if hasFert or st.fillTypes[1] == \"HERBICIDE\" then\n                    for _, list", 1)], "herbicide slot gets solid types"),
  ("M11-pcall-removed", HM, [("local ok, names = pcall(fm.getFillTypeNamesByCategoryNamesList, fm, { categoryName })", "local ok, names = true, fm:getFillTypeNamesByCategoryNamesList({ categoryName })", 1)], "a raising category lookup breaks the vehicle load"),
  ("M13-own-slot-ignored", HM, [("not existing[name] and not (list == catLiquid and ownSlot[name])", "not existing[name]", 1)], "category type with its own slot also goes to the boom slot"),
  ("M14-own-slot-ignored-solid", HM, [("not existing[name] and not (list == catSolid and ownSlot[name])", "not existing[name]", 1)], "solid twin of M13"),
+ ("M15-return-dropped", HM, [("            return result\n        end\n        self:register(FillTypeManager", "        end\n        self:register(FillTypeManager", 1)], "the engine loses the return value of addFillTypeToCategory"),
  ("M12-no-patch-loaded", HM, [("            for _, vehicle in pairs(vehicleSystem.vehicles) do\n                patchVehicleSprayTypes(vehicle)\n                count", "            for _, vehicle in pairs({}) do\n                patchVehicleSprayTypes(vehicle)\n                count", 1)], "loaded vehicles never patched"),
 ]
 

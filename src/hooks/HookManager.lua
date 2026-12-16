@@ -1641,15 +1641,19 @@ function HookManager:installSprayTypeEffectsHook()
     -- hook ran (a late-loading mod) reaches the vehicles already loaded.
     if FillTypeManager and type(FillTypeManager.addFillTypeToCategory) == "function" then
         local origAdd = FillTypeManager.addFillTypeToCategory
-        FillTypeManager.addFillTypeToCategory = Utils.appendedFunction(origAdd, function(fmSelf, fillTypeIndex, categoryIndex)
+        -- Not Utils.appendedFunction: the engine reads the return value (FillTypeManager.lua:158,
+        -- `if self:addFillTypeToCategory(...) then`), so it must come through.
+        FillTypeManager.addFillTypeToCategory = function(fmSelf, fillTypeIndex, categoryIndex, ...)
+            local result = origAdd(fmSelf, fillTypeIndex, categoryIndex, ...)
             local cat = fmSelf and fmSelf.categories and fmSelf.categories[categoryIndex]
-            if cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER" then
+            if result and (cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER") then
                 local ok, err = pcall(patchLoadedVehicles)
                 if not ok then
                     SoilLogger.warning("SprayTypeEffects: late category patch failed: %s", tostring(err))
                 end
             end
-        end)
+            return result
+        end
         self:register(FillTypeManager, "addFillTypeToCategory", origAdd, "FillTypeManager.addFillTypeToCategory (sprayType effects)")
     end
 
