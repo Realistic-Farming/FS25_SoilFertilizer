@@ -31,7 +31,7 @@ SoilSprayerInfoPanel.FLAG_CAP = 0.0030
 SoilSprayerInfoPanel.STAT_H   = 0.036
 
 -- Default position / scale: the suite layout Wizard arranged in-game (2026-08-22).
-SoilSprayerInfoPanel.DEFAULT_X     = 0.328646
+SoilSprayerInfoPanel.DEFAULT_X     = 0.300
 SoilSprayerInfoPanel.DEFAULT_Y     = 0.122482
 SoilSprayerInfoPanel.DEFAULT_SCALE = 1.290716
 
@@ -584,29 +584,11 @@ function SoilSprayerInfoPanel:draw()
         panelX  = self.panelX
         panelBot = self.panelY
     else
-        -- Auto-anchor: below F1 using cached geometry or defaults
-        local cache  = self._f1Cache
-        local f1X    = cache and cache.x    or SoilSprayerInfoPanel.DEFAULT_X
-        local f1Y    = cache and cache.y    or 0.9722
-        panelW       = cache and cache.lineBgW or panelW
-        local lbH    = cache and cache.lineBgH or 0.023148
-        local cbH    = cache and cache.comboBgH or lbH
-
-        local maxLines = (InputHelpDisplay and InputHelpDisplay.MAX_NUM_ELEMENTS) or 12
-        local numLines = maxLines
-        if g_inputDisplayManager then
-            local mask = g_inputBinding and g_inputBinding:getComboCommandPressedMask() or 0
-            local ok, list = pcall(function()
-                return g_inputDisplayManager:getEventHelpElements(mask, false)
-            end)
-            if ok and list and #list > 0 then
-                numLines = math.min(#list, maxLines)
-            end
-        end
-
-        local f1Bottom = f1Y - cbH - numLines * lbH
-        panelX  = f1X
-        panelBot = f1Bottom - SoilSprayerInfoPanel.GAP - panelH
+        -- InputHelpDisplay also draws schemas, combos and extensions. Its
+        -- visible height cannot be inferred from the input-row count. Keep
+        -- the default readout in its own lane, clear of the stock help area.
+        panelX   = SoilSprayerInfoPanel.DEFAULT_X
+        panelBot = SoilSprayerInfoPanel.DEFAULT_Y
     end
 
     local panelTop = panelBot + panelH
