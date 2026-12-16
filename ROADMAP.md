@@ -573,6 +573,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-10: neighbour crossing gate 0.7 on the millimetre moisture scale (#1249)
+- [x] On an SCS that publishes `getFieldWater`, disease crosses a field boundary from moisture 0.7 instead of 0.6. The old scale keeps 0.6; no moisture read means no crossing.
+- [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5) and 14 mutants, all killed. Full suite 11250 assertions, 0 failed.
+- [~] Not proved: no in-game run; 0.7 is a balance value from the audit, with no source for a soil-water crossing threshold. Draft until the decisions on #1249.
 ## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
 
 - [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.

@@ -582,6 +582,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
 
+## Neighbour crossing gate on the millimetre moisture scale (2026-12-10)
+- [x] `NeighbourCrossing:arcConducive`: `CONDUCIVE_THRESHOLD_MM = 0.7` when the manager has `getFieldWater`, else `CONDUCIVE_THRESHOLD` 0.6 (#1249, rule 4).
+- [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5), battery `mutate_sf1249_crossing.py` (14 of 14 killed).
+- [~] In game (owed): no run; the effect is one comparison covered through `rollDiseaseCrossing`.
+- [ ] Known gap: the value 0.7 is a balance choice (D3 on #1249).
 ## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
 - [x] `SoilMaterialDownBridge.lua` (five accruals) and `SoilScoutingBridge.lua` (one): `flowClass = "simulation"` in place of `"calendar"`. No other line of logic changes. Precondition of Time Guard #15 (decision 3 on #14).
 - [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions, three Time Guard models: development, #15, v1.0.0.0) and 14 hand mutants, all killed.
