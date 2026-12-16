@@ -2842,6 +2842,12 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
         return false, "sf_treat_no_host", {}
     end
 
+    -- Organic certification: the menu and console fungicide is a real application, so a
+    -- synthetic chemical on a transitioning or certified field is a breach, as on the
+    -- sprayer route (onFungicideAppliedDirect); SULFUR and COPPER_HYDROXIDE pass clean.
+    -- Server or single player only: a client returned above and the server tests again.
+    self:_reportOrganicInput(fieldId, chemId)
+
     local diseaseId = field.activeDisease
     local pressure = field.diseasePressure or 0
     local isWet = select(1, self:_diseaseClimateNow(nil))
@@ -8203,11 +8209,27 @@ function SoilFertilitySystem:markOverlapCells(fieldId, points, stampVehicle, cou
     end
 end
 
+--- Tell the organic certification an input was applied to a field (breach check).
+--- A nil name is not reported (isApprovedInput reads nil as approved).
+---@param fieldId number
+---@param fillName string|nil upper-case fill type name or catalog id
+function SoilFertilitySystem:_reportOrganicInput(fieldId, fillName)
+    if fillName and g_SoilFertilityManager and g_SoilFertilityManager.organic then
+        g_SoilFertilityManager.organic:onInputApplied(fieldId, fillName)
+    end
+end
+
 --- Direct-path buffering for non-profile products (Herbicide/Insecticide/Fungicide)
 -- NOTE: the formula (liters/targetVol)×REDUCTION depends on targetRate (from
 -- Constants, a real-world L/ha figure ~1.5) matching the actual vanilla sprayer
 -- LPS (~93.5 L/ha for liquid).  It does NOT - hence the daily cap below.
-function SoilFertilitySystem:onHerbicideAppliedDirect(fieldId, effectiveness, liters)
+---@param fillName string|nil the pass's own fill type name (e.g. "HERBICIDE"), from the sprayer hook
+function SoilFertilitySystem:onHerbicideAppliedDirect(fieldId, effectiveness, liters, fillName)
+    -- Organic certification: a herbicide is a synthetic input (no herbicide is in
+    -- ORGANIC.APPROVED_INPUTS), so spraying one on a transitioning or certified field
+    -- is a breach. Runs before the weed-pressure guard, like the fungicide route, so the
+    -- rule holds with weed pressure off.
+    self:_reportOrganicInput(fieldId, fillName)
     if not self.settings.weedPressure then return end
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end
@@ -8287,6 +8309,8 @@ end
 
 ---@param fillName string|nil the pass's own fill type name (e.g. "PESTICIDE"), from the sprayer hook
 function SoilFertilitySystem:onInsecticideAppliedDirect(fieldId, effectiveness, liters, fillName)
+    -- Organic certification: an insecticide is a synthetic input; see onHerbicideAppliedDirect.
+    self:_reportOrganicInput(fieldId, fillName)
     if not self.settings.pestPressure then return end
     local field = self:getOrCreateField(fieldId, true)
     if not field then return end

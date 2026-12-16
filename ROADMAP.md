@@ -560,6 +560,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, solid products, the AI helper in buy mode (its work areas are active, so no change is expected), contracts, and the game itself.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
+## 2026-12-10: the chemical durations take the suite reference month of 15 days (Time Guard #11)
+
+- [x] Soil's own reference, `SoilConstants.DURATION.REFERENCE_DPP`, was 3. It is now 15, read from Time Guard (`TimeGuard.REFERENCE_DAYS_PER_PERIOD`) with 15 as the fallback. The counts are written in reference-month days (herbicide 70, insecticide 150, fungicide 175, drilling horizon 35: the old 14, 30, 35, 7 times 5), so the days a player gets are the same on every days-per-month setting. Time Guard absent plays the old 14/30/35/7 (`DURATION.ABSENT_DPP = 3`).
+- [x] Bar: `SF-ref15-duration_reference_test.lua` (43 assertions); `mutate_sf_ref15_soil.py` killed 18 of 18 mutants.
+- [~] It must merge after the Time Guard PR that moves its constant to 15. Open for the maintainers: whether the counts should stay 35/14/30/7 at the new reference (about 5 times shorter at every setting).
 ## 2026-12-10: the waterlogging kill stays above Seasonal Crop Stress's field capacity (decision 6 on Seasonal Crop Stress #273)
 
 - [x] Seasonal Crop Stress water part A (Seasonal Crop Stress #292) publishes moisture as 0 = wilting point, 0.8 = field capacity, 1 = saturation. The establishment kill (`EstablishmentFailure.lua`) tripped at 0.85 minus up to 0.20 for compaction, times 0.85 for direct drilling, floor 0.5: 0.7225 for stubble and 0.5525 for a compacted stubble seedbed, below field capacity. With part A a seedbed at field capacity lost its crop.
@@ -782,3 +787,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] While it rained, the leach ran one full pass over every owned field on every frame. In the performance audit of 2026-12-12 that cost 0.57 ms and 74 KB of garbage per frame with 109 fields. The leach is linear in leach time, so the frames are now summed and applied once per second of real time (`RAIN_LEACH_INTERVAL_MS`), once per game hour of passed time (sleep), and when the rain ends. The rain scale is averaged weighted by leach time, so the total equals the per-frame total.
 - [x] A window is applied under one day rule (real rain or the short-month fill) and is closed at a day change, so the rule and the daily pass see the right time. Switching `rainEffects` off drops the open window.
 - [~] Not covered: multiplayer, other maps. The total equals the per-frame total exactly without SeasonalCropStress. With it, the pass reads the moisture and the frozen-ground and event state when it runs (up to one second later, up to one game hour in sleep), and the stronger of rain and irrigation is taken on the window's mean rain scale. A save inside a window loses under one second of leach.
+
+## 2026-12-13: every spray route reports its input to organic certification
+
+- [x] A herbicide, an insecticide on the direct route and the fungicide chosen from the Soil menu or the console now call `OrganicCertification:onInputApplied` with the product's name. Before, only fertilizers and the sprayer fungicide did, so those sprays never counted as a breach. A synthetic product on a transitioning or certified field resets it to conventional; SULFUR and COPPER_HYDROXIDE pass. No herbicide or insecticide is on the approved list, so each one is a breach on a protected field.
+- [x] The report runs before the weed, pest and disease switches, as the sprayer fungicide route already did, so turning a pressure model off does not turn the organic rule off. A treatment refused for lack of a crop is not reported.
+- [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
+- [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
