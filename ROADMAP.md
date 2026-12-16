@@ -578,6 +578,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
 - [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
 - [~] Not proved: multiplayer.
+## 2026-12-10: one farm-of-record helper (proposal #1246)
+- [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
+## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
+- [x] With AUTO on, off-field cells under the boom are no longer a refusal while they are 10 percent or less of the cells the boom meets (the field's own farmland, farmland 0 and the not-buyable farmland id). The product is charged for the full boom width, as the base game does. A manual edge pass doses.
+- [x] A helper stops only after about 10 m of the sprayer's travel with every cycle refused. A cycle with no field ground under the boom is paused and not counted. Another farm's field or ground, unowned field ground and a contract field without mission access still refuse and stop the helper after about 10 m. Before, the helper stopped after two refused cycles.
+- [x] Bars: `SF-auto_helper_edge_stop_test.lua` (new), and the changed rows of `SF-73-target_entry_point_test.lua`, `SF-73-width_witness_spec_test.lua` (W5b) and `SF-1182-bare_ground_witness_test.lua`. Development fails 33 rows and the new bench does not load. Battery `mutate_sf_auto_helper_edge_stop.py`, 35 mutants.
+- [~] Not proved: a corner or an angled field end on a normal field (the base AI may keep the boom down past 10 m with more than 10 percent off field), and multiplayer.
 ## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
 
 - [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
@@ -800,3 +807,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The report runs before the weed, pest and disease switches, as the sprayer fungicide route already did, so turning a pressure model off does not turn the organic rule off. A treatment refused for lack of a crop is not reported.
 - [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
 - [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
+
+## 2026-12-15: catch-up lines for the field event tail, the client field lookup and SoilEnable
+
+- [x] The field batch and update events carry the pass coverage, last product, owner flag and sown crop in a session tail, clamped and symmetric on write and read, with server-only fields kept off the wire (PR #1267).
+- [x] A pure client finds the engine Field by farmland id when it paints the soil layers, with no array-index fallback (PR #1270).
+- [x] Typing SoilEnable while Soil is already running keeps the live soil data and reloads nothing (issue #1277, PR #1279).
