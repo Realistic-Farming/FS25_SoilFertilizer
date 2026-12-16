@@ -841,3 +841,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
 - [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
 - [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
+
+## 2026-12-16: zone cells packed in the ledger block
+
+- [x] The StateLedger block writes each field's zone cells as one packed string instead of one XML element per number, so the save no longer freezes on the zone write; the old zoneData shape still reads, and a broken string fills that field from soilData.xml (issue #1275).

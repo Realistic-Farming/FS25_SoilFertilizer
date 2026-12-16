@@ -10095,6 +10095,126 @@ function SoilFertilitySystem:_finalizeLoadedField(fieldId, f)
     f.compactionSum        = f.compaction * f.compactionTotalCells
 end
 
+-- Zone cell packing for the ledger block (#1275). Format: a header
+-- "ZP1|<cell count>;" then one record per cell, records separated by ";",
+-- fields separated by "," in the order
+-- key,N,P,K,pH,OM,weedPressure,pestPressure,diseasePressure,compaction.
+-- Numbers use "%.17g" so they round-trip to the exact double, and a non-finite
+-- number is stored as 0, the same rules StateLedgerXML applies to its numbers.
+-- Cell keys carry no comma or semicolon (they are coordinate keys such as
+-- "3_4"), so neither separator needs escaping.
+SoilFertilitySystem._zonePackedNumber = function(value, fallback)
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+        return fallback
+    end
+    return value
+end
+
+SoilFertilitySystem._zonePackedText = function(value, fallback)
+    return string.format("%.17g", SoilFertilitySystem._zonePackedNumber(value, fallback))
+end
+
+function SoilFertilitySystem._packZoneData(zoneData)
+    local keys = {}
+    for cellKey in pairs(zoneData) do keys[#keys + 1] = cellKey end
+    table.sort(keys, function(a, b)
+        local na, nb = tonumber(a), tonumber(b)
+        if na ~= nil and nb ~= nil and na ~= nb then return na < nb end
+        return tostring(a) < tostring(b)
+    end)
+    local parts = { "ZP1|" .. #keys .. ";" }
+    for _, cellKey in ipairs(keys) do
+        local cell = zoneData[cellKey] or {}
+        parts[#parts + 1] = tostring(cellKey)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.N, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.P, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.K, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.pH, 6.0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.OM, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.weedPressure, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.pestPressure, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.diseasePressure, 0)
+            .. "," .. SoilFertilitySystem._zonePackedText(cell.compaction, 0)
+            .. ";"
+    end
+    return table.concat(parts)
+end
+
+function SoilFertilitySystem._unpackZoneData(packed)
+    if type(packed) ~= "string" then return nil, "not a string" end
+    local countText, bodyStart = packed:match("^ZP1|(%d+);()")
+    if countText == nil then return nil, "bad header" end
+    local expected = tonumber(countText) or -1
+    local zt = {}
+    local seen = 0
+    for record in packed:sub(bodyStart):gmatch("([^;]+)") do
+        local fields = {}
+        for field in record:gmatch("([^,]+)") do fields[#fields + 1] = field end
+        if #fields ~= 10 then return nil, "cell record has " .. #fields .. " fields, expected 10" end
+        local nums = {}
+        for i = 2, 10 do
+            local n = tonumber(fields[i])
+            if n == nil or n ~= n or n == math.huge or n == -math.huge then
+                return nil, "cell field " .. i .. " is not a finite number"
+            end
+            nums[i] = n
+        end
+        zt[fields[1]] = {
+            N = nums[2], P = nums[3], K = nums[4], pH = nums[5], OM = nums[6],
+            weedPressure = nums[7], pestPressure = nums[8],
+            diseasePressure = nums[9], compaction = nums[10],
+        }
+        seen = seen + 1
+    end
+    if seen ~= expected then
+        return nil, "cell count " .. seen .. " does not match header count " .. expected
+    end
+    return zt
+end
+
+--- Fill the zone cells of every field marked by a failed packed read from the
+--- soilData.xml safety copy (#1275). Called by the manager's ledger load branch
+--- only when marks exist, so soilData.xml is opened for this only on a broken
+--- string. Returns the number of fields filled; filled marks are cleared.
+function SoilFertilitySystem:fillMarkedZoneDataFromXML(xmlFile, key)
+    local marks = self._zoneFallbackFields
+    if type(marks) ~= "table" or next(marks) == nil then return 0 end
+    if xmlFile == nil or xmlFile == 0 then return 0 end
+    local filled = 0
+    local index = 0
+    while true do
+        local fieldKey = string.format("%s.field(%d)", key, index)
+        local fieldId = getXMLInt(xmlFile, fieldKey .. "#id")
+        if not fieldId then break end
+        if marks[fieldId] and self.fieldData[fieldId] then
+            local zt = {}
+            local zi = 0
+            while true do
+                local zk = string.format("%s.zone(%d)", fieldKey, zi)
+                local cellKey = getXMLString(xmlFile, zk .. "#key")
+                if not cellKey then break end
+                zt[cellKey] = {
+                    N  = getXMLFloat(xmlFile, zk .. "#N")  or 0,
+                    P  = getXMLFloat(xmlFile, zk .. "#P")  or 0,
+                    K  = getXMLFloat(xmlFile, zk .. "#K")  or 0,
+                    pH = getXMLFloat(xmlFile, zk .. "#pH") or 6.0,
+                    OM = getXMLFloat(xmlFile, zk .. "#OM") or 0,
+                    weedPressure    = getXMLFloat(xmlFile, zk .. "#WP") or 0,
+                    pestPressure    = getXMLFloat(xmlFile, zk .. "#PP") or 0,
+                    diseasePressure = getXMLFloat(xmlFile, zk .. "#DP") or 0,
+                    compaction      = getXMLFloat(xmlFile, zk .. "#CP") or 0,
+                }
+                zi = zi + 1
+            end
+            self.fieldData[fieldId].zoneData = zt
+            marks[fieldId] = nil
+            filled = filled + 1
+        end
+        index = index + 1
+    end
+    return filled
+end
+
 -- Build a plain Lua table snapshot of all persisted soil state. Mirrors exactly
 -- the fields saveToXMLFile writes (same defaults, same "frozen-yield-only-when-
 -- live" and "organic-only-when-present" rules), so a ledger save equals an XML
@@ -10215,20 +10335,13 @@ function SoilFertilitySystem:getSoilStateTable()
                     breaches     = field.organic.breaches or 0,
                 }
             end
-            -- Per-area zone cells.
+            -- Per-area zone cells, packed as one string per field (#1275): one XML
+            -- element per number in the ledger block cost most of the save frame.
+            -- applySoilStateTable keeps the old zoneData reader forever, so saves
+            -- from older builds still load, and an older build reading this block
+            -- finds no zoneData and refills from field averages instead of crashing.
             if field.zoneData then
-                local zt = {}
-                for cellKey, cell in pairs(field.zoneData) do
-                    zt[cellKey] = {
-                        N = cell.N or 0, P = cell.P or 0, K = cell.K or 0,
-                        pH = cell.pH or 6.0, OM = cell.OM or 0,
-                        weedPressure    = cell.weedPressure or 0,
-                        pestPressure    = cell.pestPressure or 0,
-                        diseasePressure = cell.diseasePressure or 0,
-                        compaction      = cell.compaction or 0,
-                    }
-                end
-                e.zoneData = zt
+                e.zonePacked = SoilFertilitySystem._packZoneData(field.zoneData)
             end
             out.fields[fieldId] = e
         end
@@ -10251,6 +10364,7 @@ end
 function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
     local defaults = SoilConstants.FIELD_DEFAULTS
     self.fieldData = {}
+    self._zoneFallbackFields = {}
     local _curDay = (g_currentMission and g_currentMission.environment
                      and g_currentMission.environment.currentDay) or 0
 
@@ -10389,18 +10503,37 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
             if type(self._phRestorePending) == "function" then
                 self:_phRestorePending(fieldId, f, e.sf79PHPending, "ledger")
             end
-            -- Per-area zone cells.
-            if e.zoneData then
+            -- Per-area zone cells. The old zoneData shape is read forever (every
+            -- ledger snapshot written before #1275); the packed string is the
+            -- shape written now. A packed string that cannot be read or whose
+            -- cell count is wrong marks the field for the soilData.xml fill in
+            -- the manager's ledger load branch, never field averages (#1275).
+            if type(e.zoneData) == "table" then
                 for cellKey, cell in pairs(e.zoneData) do
-                    f.zoneData[cellKey] = {
-                        N = cell.N or 0, P = cell.P or 0, K = cell.K or 0,
-                        pH = cell.pH or 6.0, OM = cell.OM or 0,
-                        weedPressure    = cell.weedPressure or 0,
-                        pestPressure    = cell.pestPressure or 0,
-                        diseasePressure = cell.diseasePressure or 0,
-                        compaction      = cell.compaction or 0,
-                    }
+                    if type(cell) == "table" then
+                        f.zoneData[cellKey] = {
+                            N = cell.N or 0, P = cell.P or 0, K = cell.K or 0,
+                            pH = cell.pH or 6.0, OM = cell.OM or 0,
+                            weedPressure    = cell.weedPressure or 0,
+                            pestPressure    = cell.pestPressure or 0,
+                            diseasePressure = cell.diseasePressure or 0,
+                            compaction      = cell.compaction or 0,
+                        }
+                    end
                 end
+            elseif type(e.zonePacked) == "string" then
+                local zt, zoneErr = SoilFertilitySystem._unpackZoneData(e.zonePacked)
+                if zt ~= nil then
+                    f.zoneData = zt
+                else
+                    self._zoneFallbackFields[fieldId] = true
+                    SoilLogger.warning("Zone cells for field %s could not be read from the ledger block (%s); "
+                        .. "filling from soilData.xml", tostring(fieldId), tostring(zoneErr))
+                end
+            elseif e.zoneData ~= nil or e.zonePacked ~= nil then
+                self._zoneFallbackFields[fieldId] = true
+                SoilLogger.warning("Zone cells for field %s have an unreadable ledger shape; "
+                    .. "filling from soilData.xml", tostring(fieldId))
             end
             -- [SF-79 3.B] Freeze the pre-migration scalar from an UNMARKED snapshot,
             -- once, after the seed restore above so a carried seed is never re-frozen.

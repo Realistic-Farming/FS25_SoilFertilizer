@@ -1609,6 +1609,24 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
         -- marker from the soilData.xml safety copy travels with it (see
         -- _readSoilXMLSchemaMarker and applySoilStateTable).
         SoilStateLedgerBridge.applyState(self, self:_readSoilXMLSchemaMarker())
+        -- [#1275] A field whose packed zone string could not be read is marked by
+        -- applySoilStateTable; its cells come from the soilData.xml safety copy.
+        -- soilData.xml is opened for this only when a mark exists.
+        if self.soilSystem._zoneFallbackFields and next(self.soilSystem._zoneFallbackFields) ~= nil then
+            local zoneSavePath = g_currentMission.missionInfo.savegameDirectory
+            local zoneXmlPath = zoneSavePath and (zoneSavePath .. "/soilData.xml") or nil
+            if zoneXmlPath ~= nil and fileExists(zoneXmlPath) then
+                local zoneXmlFile = loadXMLFile("soilDataZoneFill", zoneXmlPath)
+                if zoneXmlFile ~= nil and zoneXmlFile ~= 0 then
+                    local filled = self.soilSystem:fillMarkedZoneDataFromXML(zoneXmlFile, "soilData")
+                    delete(zoneXmlFile)
+                    SoilLogger.info("Filled zone cells from soilData.xml for %d field(s) whose packed ledger string could not be read", filled)
+                end
+            end
+            if next(self.soilSystem._zoneFallbackFields) ~= nil then
+                SoilLogger.warning("Some fields still have no readable zone cells after the soilData.xml fill; they start with empty zone cells")
+            end
+        end
         local fieldCount = 0
         if self.soilSystem.fieldData then
             for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end

@@ -833,3 +833,7 @@
 - [x] `SoilHUD.lua`: localized compaction label in Field Info Needs (PR #1308).
 - [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
 - [~] Owed: in-game checks per each PR's TESTING row.
+
+## 2026-12-16: zone packing (#1275)
+
+- [x] `SoilFertilitySystem.lua`: `getSoilStateTable` writes `zonePacked` (`ZP1|count;` header, one record per cell, `%.17g` numbers, non-finite stored as 0); `applySoilStateTable` reads both shapes forever and marks a broken string; `fillMarkedZoneDataFromXML` fills marked fields from soilData.xml. `SoilFertilityManager.lua`: the fill runs in the ledger load branch only when a mark exists. Bar: `sf1275_zone_packed_test.lua`.
