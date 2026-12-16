@@ -61,7 +61,18 @@ local count = F.forEachCell({ b0 }, 1, 0, 64, function() end)
 T.eq("W4 without a guard every touched cell is counted (a 4 x 4 block)", count, 16)
 local guarded = F.forEachCell({ b0 }, 1, 1, 64, function() end)
 T.eq("W5 the one-cell outer guard adds the ring (6 x 6)", guarded, 36)
-T.eq("W5b the guard ring at a field edge refuses before spend (unknown beyond it)", run({ b0 }).reasons[1], "UNKNOWN_GROUND")
+-- [edge stop, spec SoilFertilizer-auto-helper-edge-stop] the ring beyond this field edge is
+-- off-field ground with farmland 0: an edge cell, and ring-only, so it does not count
+T.ok("W5b the guard ring over off-field ground no farm owns at a field edge accepts", run({ b0 }).accepted)
+do
+  local o = opts()
+  o.env.farmlandAt = function(x, z)
+    local c = CELLS[key(math.floor(x + 32), math.floor(z + 32))]
+    return c and c.farmland or nil
+  end
+  T.eq("W5c the same ring with no farmland reading refuses before spend (unknown beyond it)",
+       F.witness({ b0 }, o).reasons[1], "UNKNOWN_GROUND")
+end
 -- an interior width, its guard ring still on the field
 local b = box(1.1, 1.1, 4.9, 4.9)
 local v = run({ b })
@@ -80,8 +91,11 @@ local denied = false
 for _, r in ipairs(v8.reasons) do if r == "FARM_ACCESS" then denied = true end end
 T.ok("W8 interior denied access is refused with FARM_ACCESS", denied and not v8.accepted)
 CELLS[key(33, 34)] = nil
+-- [edge stop] one off-field cell (farmland 0) of the 16 core cells is 6.25%, within 10%
+T.ok("W9 one off-field cell of 16 under the width (6.25%) is an edge share: accepted", run({ b }).accepted)
+CELLS[key(34, 34)] = nil
 local vu = run({ b })
-T.eq("W9 a missing cell is unknown ground", vu.reasons[1], "UNKNOWN_GROUND")
+T.eq("W9b two of 16 (12.5%) are more than 10%: unknown ground", vu.reasons[1], "UNKNOWN_GROUND")
 T.eq("W10 and UNDETERMINED, never a paid guess", vu.state, "UNDETERMINED")
 fill()
 CELLS[key(33, 34)] = { fruit = 3, farmland = 7, owner = 1 }

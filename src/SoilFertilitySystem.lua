@@ -1266,7 +1266,13 @@ function SoilFertilitySystem:_drillingAdvisory(fieldId)
     if out.likelihood < d.RISKY_LIKELIHOOD then
         return "sf_notify_drill_good"
     end
-    if hasMoisture and moist >= d.WET_GROUND_MOISTURE then
+    -- An SCS that publishes getFieldWater reads on the millimetre scale, where the old 0.5
+    -- is a moist field far below field capacity: it has its own threshold. Only the
+    -- presence of the function decides the scale (getFieldWater and the mm getMoisture came in
+    -- the same Seasonal Crop Stress change); the advice never calls it.
+    local wetAt = d.WET_GROUND_MOISTURE
+    if type(cs.getFieldWater) == "function" then wetAt = d.WET_GROUND_MOISTURE_MM end
+    if hasMoisture and moist >= wetAt then
         return "sf_notify_drill_risky"
     end
     return "sf_notify_drill_forecast_only"
@@ -4037,13 +4043,16 @@ end
 -- spread change without wiping the soil they built up themselves (#632).
 --
 -- "Unowned" means FarmlandManager:getFarmlandOwner answers NO_OWNER_FARM_ID (0), the
--- engine's answer for land nobody has bought (and for unknown ids). It does NOT mean
+-- engine's answer for land nobody has bought. An id the map does not know is NOT open land
+-- any more: FarmOfRecord answers notFarmland and the field is kept. It does NOT mean
 -- "not owned by the farm running the command": on a multiplayer server that reading
 -- re-rolled every other farm's fields along with the open land. Anything that is not a
 -- clean 0 (a farm id, nil, a non-number, a getter that raises) is treated as owned and
 -- kept, and an NPC-bridge lookup that raises keeps the field too. With no farmland
 -- manager at all nothing can be proven unowned, so we abort.
--- Contract (mission) fields are unowned land, so they ARE re-rolled.
+-- A field under a STARTED contract (running, or finished and not dismissed) holds the
+-- contracting farm's work and is kept (T18); an offered contract nobody started is open
+-- land and is re-rolled. FarmOfRecord answers both.
 -- Returns: rerolled count, skipped (owned or NPC-managed) count, list of re-rolled field
 -- ids; nil, reason on abort.
 function SoilFertilitySystem:rerollUnownedFields()
@@ -4052,16 +4061,21 @@ function SoilFertilitySystem:rerollUnownedFields()
         SoilLogger.warning("rerollUnownedFields: farmland manager unavailable - aborting to protect owned fields")
         return nil, "the farmland manager is not available"
     end
-    local noOwner = (FarmlandManager ~= nil and type(FarmlandManager.NO_OWNER_FARM_ID) == "number")
-        and FarmlandManager.NO_OWNER_FARM_ID or 0
+    if FarmOfRecord == nil then
+        SoilLogger.warning("rerollUnownedFields: FarmOfRecord is not loaded - aborting to protect contract fields")
+        return nil, "the farm of record is not available"
+    end
 
     local rerolled, skipped, rerolledIds = 0, 0, {}
     for fieldId, field in pairs(self.fieldData) do
         if type(fieldId) == "number" and type(field) == "table" then
-            local ok, owner = pcall(fm.getFarmlandOwner, fm, fieldId)
-            if not ok or owner ~= noOwner then
-                -- Owned by some farm (any farm, not only ours), or the owner could not
-                -- be read: leave its soil and progress alone.
+            -- T18: the farm of record decides. "none" and "offered" are land nobody works;
+            -- "owned", "contract", "finished" (a contract that is not dismissed yet, its
+            -- farm's applied nutrients are still on it), "notFarmland" and "unknown" are kept.
+            local _, reason = FarmOfRecord.forFarmland(fieldId)
+            if reason ~= FarmOfRecord.NONE and reason ~= FarmOfRecord.OFFERED then
+                -- Owned by some farm (any farm, not only ours), under a started contract,
+                -- or the owner could not be read: leave its soil and progress alone.
                 skipped = skipped + 1
             elseif self:_rerollKeepsNpcGround(fieldId) then
                 -- B5: designated NPC ground is SKIPPED, never rerolled. This
@@ -4094,7 +4108,7 @@ function SoilFertilitySystem:rerollUnownedFields()
             end
         end
     end
-    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned or NPC-managed", rerolled, skipped)
+    SoilLogger.info("rerollUnownedFields: re-rolled %d unowned field(s), kept %d owned, contracted or NPC-managed", rerolled, skipped)
     return rerolled, skipped, rerolledIds
 end
 
@@ -6423,6 +6437,7 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
             -- not double-counted. Both pcall-wrapped, neutral when SCS absent/errors.
             local moisture = nil     -- SCS moisture level, used only on a REAL day
             local irrigRate = nil    -- SCS irrigation-only rate, used only on a FILLED day
+            local fieldThreshold = moistThreshold  -- where the no-rain leach starts for this field
             if csMgr then
                 if filledDay then
                     local ok, r = pcall(csMgr.getIrrigationRate, csMgr, fieldId)
@@ -6430,6 +6445,19 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
                 else
                     local ok, m = pcall(csMgr.getMoisture, csMgr, fieldId)
                     if ok and type(m) == "number" then moisture = m end
+                    -- #1244: an SCS that publishes getFieldWater is on the millimetre scale (0 =
+                    -- wilting point, field capacity 0.8, 1 = saturation, the detection #1245 uses).
+                    -- Water at or below field capacity does not drain, so the no-rain leach starts
+                    -- there. Presence alone decides the scale: a getFieldWater that raises or
+                    -- answers nothing usable reads as SCS's own field capacity. An older SCS keeps 0.55.
+                    if moisture ~= nil and type(csMgr.getFieldWater) == "function" then
+                        fieldThreshold = rain.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT
+                        local okw, w = pcall(csMgr.getFieldWater, csMgr, fieldId)
+                        if okw and type(w) == "table" and type(w.fieldCapacity) == "number"
+                           and w.fieldCapacity > 0 and w.fieldCapacity < 1 then
+                            fieldThreshold = w.fieldCapacity
+                        end
+                    end
                 end
             end
 
@@ -6439,8 +6467,8 @@ function SoilFertilitySystem:applyRainEffects(dt, rainScale)
             -- units match. Irrigation is scaled gentler than rain (IRRIGATION_LEACH_SCALE).
             local drive = rainScale
             if not filledDay then
-                if moisture and moisture > moistThreshold then
-                    local irrigDrive = ((moisture - moistThreshold) / (1.0 - moistThreshold)) * rain.IRRIGATION_LEACH_SCALE
+                if moisture and moisture > fieldThreshold then
+                    local irrigDrive = ((moisture - fieldThreshold) / (1.0 - fieldThreshold)) * rain.IRRIGATION_LEACH_SCALE
                     if irrigDrive > drive then drive = irrigDrive end
                 end
             else

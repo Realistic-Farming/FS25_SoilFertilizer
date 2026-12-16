@@ -53,6 +53,10 @@ SoilConstants.DRILLING = {
     ESTABLISHMENT_HORIZON_DAYS = 35,   -- reference-month days (was 7 at the old 3-day reference; same play, see DURATION)
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
+    -- The same threshold on SCS's millimetre scale (an SCS that publishes getFieldWater:
+    -- 0 = wilting point, 0.8 = field capacity, 1 = saturation). 0.75 is the headroom
+    -- arithmetic of Soil #1249 (rule 5): about 10 mm of room below field capacity on loam.
+    WET_GROUND_MOISTURE_MM     = 0.75,
 }
 
 -- SF-75: seed-rate-by-soil-type (ships LOCKED; neutral 1.0 until the balance pass)
@@ -481,6 +485,9 @@ SoilConstants.RAIN = {
     -- trade-off, not a free yield lever. Neutral (no effect) when SCS is absent. Numbers
     -- are conservative + VISIBLE-first anchors; final values ride the Soil balance pass.
     IRRIGATION_LEACH_THRESHOLD = 0.55,   -- SCS moisture (0-1) above which a non-rain field leaches
+    -- With an SCS that publishes getFieldWater (millimetre scale) the no-rain leach starts at that
+    -- field's published fieldCapacity instead; this is SCS's own constant, used when the read gives nothing.
+    IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT = 0.8,
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)

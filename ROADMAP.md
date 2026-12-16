@@ -572,6 +572,23 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar: `establishment_scs_scale_entry_test.lua` (121 assertions through `dailyKillCheck`, field and per-cell paths); development fails 77 of its rows. Twenty-five hand mutants in `mutate_sf_establishment_scs_scale.py`, all killed.
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
+
+## 2026-12-10: neighbour crossing gate 0.7 on the millimetre moisture scale (#1249)
+- [x] On an SCS that publishes `getFieldWater`, disease crosses a field boundary from moisture 0.7 instead of 0.6. The old scale keeps 0.6; no moisture read means no crossing.
+- [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5) and 14 mutants, all killed. Full suite 11250 assertions, 0 failed.
+- [~] Not proved: no in-game run; 0.7 is a balance value from the audit, with no source for a soil-water crossing threshold. Draft until the decisions on #1249.
+## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
+
+- [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
+- [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
+- [~] Not proved: multiplayer.
+## 2026-12-10: one farm-of-record helper (proposal #1246)
+- [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
+## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
+- [x] With AUTO on, off-field cells under the boom are no longer a refusal while they are 10 percent or less of the cells the boom meets (the field's own farmland, farmland 0 and the not-buyable farmland id). The product is charged for the full boom width, as the base game does. A manual edge pass doses.
+- [x] A helper stops only after about 10 m of the sprayer's travel with every cycle refused. A cycle with no field ground under the boom is paused and not counted. Another farm's field or ground, unowned field ground and a contract field without mission access still refuse and stop the helper after about 10 m. Before, the helper stopped after two refused cycles.
+- [x] Bars: `SF-auto_helper_edge_stop_test.lua` (new), and the changed rows of `SF-73-target_entry_point_test.lua`, `SF-73-width_witness_spec_test.lua` (W5b) and `SF-1182-bare_ground_witness_test.lua`. Development fails 33 rows and the new bench does not load. Battery `mutate_sf_auto_helper_edge_stop.py`, 35 mutants.
+- [~] Not proved: a corner or an angled field end on a normal field (the base AI may keep the boom down past 10 m with more than 10 percent off field), and multiplayer.
 ## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
 
 - [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
@@ -750,6 +767,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-d8-own_file_sidecars_test.lua` (52 assertions; development fails 45) and `mutate_d8_own_file_sidecars.py` (22 mutants, all killed).
 - [~] Not proved: the game itself (the real engine writing and reading the three files), and multiplayer. Stacked on the scouting handle fix (a4097706): the mask file only works with that fix.
 
+## 2026-12-12: the no-rain leach from soil water starts at Seasonal Crop Stress's field capacity (#1244)
+
+- [x] With Seasonal Crop Stress loaded and no rain, `applyRainEffects(dt, 0)` runs every 30 s and a field leached whenever its moisture was above 0.55. That number was set when moisture above 0.55 meant irrigated water. Seasonal Crop Stress water part A (Seasonal Crop Stress #292) publishes moisture as 0 = wilting point, 0.8 = field capacity, 1 = saturation, and a winter field sits at 0.5 to 0.8, so every unfrozen dry day leached N, K, P and lime (0 percent of days before part A, 74 percent after, in the offline rule study).
+- [x] When Seasonal Crop Stress publishes `getFieldWater`, the pass starts at that field's published `fieldCapacity` (decision D1 of #1244): drive = (moisture - fieldCapacity) / (1 - fieldCapacity) x 0.40, so it is 0 at field capacity and 0.40 at saturation. A `getFieldWater` that raises or answers nothing usable reads as Seasonal Crop Stress's own 0.8 (`IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT`). A Seasonal Crop Stress without `getFieldWater` keeps 0.55 (D2). The rain-day amplifier, the 0.40 scale, the factors, the frozen pause and the filled-day irrigation-rate path are unchanged (D3).
+- [x] Bar: `SF-1244-leach_field_capacity_entry_test.lua` (through `onEnvironmentUpdate` with no rain); development fails 20 of its 41 rows. Sixteen hand mutants in `mutate_sf1244_leach_field_capacity.py`, all killed.
+- [~] Not proved: multiplayer, the rain-day amplifier `1 + moisture x 0.5 x omBuffer` (kept by decision D3, but it reads the millimetre moisture, 1.2 to 1.4 in winter), the time basis (#1201 and #1202 stay separate, D4), the filled-day path's reference after part A, and the other moisture readers (one PR each, D5).
+
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
 - [x] Soybean and pea fix their own nitrogen, so soil N no longer cuts their yield. Before, Soil averaged the N, P and K shortfalls for every crop: a soybean field on its own N target (N 30, P 50, K 55) lost 26.7 %. Now the N shortfall counts as 0 for soybean, pea and a map crop named peas, and the average stays over three nutrients, so low P and K cost these crops what they cost any other crop of the same tier. Green beans, field beans and the forage legumes keep the normal N rule.
@@ -800,3 +824,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `SoilFertilityManager:getSprayerView()` and `:getHarvestView()` give a companion mod the state of the sprayer or the combine that the local player drives, as a new plain table or nil. They call the functions the HUD and the panels call, so the values equal Soil's own screens. The 8 % nutrient row filter is now one function, `SoilSprayerInfoPanel.activeNutrientRows`, that the panel's draw and the sprayer view share. No gameplay, no UI, no network change.
 - [x] Tests: new bar `SF-1285-machine_views_test.lua`; battery `tools/test/mutate_sf_1285_machine_views.py`, 23 of 23 killed; full suite green.
 - [~] Not proved: multiplayer client; a reader in another mod.
+## 2026-12-15: catch-up lines for the field event tail, the client field lookup and SoilEnable
+- [x] The field batch and update events carry the pass coverage, last product, owner flag and sown crop in a session tail, clamped and symmetric on write and read, with server-only fields kept off the wire (PR #1267).
+- [x] A pure client finds the engine Field by farmland id when it paints the soil layers, with no array-index fallback (PR #1270).
+- [x] Typing SoilEnable while Soil is already running keeps the live soil data and reloads nothing (issue #1277, PR #1279).
