@@ -259,6 +259,7 @@ source(modDirectory .. "src/target/TargetFootprint.lua")
 source(modDirectory .. "src/target/TargetApplication.lua")
 source(modDirectory .. "src/FrozenGround.lua")          -- #1177: pauses leaching on frozen ground
 source(modDirectory .. "src/SoilFertilitySystem.lua")
+source(modDirectory .. "src/FieldConditions.lua")        -- #1252: getFieldConditions(x, z), one read of the ground state
 -- #1210: the shared host step (host read, host start and end, the carry month clock and
 -- the tillage worked shares). Hangs methods on SoilFertilitySystem, so it loads after it.
 source(modDirectory .. "src/carry/HostStep.lua")
@@ -1168,6 +1169,7 @@ addModEventListener(soilMouseHandler)
 
 -- [SF organic-compost] Console commands for the managed compost process.
 if addConsoleCommand ~= nil then
+    addConsoleCommand("sfFieldConditions", "Ground state at a point: sfFieldConditions [x z]", "consoleFieldConditions", nil)
     addConsoleCommand("sfCompostStatus", "Show compost batches", "consoleCompostStatus", nil)
     addConsoleCommand("sfCompostStart", "Start a batch: sfCompostStart <manureLitres> [biosolidsLitres]", "consoleCompostStart", nil)
     addConsoleCommand("sfCompostCollect", "Collect a ready batch: sfCompostCollect <batchId>", "consoleCompostCollect", nil)

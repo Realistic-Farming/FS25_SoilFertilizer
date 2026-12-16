@@ -794,3 +794,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The report runs before the weed, pest and disease switches, as the sprayer fungicide route already did, so turning a pressure model off does not turn the organic rule off. A treatment refused for lack of a crop is not reported.
 - [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
 - [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
+
+## 2026-12-15: one read of the ground state at a point (#1252)
+
+- [x] `SoilFertilitySystem:getFieldConditions(x, z)` returns the water (mm and tawMm from Seasonal Crop Stress, the excess above field capacity derived here), the frozen flag and the compaction at a point, each with its source. Nothing is written and no Soil rule reads it yet. The wheel and tillage work that needs it is a separate proposal each.
+- [x] A value without a source is nil. A point outside any field is nil and creates no field. A client answers from what it holds, or nil.
+- [x] Console command `sfFieldConditions [x z]` prints the same values and sources.
+- [~] Not proved: multiplayer client; compaction pixels on a client; a field the player creates after the map loads (the field lookup keeps its negative cache).
