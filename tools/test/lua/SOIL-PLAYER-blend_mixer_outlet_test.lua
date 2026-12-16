@@ -257,8 +257,10 @@ local function makeWorld(opts)
         trigger = outletSpec and outletSpec.fillTrigger }
     if opts.interaction then
         mixer.isClient = true
-        mission.activatableObjectsSystem = { addActivatable = function(_, item) w.interaction = item end,
-            removeActivatable = function() end }
+        mission.activatableObjectsSystem = { addActivatable = function(_, item)
+            w.interaction = item
+            w.registeredActivateText = item.activateText
+        end, removeActivatable = function() end }
     end
     connection.getIsServer = function() return false end
     connection.sendEvent = function(_, event) w.replies[#w.replies + 1] = event end
@@ -1896,7 +1898,10 @@ section("a client replica agrees with the server", function()
 end)
 
 section("the interaction names the outlet fault", function()
+    local preview = makeWorld({ interaction = true })
+    T.eq("preview registration has an action before addActivatable", preview.registeredActivateText, "Mix fungicide")
     local w = makeWorld({ interaction = true })
+    T.eq("spawned trailer registration has an action before addActivatable", w.registeredActivateText, "Mix fungicide")
     T.ok("the interaction is registered on the client", w.interaction ~= nil)
     local item = w.interaction or { getIsActivatable = function() return false end }
     T.eq("a healthy mixer is activatable", item:getIsActivatable(), true)

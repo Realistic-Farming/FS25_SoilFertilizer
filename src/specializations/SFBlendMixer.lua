@@ -554,6 +554,7 @@ local function addInteraction(vehicle, spec)
     local system = g_currentMission.activatableObjectsSystem
     if system == nil then return end
     local interaction = {
+        activateText = SoilL10n.tr("sf_blend_mixer_mix", "Mix fungicide"),
         getIsActivatable = function(self)
             local player = g_localPlayer
             if spec.held == nil or player == nil or player:getIsInVehicle()
