@@ -1396,13 +1396,15 @@ function SoilSprayerDebug()
 end
 
 -- Console command: the engine console only runs registered commands, so the global
--- function above could not be typed. Output goes to the console and the log.
-function consoleSprayerDebug()
+-- function above could not be typed. A table target, as the other Soil console commands
+-- use; output goes to the console and the log.
+SoilSprayerDebugConsole = {}
+function SoilSprayerDebugConsole:consoleSprayerDebug()
     SoilSprayerDebug()
     return "sfSprayerDebug: see output above"
 end
 if addConsoleCommand ~= nil then
-    addConsoleCommand("sfSprayerDebug", "Dump the sprayer and swath width of the vehicle you drive", "consoleSprayerDebug", nil)
+    addConsoleCommand("sfSprayerDebug", "Dump the sprayer and swath width of the vehicle you drive", "consoleSprayerDebug", SoilSprayerDebugConsole)
 end
 
 -- Expose global console functions

@@ -62,7 +62,7 @@ end
 local function run(veh)
   g_localPlayer = { getCurrentVehicle = function() return veh end, getIsInVehicle = function() return veh ~= nil end }
   g_SoilFertilityManager = { soilSystem = { hookManager = HookManager.new() } }
-  local out, ok, err = capture(function() return _ENV[registry["sfSprayerDebug"].f]() end)
+  local out, ok, err = capture(function() return registry["sfSprayerDebug"].t[registry["sfSprayerDebug"].f](registry["sfSprayerDebug"].t) end)
   return out, ok, err
 end
 
