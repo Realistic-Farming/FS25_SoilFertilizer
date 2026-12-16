@@ -782,3 +782,9 @@
 
 - [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
 - [~] Owed: multiplayer; a real herbicide on a vehicle in game.
+
+## 2026-12-15: the growth hold and the growth credit are switched off (#1198)
+
+- [x] `src/GrowthBlock.lua` and `src/GrowthCredit.lua`: `WRITES_ENABLED = false`; `isLive()` returns false while it is not true. The SF-53, SF-78 and SF-1128 bars set it on to keep testing the machinery.
+- [ ] Known gap: if an effect is ever kept, replace the write with the row-run `DensityMapModifier` write (one parallelogram per row run, BETWEEN filter), and clear the credit banks first.
+- [~] Owed: multiplayer; an old save with an envelope or banks, in game.
