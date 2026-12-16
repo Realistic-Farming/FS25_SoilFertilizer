@@ -417,11 +417,11 @@ if (loadsPaths.length === 0 && P2_STAGE !== "foundation") {
   }
 }
 
-// P2-C node gate (QUEUE-20261130-BRIAN-SOIL-2M-P2C-CHECKPOINT): run in the receipt phase, where its
+// P2-C node gate (QUEUE-20261130-BRIAN-SOIL-2M-P2C-CHECKPOINT): run in receipt and integrated stages, where its
 // fault map, selection and receipt-consumer inventory are in scope. The foundation and store stages
 // defer this later contract; the named P2-C composite fails closed unless the receipt owner exists.
 let gateCFailed = false;
-if (loadsPaths.length === 0 && P2_STAGE === "receipt") {
+if (loadsPaths.length === 0 && (P2_STAGE === "receipt" || P2_STAGE === "integrated")) {
   const gateCPath = join(HERE, "p2c-receipt-gate.mjs");
   if (!existsSync(gateCPath)) {
     console.log(c.red("\nP2-C receipt gate file is MISSING (tools/test/p2c-receipt-gate.mjs); the full suite fails closed."));

@@ -33,7 +33,7 @@ if (process.argv.includes("--list-selection")) {
   process.exit(r.status === 0 ? 0 : 1);
 }
 
-if (P2_STAGE !== "receipt") {
+if (P2_STAGE !== "receipt" && P2_STAGE !== "integrated") {
   console.error("P2-C requires the receipt phase; current 2 m stage is " + P2_STAGE + ".");
   process.exit(1);
 }
