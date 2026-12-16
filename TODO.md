@@ -810,8 +810,12 @@
 - [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
 - [~] Owed: multiplayer; a real herbicide on a vehicle in game.
 
-## 2026-12-15: catch-up docs for PRs #1267, #1270 and #1279
+## 2026-12-15: two read getters for the machine in use (#1285)
 
+- [x] `src/SoilFertilityManager.lua`: `getSprayerView`, `getHarvestView`. `src/ui/SoilSprayerInfoPanel.lua`: `activeNutrientRows` (the 8 % filter, shared with draw).
+- [x] Bar `SF-1285-machine_views_test.lua`; battery `mutate_sf_1285_machine_views.py`.
+- [~] Owed: multiplayer client.
+## 2026-12-15: catch-up docs for PRs #1267, #1270 and #1279
 - [x] `src/network/NetworkEvents.lua`: `sfWriteSessionTail` and `sfReadSessionTail` on the batch and update events, values clamped to 0..1 with NaN handled (PR #1267).
 - [x] `src/utils/SoilUtils.lua`: `getFieldByFarmlandId` by `farmland.id`; the three client paint call sites use it (PR #1270).
 - [x] `src/SoilFertilityManager.lua`: `_soilActivated` set only on activate success; `src/settings/SoilSettingsGUI.lua`: `SoilEnable` short-circuits while running (PR #1279, issue #1277).

@@ -819,8 +819,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
 - [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
 
-## 2026-12-15: catch-up lines for the field event tail, the client field lookup and SoilEnable
+## 2026-12-15: two read getters for the machine in use (#1285)
 
+- [x] `SoilFertilityManager:getSprayerView()` and `:getHarvestView()` give a companion mod the state of the sprayer or the combine that the local player drives, as a new plain table or nil. They call the functions the HUD and the panels call, so the values equal Soil's own screens. The 8 % nutrient row filter is now one function, `SoilSprayerInfoPanel.activeNutrientRows`, that the panel's draw and the sprayer view share. No gameplay, no UI, no network change.
+- [x] Tests: new bar `SF-1285-machine_views_test.lua`; battery `tools/test/mutate_sf_1285_machine_views.py`, 23 of 23 killed; full suite green.
+- [~] Not proved: multiplayer client; a reader in another mod.
+## 2026-12-15: catch-up lines for the field event tail, the client field lookup and SoilEnable
 - [x] The field batch and update events carry the pass coverage, last product, owner flag and sown crop in a session tail, clamped and symmetric on write and read, with server-only fields kept off the wire (PR #1267).
 - [x] A pure client finds the engine Field by farmland id when it paints the soil layers, with no array-index fallback (PR #1270).
 - [x] Typing SoilEnable while Soil is already running keeps the live soil data and reloads nothing (issue #1277, PR #1279).

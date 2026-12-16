@@ -504,6 +504,32 @@ local function targetFraction(profileKey, maxVal, levels)
     return 0.6
 end
 
+-- ── Row filter ────────────────────────────────────────────
+
+--- The nutrient rows the panel shows for a fertilizer profile: every nutrient the product
+--- carries, minus trace amounts (< 8% of the primary one). This keeps e.g. MAP (N=11, P=411)
+--- from showing an N bar beside the P bar. The panel's draw() and the manager's
+--- getSprayerView() both call this, so they cannot disagree.
+---@param profile table|nil SoilConstants.FERTILIZER_PROFILES entry
+---@return table rows list of NUTRIENT_ROWS entries (empty when no profile)
+function SoilSprayerInfoPanel.activeNutrientRows(profile)
+    local activeRows = {}
+    if not profile then return activeRows end
+    local maxProfileVal = 0
+    for _, nd in ipairs(NUTRIENT_ROWS) do
+        local v = profile[nd.profileKey] or 0
+        if v > maxProfileVal then maxProfileVal = v end
+    end
+    local threshold = maxProfileVal * 0.08
+    for _, nd in ipairs(NUTRIENT_ROWS) do
+        local v = profile[nd.profileKey] or 0
+        if v > 0 and v >= threshold then
+            table.insert(activeRows, nd)
+        end
+    end
+    return activeRows
+end
+
 -- ── Main draw (called from FSBaseMission.draw) ────────────
 
 function SoilSprayerInfoPanel:draw()
@@ -529,24 +555,7 @@ function SoilSprayerInfoPanel:draw()
     local fillType = sprayer and self:getSprayerFillType(sprayer)
     local profile  = fillType and SoilConstants.FERTILIZER_PROFILES and SoilConstants.FERTILIZER_PROFILES[fillType.name]
 
-    local activeRows = {}
-    if profile then
-        -- Find the largest nutrient value in this fertilizer's profile so we can
-        -- filter out trace nutrients (< 8% of the primary). This prevents e.g.
-        -- MAP (N=11, P=411) from showing an N bar alongside the P bar.
-        local maxProfileVal = 0
-        for _, nd in ipairs(NUTRIENT_ROWS) do
-            local v = profile[nd.profileKey] or 0
-            if v > maxProfileVal then maxProfileVal = v end
-        end
-        local threshold = maxProfileVal * 0.08
-        for _, nd in ipairs(NUTRIENT_ROWS) do
-            local v = profile[nd.profileKey] or 0
-            if v > 0 and v >= threshold then
-                table.insert(activeRows, nd)
-            end
-        end
-    end
+    local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile)
 
     local isActive = sprayer ~= nil and profile ~= nil and #activeRows > 0
 
