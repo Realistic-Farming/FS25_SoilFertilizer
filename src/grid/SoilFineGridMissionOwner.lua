@@ -59,6 +59,28 @@ function Owner.validLoad(manager, soil)
     return manager.soilLoadState == "NONE" and manager.soilLoadWinner == "NEW"
 end
 
+-- StockGuard temporarily redirects an existing career to its staging path.
+-- Keep the map owner alive during that exact joined save only; the native
+-- save boundary validates the career, controller, participant and attempt.
+local function joinedSaveRedirectCurrent(row)
+    local boundary, info = row.boundary, row.info
+    local identity = type(boundary) == "table" and boundary.careerIdentity or nil
+    if row.native ~= SoilNativeSave or type(boundary) ~= "table"
+        or row.native.current ~= boundary or boundary.mission ~= row.mission
+        or boundary.closed or boundary.mode ~= "JOINED"
+        or type(info.savegameDirectory) ~= "string" or info.savegameDirectory == row.directory
+        or type(identity) ~= "table" or identity.info ~= info
+        or identity.index ~= info.savegameIndex or identity.directory ~= row.directory
+        or type(boundary.isJoinedCareerXMLStageContextCurrent) ~= "function" then
+        return false
+    end
+    local ok, live, original, staging, _, phase = pcall(
+        boundary.isJoinedCareerXMLStageContextCurrent, boundary, info)
+    return ok and live == true and original == row.directory
+        and staging == info.savegameDirectory
+        and (phase == "PINNING" or phase == "BEGUN" or phase == "FROZEN")
+end
+
 function Owner.current(row, allowVerifiedSaveRedirect)
     local mission, manager, soil = row.mission, row.manager, row.soil
     local freshStillCurrent = false
@@ -84,7 +106,7 @@ function Owner.current(row, allowVerifiedSaveRedirect)
                     and freshStillCurrent
                 or allowVerifiedSaveRedirect == true)
     else
-        pathCurrent = allowVerifiedSaveRedirect == true or row.info.savegameDirectory == row.directory
+        pathCurrent = row.info.savegameDirectory == row.directory or joinedSaveRedirectCurrent(row)
     end
     return Owner.active == row and not row.closed and g_server ~= nil
         and g_currentMission == mission and g_SoilFertilityManager == manager

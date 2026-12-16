@@ -39,6 +39,32 @@ T.eq("boundary test sees the module native owner", Owner.active.native == SoilNa
 T.eq("boundary test sees the exact current boundary", Owner.active.native.current == boundary, true)
 T.eq("boundary test sees the exact mission", boundary.mission == mission, true)
 T.eq("map reads expose the live registry only", Owner.registry(mission), registry)
+-- A normal StockGuard save may temporarily redirect an already loaded career
+-- to tempsavegame. The exact native joined-stage witness keeps the map owner
+-- current without accepting an arbitrary directory change.
+local saveStage = "startup-owner-save/tempsavegame"
+local stageLive = false
+mission.missionInfo.savegameIndex = 7
+boundary.mode = "JOINED"
+boundary.careerIdentity = { info = mission.missionInfo, index = 7, directory = "startup-owner-save" }
+boundary.isJoinedCareerXMLStageContextCurrent = function(candidate, career)
+    if candidate ~= boundary or career ~= mission.missionInfo or not stageLive then return false end
+    return true, "startup-owner-save", saveStage, 32, "BEGUN"
+end
+stageLive = true
+mission.missionInfo.savegameDirectory = saveStage
+T.eq("active verified StockGuard stage preserves current owner scope", Owner.current(Owner.active), true)
+local duringSave, duringSaveState = Owner.update(mission, 16)
+T.eq("owner update during normal save remains accepted", duringSave, true)
+T.eq("owner remains READY during verified staging redirect", duringSaveState, "READY")
+T.eq("map view retains the committed registry during verified save", Owner.registry(mission), registry)
+mission.missionInfo.savegameDirectory = "foreign-save-directory"
+T.eq("a different path is not covered by the native stage witness", Owner.current(Owner.active), false)
+stageLive = false
+mission.missionInfo.savegameDirectory = "startup-owner-save"
+boundary.mode = "OWN"
+boundary.careerIdentity = nil
+boundary.isJoinedCareerXMLStageContextCurrent = nil
 SoilNativeSave.current = { mission = mission, mode = "OWN", closed = false }
 T.eq("a displaced native save owner immediately removes map read authority", Owner.registry(mission), nil)
 Owner.update(mission, 0)
@@ -367,13 +393,21 @@ Owner.close(preMission)
 -- ordinary career save is still pending. It is not map authority until the
 -- real save owner commits the candidate.
 local firstSaveCalls, firstSaveCandidate = 0, { cells = { ["4:5"] = 0 } }
-local firstSaveMission = { missionInfo = { savegameDirectory = "first-save-pending" } }
+local firstSaveMission = { missionInfo = { savegameDirectory = "first-save-pending", savegameIndex = 9 } }
 local firstSaveSoil = { isInitialized = true }
 local firstSaveManager = { soilSystem = firstSaveSoil, settings = { enabled = true },
     soilLoadState = "VALID", soilLoadWinner = "LEDGER" }
 local firstSaveBoundary = { mission = firstSaveMission, mode = "JOINED", closed = false }
+firstSaveBoundary.careerIdentity = { info = firstSaveMission.missionInfo,
+    index = 9, directory = "first-save-pending" }
 local firstSaveRegistered = true
 local firstSaveStage, firstSaveAttempt = "first-save-pending/staging", {}
+firstSaveBoundary.isJoinedCareerXMLStageContextCurrent = function(candidate, career)
+    if candidate ~= firstSaveBoundary or career ~= firstSaveMission.missionInfo
+        or firstSaveBoundary.attempt ~= firstSaveAttempt
+        or career.savegameDirectory ~= firstSaveStage then return false end
+    return true, "first-save-pending", firstSaveStage, 1, "BEGUN"
+end
 SoilNativeSave.current, g_currentMission, g_SoilFertilityManager =
     firstSaveBoundary, firstSaveMission, firstSaveManager
 SoilFineGridSave.prepareForMission = function()
