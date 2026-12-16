@@ -37,9 +37,10 @@ SoilConstants.TIMING = {
 -- application sites those counts pass through SoilDuration.seasonScaled(), which
 -- reads days-per-period from Time Guard's context and scales:
 --     effectiveDays = max(1, round(baseDays * daysPerPeriod / REFERENCE_DPP))
--- A save at REFERENCE_DPP days-per-month is unchanged; shorter saves scale down.
--- REFERENCE_DPP is the days-per-month the shipped duration constants were tuned
--- against (ruled 2026-07-23). Time Guard absent -> the absolute count.
+-- A save at REFERENCE_DPP days-per-month plays the count as written; shorter saves scale down.
+-- REFERENCE_DPP is the suite's reference month (15 days, Time Guard #11, 2026-12-10), read from
+-- Time Guard when it is present. Time Guard absent -> the count at DURATION.ABSENT_DPP days per
+-- month, which is the absolute count the mod played before the reference moved from 3 to 15.
 -- EXCLUSIONS (already season-honest, must NOT double-scale): the organic
 -- TRANSITION_YEARS (year-normalised via Time Guard at its own read site,
 -- OrganicCertification:getTransitionDays) and the fallow threshold (multiplied
@@ -49,9 +50,13 @@ SoilConstants.TIMING = {
 -- risky, and the ground-moisture below which the risky form is softened. These
 -- are honest defaults, not derived agronomy; a balance-pass number.
 SoilConstants.DRILLING = {
-    ESTABLISHMENT_HORIZON_DAYS = 7,
+    ESTABLISHMENT_HORIZON_DAYS = 35,   -- reference-month days (was 7 at the old 3-day reference; same play, see DURATION)
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
+    -- The same threshold on SCS's millimetre scale (an SCS that publishes getFieldWater:
+    -- 0 = wilting point, 0.8 = field capacity, 1 = saturation). 0.75 is the headroom
+    -- arithmetic of Soil #1249 (rule 5): about 10 mm of room below field capacity on loam.
+    WET_GROUND_MOISTURE_MM     = 0.75,
 }
 
 -- SF-75: seed-rate-by-soil-type (ships LOCKED; neutral 1.0 until the balance pass)
@@ -62,7 +67,15 @@ SoilConstants.SEED_RATE_BY_SOIL = {
 }
 
 SoilConstants.DURATION = {
-    REFERENCE_DPP = 3,   -- days-per-month the chemical durations were tuned at
+    -- The suite's reference month length (Time Guard issue #11, decided 2026-12-10). The chemical
+    -- day-counts above are written in days of a month this long. At runtime the value is read from
+    -- Time Guard (TimeGuard.REFERENCE_DAYS_PER_PERIOD) and this number is the fallback when Time
+    -- Guard is absent or gives no usable value. It was 3 (the length the counts were first tuned at);
+    -- the counts were multiplied by 5 with it, so no save plays differently.
+    REFERENCE_DPP = 15,
+    -- Time Guard absent: the calendar is unknown, so the counts play as they always did without
+    -- Time Guard (the absolute 35/14/30/7 of the 3-day tuning): round(count * 3 / REFERENCE_DPP).
+    ABSENT_DPP = 3,
 }
 
 -- ========================================
@@ -472,6 +485,9 @@ SoilConstants.RAIN = {
     -- trade-off, not a free yield lever. Neutral (no effect) when SCS is absent. Numbers
     -- are conservative + VISIBLE-first anchors; final values ride the Soil balance pass.
     IRRIGATION_LEACH_THRESHOLD = 0.55,   -- SCS moisture (0-1) above which a non-rain field leaches
+    -- With an SCS that publishes getFieldWater (millimetre scale) the no-rain leach starts at that
+    -- field's published fieldCapacity instead; this is SCS's own constant, used when the read gives nothing.
+    IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT = 0.8,
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
@@ -1134,16 +1150,11 @@ SoilConstants.HUD = {
 
     -- Position presets (matched to hudPosition setting values 1-5)
     POSITIONS = {
-        -- BUILD 14:39 (Sam DESIGN 14:20, Vera SUBMIT 14:12): factory default preset
-        -- [1] moves into the mid-right lane at (0.580, 0.480), computed from the
-        -- panel's LIVE dimensions - SoilHUD.BASE_W is now 0.180 (the PANEL_WIDTH 0.15
-        -- above is a stale constant this math must not use): right edge 0.760, and
-        -- with BASE_H 0.228 the top edge is 0.708, inside Sam's <=0.760 / <=0.709
-        -- bounds and AABB-clear of Tax and World Events. y is the overlay BOTTOM.
-        -- Presets 2-5 are player choices and stay untouched.
-        -- Wizard 2026-08-22: preset [1] updated to the suite layout Wizard
-        -- arranged in-game (right column, above Tax).
-        [1] = { x = 0.798902, y = 0.534630 },  -- Suite home (factory default)
+        -- Coordinates are bottom-left. Presets 2-5 are explicit player choices.
+        -- Keep the default cab stack inside the right-hand stock instruments.
+        -- The game owns the outer right lane (fill levels and speed meter).
+        -- Custom and the other explicit presets retain their positions.
+        [1] = { x = 0.560, y = 0.534630 },  -- Inner right lane (factory default)
         [2] = { x = 0.010, y = 0.70 },  -- Top Left
         [3] = { x = 0.850, y = 0.20 },  -- Bottom Right
         [4] = { x = 0.010, y = 0.20 },  -- Bottom Left
@@ -1421,7 +1432,7 @@ SoilConstants.WEED_PRESSURE = {
     HERBICIDE_PRESSURE_REDUCTION = 100,
 
     -- Number of in-game days the HUD "herbicide active" indicator stays lit after application
-    HERBICIDE_DURATION_DAYS = 14,
+    HERBICIDE_DURATION_DAYS = 70,   -- reference-month days (was 14 at the old 3-day reference)
 
     -- Nutrient Depletion by Weeds (Issue #327)
     -- Daily nutrient drain at 100% weed pressure (scales linearly with pressure)
@@ -1502,7 +1513,7 @@ SoilConstants.PEST_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     INSECTICIDE_PRESSURE_REDUCTION = 100,
     -- Days insecticide suppresses pest growth after application
-    INSECTICIDE_DURATION_DAYS = 30,
+    INSECTICIDE_DURATION_DAYS = 150,   -- reference-month days (was 30 at the old 3-day reference)
 
     -- On harvest: pest pressure resets to this fraction of current value, one time
     -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
@@ -1599,7 +1610,7 @@ SoilConstants.DISEASE_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     FUNGICIDE_PRESSURE_REDUCTION = 100,
     -- Days fungicide suppresses disease growth after application
-    FUNGICIDE_DURATION_DAYS = 35,
+    FUNGICIDE_DURATION_DAYS = 175,   -- reference-month days (was 35 at the old 3-day reference)
 
     -- Harvest yield penalty at each pressure tier
     YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
