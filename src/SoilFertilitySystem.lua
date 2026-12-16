@@ -3822,10 +3822,19 @@ function SoilFertilitySystem:_resolveCropAreaHa(farmlandId)
     if not cropField then return nil end
     -- Read the areaHa property directly, the proven pattern from the #475/#476 area fix.
     local areaHa = cropField.areaHa
-    -- areaHa defaults to 1.0 until the field polygon loads; treat ~1.0 as "not ready yet" so the
-    -- placeholder is never locked in (matches the existing #475/#476 crop-area guard).
-    if areaHa and areaHa > 0 and math.abs(areaHa - 1.0) > 0.05 then
-        return areaHa
+    if type(areaHa) == "number" and areaHa > 0 and areaHa < math.huge then
+        -- Field.new starts at 1 ha, but Field:load replaces that value with
+        -- MathUtil.getPolygon2DSize(polygonPoints) before FieldUtil registers it.
+        -- FieldManager publishes the farmland mapping only after it binds that
+        -- loaded Field to a farmland. Therefore the near-1 ha band is ambiguous
+        -- only for incomplete/unbound objects; a mapped field with its loaded
+        -- polygon is the authoritative crop area even when its true size is 1 ha.
+        if math.abs(areaHa - 1.0) > 0.05 then return areaHa end
+        local points = cropField.polygonPoints
+        if cropField.rootNode ~= nil and cropField.farmland ~= nil
+            and type(points) == "table" and #points >= 3 then
+            return areaHa
+        end
     end
     return nil
 end
