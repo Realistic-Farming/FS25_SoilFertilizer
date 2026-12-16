@@ -1,19 +1,5 @@
--- PARTC-4: the admin pages' "Last: ..." result line must not repeat the popup and must not
--- land on top of the settings rows.
---
--- Archie's 19 Nov guide shoot filmed the Admin output box drawing its text twice, with the
--- second copy overlapping mid-box, and the drain output then showing up inside the Admin list
--- under "Rain Effects" (the N12 evidence clips).
---
---   * THE DUPLICATE. adminShowMsg sets adminMsg AND the popup text AND a blinking warning, so one
---     command's output appeared in three places. The popup already shows the whole text.
---   * THE LEAK. The "Last:" line is drawn at a FIXED y (just above the info bar) while the rows
---     draw from the top down. When a page overflows, its rows run to the bottom edge and the
---     line lands on top of them. The old guard (msgY <= CY_TOP) asked whether the line was
---     inside the box, which was never the question.
---
--- So the line is drawn only when the popup is closed AND the page does not overflow. Nothing is
--- lost in either case: the popup and the blinking warning both carried the message.
+-- PARTC-4: an admin result remains visible after its popup closes, including on a scrolling page,
+-- without repeating the popup or covering a row/control.
 --
 -- Driven through the real panel: new, toggle, handleClick (adminShowMsg is the shipped path
 -- behind every admin result) and draw / drawAdminPage. Every string handed to renderText is kept.
@@ -24,6 +10,7 @@
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/utils/SoilUtils.lua, src/utils/SoilL10n.lua, src/SoilSensorManager.lua, src/ui/SoilSettingsPanel.lua
 
 local drawn = {}
+local placements = {}
 RenderText = RenderText or { ALIGN_LEFT = 0, ALIGN_CENTER = 1, ALIGN_RIGHT = 2 }
 function setTextColor() end
 function setTextBold() end
@@ -32,7 +19,10 @@ function setOverlayColor() end
 function renderOverlay() end
 function getTextWidth() return 0.01 end
 function getTextHeight() return 0.01 end
-function renderText(_x, _y, _size, text) drawn[#drawn + 1] = tostring(text) end
+function renderText(x, y, size, text)
+    drawn[#drawn + 1] = tostring(text)
+    placements[#placements + 1] = { text = tostring(text), x = x, y = y, size = size }
+end
 
 local MSG = "Drained 2 tanks: LIQUID_POTASH 2000 of 2000 L"
 
@@ -70,7 +60,14 @@ local function realResult(p)
     p.isAdmin = function() return true end
 end
 
-local function drawPage(p) drawn = {}; local ok, err = pcall(p.drawAdminPage, p); return ok, err end
+local function drawPage(p)
+    drawn, placements = {}, {}
+    local ok, err = pcall(p.drawAdminPage, p)
+    return ok, err
+end
+local function lastPlacement()
+    for _, v in ipairs(placements) do if v.text:sub(1, 6) == "Last: " then return v end end
+end
 
 -- ── GROUP L: reached, and the real result path sets what the draw reads ───────
 do
@@ -123,14 +120,26 @@ do
     T.ok("PARTC-4 C0 [reached: the overflowing admin page draws] " .. tostring(err), ok and #drawn > 0)
     T.ok("PARTC-4 C1 [precondition: this page really overflows the box]",
         p:_adminContentHeight() > 0.624 + 0.05)
-    T.eq("PARTC-4 C2: top of the page, no 'Last:' line over the rows", lastLines(), 0)
+    T.eq("PARTC-4 C2: top of the page retains the result", lastLines(), 1)
+    local topResult = lastPlacement()
+    T.ok("PARTC-4 C2a: result is in the lower fixed strip", topResult ~= nil)
 
     p.pageScrollPx = 10
     local ok2 = drawPage(p)
     T.ok("PARTC-4 C3 [reached: scrolled to the bottom]", ok2 and #drawn > 0)
     T.ok("PARTC-4 C4 [precondition: the scroll clamped to a real offset]",
         p.pageScrollPx > 0 and p.pageScrollPx < 10)
-    T.eq("PARTC-4 C5: scrolled to the bottom, still no 'Last:' line over the rows", lastLines(), 0)
+    T.eq("PARTC-4 C5: result remains visible while scrolling", lastLines(), 1)
+    local bottomResult = lastPlacement()
+    T.ok("PARTC-4 C6: result stays fixed while rows scroll",
+        bottomResult ~= nil and topResult ~= nil and math.abs(bottomResult.y - topResult.y) < 0.000001)
+    local resultBottom = bottomResult.y - 0.001
+    local resultTop = bottomResult.y + 0.023
+    local overlappingControl = false
+    for _, r in ipairs(p._clickRects) do
+        if r.y < resultTop and r.y + r.h > resultBottom then overlappingControl = true end
+    end
+    T.eq("PARTC-4 C7: no clickable row or scrollbar intersects the result strip", overlappingControl, false)
 end
 
 -- ── GROUP D: the popup closes and the line follows the page ───────────────────
@@ -148,7 +157,7 @@ do
     q:handleClick("popup_close")
     drawn = {}
     pcall(q.draw, q)
-    T.eq("PARTC-4 D2: after closing, the overflowing page still shows no line", lastLines(), 0)
+    T.eq("PARTC-4 D2: after closing, the overflowing page retains one line", lastLines(), 1)
 end
 
 -- ── GROUP E: nothing to show, nothing drawn; long text is cut ─────────────────
