@@ -862,3 +862,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A boom strip keeps a sub-step lime dose on the raster cell it was earned on, so a slow or low rate pass adds up instead of being dropped every frame. A refused strip write holds only the current pass (PR #1301).
 - [x] The delivered topography block is kept through a save made while Soil is disabled, and a block that does not fit is replaced once Soil rebuilds its grid (PR #1311).
 - [x] A pending bale record generation is saved with its career marker while Soil is off, and enabling Soil again reconnects the saved records to the bales already in the world by their exact id (PR #1312).
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] A fill type that another mod adds to the FERTILIZER or LIQUIDFERTILIZER category now spreads or sprays on vehicles with a fertilizer slot, with its effect, without Soil listing it by name. The name lists stay as the floor. Manure, digestate and lime are never injected.
+- [x] A type added to a category after load reaches the vehicles already loaded.
+- [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
+- [~] Not proved: in game (A/B queued), multiplayer.

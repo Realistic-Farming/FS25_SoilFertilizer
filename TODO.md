@@ -854,3 +854,9 @@
 - [x] `src/integrations/SoilTopographyBridge.lua`, `src/integrations/SoilStateLedgerBridge.lua` and `src/SoilFertilityManager.lua`: pending topography block kept while the cache is not initialized, `applyPending` after the rebuild, primary block kept while Soil is not initialized (PR #1311).
 - [x] `src/MaterialDown.lua` (`pendingSaveEnvelope`), `src/integrations/SoilMaterialDownBridge.lua` (`saveStore` pending case), `src/SoilFertilityManager.lua` (`saveSoilData` never initialized branch) and `src/YardLadder.lua` (`reconcileRegisteredBales`) (PR #1312).
 - [~] Owed: in-game checks per each PR's TESTING row; multiplayer.
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
+- [~] Owed: in-game A/B with a custom fill type registered late; multiplayer.
+- [ ] The base game FERTILIZER category contents are not read from a source; the exclusion list covers manure, digestate and lime.
