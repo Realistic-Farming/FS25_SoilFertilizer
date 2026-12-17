@@ -845,3 +845,12 @@
 - [x] `SoilHUD.lua`: localized compaction label in Field Info Needs (PR #1308).
 - [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
 - [~] Owed: in-game checks per each PR's TESTING row.
+
+## 2026-12-17: catch-up docs for PRs #1295, #1300, #1301, #1311 and #1312
+
+- [x] `src/hooks/HookManager.lua` (`installSprayerAreaHook`): the secondary replay skips a local unit that holds the pass product when `workAreaParameters.sprayVehicle` is nil, the engine's external fill (PR #1295).
+- [x] `src/ui/SoilHUD.lua`: `SoilHUD.farmlandHasField` and its one-table cache; the farmland fallback of `detectCurrentFieldId` needs a field on that farmland (PR #1300).
+- [x] `src/PositionalPH.lua` (`_phPassStrip`): per cell sub-step bank `field._phStripPending`, refused write sets `pass.held` for the current pass only (PR #1301).
+- [x] `src/integrations/SoilTopographyBridge.lua`, `src/integrations/SoilStateLedgerBridge.lua` and `src/SoilFertilityManager.lua`: pending topography block kept while the cache is not initialized, `applyPending` after the rebuild, primary block kept while Soil is not initialized (PR #1311).
+- [x] `src/MaterialDown.lua` (`pendingSaveEnvelope`), `src/integrations/SoilMaterialDownBridge.lua` (`saveStore` pending case), `src/SoilFertilityManager.lua` (`saveSoilData` never initialized branch) and `src/YardLadder.lua` (`reconcileRegisteredBales`) (PR #1312).
+- [~] Owed: in-game checks per each PR's TESTING row; multiplayer.

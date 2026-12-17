@@ -854,3 +854,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
 - [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
 - [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
+
+## 2026-12-17: catch-up lines for the helper-buy, monitor, pH, topography and bale fixes
+
+- [x] A helper that buys its product credits the field once per work pass: a local tank holding the same product is no longer counted again as a secondary when the engine's external fill supplies the pass (PR #1295).
+- [x] The Soil Monitor shows field readings only on a real field. Standing on a farmyard or any other owned parcel that is not a field reads "Walk onto a field" with no field number (PR #1300).
+- [x] A boom strip keeps a sub-step lime dose on the raster cell it was earned on, so a slow or low rate pass adds up instead of being dropped every frame. A refused strip write holds only the current pass (PR #1301).
+- [x] The delivered topography block is kept through a save made while Soil is disabled, and a block that does not fit is replaced once Soil rebuilds its grid (PR #1311).
+- [x] A pending bale record generation is saved with its career marker while Soil is off, and enabling Soil again reconnects the saved records to the bales already in the world by their exact id (PR #1312).
