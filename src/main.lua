@@ -218,6 +218,9 @@ source(modDirectory .. "src/NeighbourCrossing.lua")
 -- attribution. Loaded before SoilFertilitySystem, which consults it at the
 -- membership and charge sites. Neutral when NPCFavor is absent.
 source(modDirectory .. "src/NpcSoilBridge.lua")
+-- FARM OF RECORD (suite theme 3a): which farm is responsible for a parcel, including the
+-- farm working a contract on unowned land. Read-only; loaded before SoilFertilitySystem.
+source(modDirectory .. "src/FarmOfRecord.lua")
 -- POSITIONAL HARVEST CAPTURE: the load remembers where it grew. The tally
 -- accumulates area-weighted contamination on the harvesting vehicle from the
 -- harvest hook. Independently buildable and inert (the handoff rides the
@@ -259,6 +262,7 @@ source(modDirectory .. "src/target/TargetFootprint.lua")
 source(modDirectory .. "src/target/TargetApplication.lua")
 source(modDirectory .. "src/FrozenGround.lua")          -- #1177: pauses leaching on frozen ground
 source(modDirectory .. "src/SoilFertilitySystem.lua")
+source(modDirectory .. "src/FieldConditions.lua")        -- #1252: getFieldConditions(x, z), one read of the ground state
 -- #1210: the shared host step (host read, host start and end, the carry month clock and
 -- the tillage worked shares). Hangs methods on SoilFertilitySystem, so it loads after it.
 source(modDirectory .. "src/carry/HostStep.lua")
@@ -1182,6 +1186,7 @@ addModEventListener(soilMouseHandler)
 
 -- [SF organic-compost] Console commands for the managed compost process.
 if addConsoleCommand ~= nil then
+    addConsoleCommand("sfFieldConditions", "Ground state at a point: sfFieldConditions [x z]", "consoleFieldConditions", nil)
     addConsoleCommand("sfCompostStatus", "Show compost batches", "consoleCompostStatus", nil)
     addConsoleCommand("sfCompostStart", "Start a batch: sfCompostStart <manureLitres> [biosolidsLitres]", "consoleCompostStart", nil)
     addConsoleCommand("sfCompostCollect", "Collect a ready batch: sfCompostCollect <batchId>", "consoleCompostCollect", nil)

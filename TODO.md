@@ -581,6 +581,27 @@
 - [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
+
+## Neighbour crossing gate on the millimetre moisture scale (2026-12-10)
+- [x] `NeighbourCrossing:arcConducive`: `CONDUCIVE_THRESHOLD_MM = 0.7` when the manager has `getFieldWater`, else `CONDUCIVE_THRESHOLD` 0.6 (#1249, rule 4).
+- [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5), battery `mutate_sf1249_crossing.py` (14 of 14 killed).
+- [~] In game (owed): no run; the effect is one comparison covered through `rollDiseaseCrossing`.
+- [ ] Known gap: the value 0.7 is a balance choice (D3 on #1249).
+## Soil's six non-money Time Guard accruals are declared `simulation` (2026-12-10)
+- [x] `SoilMaterialDownBridge.lua` (five accruals) and `SoilScoutingBridge.lua` (one): `flowClass = "simulation"` in place of `"calendar"`. No other line of logic changes. Precondition of Time Guard #15 (decision 3 on #14).
+- [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions, three Time Guard models: development, #15, v1.0.0.0) and 14 hand mutants, all killed.
+- [~] In game (see the PR body for the run with the #15 build).
+- [ ] Known gap: multiplayer.
+## One farm-of-record helper; the reroll keeps a field under a contract (proposal #1246, 2026-12-10)
+- [x] `src/FarmOfRecord.lua`: `forFarmland`, `forPosition`, `forField` return farm id, reason (`owned`, `contract`, `finished`, `offered`, `none`, `notFarmland`, `unknown`) and the mission. Read only; no local farm id, no farm 1 default.
+- [x] `rerollUnownedFields` asks it: a field with a running or finished, undismissed contract is kept (T18); an offered contract and plain open land are re-rolled; an id the map does not know is kept.
+- [x] Bar `FarmOfRecord_spec_test.lua` (53 assertions) and 23 hand mutants (`mutate_farm_of_record.py`), all killed.
+- [~] Draft until the decisions on #1246 are made. Not proved: the game itself, client reads, the dismiss path.
+## AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225) (2026-12-10)
+
+- [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
+- [~] In game (owed): a corner or an angled field end on a normal field, with a helper (the base AI may keep the boom down with more than 10 percent off field).
+- [ ] Open: off-field ground of another farmland at the edge (own land on a second farmland, buyable unowned land) still refuses. An off-field gap inside a field on the field's own farmland (a pond, a tree island) is dosed and charged like a verge, up to 10 percent.
 ## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
 
 - [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
@@ -733,6 +754,12 @@
 - [~] In game (owed): save and reload with StateLedger absent; check the three files are written and the state returns.
 - [ ] Known gaps, not part of this change: `lastUpdateMonotonicDay` is still not saved; `saveSoilData` is still callable from the console and the settings screen outside the career save, and now writes these three files too.
 
+## The no-rain leach starts at field capacity on the millimetre scale (2026-12-12, #1244)
+- [x] `applyRainEffects` reads `getFieldWater(fieldId).fieldCapacity` once per field on a real day; `RAIN.IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT` (0.8) when the read gives nothing; 0.55 when Seasonal Crop Stress has no `getFieldWater`.
+- [x] Bar `SF-1244-leach_field_capacity_entry_test.lua` and 16 hand mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR.
+- [ ] Known gaps, not part of this change: the rain-day amplifier (kept by D3) reads the millimetre moisture; `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).
+
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
 - [x] `SoilFertilitySystem:_nutrientPenalty(cropName, n, p, k, tierOverride)`: the one N/P/K penalty, N deficit 0 for an exempt crop, average over three. `_yieldModifierFromNutrients`, `computeYieldModifier`, ZoneYield's baseline and capture, `getFieldInfo.yieldEfficiency` and the console forecast call it.
@@ -782,3 +809,39 @@
 
 - [x] `src/SoilFertilitySystem.lua`: `_reportOrganicInput`; `onHerbicideAppliedDirect` takes the product name (4th argument); `onInsecticideAppliedDirect` and `applyNamedFungicide` call it. `src/hooks/HookManager.lua`: both herbicide call sites pass the fill type name.
 - [~] Owed: multiplayer; a real herbicide on a vehicle in game.
+
+## 2026-12-15: getFieldConditions, one read of the ground state (#1252, decision R-144)
+
+- [x] `src/FieldConditions.lua`: `SoilFertilitySystem:getFieldConditions(x, z)` returns `{ fieldId, mm, tawMm, fieldCapacity, aboveFcMm, frozen, compaction, sources }`, reached through `g_currentMission.soilFertilityManager.soilSystem`. `mm` and `tawMm` pass through from Seasonal Crop Stress `getFieldWater`; `aboveFcMm` is `max(0, mm - tawMm)`, derived here. Anything without a source is nil. A point outside a field is nil and creates no field. A client answers from local data or nil; no sync. Console command `sfFieldConditions [x z]`. No Soil rule reads it.
+- [x] Bar `SF-1252-field_conditions_test.lua`; battery `tools/test/mutate_1252_field_conditions.py`.
+- [~] Owed: compaction pixels on a client (not verified); a read of a real field in game.
+
+## 2026-12-15: the growth hold and the growth credit are switched off (#1198)
+
+- [x] `src/GrowthBlock.lua` and `src/GrowthCredit.lua`: `WRITES_ENABLED = false`; `isLive()` returns false while it is not true. The SF-53, SF-78 and SF-1128 bars set it on to keep testing the machinery.
+- [ ] Known gap: if an effect is ever kept, replace the write with the row-run `DensityMapModifier` write (one parallelogram per row run, BETWEEN filter), and clear the credit banks first.
+- [~] Owed: multiplayer; an old save with an envelope or banks, in game.
+
+## 2026-12-15: two read getters for the machine in use (#1285)
+
+- [x] `src/SoilFertilityManager.lua`: `getSprayerView`, `getHarvestView`. `src/ui/SoilSprayerInfoPanel.lua`: `activeNutrientRows` (the 8 % filter, shared with draw).
+- [x] Bar `SF-1285-machine_views_test.lua`; battery `mutate_sf_1285_machine_views.py`.
+- [~] Owed: multiplayer client.
+## 2026-12-15: catch-up docs for PRs #1267, #1270 and #1279
+- [x] `src/network/NetworkEvents.lua`: `sfWriteSessionTail` and `sfReadSessionTail` on the batch and update events, values clamped to 0..1 with NaN handled (PR #1267).
+- [x] `src/utils/SoilUtils.lua`: `getFieldByFarmlandId` by `farmland.id`; the three client paint call sites use it (PR #1270).
+- [x] `src/SoilFertilityManager.lua`: `_soilActivated` set only on activate success; `src/settings/SoilSettingsGUI.lua`: `SoilEnable` short-circuits while running (PR #1279, issue #1277).
+
+## 2026-12-16: catch-up docs for PRs #1253, #1254 and #1292-#1316
+
+- [x] `SoilFertilitySystem.lua` and `Constants.lua`: drilling risky ground from 0.75 on the millimetre scale, old 0.5 without Seasonal Crop Stress's field water (PR #1253).
+- [x] `CD15Day.lua` and `CD15Model.lua`: disease wet threshold 0.7 on the millimetre scale, old 0.75 fallthrough, weather fallback unchanged (PR #1254).
+- [x] `SoilSettingsPanel.lua`: admin result strip, scrollbar proportions (PR #1292).
+- [x] `SoilMapOverlay.lua` and `SoilMinimapLayer.lua`: reset-then-delete on unload (PR #1297).
+- [x] `SoilFertilitySystem.lua` `_resolveCropAreaHa`: bound near-1ha polygon area (PR #1298).
+- [x] `SoilMapOverlay.lua`: layer cycle wraps to Off (PR #1299).
+- [x] `SoilTreatmentDialog.lua`: disease advice gated on a scout result; one new key in all 26 languages (PR #1303).
+- [x] `SoilVersionDialog.lua` and its XML: live Read the Dirt chord line (PR #1307).
+- [x] `SoilHUD.lua`: localized compaction label in Field Info Needs (PR #1308).
+- [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
+- [~] Owed: in-game checks per each PR's TESTING row.

@@ -536,6 +536,7 @@
     <e k="sf_treat_action_weed" v="Негайно внесіть ГЕРБІЦИД." eh="625551c5" />
     <e k="sf_treat_action_pest" v="Негайно внесіть ІНСЕКТИЦИД." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Негайно внесіть ФУНГІЦИД." eh="9228323a" />
+    <e k="sf_treat_action_disease_unknown" v="[EN] Disease unknown - scout the field before any fungicide advice." eh="11d14cf4" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="[EN] Yield eff." eh="2aa6bf08" />
     <e k="sf_detail_yield_optimal" v="[EN] Optimal" eh="cb61fef1" />

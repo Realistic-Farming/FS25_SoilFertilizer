@@ -578,7 +578,7 @@ function SoilStateLedgerBridge.register(mgr)
                 -- A soil system that never started this session (the mod is off in the settings), or whose
                 -- saved scalar data was never resolved (a state the scalar writer also refuses to write over),
                 -- holds no loaded soil state: building from it would replace the saved block with an empty one.
-                -- Hand back the block the ledger delivered, or no block when it delivered none.
+                -- Preserve any delivered block and leave the field absent when none was delivered.
                 local soil = mgr.soilSystem
                 local idle = type(soil) == "table" and soil.isInitialized == false
                 local states = type(SoilFertilityManager) == "table" and SoilFertilityManager.LOAD_STATE or nil
