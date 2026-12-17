@@ -819,6 +819,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
 - [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
 
+## 2026-12-15: the growth hold and the growth credit are switched off (#1198)
+
+- [x] `GrowthBlock` and `GrowthCredit` wrote with a multi-modifier that has no area: `_strokeBucket` changed 0 of 104 points of a 26 cell bucket and returned success. Both effects reported work and did none. By decision R-153 both now ship off (`GrowthBlock.WRITES_ENABLED` and `GrowthCredit.WRITES_ENABLED`, module values, false). No growth state is held, no day is banked and no early step is spent. Banks already in saves are left as they are.
+- [x] Tests: new bar `SF-1198-growth_writes_off_test.lua` (18 rows, 8 fail on development); battery `tools/test/mutate_1198_writes_off.py`, 14 of 14 killed; full suite green (14267 passed).
+- [~] Not proved: multiplayer; an old save that holds a hold envelope or banks, in game.
 ## 2026-12-15: two read getters for the machine in use (#1285)
 
 - [x] `SoilFertilityManager:getSprayerView()` and `:getHarvestView()` give a companion mod the state of the sprayer or the combine that the local player drives, as a new plain table or nil. They call the functions the HUD and the panels call, so the values equal Soil's own screens. The 8 % nutrient row filter is now one function, `SoilSprayerInfoPanel.activeNutrientRows`, that the panel's draw and the sprayer view share. No gameplay, no UI, no network change.
