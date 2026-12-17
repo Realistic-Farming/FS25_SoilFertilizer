@@ -855,6 +855,14 @@
 - [x] `src/MaterialDown.lua` (`pendingSaveEnvelope`), `src/integrations/SoilMaterialDownBridge.lua` (`saveStore` pending case), `src/SoilFertilityManager.lua` (`saveSoilData` never initialized branch) and `src/YardLadder.lua` (`reconcileRegisteredBales`) (PR #1312).
 - [~] Owed: in-game checks per each PR's TESTING row; multiplayer.
 
+## 2026-12-17: packed zone cells in the StateLedger block (#1275)
+
+- [x] `src/SoilFertilitySystem.lua`: `packZoneCells`, `unpackZoneCells`, `ZONE_PACK_FORMAT`; `getSoilStateTable` writes `zonePacked`, `zonePackedCount` and `zonePackedFormat`; `applySoilStateTable` reads both shapes and marks `_zoneXmlFallback`; `_readZoneCellsXML` is the one reader the XML load and the fallback share.
+- [x] `src/SoilFertilityManager.lua`: `_restoreZoneCellsFromXML`, called from the ledger branch of `loadSoilData`.
+- [x] Bars: `stateledger_roundtrip_test.lua`, `SF-1275-zone_fallback_manager_test.lua`, `SF-1275-zone_ledger_path_test.lua`; battery `mutate_1275_zone_packed.py`.
+- [ ] Known gap: the topography block (#1275, stop saving it) waits for an in-game check that the saved table is never applied.
+- [~] Owed: the save and load time in game; a long packed string in one XML attribute in the engine; multiplayer.
+
 ## 2026-12-16: every fill type in the fertilizer categories gets a spray type
 
 - [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
