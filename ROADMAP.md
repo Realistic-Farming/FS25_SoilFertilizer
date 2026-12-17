@@ -819,6 +819,19 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Tests: new bar `SF-E6-organic_spray_paths_test.lua` (35 rows, 15 fail on development); battery `tools/test/mutate_sf_e6.py`, 16 of 16 killed; full suite green.
 - [~] Not proved: multiplayer; the sprayer hook with a real vehicle and a herbicide fill type in game (the offline bar drives the real hook on a rig).
 
+## 2026-12-15: one read of the ground state at a point (#1252)
+
+- [x] `SoilFertilitySystem:getFieldConditions(x, z)` returns the water (mm and tawMm from Seasonal Crop Stress, the excess above field capacity derived here), the frozen flag and the compaction at a point, each with its source. Nothing is written and no Soil rule reads it yet. The wheel and tillage work that needs it is a separate proposal each.
+- [x] A value without a source is nil. A point outside any field is nil and creates no field. A client answers from what it holds, or nil.
+- [x] Console command `sfFieldConditions [x z]` prints the same values and sources.
+- [~] Not proved: multiplayer client; compaction pixels on a client; a field the player creates after the map loads (the field lookup keeps its negative cache).
+
+## 2026-12-15: the growth hold and the growth credit are switched off (#1198)
+
+- [x] `GrowthBlock` and `GrowthCredit` wrote with a multi-modifier that has no area: `_strokeBucket` changed 0 of 104 points of a 26 cell bucket and returned success. Both effects reported work and did none. By decision R-153 both now ship off (`GrowthBlock.WRITES_ENABLED` and `GrowthCredit.WRITES_ENABLED`, module values, false). No growth state is held, no day is banked and no early step is spent. Banks already in saves are left as they are.
+- [x] Tests: new bar `SF-1198-growth_writes_off_test.lua` (18 rows, 8 fail on development); battery `tools/test/mutate_1198_writes_off.py`, 14 of 14 killed; full suite green (14267 passed).
+- [~] Not proved: multiplayer; an old save that holds a hold envelope or banks, in game.
+
 ## 2026-12-15: two read getters for the machine in use (#1285)
 
 - [x] `SoilFertilityManager:getSprayerView()` and `:getHarvestView()` give a companion mod the state of the sprayer or the combine that the local player drives, as a new plain table or nil. They call the functions the HUD and the panels call, so the values equal Soil's own screens. The 8 % nutrient row filter is now one function, `SoilSprayerInfoPanel.activeNutrientRows`, that the panel's draw and the sprayer view share. No gameplay, no UI, no network change.
@@ -841,3 +854,17 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
 - [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
 - [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
+
+## 2026-12-17: zone cells ride in the StateLedger block as one string per field (#1275)
+
+- [x] A field's zone cells are written to the StateLedger block as one string (`zonePacked`, with a count and a format number) instead of one entry per cell. On a fixture of 8,000 cells the block writes 725 elements where the old shape wrote 80,685. The old `zoneData` shape is still read for good, so a save from any earlier build loads as it always did.
+- [x] A string that cannot be trusted (a wrong count, a cut, a value that is not a finite number, a repeated key, an unknown format) is logged and that field's cells are read from soilData.xml, not from the field averages. A cell key the string cannot carry keeps the old shape for that field.
+- [x] Tests: 76 new rows in `stateledger_roundtrip_test.lua`, the new bar `SF-1275-zone_fallback_manager_test.lua` (15 rows) and the new bar `SF-1275-zone_ledger_path_test.lua` (11 rows, started from the real bridge, `_prePopulateZoneData` and `loadSoilData` through a model of the ledger XML); battery `tools/test/mutate_1275_zone_packed.py`, 21 of 21 killed.
+- [~] Not proved: save and load times in game (the element count is measured, the time is not); one string of this size in a single XML attribute in the engine; multiplayer. Still open on #1275: the topography block, which is its own fix after an in-game check.
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] A fill type that another mod adds to the FERTILIZER or LIQUIDFERTILIZER category now spreads or sprays on vehicles with a fertilizer slot, with its effect, without Soil listing it by name. The name lists stay as the floor. Manure, digestate and lime are never injected.
+- [x] A type added to a category after load reaches the vehicles already loaded.
+- [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
+- [~] Not proved: in game (A/B queued), multiplayer.
