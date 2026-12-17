@@ -781,7 +781,11 @@ function SoilFertilityManager:activateSoilSystem()
             self.topography:initialize()
             if g_server ~= nil then
                 if self.topography:build() then
-                    if SoilTopographyBridge then SoilTopographyBridge.applyPending(self.topography) end
+                    -- Pending-state restoration is an optional bridge capability.
+                    -- Older bridge versions still support direct deserialize/apply.
+                    if SoilTopographyBridge and type(SoilTopographyBridge.applyPending) == "function" then
+                        SoilTopographyBridge.applyPending(self.topography)
+                    end
                     self.topography:installTerrainListener()
                 end
             end

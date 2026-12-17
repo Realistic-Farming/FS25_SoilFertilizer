@@ -1049,6 +1049,7 @@ local function checkFirstFieldActivation()
     local oldMission, oldServer, oldManager = g_currentMission, g_server, g_SoilFertilityManager
     local oldLand, oldFields = g_farmlandManager, g_fieldManager
     local oldError, oldWarning, oldFruit = SoilLogger.error, SoilLogger.warning, g_fruitTypeManager
+    local oldTopographyBridge = SoilTopographyBridge
     g_fruitTypeManager = { getFruitTypes = function() return {} end }
     local oldExists, oldOpen, oldDelete = fileExists, loadXMLFile, delete
     local oldHas, oldInt, oldFloat, oldString, oldBool = hasXMLProperty, getXMLInt, getXMLFloat, getXMLString, getXMLBool
@@ -1071,6 +1072,7 @@ local function checkFirstFieldActivation()
         "established-reentrant-allocation",
         "cold-event", "cold-event-fine", "cold-host", "cold-new-event", "cold-new-host",
         "cold-new-event-wait", "cold-new-host-wait", "cold-new-host-partial", "cold-new-fine",
+        "established-topography-no-pending-api", "established-topography-with-pending-api",
         "inactive-ledger", "active-save",
         "close-first-terrain", "close-layer-read", "close-second-layer", "throw-second-layer",
         "stable-layer-write", "replace-row-at-seal", "replace-id-at-seal",
@@ -1179,6 +1181,18 @@ local function checkFirstFieldActivation()
         manager = setmetatable({ mission = g_currentMission, soilSystem = system, settings = settings, disableGUI = true,
             seedGRLEFromFieldData = function() counts.seed = counts.seed + 1 end,
         }, { __index = SoilFertilityManager })
+        local pendingCalls = 0
+        if kind == "established-topography-no-pending-api" or kind == "established-topography-with-pending-api" then
+            SoilTopographyBridge = {}
+            if kind == "established-topography-with-pending-api" then
+                SoilTopographyBridge.applyPending = function() pendingCalls = pendingCalls + 1 end
+            end
+            manager.topography = {
+                initialize = function() end,
+                build = function() return true end,
+                installTerrainListener = function() end,
+            }
+        end
         local function checkFeedback(expected)
             local notices = 0
             g_currentMission.isMissionStarted = true
@@ -1349,6 +1363,13 @@ local function checkFirstFieldActivation()
             T.eq("outer allocation preserves the exact restored identity", system.fieldData[7], restored)
         else
             manager:onMissionStarted()
+        end
+        if kind == "established-topography-no-pending-api" or kind == "established-topography-with-pending-api" then
+            SoilTopographyBridge = oldTopographyBridge
+            T.eq("actual manager startup completes XML load without optional pending API", manager.soilLoadWinner, "XML")
+            T.eq("actual manager startup publishes loaded state to the owner", manager.soilLoadState, "VALID")
+            T.eq("optional topography pending API is called only when supplied", pendingCalls,
+                kind == "established-topography-with-pending-api" and 1 or 0)
         end
         if kind == "active-save" then owner.attempt = nil end
         local function enable()
@@ -1720,6 +1741,7 @@ local function checkFirstFieldActivation()
     g_currentMission, g_server, g_SoilFertilityManager = oldMission, oldServer, oldManager
     g_farmlandManager, g_fieldManager = oldLand, oldFields
     SoilLogger.error, SoilLogger.warning, g_fruitTypeManager = oldError, oldWarning, oldFruit
+    SoilTopographyBridge = oldTopographyBridge
     fileExists, loadXMLFile, delete = oldExists, oldOpen, oldDelete
     hasXMLProperty, getXMLInt, getXMLFloat, getXMLString, getXMLBool = oldHas, oldInt, oldFloat, oldString, oldBool
     ledger.active, ledger.delivered, ledger.pendingState = active, delivered, pending
