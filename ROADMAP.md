@@ -854,3 +854,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
 - [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
 - [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] A fill type that another mod adds to the FERTILIZER or LIQUIDFERTILIZER category now spreads or sprays on vehicles with a fertilizer slot, with its effect, without Soil listing it by name. The name lists stay as the floor. Manure, digestate and lime are never injected.
+- [x] A type added to a category after load reaches the vehicles already loaded.
+- [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
+- [~] Not proved: in game (A/B queued), multiplayer.

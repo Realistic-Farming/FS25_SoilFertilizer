@@ -845,3 +845,9 @@
 - [x] `SoilHUD.lua`: localized compaction label in Field Info Needs (PR #1308).
 - [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
 - [~] Owed: in-game checks per each PR's TESTING row.
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
+- [~] Owed: in-game A/B with a custom fill type registered late; multiplayer.
+- [ ] The base game FERTILIZER category contents are not read from a source; the exclusion list covers manure, digestate and lime.
