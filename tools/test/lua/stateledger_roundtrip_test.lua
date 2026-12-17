@@ -215,14 +215,14 @@ end
 
 -- A string that cannot be trusted marks the field and loads no cells; the next field is untouched.
 do
-  local good = "k1,1,2,3,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5"
+  local good = "k1,1,2,3,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5;"
   local cases = {
     { "truncated in a cell",   "k1,1,2,3,6,4,0,0,0,5;k2,1,2,3", 2, 1 },
     { "count too high",        good, 3, 1 },
     { "count too low",         good, 1, 1 },
-    { "a value that is not a number", "k1,1,2,x,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5", 2, 1 },
-    { "a value that is infinite", "k1,1,2,1e999,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5", 2, 1 },
-    { "a cell key twice",      "k1,1,2,3,6,4,0,0,0,5;k1,1,2,3,6,4,0,0,0,5", 2, 1 },
+    { "a value that is not a number", "k1,1,2,x,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5;", 2, 1 },
+    { "a value that is infinite", "k1,1,2,1e999,6,4,0,0,0,5;k2,1,2,3,6,4,0,0,0,5;", 2, 1 },
+    { "a cell key twice",      "k1,1,2,3,6,4,0,0,0,5;k1,1,2,3,6,4,0,0,0,5;", 2, 1 },
     { "an unknown format",     good, 2, 99 },
     { "a table where a string belongs", { "k1" }, 2, 1 },
     { "no count",              good, nil, 1 },
@@ -303,4 +303,34 @@ do
   T.eq("1275: the XML zone reader returns the number of cells", n, 2)
   T.ok("1275: the XML zone reader reads every value", into["5_6"] ~= nil and into["5_6"].N == 41 and into["5_6"].compaction == 9 and into["5_6"].pH == 6.4)
   T.eq("1275: the XML zone reader gives a missing value its default", into["5_7"].pH, 6.0)
+end
+
+-- Review follow-up (#1275): a cut anywhere in the string is caught, inside the last number too,
+-- and a cell must have exactly ten values.
+do
+  local src = zoneSys({ [5] = { ["7"] = { N = 12.345678901234567, P = 1, K = 2, pH = 6.5, OM = 3,
+    weedPressure = 0, pestPressure = 0, diseasePressure = 0, compaction = 12.345678901234567 } } })
+  local e = src:getSoilStateTable().fields[5]
+  local full = e.zonePacked
+  T.ok("1275: the packed string ends with the cell terminator", string.sub(full, -1) == ";")
+  local missed = 0
+  for keep = 1, #full - 1 do
+    local dst = newSys()
+    dst:applySoilStateTable({ lastUpdateDay = 1, fields = { [5] = { fieldArea = 1,
+      zonePacked = string.sub(full, 1, keep), zonePackedCount = e.zonePackedCount, zonePackedFormat = 1 } } })
+    if dst._zoneXmlFallback == nil or dst._zoneXmlFallback[5] == nil then missed = missed + 1 end
+  end
+  T.eq("1275: no proper prefix of the string is accepted, inside the last number or anywhere", missed, 0)
+end
+
+do
+  local function marked(str)
+    local dst = newSys()
+    dst:applySoilStateTable({ lastUpdateDay = 1, fields = { [1] = { fieldArea = 1,
+      zonePacked = str, zonePackedCount = 1, zonePackedFormat = 1 } } })
+    return dst._zoneXmlFallback ~= nil and dst._zoneXmlFallback[1] ~= nil
+  end
+  T.ok("1275: a cell of exactly ten values is accepted", not marked("k1,1,2,3,6,4,0,0,0,5;"))
+  T.ok("1275: a cell with eleven values is rejected", marked("k1,1,2,3,6,4,0,0,0,5,9;"))
+  T.ok("1275: a cell with nine values is rejected", marked("k1,1,2,3,6,4,0,0,5;"))
 end

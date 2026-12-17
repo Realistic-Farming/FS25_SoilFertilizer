@@ -33,7 +33,7 @@ local function xmlHandle()
   return h
 end
 
-local good = "g1,1,2,3,6,4,0,0,0,5;g2,1,2,3,6,4,0,0,0,5"
+local good = "g1,1,2,3,6,4,0,0,0,5;g2,1,2,3,6,4,0,0,0,5;"
 local function block()
   return { lastUpdateDay = 5, fields = {
     [1] = { fieldArea = 1.0, zonePacked = "c1,61,", zonePackedCount = 2, zonePackedFormat = 1 },  -- broken

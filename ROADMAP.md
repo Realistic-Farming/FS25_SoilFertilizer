@@ -858,8 +858,8 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 ## 2026-12-17: zone cells ride in the StateLedger block as one string per field (#1275)
 
 - [x] A field's zone cells are written to the StateLedger block as one string (`zonePacked`, with a count and a format number) instead of one entry per cell. On a fixture of 8,000 cells the block writes 725 elements where the old shape wrote 80,685. The old `zoneData` shape is still read for good, so a save from any earlier build loads as it always did.
-- [x] A string that cannot be trusted (a wrong count, a value that is not a finite number, a repeated key, an unknown format) is logged and that field's cells are read from soilData.xml, not from the field averages. A cell key the string cannot carry keeps the old shape for that field.
-- [x] Tests: 71 new rows in `stateledger_roundtrip_test.lua` and the new bar `SF-1275-zone_fallback_manager_test.lua` (15 rows); battery `tools/test/mutate_1275_zone_packed.py`, 17 of 17 killed.
+- [x] A string that cannot be trusted (a wrong count, a cut, a value that is not a finite number, a repeated key, an unknown format) is logged and that field's cells are read from soilData.xml, not from the field averages. A cell key the string cannot carry keeps the old shape for that field.
+- [x] Tests: 76 new rows in `stateledger_roundtrip_test.lua`, the new bar `SF-1275-zone_fallback_manager_test.lua` (15 rows) and the new bar `SF-1275-zone_ledger_path_test.lua` (11 rows, started from the real bridge, `_prePopulateZoneData` and `loadSoilData` through a model of the ledger XML); battery `tools/test/mutate_1275_zone_packed.py`, 21 of 21 killed.
 - [~] Not proved: save and load times in game (the element count is measured, the time is not); one string of this size in a single XML attribute in the engine; multiplayer. Still open on #1275: the topography block, which is its own fix after an in-game check.
 
 ## 2026-12-16: every fill type in the fertilizer categories gets a spray type

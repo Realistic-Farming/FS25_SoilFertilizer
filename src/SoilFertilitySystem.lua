@@ -10105,8 +10105,9 @@ end
 
 -- #1275 (R-149): the zone cells of one field travel in the ledger block as ONE string, not as
 -- one XML element per number (the ledger writes every key of a table as its own element, about
--- 110,000 elements per save on a full map). Cell: key then nine numbers, "," between values and
--- ";" between cells. Numbers are written with %.17g so the round trip is exact; a non-finite
+-- 110,000 elements per save on a full map). Cell: key then nine numbers, "," between values, and
+-- every cell ends with ";" so a string that was cut short is told apart by its last character.
+-- Numbers are written with %.17g so the round trip is exact; a non-finite
 -- number is written as 0, the same rule StateLedgerXML applies. The count is stored beside the
 -- string and checked on read. A key the string cannot carry (a ";", a ",", a control character,
 -- a non-string, empty) makes packZoneCells return nil, and that field keeps the old zoneData shape.
@@ -10140,7 +10141,8 @@ function SoilFertilitySystem.packZoneCells(zoneData)
             .. "," .. packZoneNumber(cell.diseasePressure, 0)
             .. "," .. packZoneNumber(cell.compaction, 0)
     end
-    return table.concat(parts, ";"), n
+    if n == 0 then return "", 0 end
+    return table.concat(parts, ";") .. ";", n
 end
 
 ---@param packed any the zonePacked string of one field
@@ -10152,6 +10154,8 @@ function SoilFertilitySystem.unpackZoneCells(packed, expectedCount)
        or expectedCount < 0 or expectedCount ~= math.floor(expectedCount) then
         return nil, "no valid cell count"
     end
+    -- Every written cell ends with ";", so a string cut anywhere, inside a number too, fails here.
+    if packed ~= "" and string.sub(packed, -1) ~= ";" then return nil, "the string is cut short" end
     local cells, n = {}, 0
     for cellStr in string.gmatch(packed, "[^;]+") do
         local tok, nt = {}, 0
@@ -10513,7 +10517,7 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                     SoilLogger.warning("Soil ledger block: zone cells of field %s are unreadable (%s); reading them from soilData.xml",
                         tostring(fieldId), tostring(why))
                     self._zoneXmlFallback = self._zoneXmlFallback or {}
-                    self._zoneXmlFallback[tonumber(fieldId) or fieldId] = why
+                    self._zoneXmlFallback[fieldId] = why
                 end
             end
             -- [SF-79 3.B] Freeze the pre-migration scalar from an UNMARKED snapshot,
