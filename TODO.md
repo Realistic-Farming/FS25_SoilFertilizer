@@ -816,6 +816,12 @@
 - [x] Bar `SF-1252-field_conditions_test.lua`; battery `tools/test/mutate_1252_field_conditions.py`.
 - [~] Owed: compaction pixels on a client (not verified); a read of a real field in game.
 
+## 2026-12-15: the growth hold and the growth credit are switched off (#1198)
+
+- [x] `src/GrowthBlock.lua` and `src/GrowthCredit.lua`: `WRITES_ENABLED = false`; `isLive()` returns false while it is not true. The SF-53, SF-78 and SF-1128 bars set it on to keep testing the machinery.
+- [ ] Known gap: if an effect is ever kept, replace the write with the row-run `DensityMapModifier` write (one parallelogram per row run, BETWEEN filter), and clear the credit banks first.
+- [~] Owed: multiplayer; an old save with an envelope or banks, in game.
+
 ## 2026-12-15: two read getters for the machine in use (#1285)
 
 - [x] `src/SoilFertilityManager.lua`: `getSprayerView`, `getHarvestView`. `src/ui/SoilSprayerInfoPanel.lua`: `activeNutrientRows` (the 8 % filter, shared with draw).
