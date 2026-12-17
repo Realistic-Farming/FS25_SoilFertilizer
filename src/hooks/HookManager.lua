@@ -1514,9 +1514,47 @@ function HookManager:installSprayTypeEffectsHook()
     --   Pass 2 - remove those same names from any slot that does NOT have LIQUIDFERTILIZER
     --            or FERTILIZER as its base. This leaves only the full-boom slot as a
     --            valid match, so getActiveSprayType finds the correct slot first.
+    -- Fill types the game's FERTILIZER / LIQUIDFERTILIZER categories list right now, as
+    -- upper-case names. The name lists above are only the floor: a fill type that another
+    -- mod (or fillTypes.xml) puts in a category, and that no list names, still needs a
+    -- spray type, or getActiveSprayType() returns nil for it and nothing is applied.
+    -- Resolved on every call, so a type registered late is seen. MANURE, LIQUIDMANURE,
+    -- DIGESTATE and LIME keep their own spreaders and spray types and are never injected.
+    local neverInject = { MANURE = true, LIQUIDMANURE = true, DIGESTATE = true, LIME = true }
+    local function categoryNames(categoryName)
+        local out = {}
+        local fm = g_fillTypeManager
+        if not fm then return out end
+        local ok, names = pcall(fm.getFillTypeNamesByCategoryNamesList, fm, { categoryName })
+        if not ok or type(names) ~= "table" then return out end
+        for _, name in ipairs(names) do
+            local upper = string.upper(tostring(name))
+            if not neverInject[upper] then out[#out + 1] = upper end
+        end
+        return out
+    end
+
     local function patchVehicleSprayTypes(vehicle)
         local spec = vehicle.spec_sprayer
         if not spec or not spec.sprayTypes then return end
+        local catSolid  = categoryNames("FERTILIZER")
+        local catLiquid = categoryNames("LIQUIDFERTILIZER")
+        -- A category type this vehicle lists in a slot of its own (no FERTILIZER or
+        -- LIQUIDFERTILIZER base) keeps that slot: injecting it into the boom slot as well
+        -- would let slot order pick the nozzle layout (the Pass 2 problem).
+        local ownSlot = {}
+        for _, st in ipairs(spec.sprayTypes) do
+            if st.fillTypes then
+                local base = false
+                for _, name in ipairs(st.fillTypes) do
+                    local upper = string.upper(name)
+                    if upper == "FERTILIZER" or upper == "LIQUIDFERTILIZER" then base = true end
+                end
+                if not base then
+                    for _, name in ipairs(st.fillTypes) do ownSlot[string.upper(name)] = true end
+                end
+            end
+        end
 
         -- Pass 1: inject our custom names into the base fertilizer slots
         for _, st in ipairs(spec.sprayTypes) do
@@ -1536,19 +1574,23 @@ function HookManager:installSprayTypeEffectsHook()
                 end
 
                 if hasFert then
-                    for _, name in ipairs(solidNames) do
-                        if not existing[name] then
-                            table.insert(st.fillTypes, name)
-                            existing[name] = true
+                    for _, list in ipairs({ solidNames, catSolid }) do
+                        for _, name in ipairs(list) do
+                            if not existing[name] and not (list == catSolid and ownSlot[name]) then
+                                table.insert(st.fillTypes, name)
+                                existing[name] = true
+                            end
                         end
                     end
                 end
 
                 if hasLiqFert then
-                    for _, name in ipairs(liquidNames) do
-                        if not existing[name] then
-                            table.insert(st.fillTypes, name)
-                            existing[name] = true
+                    for _, list in ipairs({ liquidNames, catLiquid }) do
+                        for _, name in ipairs(list) do
+                            if not existing[name] and not (list == catLiquid and ownSlot[name]) then
+                                table.insert(st.fillTypes, name)
+                                existing[name] = true
+                            end
                         end
                     end
                 end
@@ -1582,13 +1624,37 @@ function HookManager:installSprayTypeEffectsHook()
     end
 
     -- Part 1: retroactively patch all vehicles already in memory
-    local vehicleSystem = g_currentMission and g_currentMission.vehicleSystem
-    local patched = 0
-    if vehicleSystem and vehicleSystem.vehicles then
-        for _, vehicle in pairs(vehicleSystem.vehicles) do
-            patchVehicleSprayTypes(vehicle)
-            patched = patched + 1
+    local function patchLoadedVehicles()
+        local vehicleSystem = g_currentMission and g_currentMission.vehicleSystem
+        local count = 0
+        if vehicleSystem and vehicleSystem.vehicles then
+            for _, vehicle in pairs(vehicleSystem.vehicles) do
+                patchVehicleSprayTypes(vehicle)
+                count = count + 1
+            end
         end
+        return count
+    end
+    local patched = patchLoadedVehicles()
+
+    -- Part 1b: a fill type put into the FERTILIZER or LIQUIDFERTILIZER category after this
+    -- hook ran (a late-loading mod) reaches the vehicles already loaded.
+    if FillTypeManager and type(FillTypeManager.addFillTypeToCategory) == "function" then
+        local origAdd = FillTypeManager.addFillTypeToCategory
+        -- Not Utils.appendedFunction: the engine reads the return value (FillTypeManager.lua:158,
+        -- `if self:addFillTypeToCategory(...) then`), so it must come through.
+        FillTypeManager.addFillTypeToCategory = function(fmSelf, fillTypeIndex, categoryIndex, ...)
+            local result = origAdd(fmSelf, fillTypeIndex, categoryIndex, ...)
+            local cat = fmSelf and fmSelf.categories and fmSelf.categories[categoryIndex]
+            if result and (cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER") then
+                local ok, err = pcall(patchLoadedVehicles)
+                if not ok then
+                    SoilLogger.warning("SprayTypeEffects: late category patch failed: %s", tostring(err))
+                end
+            end
+            return result
+        end
+        self:register(FillTypeManager, "addFillTypeToCategory", origAdd, "FillTypeManager.addFillTypeToCategory (sprayType effects)")
     end
 
     -- Part 2: hook Sprayer.onLoad so future vehicles get the same treatment.

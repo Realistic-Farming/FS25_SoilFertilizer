@@ -853,3 +853,9 @@
 - [x] Bars: `stateledger_roundtrip_test.lua`, `SF-1275-zone_fallback_manager_test.lua`; battery `mutate_1275_zone_packed.py`.
 - [ ] Known gap: the topography block (#1275, stop saving it) waits for an in-game check that the saved table is never applied.
 - [~] Owed: the save and load time in game; a long packed string in one XML attribute in the engine; multiplayer.
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
+- [~] Owed: in-game A/B with a custom fill type registered late; multiplayer.
+- [ ] The base game FERTILIZER category contents are not read from a source; the exclusion list covers manure, digestate and lime.
