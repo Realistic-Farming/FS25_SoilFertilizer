@@ -1595,6 +1595,43 @@ function SoilFertilityManager:_readSoilXMLSchemaMarker()
     return marked
 end
 
+--- #1275 (R-149): a field whose packed zone cells could not be read from the ledger block gets its
+--- cells from the soilData.xml safety copy, not from field averages. Runs only when
+--- applySoilStateTable marked at least one field, so a normal load never opens the file for this.
+--- A field missing from the file, or a missing file, keeps empty cells, which the load-time
+--- pre-population then fills from the field averages as it does for any field without cells.
+function SoilFertilityManager:_restoreZoneCellsFromXML()
+    local sys = self.soilSystem
+    local marks = sys ~= nil and sys._zoneXmlFallback or nil
+    if type(marks) ~= "table" or next(marks) == nil then return end
+    sys._zoneXmlFallback = nil
+
+    local savegamePath = g_currentMission and g_currentMission.missionInfo
+        and g_currentMission.missionInfo.savegameDirectory
+    local xmlPath = savegamePath ~= nil and (savegamePath .. "/soilData.xml") or nil
+    local restored, wanted = 0, 0
+    for _ in pairs(marks) do wanted = wanted + 1 end
+
+    if xmlPath ~= nil and fileExists(xmlPath) then
+        local xmlFile = loadXMLFile("soilDataZoneFallback", xmlPath)
+        if xmlFile ~= nil and xmlFile ~= 0 then
+            local index = 0
+            while true do
+                local fieldKey = string.format("soilData.field(%d)", index)
+                local fieldId = getXMLInt(xmlFile, fieldKey .. "#id")
+                if not fieldId then break end
+                local f = marks[fieldId] ~= nil and sys.fieldData[fieldId] or nil
+                if f ~= nil and sys:_readZoneCellsXML(xmlFile, fieldKey, f.zoneData) > 0 then
+                    restored = restored + 1
+                end
+                index = index + 1
+            end
+            delete(xmlFile)
+        end
+    end
+    SoilLogger.warning("Soil zone cells: %d of %d unreadable field(s) restored from soilData.xml", restored, wanted)
+end
+
 --- Load soil data from XML file
 --- Reads from {savegame}/soilData.xml if exists
 --- Falls back to defaults if file not found
@@ -1617,6 +1654,7 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
         -- marker from the soilData.xml safety copy travels with it (see
         -- _readSoilXMLSchemaMarker and applySoilStateTable).
         SoilStateLedgerBridge.applyState(self, self:_readSoilXMLSchemaMarker())
+        self:_restoreZoneCellsFromXML()
         local fieldCount = 0
         if self.soilSystem.fieldData then
             for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
