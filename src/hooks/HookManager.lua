@@ -7021,8 +7021,14 @@ function HookManager:installSprayerAreaHook()
                             -- Identity only: one physical unit is counted once. Two distinct
                             -- tanks holding the same product remain the open question the brief
                             -- names, and the name dedup below is unchanged.
+                            -- Native external fill sets sprayVehicle to nil. The primary path
+                            -- already credits that bought pass product, so a same-product local
+                            -- secondary is not replayed. Other products remain independent
+                            -- secondaries. The native no-fill processing path returns before it
+                            -- marks a work area active, and this hook also requires positive fill.
                             local wapU5b   = spraySpec.workAreaParameters
                             local excluded = {}
+                            local boughtProduct = wapU5b ~= nil and wapU5b.sprayVehicle == nil
                             if wapU5b and wapU5b.sprayVehicle == self then
                                 if wapU5b.sprayVehicleFillUnitIndex ~= nil then
                                     excluded[wapU5b.sprayVehicleFillUnitIndex] = true
@@ -7055,6 +7061,7 @@ function HookManager:installSprayerAreaHook()
                                 -- costs only that unit. No drain, no credit, no coverage for
                                 -- it; every other unit, the driving one included, is unaffected.
                                 if not excluded[fuIdx] and fu.fillLevel > 0 and fu.fillType and fu.fillType > 0
+                                        and not (boughtProduct and fu.fillType == fillTypeIndex)
                                         and not hookMgrRef:isRefusedProduct(fu.fillType) then
                                     local ft = g_fillTypeManager:getFillTypeByIndex(fu.fillType)
                                     local ftName = ft and ft.name or nil
