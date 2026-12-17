@@ -602,6 +602,7 @@ function SoilFertilityManager:activateSoilSystem()
             self.topography:initialize()
             if g_server ~= nil then
                 if self.topography:build() then
+                    if SoilTopographyBridge then SoilTopographyBridge.applyPending(self.topography) end
                     self.topography:installTerrainListener()
                 end
             end
