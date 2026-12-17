@@ -1,6 +1,7 @@
 # #1275 battery: a field's zone cells travel in the StateLedger block as one string (zonePacked), both
 # shapes are read for good, and a string that cannot be trusted sends that field to soilData.xml.
-# The bars are stateledger_roundtrip_test.lua and SF-1275-zone_fallback_manager_test.lua. For each
+# The bars are stateledger_roundtrip_test.lua, SF-1275-zone_fallback_manager_test.lua and
+# SF-1275-zone_ledger_path_test.lua. For each
 # mutation: assert the edit LANDED (exact occurrence count), run ONLY those three bars through a
 # filtered copy of run-tests.mjs (written beside it, deleted in finally), record KILLED or SURVIVED,
 # restore the file byte for byte and prove the restore with a hash.
