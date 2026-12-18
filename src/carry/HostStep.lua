@@ -105,6 +105,9 @@ function SoilFertilitySystem:_tillShare(field, toolClass, share)
     field[cls.key] = math.min(1, (field[cls.key] or 0) + share)
     -- After-tillage rules of the carry records.
     self:_diseaseBurial(field)   -- #1210: residue-borne disease records
+    -- After-tillage rules of the carry records. The pest rule lives in PestCarry.lua,
+    -- which a bar of this file alone does not load.
+    if self._pestAfterTill ~= nil then self:_pestAfterTill(field) end
     return true
 end
 

@@ -14,7 +14,7 @@
 -- pass (updateDailySoil, update frames), onHarvest, the tillage entries, the fungicide
 -- paths, projectRotation, the real save and load, and the network streams.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/utils/DurationScaling.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/OrganicCertification.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/SpatialPressures.lua, src/NeighbourCrossing.lua, src/integrations/SoilNetworkSyncBridge.lua, src/network/NetworkEvents.lua, tools/test/lua/SF-A3-host_world.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/utils/DurationScaling.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/OrganicCertification.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/SpatialPressures.lua, src/NeighbourCrossing.lua, src/integrations/SoilNetworkSyncBridge.lua, src/network/NetworkEvents.lua, tools/test/lua/SF-A3-host_world.lua
 
 getXMLBool = getXMLBool or function(handle, key) if handle then return handle[key] end end
 setXMLBool = setXMLBool or function(handle, key, value) if handle then handle[key] = value end end

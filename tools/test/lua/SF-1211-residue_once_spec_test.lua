@@ -34,7 +34,7 @@
 --   E*  the hook and the real system together (acceptance 4: the field gain).
 --   C*  constants, the #738 order (D2) and the setting text (acceptance 18).
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/hooks/HookManager.lua
 --!text: translations/translation_en.xml, translations/translation_de.xml, translations/translation_fr.xml, translations/translation_nl.xml, translations/translation_it.xml, translations/translation_pl.xml, translations/translation_es.xml, translations/translation_ea.xml, translations/translation_pt.xml, translations/translation_br.xml, translations/translation_ru.xml, translations/translation_uk.xml, translations/translation_cz.xml, translations/translation_hu.xml, translations/translation_ro.xml, translations/translation_tr.xml, translations/translation_fi.xml, translations/translation_no.xml, translations/translation_sv.xml, translations/translation_da.xml, translations/translation_kr.xml, translations/translation_jp.xml, translations/translation_ct.xml, translations/translation_cs.xml, translations/translation_fc.xml, translations/translation_id.xml, translations/translation_vi.xml
 
 local function group(name, fn)
@@ -486,8 +486,10 @@ group("S7 pressure cells on bare ground as today (acceptance 13)", function()
   local cf = 0.005 / zone.CELL_AREA_HA
   T.near("S7b plough on bare ground: the cell weed falls as today", c and c.weedPressure or -1,
     math.max(0, f.weedPressure - f.weedPressure * cf), 1e-9)
-  T.near("S7c plough on bare ground: the cell pest falls as today", c and c.pestPressure or -1,
-    math.max(0, f.pestPressure - SoilConstants.PLOWING.PEST_PRESSURE_REDUCTION * cf), 1e-9)
+  -- SF-A3 (#1216): tillage no longer lowers pest pressure by a flat amount; the pass
+  -- counts through the pest carry-over's tillage factor (as disease in S7d).
+  T.near("S7c plough on bare ground: the cell pest is not lowered by tillage", c and c.pestPressure or -1,
+    f.pestPressure, 1e-9)
   -- #1210: tillage no longer lowers disease pressure; burial goes through the worked share.
   T.near("S7d plough on bare ground: the cell disease is not lowered by tillage", c and c.diseasePressure or -1,
     f.diseasePressure, 1e-9)
