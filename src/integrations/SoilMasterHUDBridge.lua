@@ -60,6 +60,14 @@ function SoilMasterHUDBridge.isFullscreen()
     return false
 end
 
+--- FarmTablet is a drawn surface rather than a g_gui screen. Its public
+-- mission handle exposes the effective visibility of that surface.
+function SoilMasterHUDBridge.isFarmTabletVisible()
+    local mission = g_currentMission
+    local tablet = type(mission) == "table" and mission.farmTablet or nil
+    return type(tablet) == "table" and tablet.isVisible == true
+end
+
 --- Keep every independently positioned Soil vehicle panel in lockstep with the
 --- suite editor.  The standalone SF_HUD_DRAG callback already does this; the
 --- MasterHUD bridge previously toggled only the main Soil Monitor, leaving the
@@ -86,6 +94,10 @@ end
 function SoilMasterHUDBridge.drawStack()
     local sfm = g_SoilFertilityManager
     if sfm == nil then return end
+    if SoilHUD ~= nil and type(SoilHUD.resetTextStyle) == "function" then
+        SoilHUD.resetTextStyle()
+    end
+    if SoilMasterHUDBridge.isFarmTabletVisible() then return end
 
     -- A FULL-SCREEN PANEL OWNS THE SCREEN, so the HUD stands down while one is up.
     --
@@ -144,6 +156,10 @@ function SoilMasterHUDBridge.drawCabTools()
     if hud == nil or hud.hudsHidden ~= true then return end
     local sfm = g_SoilFertilityManager
     if sfm == nil then return end
+    if SoilHUD ~= nil and type(SoilHUD.resetTextStyle) == "function" then
+        SoilHUD.resetTextStyle()
+    end
+    if SoilMasterHUDBridge.isFarmTabletVisible() then return end
     if SoilMasterHUDBridge.isFullscreen() then return end
 
     -- The application-rate strip alone, not the whole Soil Monitor: SoilHUD:draw
@@ -167,6 +183,9 @@ end
 -- HUD has published its g_currentMission handle (Mission00.load).
 function SoilMasterHUDBridge.register(mgr)
     SoilMasterHUDBridge.active = false
+    if SoilHUD ~= nil and type(SoilHUD.invalidateRendererBinding) == "function" then
+        SoilHUD.invalidateRendererBinding()
+    end
 
     local hud = (g_currentMission ~= nil and g_currentMission.masterHUD) or g_masterHUD
     if hud == nil then

@@ -21,7 +21,7 @@
 -- (native does that from the registered LPS), density-map execution, rendering.
 -- Densities are fixtures in the engine's tonnes-per-litre unit (0.00077 = 0.77 kg/L).
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua, src/ui/SoilPalette.lua
 
 -- The engine global the catalogue rebuild reads: registration now builds the identity
 -- catalogue on every attempt (the #974 wiring hotfix), and group B drives the real registration.
@@ -299,9 +299,9 @@ local function drawRow(ft, bufferLiters, areaHa, fillValue)
   g_SoilFertilityManager = { settings = { replenishmentRate = 3 } }
   g_sprayTypeManager = sprayTypesLikeProduction()
   local bars = {}
-  g_currentMission.masterHUD = { renderer = {
-    renderProgressBar = function(_r, x, y, w, h, fill, col, fillPlusGhost) bars[#bars + 1] = { fill = fill, total = fillPlusGhost }; return true end,
-  } }
+  local renderer = SoilHUDStyleRenderer.new()
+  renderer.renderProgressBar = function(_r, x, y, w, h, fill, col, fillPlusGhost) bars[#bars + 1] = { fill = fill, total = fillPlusGhost }; return true end
+  g_currentMission.masterHUD = { renderer = renderer }
   local hud = setmetatable({ scale = 1, fillOverlay = nil }, { __index = SoilHUD })
   local info = { nutrientBuffer = { [ft.index] = bufferLiters }, fieldArea = areaHa }
   local ok, err = pcall(hud.drawNutrientRow, hud, "N", "N", { value = fillValue, status = "Fair" },
