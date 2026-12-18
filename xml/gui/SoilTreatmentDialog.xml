@@ -141,6 +141,9 @@
     <Profile name="sfTreat_action" extends="fs25_textDefault" with="anchorTopCenter">
       <size value="500px 22px"/>
       <textSize value="13px"/>
+      <textMaxNumLines value="1"/>
+      <textLayoutMode value="resize"/>
+      <textMinSize value="10px"/>
       <textBold value="true"/>
       <textColor value="1 1 1 1"/>
     </Profile>

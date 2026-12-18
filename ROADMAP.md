@@ -16,6 +16,7 @@
 - Baseline date: 2026-07-08 (updated 2026-07-25)
 
 ## Near-term (next release cycle)
+- [x] PR #1296: Fit localized Soil Treatment product titles in the field dialog and PDA. Keep rates and totals visible and wrap the Next recommendation.
 - [x] API-6 input convention: clear default bindings (2026-08-18): all nine SF actions shipped a default key (SF_TOGGLE_HUD=J, rate brackets, auto/layer/settings/drag chords, variable rate Alt+7, handful Shift+G). Removed so the player assigns them in the game's control settings and nothing collides out of the box (rule 1 of the Input Convention). The stale comment claiming SF_HANDFUL was "the only" default was dropped. Actions stay registered and rebindable.
 - [x] OM-201 compost cross-mod display handle (2026-08-18): `mission.compostManager` is now published alongside `g_CompostManager`, so the FarmTablet organic app can read batch state (getBatchRows) cross-mod. The production manager shipped 2026-08-14; this is the display half's reachability.
 - [x] F165 growth-credit store invalidation (2026-08-12): the SF-53 store now has an invalidation path. A nil stored fruitIndex is a reset, not a pass, and a cell reading fruit UNKNOWN at the bell is cleared. Closes the fallow-bank exploit and its two costumes. SF-53 spec bar at 61 assertions.
