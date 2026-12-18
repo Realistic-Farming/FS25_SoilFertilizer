@@ -7358,8 +7358,10 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- update above: this tick's FIELD-AVERAGE delta, not a local dose (the strip
         -- rescales by its own area; the dot has no travel geometry to rescale by).
         -- The footprint is the 5 m square the stamp always used, about eleven times
-        -- the pH dot's grain cell; the dose magnitude is a MAINTENANCE item, not
-        -- decided here.
+        -- the pH dot's grain cell. The part of a dose below one raw step waits in the
+        -- field's bank (_nMapBank, _pMapBank, _kMapBank, never saved) and joins the
+        -- next dot; whether the dose should be local rather than the field average
+        -- is not decided here.
         -- Seeding: none, like the strip. N/P/K/OM are seeded over the field polygon
         -- at birth (vmSeedField) and addPaintStrip skips unrecorded pixels (raw 0),
         -- so ground the seeder never covered stays unrecorded under every tool
