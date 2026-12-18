@@ -4963,19 +4963,28 @@ end
 --- the next write. Used by the two OM strip writes that have no pixel loop to spread over.
 ---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
 function SoilFertilitySystem:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, delta)
+    return self:_addStripBanked(field, "organicMatter", "_omMapBank", sx, sz, wx, wz, hx, hz, delta)
+end
+
+--- [N/P/K dot bank] The same bank for any additive layer: one strip write that keeps the
+--- part below a raw step on the field (field[bankKey], semantic units of that layer, never
+--- saved: it is below one step) and joins the next write, instead of addPaintStrip flooring
+--- it to nothing. The narrow-tool N/P/K dot uses it with its own bank for each layer.
+---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
+function SoilFertilitySystem:_addStripBanked(field, layerKey, bankKey, sx, sz, wx, wz, hx, hz, delta)
     local vm = self.valueMaps
-    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry("organicMatter") or nil
+    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry(layerKey) or nil
     local def = entry ~= nil and entry.def or nil
     local rawSpan = SoilValueMaps ~= nil and SoilValueMaps.RAW_SPAN or nil
     if field == nil or def == nil or def.maxVal == nil or def.minVal == nil or rawSpan == nil then
-        return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, delta)
+        return vm:addPaintStrip(layerKey, sx, sz, wx, wz, hx, hz, delta)
     end
     local upr = (def.maxVal - def.minVal) / rawSpan
-    local total = (field._omMapBank or 0) + delta
+    local total = (field[bankKey] or 0) + delta
     local n = total >= 0 and math.floor(total / upr) or -math.floor(-total / upr)
-    field._omMapBank = total - n * upr
+    field[bankKey] = total - n * upr
     if n == 0 then return 0 end
-    return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
+    return vm:addPaintStrip(layerKey, sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
 end
 
 --- [SF-2m] The value-map keys the sprayer pass writes once per pixel (_nutrientPassStrip).
@@ -7369,9 +7378,10 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
             local dotK  = sf73 and 0 or (entry.K  or 0) * factor * tunFert
             local dotPH = (entry.pH or 0) * factor * tunFert
             local dotOM = (entry.OM or 0) * factor * tunFert
-            if dotN ~= 0 then vm:addPaintStrip("nitrogen",   sx, sz, wx, wz, hx, hz, dotN) end
-            if dotP ~= 0 then vm:addPaintStrip("phosphorus", sx, sz, wx, wz, hx, hz, dotP) end
-            if dotK ~= 0 then vm:addPaintStrip("potassium",  sx, sz, wx, wz, hx, hz, dotK) end
+            -- [N/P/K dot bank] A dot below one raw step banks its remainder on the field, as OM does.
+            if dotN ~= 0 then self:_addStripBanked(field, "nitrogen",   "_nMapBank", sx, sz, wx, wz, hx, hz, dotN) end
+            if dotP ~= 0 then self:_addStripBanked(field, "phosphorus", "_pMapBank", sx, sz, wx, wz, hx, hz, dotP) end
+            if dotK ~= 0 then self:_addStripBanked(field, "potassium",  "_kMapBank", sx, sz, wx, wz, hx, hz, dotK) end
             -- [SF-79] The narrow-tool pH dot goes through the positional writer, then
             -- republishes the field scalar from the derived report.
             if entry.pH and type(self._applyPHFootprint) == "function" then

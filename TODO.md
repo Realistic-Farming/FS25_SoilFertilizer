@@ -873,3 +873,8 @@
 
 - [x] `src/main.lua` registers `sfSprayerDebug` on a table target; `ftNamesOf` prints name strings, index arrays and index sets.
 - [ ] Owed: in-game run on a sprayer with spray types, to see a real `fillTypes` list and the swath width path.
+
+## 2026-12-18: the narrow-tool N/P/K dot keeps a dose below one raw step
+
+- [x] `SoilFertilitySystem.lua`: `_addStripBanked` (the organic matter bank, keyed by layer) and the N/P/K dot in `applyFertilizer` goes through it.
+- [ ] Owed: an in-game check with a tool that has no boom line. The pH dot fallback write and the boom strip writes are unchanged.
