@@ -1272,6 +1272,13 @@ function SoilHUD:refreshFieldData()
         -- track whole-field progress while spraying. Local cell values are
         -- available in the map overlay cell tooltip. (#555 user feedback)
         self.cachedFieldInfo = soilSys:getFieldInfo(fieldId)
+        -- Amendment risk follows the crop under the player. Keep field-average
+        -- bars and the field-centre crop rules untouched; unknown local ground
+        -- falls back to the field-level warning.
+        if self.cachedFieldInfo and type(soilSys.getAmendBurnRiskAt) == "function" then
+            local burnHere = soilSys:getAmendBurnRiskAt(fieldId, x, z)
+            if burnHere ~= nil then self.cachedFieldInfo.amendBurnRisk = burnHere end
+        end
 
         if fieldId ~= prevId and self.cachedFieldInfo then
             local info = self.cachedFieldInfo
