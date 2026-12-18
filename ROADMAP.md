@@ -854,3 +854,17 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The welcome dialog shows the active Read the Dirt binding, with a fallback line when unbound (PR #1307).
 - [x] Field Info shows a readable localized compaction label in Needs while the Soil Monitor keeps the numeric reading (PR #1308).
 - [x] Cab panels sit clear of the stock HUD key help at their default placement (PR #1316).
+
+## 2026-12-17: zone cells ride in the StateLedger block as one string per field (#1275)
+
+- [x] A field's zone cells are written to the StateLedger block as one string (`zonePacked`, with a count and a format number) instead of one entry per cell. On a fixture of 8,000 cells the block writes 725 elements where the old shape wrote 80,685. The old `zoneData` shape is still read for good, so a save from any earlier build loads as it always did.
+- [x] A string that cannot be trusted (a wrong count, a cut, a value that is not a finite number, a repeated key, an unknown format) is logged and that field's cells are read from soilData.xml, not from the field averages. A cell key the string cannot carry keeps the old shape for that field.
+- [x] Tests: 76 new rows in `stateledger_roundtrip_test.lua`, the new bar `SF-1275-zone_fallback_manager_test.lua` (15 rows) and the new bar `SF-1275-zone_ledger_path_test.lua` (11 rows, started from the real bridge, `_prePopulateZoneData` and `loadSoilData` through a model of the ledger XML); battery `tools/test/mutate_1275_zone_packed.py`, 21 of 21 killed.
+- [~] Not proved: save and load times in game (the element count is measured, the time is not); one string of this size in a single XML attribute in the engine; multiplayer. Still open on #1275: the topography block, which is its own fix after an in-game check.
+
+## 2026-12-16: every fill type in the fertilizer categories gets a spray type
+
+- [x] A fill type that another mod adds to the FERTILIZER or LIQUIDFERTILIZER category now spreads or sprays on vehicles with a fertilizer slot, with its effect, without Soil listing it by name. The name lists stay as the floor. Manure, digestate and lime are never injected.
+- [x] A type added to a category after load reaches the vehicles already loaded.
+- [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
+- [~] Not proved: in game (A/B queued), multiplayer.
