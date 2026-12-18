@@ -516,7 +516,13 @@
 
 - [x] `SoilFertilitySystem:rerollUnownedFields` tests the owner against the no-owner farm id, keeps a field whose owner cannot be read, and sends only the re-rolled fields. Bar 31/31, battery 9/9.
 - [~] In game (owed): a listen server with two farms.
-- [ ] Open: contract fields are still re-rolled (they are unowned). A client's per-pixel map layer updates only at rejoin. `SoilRerollFields` does not broadcast to clients.
+- [ ] Open: contract fields are still re-rolled (they are unowned). A client's per-pixel map layer updates only at rejoin.
+
+## `SoilRerollFields` sends the re-rolled fields to joined clients (T19) (2026-12-12)
+
+- [x] `rerollAllFields` returns the count and the ids; the console command sends each re-rolled field with `SoilNetworkEvents_BroadcastFieldUpdate`, as `SoilRerollUnownedFields` does. Bar `SF-reroll_all_broadcast_test.lua` 9 assertions, battery `mutate_sf_reroll_all_broadcast.py` 12 of 12.
+- [~] In game (owed): a listen server with a joined client.
+- [ ] Open: a client's per-pixel map layer updates only at rejoin.
 
 ## Precision Farming turns Soil off for the session, not the save (#1180) (2026-11-30)
 
