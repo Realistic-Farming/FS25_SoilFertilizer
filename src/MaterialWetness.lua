@@ -75,27 +75,37 @@ MaterialWetness.WATER_RECORD_DAYS = 30
 -- humidity and temperature. Bilinearly interpolated, CLAMPED at the table edges,
 -- NEVER extrapolated.
 --
--- *** THESE NUMBERS ARE PLACEHOLDERS AND MUST BE RECONCILED BEFORE SHIP. ***
--- The brief fixes the ceiling table as literature-derived (Purdue NRAES-5) and
--- carries it in the workspace SDS, which is not in this repo. The MECHANISM below
--- is what the brief specifies in detail and is what the tests pin; the table is one
--- swap away. These values are plausible hay EMC figures and are NOT the ruled ones.
+-- The four-by-four values are reproduced in Cornell's hosted NRAES-5, *Silage
+-- and Hay Preservation*, Table 19 (printed page 22 / PDF page 33), "Final
+-- moisture content (%) of baled hay as dependent on air temperature and relative
+-- humidity"; that table cites Hill et al. (1976):
+-- https://ecommons.cornell.edu/bitstream/handle/1813/69422/NRAES-005.pdf?sequence=1#page=34
+-- Values are percent moisture, wet basis. The project applies this published
+-- baled-hay table as the drying floor for hay lying in a windrow. That use as a
+-- floor is the model's explicit interpretation; it does not extend the table to
+-- other materials.
+--
+-- Use bilinear interpolation between the supplied nodes. Clamp both axes at
+-- their published endpoints; do not extrapolate below 70 F, above 95 F, below
+-- 30% RH or above 90% RH.
+--
+-- Humidity dominates: thirty points across the RH axis at 80 F. Temperature is
+-- not negligible: five points across the temperature axis at 70 percent RH,
+-- which is why one axis was never enough.
 --
 -- The table is indexed in FAHRENHEIT. The engine reports CELSIUS (confirmed from
 -- the LUADOC: USE_FAHRENHEIT is a display setting and the unit texts list celsius
 -- first; WeatherGuard's own SEASON_TEMP of {12,22,10,2} is Celsius too). The bridge
 -- is therefore a real conversion and it happens at EXACTLY ONE SITE below - a
 -- Celsius value read as Fahrenheit lands in the wrong row and nothing complains.
-MaterialWetness.EMC_TEMPS_F = { 40, 60, 80, 100 }
-MaterialWetness.EMC_RH_PCT  = { 20, 40, 60, 80, 90 }
+MaterialWetness.EMC_TEMPS_F = { 70, 80, 85, 95 }
+MaterialWetness.EMC_RH_PCT  = { 30, 50, 70, 90 }
 MaterialWetness.EMC_TABLE = {
-    { 7.5, 10.8, 14.2, 19.5, 24.0 },   -- 40 F
-    { 6.8, 10.0, 13.3, 18.4, 22.7 },   -- 60 F
-    { 6.2,  9.3, 12.5, 17.4, 21.5 },   -- 80 F
-    { 5.7,  8.7, 11.8, 16.5, 20.4 },   -- 100 F
+    { 10, 13, 21, 39 },   -- 70 F
+    {  8, 12, 20, 38 },   -- 80 F
+    {  7, 10, 18, 37 },   -- 85 F
+    {  5,  8, 16, 36 },   -- 95 F
 }
-MaterialWetness.EMC_TABLE_IS_PLACEHOLDER = true
-
 -- THE UNIT BRIDGE. One site, on purpose.
 function MaterialWetness.celsiusToFahrenheit(c)
     return (tonumber(c) or 0) * 9 / 5 + 32
@@ -592,11 +602,6 @@ function MaterialWetness:arm(valueMaps, materialDown, soilSystem)
     self.allocations, self.allocationOrder = {}, {}   -- a fresh mission seals afresh
     self.armed        = true
     self.stoodDown    = false
-    if MaterialWetness.EMC_TABLE_IS_PLACEHOLDER then
-        SoilLogger.warning(
-            "[MaterialWetness] the EMC ceiling table is PLACEHOLDER data pending the ruled NRAES-5 " ..
-            "figures; the drying floor is approximate until it is swapped")
-    end
     SoilLogger.info("[OK] MaterialWetness armed (server-only)")
     return true
 end

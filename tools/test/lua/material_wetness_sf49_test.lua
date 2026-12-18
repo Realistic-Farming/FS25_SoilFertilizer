@@ -123,18 +123,99 @@ T.near("0 C is 32 F",   MaterialWetness.celsiusToFahrenheit(0),   32,  1e-9)
 T.near("100 C is 212 F", MaterialWetness.celsiusToFahrenheit(100), 212, 1e-9)
 T.near("20 C is 68 F",  MaterialWetness.celsiusToFahrenheit(20),  68,  1e-9)
 
--- ── 9. EMC is CLAMPED at the table edges, never extrapolated ─
-local emcCold = MaterialWetness.emcFor(60, -40)   -- far below the table's 40 F row
-local emcHot  = MaterialWetness.emcFor(60, 200)   -- far above its 100 F row
-local emcEdgeLow  = MaterialWetness.emcFor(60, (40 - 32) * 5 / 9)    -- exactly 40 F
-local emcEdgeHigh = MaterialWetness.emcFor(60, (100 - 32) * 5 / 9)   -- exactly 100 F
-T.near("below the table pins to the edge row", emcCold, emcEdgeLow,  1e-6)
-T.near("above the table pins to the edge row", emcHot,  emcEdgeHigh, 1e-6)
-T.ok("humidity below the table pins too", MaterialWetness.emcFor(0, 20) == MaterialWetness.emcFor(20, 20))
+-- ── 9. THE RULED EMC TABLE, clamped at both axes ─
+-- Purdue NRAES-5, percent moisture WET BASIS, RULED 2026-07-30 and re-confirmed
+-- by the 2026-07-31 numbers addendum. Rows are Fahrenheit, columns percent RH.
+-- These sixteen numbers ARE the ruling; if one of them moves, this file fails.
+local function atF(f) return (f - 32) * 5 / 9 end
+local RULED_F   = { 70, 80, 85, 95 }
+local RULED_RH  = { 30, 50, 70, 90 }
+local RULED_EMC = {
+  { 10, 13, 21, 39 },
+  {  8, 12, 20, 38 },
+  {  7, 10, 18, 37 },
+  {  5,  8, 16, 36 },
+}
+T.eq("the temperature axis is the ruled one",
+     table.concat(MaterialWetness.EMC_TEMPS_F, ","), table.concat(RULED_F, ","))
+T.eq("the humidity axis is the ruled one",
+     table.concat(MaterialWetness.EMC_RH_PCT, ","), table.concat(RULED_RH, ","))
+
+-- EVERY SUPPLIED NODE, read through emcFor so each one also exercises the
+-- Celsius bridge and both axis lookups. A transposed table or a swapped axis
+-- cannot survive sixteen node reads.
+for ti, f in ipairs(RULED_F) do
+  for hi, rh in ipairs(RULED_RH) do
+    T.near(string.format("node %d F at %d%% RH is %g", f, rh, RULED_EMC[ti][hi]),
+           MaterialWetness.emcFor(rh, atF(f)), RULED_EMC[ti][hi], 1e-6)
+  end
+end
+
+-- MIDPOINT INTERPOLATION, bilinear, worked by hand from the ruled cells.
+-- 75 F at 40% RH: rows 70 and 80 read 11.5 and 10.0 there, halfway is 10.75.
+T.near("bilinear at 75 F and 40 percent RH",
+       MaterialWetness.emcFor(40, atF(75)), 10.75, 1e-6)
+-- 82.5 F at 80% RH: rows 80 and 85 read 29.0 and 27.5, halfway is 28.25.
+T.near("bilinear at 82.5 F and 80 percent RH",
+       MaterialWetness.emcFor(80, atF(82.5)), 28.25, 1e-6)
+
+-- BOTH AXES CLAMP. Past 95 F or below 70 F would invent agronomy the
+-- publication does not carry, and the same outside 30 to 90 percent RH.
+T.near("below the table pins to the 70 F row",
+       MaterialWetness.emcFor(50, atF(40)), 13, 1e-6)
+T.near("above the table pins to the 95 F row",
+       MaterialWetness.emcFor(50, atF(200)), 8, 1e-6)
+T.near("humidity below the table pins to the 30 percent column",
+       MaterialWetness.emcFor(5, atF(80)), 8, 1e-6)
+T.near("humidity above the table pins to the 90 percent column",
+       MaterialWetness.emcFor(100, atF(80)), 38, 1e-6)
+
+-- NO EXTRAPOLATION ANYWHERE: no sky escapes the published range.
+local emcLo, emcHi = math.huge, -math.huge
+for rh = 0, 100, 5 do
+  for c = -40, 120, 5 do
+    local v = MaterialWetness.emcFor(rh, c)
+    if v < emcLo then emcLo = v end
+    if v > emcHi then emcHi = v end
+  end
+end
+T.near("no sky drives the floor below the table minimum", emcLo, 5, 1e-6)
+T.near("and none drives it above the maximum", emcHi, 39, 1e-6)
+
+-- DIRECTION, which is the part a player feels.
 T.ok("higher humidity means a wetter floor",
      MaterialWetness.emcFor(90, 20) > MaterialWetness.emcFor(20, 20))
 T.ok("warmer air means a drier floor",
      MaterialWetness.emcFor(60, 5) > MaterialWetness.emcFor(60, 35))
+-- Humid and cold against dry and hot: the two corners of the ruling, and the
+-- whole reason material left out in a muggy cold spell will not come fit.
+T.near("humid and cold is the wettest floor the table allows",
+       MaterialWetness.emcFor(90, 5), 39, 1e-6)
+T.near("dry and hot is the driest",
+       MaterialWetness.emcFor(30, 35), 5, 1e-6)
+T.ok("and the humid-cold floor is far above the dry-hot one",
+     MaterialWetness.emcFor(90, 5) - MaterialWetness.emcFor(30, 35) > 30)
+
+-- THE ENCODED FLOOR, which is what the drying passes actually compare against.
+-- 65% RH at 15 C is 59 F, below the table, so it pins to the 70 F row and reads
+-- 19.0% between the 50 and 70 columns. Encoded that is raw 49.
+T.near("the default sky EMC is 19 percent",
+       MaterialWetness.emcFor(65, 15), 19, 1e-6)
+T.eq("and encodes to raw 49",
+     MaterialWetness.pctToRaw(MaterialWetness.emcFor(65, 15)), 49)
+T.eq("emcRawFor accepts a 0-1 humidity and lands on the same raw",
+     MaterialWetness.emcRawFor({ humidity = 0.65, temperature = 15 }), 49)
+T.eq("and a 0-100 humidity reaches it too",
+     MaterialWetness.emcRawFor({ humidity = 65, temperature = 15 }), 49)
+
+-- NO MIGRATION. The swap moved the TABLE, not the encoding, so every value
+-- already sitting in a save decodes to exactly what it decoded to yesterday.
+T.eq("a saved raw still decodes the same",
+     MaterialWetness.rawToPct(128), 50)
+T.eq("the dry end still encodes at the reserved band floor",
+     MaterialWetness.pctToRaw(0), 32)
+T.eq("and a saturated reading still encodes at 255",
+     MaterialWetness.pctToRaw(100), 255)
 
 -- ── 10. The composite weather multiplier ──────────────────
 local W = MaterialWetness.WEATHER_MULT

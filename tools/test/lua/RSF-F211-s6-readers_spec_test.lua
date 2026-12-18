@@ -190,13 +190,43 @@ group("E", function()
     for day = 101, 105 do weatherDay(day) end
     hayDay(106)
     local r2 = rec[#rec].out
-    T.eq("E6 dried to the floor, the field reads fit (14.6%, at or under the 20% line); with conversion gated off the ground is untouched",
-        wet(4, 9) .. "/" .. r2.status .. "/" .. num(r2.pct) .. "/" .. num(HEIGHT.total(GR)) .. "/" .. num(HEIGHT.total(FT.DRYGRASS_WINDROW)), "38/ok/14.5669/1200/0")
+    T.eq("E6 at 15 C and 65% RH the actual field pass reaches the 19% floor (18.9%, 1.1 points below the 20% fit line; the placeholder left 5.4 points); conversion remains gated off",
+        wet(4, 9) .. "/" .. r2.status .. "/" .. num(r2.pct) .. "/" .. num(HEIGHT.total(GR)) .. "/" .. num(HEIGHT.total(FT.DRYGRASS_WINDROW)), "49/ok/18.8976/1200/0")
     HayBet.ENABLE_CONVERSION = true
     local okc = pcall(hayDay, 107)
     HayBet.ENABLE_CONVERSION = false
     T.eq("E7 with conversion on, the field's grass becomes hay over the cells the reading covered; the verge's windrow stays grass",
         tostring(okc) .. "/" .. num(HEIGHT.total(FT.DRYGRASS_WINDROW)) .. "/" .. num(HEIGHT.total(GR)), "true/800/400")
+
+    -- The table's cool-weather clamp creates a real fit transition in the field
+    -- reader. At 15 C, 67% RH gives 19.8% before encoding (raw 51 / 19.685%);
+    -- 67.5% gives exactly 20% before encoding (raw 52 / 20.0787%). The real
+    -- HayBet entry converts only the first, because it compares decoded wet-basis
+    -- moisture to FIT_PCT=20 after the same native-layer encoding used by drying.
+    local function settleAt(humidity, startDay, uid)
+        SKY.humidity, SKY.temperature = humidity, 15
+        world(startDay)
+        local mower = mowerInWorld(-16, uid)
+        ENGINE.mowable[GRASS] = 800
+        installAll()
+        ENGINE.tick(mower, 16)
+        for day = startDay + 1, startDay + 5 do weatherDay(day) end
+        local measured = recordStanding()
+        HayBet.ENABLE_CONVERSION = true
+        local ok = pcall(hayDay, startDay + 6)
+        HayBet.ENABLE_CONVERSION = false
+        local condition = measured[1] and measured[1].out or {}
+        return ok, wet(4, 9), condition, HEIGHT.total(FT.DRYGRASS_WINDROW), HEIGHT.total(GR)
+    end
+    local fitOk, fitRaw, fitCondition, fitHay, fitGrass = settleAt(0.67, 200, "fit-edge")
+    T.eq("E7a the 67% cool/humid case crosses the real fit decision and converts through HayBet",
+        tostring(fitOk) .. "/" .. fitRaw .. "/" .. fitCondition.status .. "/" .. num(fitCondition.pct) .. "/" .. num(fitHay) .. "/" .. num(fitGrass),
+        "true/51/ok/19.685/800/0")
+    local wetOk, wetRaw, wetCondition, wetHay, wetGrass = settleAt(0.675, 300, "wet-edge")
+    T.eq("E7b the adjacent 67.5% cool/humid case encodes above the fit line and stays grass",
+        tostring(wetOk) .. "/" .. wetRaw .. "/" .. wetCondition.status .. "/" .. num(wetCondition.pct) .. "/" .. num(wetHay) .. "/" .. num(wetGrass),
+        "true/52/ok/20.0787/0/800")
+    SKY.humidity, SKY.temperature = 0.65, 15
 
     -- Grass in the field whose condition nobody recorded keeps the field from reading fit.
     world(100)
