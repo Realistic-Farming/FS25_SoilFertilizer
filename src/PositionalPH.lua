@@ -649,7 +649,10 @@ end
 --- is banked as a domain-scoped remainder (brief 3.B) and applied once the running
 --- total reaches a whole step, so a slow drift is never lost to quantisation and
 --- never leaks into a field-wide scalar bank.
-function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow, targetHigh, source)
+---
+--- isTrueLime is the application callers' optional diagnostic classification (brief
+--- 3.A) and rides on the request unread by the writer; every other caller omits it.
+function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow, targetHigh, source, isTrueLime)
     if type(self._applyPHFootprint) ~= 'function' then return nil end
     local field = self.fieldData and self.fieldData[fieldId]
     if field == nil then return nil end
@@ -679,6 +682,7 @@ function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow,
             targetLow = targetLow,
             targetHigh = targetHigh,
             source = source,
+            isTrueLime = isTrueLime,
         })
         if residual ~= 0 then
             self:_phAddPending(fieldId, source, operation, residual, domainKey)
@@ -694,6 +698,7 @@ function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow,
         targetLow = targetLow,
         targetHigh = targetHigh,
         source = source,
+        isTrueLime = isTrueLime,
     })
     self:_phRefreshScalar(fieldId)
     return result

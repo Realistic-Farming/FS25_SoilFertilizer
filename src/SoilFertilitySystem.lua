@@ -7382,15 +7382,16 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
             if dotN ~= 0 then self:_addStripBanked(field, "nitrogen",   "_nMapBank", sx, sz, wx, wz, hx, hz, dotN) end
             if dotP ~= 0 then self:_addStripBanked(field, "phosphorus", "_pMapBank", sx, sz, wx, wz, hx, hz, dotP) end
             if dotK ~= 0 then self:_addStripBanked(field, "potassium",  "_kMapBank", sx, sz, wx, wz, hx, hz, dotK) end
-            -- [SF-79] The narrow-tool pH dot goes through the positional writer, then
-            -- republishes the field scalar from the derived report.
-            if entry.pH and type(self._applyPHFootprint) == "function" then
-                self:_applyPHFootprint(fieldId, {
-                    operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_POINT,
-                    x = sprayX, z = sprayZ, value = entry.pH * factor * tunFert, source = 'application',
-                    isTrueLime = isTrueLime,
-                })
-                self:_phRefreshScalar(fieldId)
+            -- [SF-79] The narrow-tool pH dot carries this tick's FIELD-AVERAGE dose, the
+            -- same expression the scalar update above uses for N, P and K. Written at one
+            -- grain cell it moved the field's pH by cell area over field area of the dose,
+            -- and it was dropped whenever it was below one raw step (a point write is
+            -- never banked), so lime from a narrow tool did nothing to the reported pH.
+            -- It now goes through the field-scope writer: the part below one raw step is
+            -- banked per cause and kind (saved) and the rest is applied across the whole
+            -- parcel, then the scalar is republished from the derived report.
+            if entry.pH and dotPH ~= 0 and type(self._phApplyField) == "function" then
+                self:_phApplyField(fieldId, PositionalPH.OP_DELTA, dotPH, nil, nil, 'application', isTrueLime)
             elseif dotPH ~= 0 then
                 vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, dotPH)
             end
