@@ -883,3 +883,8 @@
 
 - [x] `PositionalPH.lua` `_phApplyField` takes an optional `isTrueLime`; the narrow-tool pH dot in `SoilFertilitySystem.lua` `applyFertilizer` calls it at field scope.
 - [ ] Owed: an in-game check with a tool that has no boom line (which shipped tools reach the dot is not measured). A local dose from the tool's width and travel is not built.
+
+## 2026-12-18: the narrow-tool dot defers for as long as a boom pass is open
+
+- [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
+- [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
