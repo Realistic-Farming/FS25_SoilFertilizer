@@ -468,10 +468,10 @@ do
          step(idx("UREA", info(10, 50, 75, 5, false))), 1.10)
     T.eq("D2b UREA, no flag at all (a getFieldInfo without it): as today",
          step(idx("UREA", info(10, 50, 75, 5, nil))), 1.10)
-    -- LIQUIDFERTILIZER N 79.2, P 198, K 44.5. P 25: deficit 0.5; K 75: 0.
-    -- exempt: 0.5 * 198 / 242.5 = 0.408 -> 0.608 -> 0.60x; not: (0.875 * 79.2 + 99) / 321.7 = 0.523 -> 0.70x
-    T.eq("D3 LIQUIDFERTILIZER on an exempt field: sized by P and K only (0.60x)",
-         step(idx("LIQUIDFERTILIZER", info(10, 25, 75, 5, true))), 0.60)
+    -- LIQUIDFERTILIZER N 79.2, P 53.5 (#1263; was 198), K 44.5. P 25: deficit 0.5; K 75: 0.
+    -- exempt: 0.5 * 53.5 / 98 = 0.273 -> 0.473 -> 0.50x; not: (0.875 * 79.2 + 26.75) / 177.2 = 0.542 -> 0.70x
+    T.eq("D3 LIQUIDFERTILIZER on an exempt field: sized by P and K only (0.50x)",
+         step(idx("LIQUIDFERTILIZER", info(10, 25, 75, 5, true))), 0.50)
     T.eq("D3b the same not exempt: N counts (0.70x)", step(idx("LIQUIDFERTILIZER", info(10, 25, 75, 5, false))), 0.70)
     -- MANURE (organic, OM-primary): OM 5 no deficit; P 50, K 75 none. exempt: 0.20x; not: N
     -- deficit 0.875 * 0.53 / 1.23 = 0.377 -> 0.577 -> 0.60x
@@ -512,8 +512,8 @@ do
     T.eq("D6b the same field not exempt: AUTO moves it to 1.10x and sends it, as today",
          string.format("%g|%d", STEPS[moved], sent2), "1.1|1")
     local lf, sent3 = run("LIQUIDFERTILIZER", info(10, 25, 75, 5, true), 14)
-    T.eq("D6c LIQUIDFERTILIZER on an exempt field: AUTO sizes it by P and K (0.60x) and sends it",
-         string.format("%g|%d", STEPS[lf], sent3), "0.6|1")
+    T.eq("D6c LIQUIDFERTILIZER on an exempt field: AUTO sizes it by P and K (0.50x) and sends it",
+         string.format("%g|%d", STEPS[lf], sent3), "0.5|1")
     SoilNetworkEvents_SendSprayerRate, g_localPlayer = savedSend, savedPlayer
 end
 

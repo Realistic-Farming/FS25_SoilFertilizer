@@ -534,17 +534,19 @@ do
 end
 
 -- =====================================================================
--- N. The credit is the one development 0bb388b7 gave (measured by this bar there)
+-- N. The credit is the one development 0bb388b7 gave (measured by this bar there).
+-- [#1263] dp is that P gain x 44.4 / 164.6 (FERTILIZER P 164.6 became 44.4); dn, dk, litres and
+-- fractions are 0bb388b7's, unchanged.
 -- =====================================================================
 -- dn/dp/dk: the field's N, P and K gain over the pass; applied: fertilizerApplied (L);
 -- buffer: the product's nutrientBuffer litres, the input of the "fully treated" check.
 local GOLDEN = {
-  A = { dn = 8.8775999999999, dp = 35.5536, dk = 5.3352000000001, applied = 15.552, buffer = 15.552 },
-  B = { dn = 4.4387999999999, dp = 17.7768, dk = 2.6676, applied = 7.776, buffer = 7.776 },
-  C = { dn = 7.398, dp = 29.628, dk = 4.4460000000001, applied = 12.96, buffer = 12.96 },
-  D = { dn = 3.699, dp = 14.814, dk = 2.223, applied = 6.48, buffer = 6.48 },
+  A = { dn = 8.8775999999999, dp = 9.5904, dk = 5.3352000000001, applied = 15.552, buffer = 15.552 },
+  B = { dn = 4.4387999999999, dp = 4.7952, dk = 2.6676, applied = 7.776, buffer = 7.776 },
+  C = { dn = 7.398, dp = 7.992, dk = 4.4460000000001, applied = 12.96, buffer = 12.96 },
+  D = { dn = 3.699, dp = 3.996, dk = 2.223, applied = 6.48, buffer = 6.48 },
   P = { applied = 34.992, buffer = 34.992 },
-  S = { dn = 4.4388000000004, dp = 17.7768, dk = 2.6676, applied = 7.776, buffer = 7.776, fraction = 1.0 },
+  S = { dn = 4.4388000000004, dp = 4.7952, dk = 2.6676, applied = 7.776, buffer = 7.776, fraction = 1.0 },
 }
 for _, id in ipairs({ "A", "B", "C", "D", "P", "S" }) do
   local r, g = RESULT[id], GOLDEN[id]

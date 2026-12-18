@@ -731,17 +731,19 @@ end
 -- =====================================================================
 do
   newWorld()
-  -- FERTILIZER (N 41.1, P 164.6, K 24.7, passthrough) on wheat. Every carrier is a
-  -- whole raw value, as the store holds it:
-  --   N: alternate 1 m columns at raw 139 / 140, a footprint mean 0.079 under N's aim,
-  --      so N binds with a tiny need;
-  --   P: raw 100, 0.236 under P's lower edge; the binding dose requests +0.316 of P,
-  --      enough to reach the window, and that is less than one raw step (0.394), so
+  -- FERTILIZER (N 41.1, P 44.4, K 24.7, passthrough) on wheat. Every carrier is a
+  -- whole raw value, as the store holds it. [#1263] P is 0.27 of the old 164.6, so the N
+  -- carrier is one raw step lower than before (139 everywhere, not 139 / 140 in
+  -- alternate columns): the N-bound dose then carries P by 44.4 / 41.1 of N's, still above
+  -- the 0.236 P is short and still under one raw step.
+  --   N: raw 139, so N binds with a small need;
+  --   P: raw 100, 0.236 under P's lower edge; the binding dose requests enough of P
+  --      to reach the window, and that is less than one raw step (0.394), so
   --      its useful write is zero;
   --   K: raw 101, inside its window, so K neither binds first nor falls short.
   W.v.spec_fillUnit.fillUnits[1].fillType = FERT
   local function valueOf(raw) return (raw - 1) / 254 * 100 end
-  paintCarrier(valueOf(140), valueOf(100), valueOf(101))
+  paintCarrier(valueOf(139), valueOf(100), valueOf(101))
   local e = W.vm:getLayerEntry("nitrogen")
   for x = -30, 19, 2 do
     local m = DensityMapModifier.new(e.bvm, 0, 8, 1)
