@@ -258,7 +258,11 @@ for (const tf of testFiles) {
   const texts = parseTexts(testSrc);
   const modEnv = wantsModEnv(testSrc);
 
-  const parts = [prelude];
+  // FS25 loads each mod source as its own Lua chunk. Keep that lexical boundary
+  // on the bench too: concatenating every file into the test chunk lets their
+  // file-scope locals accumulate against Lua's 200-local-per-function limit,
+  // even though each shipped file compiles independently in game.
+  const parts = [`do\n${prelude}\nend\n`];
   let switched = false;
   for (const d of deps) {
     if (modEnv && !switched && !d.startsWith("tools/")) {
@@ -266,7 +270,7 @@ for (const tf of testFiles) {
       switched = true;
     }
     try {
-      parts.push(`-- <<< ${d} >>>\n` + readFileSync(join(REPO_ROOT, d), "utf8"));
+      parts.push(`-- <<< ${d} >>>\ndo\n` + readFileSync(join(REPO_ROOT, d), "utf8") + "\nend\n");
     } catch {
       console.log(c.red(`✗ ${tf}: cannot read declared dependency '${d}'`));
       hadError = true;
