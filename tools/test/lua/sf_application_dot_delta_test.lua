@@ -176,7 +176,10 @@ do
 end
 
 -- =====================================================================
--- GROUP F: the deferral gate is unchanged. The flag is the PREVIOUS tick's.
+-- GROUP F: the deferral gate. The flag is the PREVIOUS tick's. The dot defers for as long
+-- as a boom pass stays open, which is PositionalPH.PASS_GAP_MS (1000 ms), inclusive, the
+-- comparison the pass writers use to end a pass. This test does not load PositionalPH, so
+-- rows F1 to F6 run on the 500 ms fallback; rows F7 to F9 give the gate the real gap.
 -- =====================================================================
 local function tickWithFlag(flag)
   local s = newSys(); local f = newField(s, 1, 4.0)
@@ -187,10 +190,21 @@ local function tickWithFlag(flag)
 end
 T.eq("DOT F1: a boom paint 100 ms ago defers the dot",              #tickWithFlag(4900)._strips, 0)
 T.eq("DOT F2: a boom paint 499 ms ago still defers",                #tickWithFlag(4501)._strips, 0)
-T.eq("DOT F3: a boom paint 500 ms ago no longer defers",            #tickWithFlag(4500)._strips, 3)
+T.eq("DOT F3: a boom paint exactly 500 ms ago still defers (inclusive)", #tickWithFlag(4500)._strips, 0)
+T.eq("DOT F3b: a boom paint 501 ms ago no longer defers (fallback gap)", #tickWithFlag(4499)._strips, 3)
 T.eq("DOT F4: no boom paint yet (a tool's first tick) reaches the dot", #tickWithFlag(nil)._strips, 3)
 T.eq("DOT F5: a flag from the future (clock reset) does not defer", #tickWithFlag(5050)._strips, 3)
 T.eq("DOT F6: a deferred tick stamps nothing either",               #tickWithFlag(4900)._stamps, 0)
+do
+  -- With the real pass gap the gate holds for 1000 ms and not a millisecond longer.
+  local savedPH = PositionalPH
+  PositionalPH = { PASS_GAP_MS = 1000 }
+  local d700, d1000, p1001 = #tickWithFlag(4300)._strips, #tickWithFlag(4000)._strips, #tickWithFlag(3999)._strips
+  PositionalPH = savedPH
+  T.eq("DOT F7: a boom paint 700 ms ago defers while the pass is open", d700, 0)
+  T.eq("DOT F8: a boom paint exactly 1000 ms ago still defers (the pass ends only past the gap)", d1000, 0)
+  T.eq("DOT F9: a boom paint 1001 ms ago no longer defers (the pass is over)", p1001, 3)
+end
 
 -- =====================================================================
 -- GROUP G: no position, or no value maps: nothing painted, scalar still moves.
