@@ -27,13 +27,15 @@
 --   C  the centroid stays the answer when no position is asked about
 --   D  a position that is not this field, or carries no fruit, falls back
 --   F  the HUD keeps field averages and reads burn risk at the player/vehicle root
+--   I  the native FIELD INFO hook overlays that same point answer without changing field averages
 --
 -- Group F drives the real SoilHUD:refreshFieldData: the HUD deliberately reads the FIELD
 -- average for its bars (#555) and never passes a position to getFieldInfo, so the guarded
 -- read alone would not have reached it. It overlays only the burn answer.
 --
--- What this does NOT prove: the HUD row's drawing (PARTC-13 drives the colours), and real
--- engine density reads. Tina confirms the in-game case.
+-- What this does NOT prove: the native game's actual density result at those coordinates or
+-- live display timing. The hook's box injection is driven here; actual engine reads remain a
+-- native check.
 --
 --!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
 
@@ -422,6 +424,67 @@ do
     local hudB = hudAt(sys, 60, 20)
     T.eq("G6 the HUD at (60,20) shows the burn risk",
         hudB.cachedFieldInfo and hudB.cachedFieldInfo.amendBurnRisk, true)
+end
+
+-- The native FIELD INFO hook must apply the same local warning that Soil Monitor
+-- gets from refreshFieldData. Before this wiring, it resolved the root position
+-- to a field id but called getFieldInfo(fieldId) only, leaving the field-centre
+-- crop's risk in the native row even when the sampled root stood on stubble.
+do
+    local sys = buildWorld()
+    setGround(CENTROID_X, CENTROID_Z, 6) -- standing at the field centre
+    setGround(20, 60, WHEAT.cutState)   -- stubble at the sampled root
+    setGround(60, 20, 6)                -- standing at another point in the same field
+
+    local savedUpdater, savedPlayer, savedTranslation = PlayerHUDUpdater, g_localPlayer, getWorldTranslation
+    local root, x, z = 701, 20, 60
+    getWorldTranslation = function(node)
+        if node ~= root then error("unexpected native field-info node") end
+        return x, 0, z
+    end
+    g_localPlayer = {
+        rootNode = root,
+        getCurrentVehicle = function() return nil end,
+        getIsInVehicle = function() return false end,
+    }
+    PlayerHUDUpdater = { fieldAddFarmland = function() end, fieldAddField = function() end }
+
+    local seen = {}
+    g_SoilFertilityManager.soilHUD = {
+        buildFieldInfoLines = function(_, info)
+            seen[#seen + 1] = info.amendBurnRisk
+            if info.amendBurnRisk == true then
+                return { { group = "late", label = "Amend. burn risk", value = "Yes" } }
+            end
+            return {}
+        end,
+    }
+    local hm = HookManager.new()
+    hm.getFieldIdAtWorldPosition = function(_, px, pz)
+        return px == x and pz == z and 7 or nil
+    end
+    T.ok("I0 [reached] the real native field-info hooks install", hm:installNativeFieldInfoHook())
+
+    local function readNativeRisk()
+        local rows = {}
+        local box = { addLine = function(_, label, value) rows[#rows + 1] = { label = label, value = value } end }
+        PlayerHUDUpdater.fieldAddField({}, { fieldId = 7 }, box)
+        for _, row in ipairs(rows) do
+            if row.label == "Amend. burn risk" then return row.value end
+        end
+        return nil
+    end
+
+    T.eq("I1 native Field Info suppresses centroid risk over sampled stubble", readNativeRisk(), nil)
+    T.eq("I1 local stubble result reaches the row builder", seen[#seen], false)
+    x, z = 60, 20
+    T.eq("I2 native Field Info retains the warning on standing crop", readNativeRisk(), "Yes")
+    T.eq("I2 local standing result reaches the row builder", seen[#seen], true)
+    x, z = 99, 99 -- no local fruit evidence: retain the field-level fallback
+    T.eq("I3 unknown local ground keeps the existing field-level warning", readNativeRisk(), "Yes")
+    T.eq("I3 unavailable local result stays nil for fallback", seen[#seen], true)
+
+    PlayerHUDUpdater, g_localPlayer, getWorldTranslation = savedUpdater, savedPlayer, savedTranslation
 end
 
 T.summary()
