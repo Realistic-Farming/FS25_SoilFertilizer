@@ -10,7 +10,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `sfSprayerDebug` console command: dumps the sprayer you drive (or its attached implement), the active spray type, fill type, each spray type's working width, each work area's width, and the swath width and path Soil uses for its coverage footprint.
 - Two read functions for other mods: `getSprayerView` and `getHarvestView` on the Soil manager give the sprayer view and the harvest view of the machine in use (#1285).
 
 ### Changed

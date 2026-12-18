@@ -1338,13 +1338,15 @@ function SoilSprayerDebug()
         local ft = fm and fm:getFillTypeByIndex(idx)
         return tostring(ft and ft.name or idx)
     end
-    -- A spray type lists its fill types as an array of indices or as a set keyed by index.
+    -- A spray type lists its fill types as an array of fill type names (the engine shape,
+    -- Sprayer.lua), an array of indices, or a set keyed by index.
     local function ftNamesOf(list)
         if type(list) ~= "table" then return "nil" end
         local names = {}
         for k, val in pairs(list) do
             if type(k) == "number" and val == true then names[#names + 1] = ftName(k)
-            elseif type(val) == "number" then names[#names + 1] = ftName(val) end
+            elseif type(val) == "number" then names[#names + 1] = ftName(val)
+            elseif type(val) == "string" then names[#names + 1] = val end
         end
         table.sort(names)
         return table.concat(names, ",")

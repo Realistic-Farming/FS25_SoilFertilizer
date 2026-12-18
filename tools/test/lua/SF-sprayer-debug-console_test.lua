@@ -85,6 +85,14 @@ T.ok("names the path taken (fallback) and the width used",
 out = run(sprayer('one', true))
 T.ok("one node is a fallback, not a boom", has(out, "boomNodes=1  ") and has(out, "path=fallback (working width)"))
 
+-- Engine shape: sprayType.fillTypes is an array of fill type NAME strings.
+local named = sprayer(true, true)
+named.spec_sprayer.sprayTypes[1].fillTypes = { "LIQUIDFERTILIZER", "MANURE" }
+named.spec_sprayer.sprayTypes[2].fillTypes = { "UREA" }
+out = run(named)
+T.ok("prints fill type names given as strings (engine shape)",
+  has(out, "sprayType[1]: fillTypes=[LIQUIDFERTILIZER,MANURE]") and has(out, "activeSprayType.index=2  fillTypes=[UREA]"))
+
 -- Implement case: the player drives a tractor, the spreader is attached.
 local impl = sprayer(true, true)
 local tractor = { configFileName = "data/vehicles/tractor.xml",
