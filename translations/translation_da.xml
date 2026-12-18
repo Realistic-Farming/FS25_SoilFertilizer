@@ -759,6 +759,7 @@
     <e k="sf_sensor_disease"     v="Sygdomssensor" />
     <e k="sf_sensor_nutrient"    v="Næringsstofsensor" />
     <e k="sf_sensor_state_on"    v="TÆNDT" />
+    <e k="sf_sensor_no_sections" v="Ingen sektionsstyring" />
     <e k="sf_sensor_state_off"   v="SLUKKET" />
     <!-- SEE AND SPRAY PANEL -->
     <e k="sf_see_spray_panel_title" v="SE &amp; SPRØJT" eh="a7e00bf0" />
