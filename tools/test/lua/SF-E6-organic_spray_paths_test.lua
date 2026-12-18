@@ -21,7 +21,7 @@
 --   X1-X4  weed or pest pressure OFF still reports; a conventional field keeps no breach; no
 --          organic manager: no error
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/OrganicCertification.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/DiseaseSystem.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/OrganicCertification.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
 
 local group = PSW.group
 local PROT = SoilConstants.ORGANIC.STATE_CERTIFIED
