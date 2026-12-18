@@ -876,3 +876,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A type added to a category after load reaches the vehicles already loaded.
 - [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
 - [~] Not proved: in game (A/B queued), multiplayer.
+
+## 2026-12-17: sfSprayerDebug console command
+
+- [x] `sfSprayerDebug` is registered as an engine console command (it was only a global Lua function the console could not run). It prints the active spray type and fill type names, each spray type's working width, each work area's width, and the swath width and path Soil uses for its footprint.
+- [x] Fill type lists print as the engine stores them (array of names), and also as index arrays and index sets.
+- [~] Not proved: in game on a sprayer with spray types (the one run had none).

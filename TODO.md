@@ -868,3 +868,8 @@
 - [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
 - [~] Owed: in-game A/B with a custom fill type registered late; multiplayer.
 - [ ] The base game FERTILIZER category contents are not read from a source; the exclusion list covers manure, digestate and lime.
+
+## 2026-12-17: sfSprayerDebug console command
+
+- [x] `src/main.lua` registers `sfSprayerDebug` on a table target; `ftNamesOf` prints name strings, index arrays and index sets.
+- [ ] Owed: in-game run on a sprayer with spray types, to see a real `fillTypes` list and the swath width path.
