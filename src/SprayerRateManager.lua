@@ -17,6 +17,8 @@ function SprayerRateManager.new()
     self.vehicleRates = {}
     -- vehicleId (number) → autoMode (boolean)
     self.vehicleAutoModes = {}
+    -- Manual selections are retained while automatic calculation owns the live rate.
+    self.vehicleManualRates = {}
     return self
 end
 
@@ -46,7 +48,16 @@ end
 ---@param vehicleId number
 ---@param enabled boolean
 function SprayerRateManager:setAutoMode(vehicleId, enabled)
-    self.vehicleAutoModes[vehicleId] = (enabled == true)
+    local wasAuto = self:getAutoMode(vehicleId)
+    local isAuto = enabled == true
+    if isAuto and not wasAuto then
+        self.vehicleManualRates[vehicleId] = self:getIndex(vehicleId)
+    elseif wasAuto and not isAuto then
+        local manual = self.vehicleManualRates[vehicleId]
+        if manual ~= nil then self:setIndex(vehicleId, manual) end
+        self.vehicleManualRates[vehicleId] = nil
+    end
+    self.vehicleAutoModes[vehicleId] = isAuto
 end
 
 --- Toggles Auto-Mode for a vehicle and returns the new state.
@@ -68,6 +79,14 @@ function SprayerRateManager:setIndex(vehicleId, index)
     end
 end
 
+--- An explicit player selection also becomes the rate restored after AUTO.
+function SprayerRateManager:setManualIndex(vehicleId, index)
+    local steps = SoilConstants.SPRAYER_RATE.STEPS
+    if index < 1 or index > #steps then return end
+    self:setIndex(vehicleId, index)
+    if self:getAutoMode(vehicleId) then self.vehicleManualRates[vehicleId] = index end
+end
+
 --- Cycle rate up by one step. Returns the new index.
 ---@param vehicleId number
 ---@param buildRateOk boolean|nil true lets a P/K/lime product climb into the appended >2.0x build steps; nil/false stops at the upstream 2.0x ceiling
@@ -81,7 +100,7 @@ function SprayerRateManager:cycleUp(vehicleId, buildRateOk)
     local newIdx = math.min(self:getIndex(vehicleId) + 1, ceiling)
     -- never lower a rate already above the ceiling (e.g. product swapped while at 4x)
     newIdx = math.max(newIdx, math.min(self:getIndex(vehicleId), #steps))
-    self.vehicleRates[vehicleId] = newIdx
+    self:setManualIndex(vehicleId, newIdx)
     return newIdx
 end
 
@@ -90,7 +109,7 @@ end
 ---@return number newIndex
 function SprayerRateManager:cycleDown(vehicleId)
     local newIdx = math.max(self:getIndex(vehicleId) - 1, 1)
-    self.vehicleRates[vehicleId] = newIdx
+    self:setManualIndex(vehicleId, newIdx)
     return newIdx
 end
 
@@ -98,4 +117,5 @@ end
 function SprayerRateManager:delete()
     self.vehicleRates = {}
     self.vehicleAutoModes = {}
+    self.vehicleManualRates = {}
 end
