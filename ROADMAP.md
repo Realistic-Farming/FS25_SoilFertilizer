@@ -882,3 +882,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `sfSprayerDebug` is registered as an engine console command (it was only a global Lua function the console could not run). It prints the active spray type and fill type names, each spray type's working width, each work area's width, and the swath width and path Soil uses for its footprint.
 - [x] Fill type lists print as the engine stores them (array of names), and also as index arrays and index sets.
 - [~] Not proved: in game on a sprayer with spray types (the one run had none).
+
+## 2026-12-18: the narrow-tool N/P/K dot keeps a dose below one raw step
+
+- [x] The narrow-tool dot of `applyFertilizer` (a tool with no boom line) wrote nitrogen, phosphorus and potassium through `addPaintStrip`, which floors to whole raw steps (0.394 on a 0 to 100 layer) and wrote nothing for a dot below one step, call after call. Each of the three now goes through the field bank organic matter already uses (`_addStripBanked`: `_nMapBank`, `_pMapBank`, `_kMapBank`, never saved because the remainder is below one step), so the remainder joins the next dot and the map shows the dose.
+- [x] Bar `SF-MAINT71-npk_dot_bank_test.lua`: 32 rows, 12 fail on development (an empty map after 40 sub-step dots, where 12 steps are due). Nine mutants, all killed. The DOT rows of `SF-2m-nutrient_whole_pixel_dose_entry_test.lua` now expect no dot write over a slow pass, with each bank holding its dose.
+- [~] Not proved: in game with a tool that has no boom line. Not changed: the pH dot fallback write (reached only when `_applyPHFootprint` is absent) and the boom strip writes.
