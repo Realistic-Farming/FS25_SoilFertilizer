@@ -226,17 +226,22 @@ do
   local s = newSys(); newField(s, 1, 4.0)
   s._lastSprayX, s._lastSprayZ = 10, 10; at(5000)
   local savedPH = PositionalPH
-  PositionalPH = PositionalPH or { OP_DELTA = "delta", SCOPE_POINT = "point" }
-  local OPD, SCP = PositionalPH.OP_DELTA, PositionalPH.SCOPE_POINT
+  PositionalPH = PositionalPH or { OP_DELTA = "delta", SCOPE_FIELD = "field" }
+  local OPD = PositionalPH.OP_DELTA
   local calls = {}
-  s._applyPHFootprint = function(_self, fid, req) calls[#calls + 1] = req; return {} end
-  s._phRefreshScalar  = function() end
+  -- The pH dot carries the field-average dose, so it goes through the field-scope writer
+  -- (which banks a sub-step remainder and applies the rest across the parcel), not a point write.
+  s._phApplyField = function(_self, fid, op, value, lo, hi, source, trueLime)
+    calls[#calls + 1] = { fid = fid, op = op, value = value, lo = lo, hi = hi, source = source, trueLime = trueLime }
+    return {}
+  end
   s:applyFertilizer(1, FT_LIME, 2.0, nil)
   PositionalPH = savedPH
-  T.eq("DOT H5: with the positional writer present the pH dot goes through it", #calls, 1)
-  T.eq("DOT H6: as a point delta at the sprayer position",
-       calls[1].operation == OPD and calls[1].scope == SCP and calls[1].x == 10 and calls[1].z == 10, true)
-  T.near("DOT H7: carrying the same expression", calls[1].value, PROFILES.LIME.pH * factorFor(2.0, 4.0), 1e-9)
+  T.eq("DOT H5: with the positional writer present the pH dot goes through the field-scope writer", #calls, 1)
+  T.eq("DOT H6: as a whole-field delta for this field, source 'application', no target band",
+       calls[1].fid == 1 and calls[1].op == OPD and calls[1].source == 'application'
+         and calls[1].lo == nil and calls[1].hi == nil, true)
+  T.near("DOT H7: carrying the same field-average expression", calls[1].value, PROFILES.LIME.pH * factorFor(2.0, 4.0), 1e-9)
   T.eq("DOT H8: and the pH strip primitive is not also written", #strips(s, "pH"), 0)
   T.eq("DOT H9: no stamp", #s._stamps, 0)
 end
