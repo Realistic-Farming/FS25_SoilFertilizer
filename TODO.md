@@ -878,3 +878,8 @@
 
 - [x] `SoilFertilitySystem.lua`: `_addStripBanked` (the organic matter bank, keyed by layer) and the N/P/K dot in `applyFertilizer` goes through it.
 - [ ] Owed: an in-game check with a tool that has no boom line. The pH dot fallback write and the boom strip writes are unchanged.
+
+## 2026-12-18: lime from a narrow tool moves the field's pH
+
+- [x] `PositionalPH.lua` `_phApplyField` takes an optional `isTrueLime`; the narrow-tool pH dot in `SoilFertilitySystem.lua` `applyFertilizer` calls it at field scope.
+- [ ] Owed: an in-game check with a tool that has no boom line (which shipped tools reach the dot is not measured). A local dose from the tool's width and travel is not built.
