@@ -365,7 +365,7 @@ group("L", function()
   FieldSentry_API, FieldSentry_Core = nil, nil
   -- A positional read (the Handful, the sprayer panel) carries the field flag.
   T.eq("L positional read carries the field flag", sys:getFieldInfo(FID, 10, 10).nitrogenExempt, true)
-  -- The warning may read the crop under the player, but the field-wide pea/soy
+  -- The warning may read the crop at the player/vehicle-root sample, but the field-wide pea/soy
   -- nitrogen exemption and growth state remain tied to the field centre.
   SF1192.setGround({
     { x0 = 0, x1 = 20, z0 = 0, z1 = 20, fruit = SF1192.WHEAT, state = 10 },

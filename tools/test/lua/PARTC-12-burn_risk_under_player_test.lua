@@ -11,21 +11,22 @@
 --
 -- The fault was WHERE the crop was read. getFieldInfo sampled the field polygon
 -- centroid only - one point for the whole field. On a part-harvested field the
--- centroid can still carry the standing crop while the player stands on stubble,
--- so the cut state that exempts the burn was never the state being tested. The
--- burn risk is now read at the position the caller asks about, with the centroid
--- kept as the answer for whole-field crop and nitrogen decisions.
+-- centroid can still carry the standing crop while the player/controlled vehicle
+-- root is on stubble, so the cut state that exempts the burn was never tested.
+-- The burn risk is now read at the caller's supplied position. The HUD and panel
+-- currently supply a player/vehicle root point, not the implement working area;
+-- the centroid remains authoritative for whole-field crop and nitrogen decisions.
 --
 -- THE ENTRY POINT is the real SoilFertilitySystem.new + scanFields + getFieldInfo.
--- The ground is position-keyed, so "centroid" and "under the player" can disagree -
+-- The ground is position-keyed, so "centroid" and "under the player/vehicle root" can disagree -
 -- which is the whole point, and is what a single shared ground table cannot show.
 --
 -- Groups:
 --   A  the warning still fires on a standing crop (control: the fix must not mute it)
---   B  stubble under the player no longer takes the centroid's standing crop
+--   B  stubble at the queried player/vehicle-root point no longer takes the centroid's standing crop
 --   C  the centroid stays the answer when no position is asked about
 --   D  a position that is not this field, or carries no fruit, falls back
---   F  the HUD, which reads the field average, still takes the burn answer from under the player
+--   F  the HUD keeps field averages and reads burn risk at the player/vehicle root
 --
 -- Group F drives the real SoilHUD:refreshFieldData: the HUD deliberately reads the FIELD
 -- average for its bars (#555) and never passes a position to getFieldInfo, so the guarded
@@ -144,7 +145,7 @@ end
 -- ============================================================
 do
     local sys = buildWorld()
-    -- harvest-ready wheat on the centroid AND under the player
+    -- harvest-ready wheat on the centroid AND at the queried point
     setGround(CENTROID_X, CENTROID_Z, 6)
     setGround(10, 10, 6)
 
@@ -160,12 +161,12 @@ do
 end
 
 -- ============================================================
--- B. The fault: stubble under the player, standing crop at the centroid
+-- B. The fault: stubble at the queried point, standing crop at the centroid
 -- ============================================================
 do
     local sys = buildWorld()
     setGround(CENTROID_X, CENTROID_Z, 6)   -- centroid: still standing wheat
-    setGround(10, 10, WHEAT.cutState)      -- under the player: cut stubble
+    setGround(10, 10, WHEAT.cutState)      -- queried root point: cut stubble
 
     local info, err = readAt(sys, 10, 10)
     T.ok("B1 getFieldInfo ran: " .. tostring(err), info ~= nil)
@@ -188,13 +189,13 @@ do
     T.eq("B5 standing end of the SAME field: risk", standing and standing.amendBurnRisk, true)
 end
 
--- A withered crop under the player is exempt too, by the same read.
+-- A withered crop at the queried point is exempt too, by the same read.
 do
     local sys = buildWorld()
     setGround(CENTROID_X, CENTROID_Z, 6)
     setGround(10, 10, WHEAT.witheredState)
     local info = readAt(sys, 10, 10)
-    T.eq("B6 withered under the player is exempt", info and info.amendBurnRisk, false)
+    T.eq("B6 withered at the queried point is exempt", info and info.amendBurnRisk, false)
 end
 
 -- ============================================================
@@ -259,7 +260,7 @@ do
 end
 
 -- ============================================================
--- F. The HUD: field-average bars, burn answer from under the player
+-- F. The HUD: field-average bars, burn answer at player/vehicle root
 -- ============================================================
 g_i18n = g_i18n or {}
 g_i18n.getText = function(_, key) return key end
@@ -296,7 +297,52 @@ do
         sys:getFieldInfo(7).nitrogen.value)
 end
 
--- the overlay works both ways: stubble at the centroid, standing crop under the player
+-- The current lookup intentionally samples the vehicle/player root. A spreader
+-- root can be elsewhere; this regression prevents the help text from claiming
+-- boom or work-area precision that this path does not read.
+do
+    buildWorld()
+    local savedPlayer, savedMission, savedTranslation = g_localPlayer, g_currentMission, getWorldTranslation
+    local vehicle = { rootNode = 101 }
+    local spreader = { rootNode = 202 }
+    local nodes = {
+        [101] = { 10, 20, 30 },
+        [202] = { 80, 90, 100 },
+        [303] = { 40, 50, 60 },
+    }
+    local lookedUpX, lookedUpZ
+    getWorldTranslation = function(node)
+        local p = nodes[node]
+        return p[1], p[2], p[3]
+    end
+    g_fieldManager.getFieldAtWorldPosition = function(_, x, z)
+        lookedUpX, lookedUpZ = x, z
+        return g_fieldManager.fields[1]
+    end
+    g_localPlayer = {
+        getIsInVehicle = function() return true end,
+        getCurrentVehicle = function() return vehicle end,
+        rootNode = 303,
+    }
+    g_currentMission = { controlledVehicle = vehicle }
+    local hud = setmetatable({}, { __index = SoilHUD })
+    local fieldId, x, z = hud:detectCurrentFieldId()
+    T.eq("H1 controlled field resolves", fieldId, 7)
+    T.eq("H1 vehicle sample x comes from vehicle root", x, 10)
+    T.eq("H1 vehicle sample z comes from vehicle root", z, 30)
+    T.eq("H1 field lookup sees vehicle root x", lookedUpX, 10)
+    T.eq("H1 field lookup sees vehicle root z", lookedUpZ, 30)
+    T.ok("H1 spreader root is distinct from the sample", spreader.rootNode ~= vehicle.rootNode)
+
+    g_localPlayer = { getIsInVehicle = function() return false end, rootNode = 303 }
+    local footId, footX, footZ = hud:detectCurrentFieldId()
+    T.eq("H2 on-foot field resolves", footId, 7)
+    T.eq("H2 on-foot sample x comes from player root", footX, 40)
+    T.eq("H2 on-foot sample z comes from player root", footZ, 60)
+    g_localPlayer, g_currentMission, getWorldTranslation = savedPlayer, savedMission, savedTranslation
+end
+
+-- the overlay works both ways: stubble at the centroid, standing crop at the queried point
 do
     local sys = buildWorld()
     setGround(CENTROID_X, CENTROID_Z, WHEAT.cutState)
@@ -304,7 +350,7 @@ do
     T.eq("F5 CONTROL the field-level answer is no risk when the centroid is stubble",
         sys:getFieldInfo(7).amendBurnRisk, false)
     local hud = hudAt(sys, 80, 80)
-    T.eq("F5 standing under the player: the HUD warns",
+    T.eq("F5 standing at the player/vehicle-root point: the HUD warns",
         hud.cachedFieldInfo and hud.cachedFieldInfo.amendBurnRisk, true)
 end
 
