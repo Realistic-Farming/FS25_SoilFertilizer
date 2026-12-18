@@ -7346,8 +7346,9 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- boom points, so the strip never paints and this dot is their sole
         -- per-pixel write for N, P, K and OM. (pH is the exception: its dot carries the
         -- field-average dose and is applied at field scope, see the pH block below.)
-        -- It DEFERS whenever a boom paint happened in the last
-        -- ~half second (a wide sprayer), so it can't repaint over the correct strip.
+        -- It DEFERS for as long as a boom pass stays open, that is while the last boom
+        -- paint is at most PositionalPH.PASS_GAP_MS (1000 ms) old (a wide sprayer), so it
+        -- can't repaint over the correct strip or count a tick the pass already writes.
         -- The defer flag is the PREVIOUS tick's, so every tool's first tick of a
         -- pass reaches this dot once before its strip.
         --
