@@ -353,6 +353,14 @@ local SMART_SYSTEMS_SECTIONS = {
         },
     },
     {
+        headerKey = "sf_sensor_panel_title",
+        items = {
+            { stype = "sensor", mode = "PEST", label = "sf_sensor_pest" },
+            { stype = "sensor", mode = "DISEASE", label = "sf_sensor_disease" },
+            { stype = "sensor", mode = "NUTRIENT", label = "sf_sensor_nutrient" },
+        },
+    },
+    {
         headerKey = "sf_panel_hdr_var_rate_sys",
         items     = {
             { stype = "setting", id = "variableRateEnabled" },
@@ -1379,6 +1387,24 @@ function SoilSettingsPanel:drawAdminPage()
                     elseif def.type == "number" then
                         self:drawMultiControl(ctrlX, ctrlY, item.id, locked)
                     end
+                elseif item.stype == "sensor" then
+                    local manager = g_SoilFertilityManager
+                    local mode = SoilSensorManager and SoilSensorManager.MODE[item.mode]
+                    local enabled, vehicle
+                    if mode and manager and type(manager.getSmartSensorCabState) == "function" then
+                        enabled, vehicle = manager:getSmartSensorCabState(mode)
+                    end
+                    self:drawText(CX + 0.008, itemY + rh * 0.32, TS_BODY, tr(item.label),
+                        vehicle and C.white or C.dim, RenderText.ALIGN_LEFT, false)
+                    local ctrlX = CX + CW - 0.012
+                    if vehicle then
+                        self:drawToggleControl(ctrlX, itemY + (rh - TOGGLE_H) * 0.5, mode, false,
+                            { vehicle = vehicle, enabled = enabled })
+                    else
+                        self:drawText(ctrlX, itemY + rh * 0.32, TS_TINY,
+                            tr("sf_sensor_no_sections", "No section control"),
+                            C.dim, RenderText.ALIGN_RIGHT, false)
+                    end
                 else
                     -- Action / danger button row
                     local isDanger = (item.stype == "danger")
@@ -1736,8 +1762,9 @@ function SoilSettingsPanel:drawClimateSettingRow(x, y, w, rowIdx, isAdmin)
 end
 
 -- ── Toggle control [ON] [OFF] ─────────────────────────────
-function SoilSettingsPanel:drawToggleControl(rightX, y, settingId, locked)
-    local val = self:getValue(settingId)
+function SoilSettingsPanel:drawToggleControl(rightX, y, settingId, locked, sensor)
+    local val
+    if sensor then val = sensor.enabled else val = self:getValue(settingId) end
     local isOn = val == true
 
     -- Pill: [OFF] on left, [ON] on right
@@ -1758,7 +1785,12 @@ function SoilSettingsPanel:drawToggleControl(rightX, y, settingId, locked)
     self:drawText(onX + TOGGLE_W * 0.5, y + TOGGLE_H * 0.20, TS_TINY,
         "ON", isOn and C.on_text or C.off_text, RenderText.ALIGN_CENTER, isOn)
 
-    if not locked then
+    if sensor and not locked then
+        self:registerClick("sensor_" .. settingId .. "_off", offX, y, TOGGLE_W, TOGGLE_H,
+            { mode = settingId, value = false, vehicle = sensor.vehicle })
+        self:registerClick("sensor_" .. settingId .. "_on", onX, y, TOGGLE_W, TOGGLE_H,
+            { mode = settingId, value = true, vehicle = sensor.vehicle })
+    elseif not locked then
         self:registerClick("toggle_off_" .. settingId, offX, y, TOGGLE_W, TOGGLE_H,
             { id = settingId, value = false })
         self:registerClick("toggle_on_" .. settingId, onX, y, TOGGLE_W, TOGGLE_H,
@@ -1865,6 +1897,13 @@ function SoilSettingsPanel:handleClick(id, data)
             self.activeCatIdx = idx
             self.page = PAGE_CATEGORY
             self.pageScrollPx = 0
+        end
+
+    elseif id:sub(1, 7) == "sensor_" then
+        local manager = g_SoilFertilityManager
+        if self.page == PAGE_SMART_SYSTEMS and data and manager
+            and type(manager.setSmartSensorCabState) == "function" then
+            manager:setSmartSensorCabState(data.mode, data.value, data.vehicle)
         end
 
     elseif id:sub(1, 11) == "toggle_off_" then

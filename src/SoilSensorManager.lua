@@ -66,6 +66,147 @@ function SoilSensorManager:isNutrientEnabled(vehicleId)
     return s ~= nil and s.nutrient == true
 end
 
+-- Stable wire values. The three original modes store "on". Purchased modes
+-- store "stood down", so fitting equipment engages it by default unless the
+-- driver switches it off. The two groups never share a stored flag.
+SoilSensorManager.MODE = {
+    PEST = 1, DISEASE = 2, NUTRIENT = 3,
+    SPRAY_SENSE = 4, SPREAD_SENSE = 5, SLURRY_SENSE = 6, MANURE_SENSE = 7, SEE_SPRAY = 8,
+}
+SoilSensorManager.MODE_FIELD = {
+    "pest", "disease", "nutrient",
+    "spraySense", "spreadSense", "slurrySense", "manureSense", "seeSpray",
+}
+
+--- The existing Smart Sensor section gate needs actual variable-width sections.
+function SoilSensorManager.canSwitchSections(vehicle)
+    local width = vehicle and vehicle.spec_sprayer and vehicle.spec_variableWorkWidth
+    return type(width) == "table" and type(width.sections) == "table" and #width.sections > 0
+end
+
+do
+local function isCabApplicator(vehicle)
+    return type(vehicle) == "table" and type(vehicle.id) == "number" and vehicle.spec_sprayer ~= nil
+        and vehicle.isDeleted ~= true and vehicle.isDeleting ~= true
+end
+
+local function engineSelection(cab)
+    if type(cab.getSelectedImplement) == "function" then return cab:getSelectedImplement() end
+end
+
+local function engineAttacher(implement)
+    if type(implement.getAttacherVehicle) == "function" then return implement:getAttacherVehicle() end
+end
+
+local function storedSelection(cab)
+    local joints = rawget(cab, "spec_attacherJoints")
+    if type(joints) == "table" then return rawget(joints, "selectedImplement") end
+end
+
+local function storedAttacher(implement)
+    local attachable = rawget(implement, "spec_attachable")
+    if type(attachable) == "table" then return rawget(attachable, "attacherVehicle") end
+end
+
+-- Only an unambiguous rig can omit the direct attachment selection.
+local function resolveCabVehicle(cab, selection, attacher)
+    if type(cab) ~= "table" or cab.isDeleted == true or cab.isDeleting == true then return nil end
+    local spec = rawget(cab, "spec_attacherJoints")
+    local attached = spec and rawget(spec, "attachedImplements") or {}
+    local selected = selection(cab)
+    local found = selected == nil and isCabApplicator(cab) and cab or nil
+    for _, entry in ipairs(attached) do
+        if selected == nil or entry == selected then
+            local implement = rawget(entry, "object")
+            if isCabApplicator(implement) and attacher(implement) == cab then
+                if selected ~= nil then return implement end
+                if found ~= nil then return nil end
+                found = implement
+            end
+        end
+    end
+    return found
+end
+
+function SoilSensorManager.resolveCabVehicle(cab)
+    return resolveCabVehicle(cab, engineSelection, engineAttacher)
+end
+
+local function isNotSeatedAsPassenger(cab, userId, passengerState)
+    if passengerState == nil or cab.getPassengerSeatIndexByPlayer ~= passengerState.getSeat then return false end
+    local passengerSpec = rawget(cab, "spec_enterablePassenger")
+    if passengerSpec ~= passengerState.spec then return false end
+    if passengerSpec == nil then return true end
+    local seats = rawget(passengerSpec, "passengerSeats")
+    if seats ~= passengerState.seats then return false end
+    for _, seat in next, seats do
+        if type(seat) ~= "table" or rawget(seat, "userId") == userId then return false end
+    end
+    return true
+end
+
+-- Command publication uses the player state machine, attachment slots and
+-- passenger seats directly. No vehicle or seat getter runs here.
+function SoilSensorManager.isCurrentCabSelection(player, cab, vehicle, userId, passengerState)
+    local machine = rawget(player, "stateMachine")
+    local states = machine and rawget(machine, "states")
+    local driving = states and rawget(states, "driving")
+    return driving ~= nil and rawget(machine, "currentState") == driving
+        and rawget(driving, "currentVehicle") == cab
+        and resolveCabVehicle(cab, storedSelection, storedAttacher) == vehicle
+        and rawget(player, "userId") == userId and isNotSeatedAsPassenger(cab, userId, passengerState)
+end
+
+function SoilSensorManager.resolvePlayerVehicle(player, capturePassengerState)
+    if player == nil or type(player.getCurrentVehicle) ~= "function" then return nil end
+    if type(player.getIsInVehicle) == "function" and not player:getIsInVehicle() then return nil end
+    local cab = player:getCurrentVehicle()
+    if type(cab) ~= "table" then return nil end
+
+    local getSeat = cab.getPassengerSeatIndexByPlayer
+    local spec = rawget(cab, "spec_enterablePassenger")
+    local seats
+    if getSeat ~= nil or spec ~= nil then
+        seats = type(spec) == "table" and rawget(spec, "passengerSeats")
+        local userId = rawget(player, "userId")
+        if type(getSeat) ~= "function" or type(seats) ~= "table" or userId == nil then return nil end
+        local checked, seat = pcall(getSeat, cab, userId)
+        if not checked or seat ~= nil then return nil end
+    end
+
+    local passengerState
+    if capturePassengerState then
+        -- An empty snapshot explicitly identifies a cab without a seat getter or spec.
+        passengerState = { getSeat = getSeat, spec = spec, seats = seats }
+    end
+    return SoilSensorManager.resolveCabVehicle(cab), cab, passengerState
+end
+end
+
+--- Set one mode directly, which is what the replicated path applies on every peer.
+--- Returns the value actually stored, or nil for an unknown mode.
+---@param vehicleId number
+---@param mode number  one of SoilSensorManager.MODE
+---@param value boolean
+---@return boolean|nil stored
+function SoilSensorManager:setSensor(vehicleId, mode, value)
+    local field = SoilSensorManager.MODE_FIELD[mode]
+    if field == nil then return nil end
+    local s = self:getSensors(vehicleId)
+    s[field] = (value == true)
+    return s[field]
+end
+
+--- Read one mode by its wire value, for the panel and the tests.
+---@param vehicleId number
+---@param mode number
+---@return boolean
+function SoilSensorManager:isSensorEnabled(vehicleId, mode)
+    local field = SoilSensorManager.MODE_FIELD[mode]
+    local s = self.vehicleSensors[vehicleId]
+    return field ~= nil and s ~= nil and s[field] == true
+end
+
 --- Toggles pest sensor. Returns new state.
 ---@param vehicleId number
 ---@return boolean newState

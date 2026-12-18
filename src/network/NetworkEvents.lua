@@ -372,6 +372,13 @@ function SoilRequestFullSyncEvent:run(connection)
     -- empty-map join still delivers the mask. No-op for a non-ordinary farm.
     SoilNetworkEvents_SendScoutingMaskFull(connection)
 
+    -- 2058 slice 2: and the server-owned Smart Sensor switch states, so a late joiner
+    -- does not compute section suppression from an empty table while every earlier peer
+    -- computes it from a switch that is on.
+    if type(SoilNetworkEvents_SendSensorStatesFull) == "function" then
+        SoilNetworkEvents_SendSensorStatesFull(connection)
+    end
+
     -- Step 2: nothing to batch - we're done.
     if fieldCount == 0 then return end
 
@@ -1909,24 +1916,6 @@ function SoilSprayerRateEvent:run(connection)
             nil,
             connection
         )
-    end
-end
-
---- Send a sprayer rate change. Works in SP, MP client, and MP server.
----@param vehicle table  The vehicle object (not vehicle.id)
----@param rateIndex number 1-based index into SPRAYER_RATE.STEPS
-function SoilNetworkEvents_SendSprayerRate(vehicle, rateIndex)
-    if g_client then
-        local vehicleNetId = NetworkUtil.getObjectId(vehicle)
-        if not vehicleNetId then return end
-        g_client:getServerConnection():sendEvent(
-            SoilSprayerRateEvent.new(vehicleNetId, rateIndex)
-        )
-    else
-        local rm = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
-        if rm then
-            rm:setIndex(vehicle.id, rateIndex)
-        end
     end
 end
 
