@@ -1,0 +1,60 @@
+{
+  "baseline": "6e7ac7317abd8c5da41f270ff413d87aec9ed19a",
+  "gates": {
+    "p2b": {
+      "src/grid/SoilFineGridMissionOwner.lua": {
+        "identifier": 6,
+        "string": 2
+      },
+      "src/grid/SoilFineGridSave.lua": {
+        "api-member:membershipVersion": 18,
+        "api-member:newAuthorityStores": 5,
+        "identifier": 77,
+        "string": 3
+      },
+      "src/main.lua": {
+        "string": 4
+      },
+      "src/network/SoilFineGridViewOwner.lua": {
+        "identifier": 2,
+        "string": 3
+      },
+      "src/probe/SoilSpotRiverbendSemanticProbe.lua": {
+        "identifier": 2
+      },
+      "src/target/SoilSpotAuthority.lua": {
+        "api-member:membershipVersion": 7,
+        "identifier": 15
+      },
+      "src/target/SoilSpotCropReader.lua": {
+        "identifier": 2
+      },
+      "src/target/SoilSpotPlanner.lua": {
+        "identifier": 2
+      },
+      "src/target/SoilSpotStockMineralRig.lua": {
+        "identifier": 2
+      },
+      "src/ui/SoilMapOverlay.lua": {
+        "identifier": 4
+      },
+      "tools/diagnostics/soil-spot-semantic-crop/main.lua": {
+        "string": 1
+      }
+    },
+    "p2c": {
+      "src/grid/SoilSpotNativePainter.lua": {
+        "identifier": 2
+      },
+      "src/main.lua": {
+        "identifier": 1
+      },
+      "src/target/SoilSpotController.lua": {
+        "identifier": 2
+      },
+      "src/target/SoilSpotIncidentJournal.lua": {
+        "identifier": 6
+      }
+    }
+  }
+}
