@@ -883,3 +883,8 @@
 
 - [x] `PositionalPH.lua` `_phApplyField` takes an optional `isTrueLime`; the narrow-tool pH dot in `SoilFertilitySystem.lua` `applyFertilizer` calls it at field scope.
 - [ ] Owed: an in-game check with a tool that has no boom line (which shipped tools reach the dot is not measured). A local dose from the tool's width and travel is not built.
+
+## 2026-12-18: the pH field report is the whole-parcel mean (#1304)
+
+- [x] `PositionalPH.lua` `_ensurePHReport` and `_phReportIsCurrent`: the whole-parcel mean with the pixels the polygon read does not return counted at the frozen seed; the cache is keyed on the area, the grain and the seed.
+- [ ] Owed: an in-game check at the current development, and a trace of the report path on a multiplayer client.
