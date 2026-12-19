@@ -893,3 +893,10 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: the moisture band refresh runs per field inside the daily batch (perf, #1276)
+
+- [x] `SpatialNutrients:refreshAllBands` (every field, in the day-rollover frame) is replaced by `refreshFieldBands(sys, fieldId, field)`, called from the daily batch and `_drainDailyBatchSync` once per field, outside the repeat loop. Active set only. `onFieldOwnershipChanged` refreshes a bought field at once and `clearFieldBands` drops a sold field's bands (server only; an NPC-managed field stays active and keeps them).
+- [x] `refreshBands` widens its grid step until the bounding box holds at most `MAX_SAMPLE_POINTS` (100) points.
+- [x] Bar `SF-1276-band_refresh_batch_test.lua` (through `updateDailySoil`, `update(dt)`, `_drainDailyBatchSync` and `onFieldOwnershipChanged`); battery `mutate_1276_band_refresh.py`.
+- [~] Not part of this change (decided on #1276): the spread refresh after a load, the cached band shapes `_snBandHull`, and a time budget for the daily batch.
