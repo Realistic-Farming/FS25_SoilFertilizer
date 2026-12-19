@@ -582,6 +582,11 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
 
+## Manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219) (2026-12-07)
+
+- [x] `FERTILIZER_PROFILES`: new OM for MANURE, LIQUIDMANURE, DIGESTATE (per 1,000 L), COMPOST, BIOSOLIDS, CHICKEN_MANURE, PELLETIZED_MANURE (per 1,000 kg), each with its source. `SoilSprayerInfoPanel.activeNutrientRows(profile, fillTypeName)` keeps the OM row for `OM_PRIMARY_PRODUCTS`. Bar 76/76, mutants 11/11.
+- [~] In game (owed): one manure, slurry and compost pass (field value and OM map) and one 4.0x pass, development against the branch.
+- [ ] Open, own items: the OM map rounds a dose below 0.0197 to 0 (`_nutrientPassStrip`); the organic AUTO rate and See and Spray hold on the OM target 5.0; `CompostManager.FEEDSTOCK_YIELD` gives slurry and digestate 0.45 L/L; three help and big-bag strings give the old OM numbers in 27 languages; gypsum OM 0.03 is now more than a compost pass.
 ## Neighbour crossing gate on the millimetre moisture scale (2026-12-10)
 - [x] `NeighbourCrossing:arcConducive`: `CONDUCIVE_THRESHOLD_MM = 0.7` when the manager has `getFieldWater`, else `CONDUCIVE_THRESHOLD` 0.6 (#1249, rule 4).
 - [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5), battery `mutate_sf1249_crossing.py` (14 of 14 killed).

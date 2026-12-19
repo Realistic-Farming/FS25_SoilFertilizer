@@ -573,6 +573,13 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-07: manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219)
+
+- [x] Each organic product adds OM by one rule: tonnes x carbon a tonne x the long-term humification coefficient / 17.38 t C an OM point (1 % SOM in 0-23 cm). One pass at 1.0x now adds 0.001 to 0.011 OM, not 0.04 to 0.60. A manure pass was 49 times the rule, digestate 141 times; #695 had cut compost per 1,000 kg, so a compost pass still gave 0.60.
+- [x] The sprayer info panel always shows the OM row for an organic product.
+- [x] Bar: `SF-A6-organic_om_scale_spec_test.lua` (76 assertions; development fails 23 and then stops on the missing panel function). `mutate_sf_a6_organic_om.py` killed 11 of 11 mutants. Full suite 11,307 passed.
+- [~] Not proved: the game itself (an A/B run is queued), multiplayer, contract fields, modded spreaders.
+- [ ] Waits on: the OM map precision (a pass is now below half a map step, so the map does not show it), the AUTO rate for organics, the compost heap yield for slurry and digestate, and the help texts with the old numbers. Each is its own item in #1219.
 ## 2026-12-10: neighbour crossing gate 0.7 on the millimetre moisture scale (#1249)
 - [x] On an SCS that publishes `getFieldWater`, disease crosses a field boundary from moisture 0.7 instead of 0.6. The old scale keeps 0.6; no moisture read means no crossing.
 - [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5) and 14 mutants, all killed. Full suite 11250 assertions, 0 failed.

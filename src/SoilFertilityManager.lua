@@ -2984,7 +2984,7 @@ function SoilFertilityManager._buildSprayerView(self)
         local profile = SoilConstants and SoilConstants.FERTILIZER_PROFILES
             and SoilConstants.FERTILIZER_PROFILES[fillType.name]
         if SoilSprayerInfoPanel ~= nil and type(SoilSprayerInfoPanel.activeNutrientRows) == "function" then
-            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile)) do
+            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile, fillType.name)) do
                 view.nutrientRows[#view.nutrientRows + 1] = nd.label
             end
         end
