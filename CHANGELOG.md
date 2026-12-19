@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The Soil page opens Field Detail and the Rotation Planner from buttons on its cards (Field Detail on the Selected line, Rotation Planner on the Rotation card) while a field is selected. The shared footer stays Back and Help (#1289).
 - Two read functions for other mods: `getSprayerView` and `getHarvestView` on the Soil manager give the sprayer view and the harvest view of the machine in use (#1285).
 
 ### Changed

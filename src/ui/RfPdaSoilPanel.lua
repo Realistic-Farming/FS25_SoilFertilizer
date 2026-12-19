@@ -828,6 +828,58 @@ function RfPdaMenuPage:onClickSoilResistancePairs()
     end
 end
 
+-- ── #1289 (R-151, option 2): Field Detail and Rotation Planner open from buttons on the cards ──
+-- Field Detail sits on the PRODUCTS card's Selected line, the Rotation Planner on the ROTATION
+-- card. The shared footer stays Back and Help, and no key is bound. Both buttons show only while
+-- a field is selected (the dialogs need a field). A door without the ids draws nothing.
+function RfPdaSoilPanel.soilDialog(handle, name)
+    local dlg = g_currentMission ~= nil and g_currentMission[handle] or nil
+    if dlg == nil then dlg = _G[name] end
+    if dlg ~= nil and type(dlg.show) == "function" then return dlg end
+    return nil
+end
+
+--- Open Field Detail for a field. Returns true when a dialog was asked to open.
+function RfPdaSoilPanel.openFieldDetail(fieldId)
+    if fieldId == nil then return false end
+    local dlg = RfPdaSoilPanel.soilDialog("rfSoilFieldDetailDialog", "SoilFieldDetailDialog")
+    if dlg == nil then return false end
+    dlg.show(fieldId)
+    return true
+end
+
+--- Open the Rotation Planner on a field. Returns true when a dialog was asked to open.
+function RfPdaSoilPanel.openRotationPlanner(fieldId)
+    if fieldId == nil then return false end
+    local dlg = RfPdaSoilPanel.soilDialog("rfRotationPlannerDialog", "RotationPlannerDialog")
+    if dlg == nil then return false end
+    dlg.show(fieldId)
+    return true
+end
+
+--- Text and visibility of the two card buttons for the selected field (nil hides both).
+function RfPdaSoilPanel.refreshCardButtons(page, fieldId)
+    if page == nil then return end
+    local tr = page._rfTr or function(k, fb) return fb or k end
+    local shown = fieldId ~= nil
+    local function paint(id, key, fallback)
+        local btn = resEl(page, id)
+        if btn == nil then return end
+        if btn.setText then btn:setText(tr(key, fallback)) end
+        if btn.setVisible then btn:setVisible(shown) end
+    end
+    paint("soilFieldDetailBtn", "sf_pda_btn_field_detail", "Field Detail")
+    paint("soilRotationPlannerBtn", "sf_pda_btn_rotation_planner", "Rotation Planner")
+end
+
+RfPdaMenuPage = RfPdaMenuPage or {}
+function RfPdaMenuPage:onClickSoilFieldDetail()
+    RfPdaSoilPanel.openFieldDetail(self.selectedFieldId)
+end
+function RfPdaMenuPage:onClickSoilRotationPlanner()
+    RfPdaSoilPanel.openRotationPlanner(self.selectedFieldId)
+end
+
 -- ── SF-73 section 7, W1b: the TREATMENT card's target card ─────────────────
 -- The door's soilTargetCard (the W1 door set, placement B: the TREATMENT card's lower zone
 -- under the target levels). It shows only while SF-73's release lock is open and a field is
@@ -974,6 +1026,15 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
         if not okCard and not page._rotationCardErrLogged then
             page._rotationCardErrLogged = true
             print("[SoilFertilizer] rotation card paint failed (PRODUCTS continues): " .. tostring(errCard))
+        end
+    end
+
+    -- #1289 card buttons. Same guard shape; runs on nil fieldId too so both hide.
+    if type(RfPdaSoilPanel.refreshCardButtons) == "function" then
+        local okBtn, errBtn = pcall(RfPdaSoilPanel.refreshCardButtons, page, fieldId)
+        if not okBtn and not page._cardButtonsErrLogged then
+            page._cardButtonsErrLogged = true
+            print("[SoilFertilizer] card button paint failed (PRODUCTS continues): " .. tostring(errBtn))
         end
     end
 

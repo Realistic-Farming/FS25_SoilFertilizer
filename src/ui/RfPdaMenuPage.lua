@@ -537,6 +537,8 @@ function RfPdaMenuPage:onGuiSetupFinished()
     -- Read-only rotation card (2026-08-07). Nil-safe: older door XML lacks these ids.
     self.soilRotationCard   = self:getDescendantById("soilRotationCard") or self.soilRotationCard
     self.soilRotationTitle  = self:getDescendantById("soilRotationTitle") or self.soilRotationTitle
+    self.soilRotationPlannerBtn = self:getDescendantById("soilRotationPlannerBtn") or self.soilRotationPlannerBtn
+    self.soilFieldDetailBtn = self:getDescendantById("soilFieldDetailBtn") or self.soilFieldDetailBtn
     self.soilRotationLast   = self:getDescendantById("soilRotationLast") or self.soilRotationLast
     self.soilRotationStatus = self:getDescendantById("soilRotationStatus") or self.soilRotationStatus
     self.soilRotationTip    = self:getDescendantById("soilRotationTip") or self.soilRotationTip
@@ -1988,9 +1990,9 @@ function RfPdaMenuPage:_syncHostGuestChrome(activeId)
             self.btnHelpCs.text = trFn("cs_pda_btn_help", "Help")
         end
     elseif isSoil then
-        -- Rotation Planner and Field Detail come off the Soil footer.
-        -- Both dialogs stay registered and still open from the PDA/joiner; only the
-        -- duplicate bottom-bar buttons go, since the cards now carry that content.
+        -- Rotation Planner and Field Detail are not on the Soil footer (it is shared
+        -- with the other doors). They open from buttons on the Soil cards (#1289,
+        -- RfPdaSoilPanel.refreshCardButtons); the dialogs stay registered.
         self.menuButtonInfo = { self.btnBack, self.btnHelp }
     elseif isFw or activeId == "prostaff" then
         self.menuButtonInfo = { self.btnBack, self.btnHelpFw }

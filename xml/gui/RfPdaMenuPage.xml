@@ -264,8 +264,15 @@
                                  the PRODUCTS heading close up, and the eight-row clip drops 4. Row 8
                                  still ends 4px clear of the card frame (124 + 120 = 244 against 248),
                                  so nothing is cut mid-glyph and the card does not grow. -->
-                            <Text profile="RF_TreatSelected" id="treatSelectedLabel" position="10px -4px" size="600px 20px"
+                            <Text profile="RF_TreatSelected" id="treatSelectedLabel" position="10px -4px" size="460px 20px"
                                   textAlignment="left"/>
+                            <!-- #1289 (R-151, option 2): Field Detail opens from this button on the Selected line,
+                                 not from the shared footer and not from a key. Same recipe as soilResistancePairsBtn:
+                                 RF_CsPivotBtn, no focus, onClick resolved on the page. Soil's painter shows it only
+                                 while a field is selected. If another mod's copy of this file builds the door these
+                                 ids are absent and the painter skips them. -->
+                            <Button profile="RF_CsPivotBtn" id="soilFieldDetailBtn" position="480px -4px" size="130px 20px" handleFocus="false"
+                                    text="" visible="false" onClick="onClickSoilFieldDetail"/>
                             <Text profile="RF_TreatNext" id="treatNextLabel" position="10px -24px" size="600px 54px"
                                   textAlignment="left" textMaxNumLines="3" textVerticalAlignment="top"/>
                             <!-- Zone split: Selected + Next stay on top, then air with
@@ -349,7 +356,12 @@
                                  so the two read as one family. All bodies inset X 0 -> 10, widths
                                  290 -> 270, title Y 0 -> -10, standing block shifted 10px down to
                                  keep its spacing under the lowered title. -->
-                            <Text profile="RF_ProductsTitle" id="soilRotationTitle" position="10px -10px" size="270px 18px"/>
+                            <Text profile="RF_ProductsTitle" id="soilRotationTitle" position="10px -10px" size="135px 18px"/>
+                            <!-- #1289 (R-151, option 2): the Rotation Planner opens from this button on the card,
+                                 not from the shared footer and not from a key. Same recipe as soilResistancePairsBtn;
+                                 shown only while a field is selected. -->
+                            <Button profile="RF_CsPivotBtn" id="soilRotationPlannerBtn" position="150px -9px" size="130px 20px" handleFocus="false"
+                                    text="" visible="false" onClick="onClickSoilRotationPlanner"/>
                             <Text profile="RF_ProductCell" id="soilRotationLast" position="10px -34px" size="270px 20px"/>
                             <Text profile="RF_ProductCell" id="soilRotationStatus" position="10px -56px" size="270px 20px"/>
                             <Text profile="RF_ProductCell" id="soilRotationTip" position="10px -76px" size="270px 32px"
