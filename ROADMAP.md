@@ -573,6 +573,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-12: the StateLedger table keeps the tillage flags (no-till OM credit after a reload)
+- [x] `getSoilStateTable` now writes `tilledSinceHarvest` and `noTillActive`, and `applySoilStateTable` reads them back, as the XML save and load already do. Before, a ploughed field loaded from the ledger came back with no flags, so a later no-till crop could be read as no-till and earn the daily OM credit.
+- [x] An old ledger block without the keys loads as before (both flags stay nil, which reads as false). A non-boolean value is ignored.
+- [x] Bar: `SF-T9-ledger_tillage_flags_test.lua` (18 assertions, through the table save, the table load and the real daily entry); development fails 12 of them. 13 hand mutants, all killed.
+- [~] Not proved: a reload with StateLedger installed in game, and multiplayer.
+
 ## 2026-12-10: neighbour crossing gate 0.7 on the millimetre moisture scale (#1249)
 - [x] On an SCS that publishes `getFieldWater`, disease crosses a field boundary from moisture 0.7 instead of 0.6. The old scale keeps 0.6; no moisture read means no crossing.
 - [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5) and 14 mutants, all killed. Full suite 11250 assertions, 0 failed.
