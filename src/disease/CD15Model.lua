@@ -320,15 +320,24 @@ local function moistureSource()
     return nil
 end
 
---- Wet or conducive (brief :124): SCS positional moisture >= .75 when the provider
---- returns a real grain no coarser than this cell; otherwise the day's weather wet
---- flag, the stated neutral input. Returns (wet, source).
+--- Wet or conducive (brief :124). Millimetre scale (SCS publishes getFieldWater, the detection Soil #1245
+--- uses): SCS positional moisture >= .7, whatever the grain. Old scale: >= .75, only when the provider
+--- returns a real grain no coarser than this cell. Otherwise the day's weather wet flag, the stated
+--- neutral input. The millimetre scale needs no fine grain because SCS ships with its 2 m map gated off, so a
+--- read there carries the store's cell grain (10 m or more) or no grain at all, and a fine-grain rule
+--- would send every cell to the weather flag, the 0.7 line never reached. Returns (wet, source).
 function M:wetAt(ci, input)
     local cs = moistureSource()
     if cs ~= nil and ci.fieldId ~= nil then
         local ok, m, grain = pcall(cs.getMoisture, cs, ci.fieldId, ci.x, ci.z)
-        if ok and CD15Grid.isFinite(m) and m >= 0 and m <= 1 and CD15Grid.isFinite(grain) and grain > 0 and grain <= self.geometry.cellSize then
-            return m >= CD15Day.WET_MOISTURE, "SCS"
+        if ok and CD15Grid.isFinite(m) and m >= 0 and m <= 1 then
+            -- Presence alone decides the scale, so a raising or empty getFieldWater is still that scale.
+            local mmScale = type(cs.getFieldWater) == "function"
+            local fine = CD15Grid.isFinite(grain) and grain > 0 and grain <= self.geometry.cellSize
+            if fine or mmScale then
+                local limit = mmScale and CD15Day.WET_MOISTURE_MM or CD15Day.WET_MOISTURE
+                return m >= limit, "SCS"
+            end
         end
     end
     return input.isWet == true, "WEATHER"
