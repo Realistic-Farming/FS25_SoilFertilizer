@@ -948,7 +948,34 @@ function MaterialDown:_unavailableEnvelope(reason)
     }
 end
 
+--- A delivered modern generation may be saved before the family decides its load.
+--- Preserve only the exact marker-selected, validated envelope. It stays private
+--- to the load until finishLoad; no rows, counters or effects become live here.
+function MaterialDown:pendingSaveEnvelope()
+    if self.loadState ~= MaterialDown.LOAD.PENDING or not markerAgrees(self.loadMarker) then return nil end
+    local backend = self.loadMarker.backend
+    if backend ~= MaterialDown.BACKEND.STATELEDGER and backend ~= MaterialDown.BACKEND.OWN_FILE then return nil end
+    local payload = self._delivered and self._delivered[backend]
+    if type(payload) ~= "table" or payload.saveGeneration ~= self.loadMarker.generation then return nil end
+    local ok, valid = pcall(self._validateModern, self, payload)
+    if not ok or not valid then return nil end
+    -- The family may be disabled before YardLadder:arm installs its validator.
+    -- Use the loaded row owner for preservation only, without arming it.
+    if self.rowValidator == nil then
+        local validator = YardLadder and YardLadder.validateRows
+        if type(validator) ~= "function" then return nil end
+        local checked, rowsValid = pcall(validator, payload.objects, payload.baleConditionMeta)
+        if not checked or not rowsValid then return nil end
+    end
+    if MaterialDownCodec ~= nil and not MaterialDownCodec.validate(payload) then return nil end
+    return deepCopy(payload)
+end
+
 function MaterialDown:_buildEnvelope()
+    if self.loadState == MaterialDown.LOAD.PENDING then
+        local pending = self:pendingSaveEnvelope()
+        if pending ~= nil then return pending end
+    end
     if not self:isConditionStoreValid() or self.baleConditionMeta == nil then
         return self:_unavailableEnvelope(self.loadReason or tostring(self.loadState))
     end

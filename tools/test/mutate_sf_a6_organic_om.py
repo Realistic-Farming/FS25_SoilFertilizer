@@ -14,7 +14,7 @@
   M8  straw and plough residue OM rescaled 10x, decay unchanged (D2 b)  G1
   M9  the panel keeps the 8 % rule for organics                         H1, H2
   M10  the panel shows the OM row for any product                       H4
-  M11  draw() does not call selectNutrientRows                          H7
+  M11  draw() does not pass the product name to activeNutrientRows                          H7
 
 M1 to M7 are the plausible wrong builds of the spec (section 9): a 10x cut with no rule,
 the per-pass value stored as the coefficient (the #695 error), OM 0, the rate changed
@@ -77,8 +77,8 @@ MUTATIONS = [
      [('if v > 0 and (v >= threshold or (isOrganic and nd.profileKey == "OM")) then', 'if v > 0 and v >= threshold then', 1)]),
     ('M10', 'the panel shows the OM row for any product', 'PANEL',
      [('if v > 0 and (v >= threshold or (isOrganic and nd.profileKey == "OM")) then', 'if v > 0 and (v >= threshold or (nd.profileKey == "OM")) then', 1)]),
-    ('M11', 'draw() does not call selectNutrientRows', 'PANEL',
-     [('local activeRows = SoilSprayerInfoPanel.selectNutrientRows(fillType and fillType.name, profile)', 'local activeRows = SoilSprayerInfoPanel.selectNutrientRows(nil, profile)', 1)]),
+    ('M11', 'draw() does not pass the product name to activeNutrientRows', 'PANEL',
+     [('local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)', 'local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, nil)', 1)]),
 ]
 
 

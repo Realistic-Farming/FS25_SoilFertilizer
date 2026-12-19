@@ -207,7 +207,7 @@ end
 -- =====================================================================
 local function rowKeys(name, profile)
   local keys = {}
-  for _, nd in ipairs(SoilSprayerInfoPanel.selectNutrientRows(name, profile)) do keys[#keys + 1] = nd.profileKey end
+  for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile, name)) do keys[#keys + 1] = nd.profileKey end
   return table.concat(keys, ",")
 end
 for _, r in ipairs(ROWS) do
@@ -223,8 +223,8 @@ T.eq("H6 no profile: no rows", rowKeys("MANURE", nil), "")
 do
   local src = SOURCE_TEXT["src/ui/SoilSprayerInfoPanel.lua"]
   local draw = src:match("function SoilSprayerInfoPanel:draw%(%)(.-)\nend\n")
-  T.ok("H7 draw() takes its rows from selectNutrientRows",
-       draw ~= nil and draw:find("SoilSprayerInfoPanel.selectNutrientRows(fillType and fillType.name, profile)", 1, true) ~= nil)
+  T.ok("H7 draw() takes its rows from activeNutrientRows with the product name",
+       draw ~= nil and draw:find("SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)", 1, true) ~= nil)
 end
 
 -- =====================================================================
