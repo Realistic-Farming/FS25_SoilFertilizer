@@ -52,26 +52,32 @@ C.REASON = {
     SOURCE_CONTRACT_UNAVAILABLE = "SOURCE_CONTRACT_UNAVAILABLE",
     DOUBLED_AMOUNT_ACTIVE       = "DOUBLED_AMOUNT_ACTIVE",
     FOOTPRINT_PRIMING           = "FOOTPRINT_PRIMING",
+    -- [#1192] soybean or pea stands under the width: a product that is not a mineral P/K
+    -- product pauses; on a dosed outcome it marks "N not a target" (never a refusal there)
+    N_FIXING_CROP               = "N_FIXING_CROP",
 }
 
--- The reason codes in their wire order (the result event sends an index into this).
+-- The reason codes in their fixed order: the witness lists its reasons in this order. The
+-- result event sends each reason as its string (NetworkEvents, SoilApplicationTargetResultEvent).
+-- New codes are appended, so older entries keep their place.
 C.REASON_ORDER = {
     "UNKNOWN_PRODUCT", "UNSUPPORTED_CROP", "MIXED_CROP", "MIXED_FIELD",
     "UNKNOWN_GROUND", "OUTSIDE_MAP", "FARM_ACCESS", "SOWABILITY_UNKNOWN",
     "NOZZLE_PARTIAL", "CELL_OVERLAP", "CULTIVATION_NO_TARGET",
     "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE", "FOOTPRINT_PRIMING",
-    "BARE_GROUND",
+    "BARE_GROUND", "N_FIXING_CROP",
 }
 
 -- The reason a player surface names when a cycle carries several (section 7; W1a and W1b
 -- read this one order, so every surface names the same reason for the same result). Denied
 -- access and an invalid product come first, so no surface points the farmer at manual
--- application past either (Iris, 2026-10-02 section 1). Wire order is REASON_ORDER above.
+-- application past either (Iris, 2026-10-02 section 1). The fixed order is REASON_ORDER above.
 -- Bare ground (#1182) sits just above no growing crop: a boom over an unsown strip and
 -- stubble names the unsown ground, and both say to apply by hand.
+-- The N-fixing crop (#1192) comes after the boundaries: the witness accepted the ground first.
 C.REASON_DISPLAY_ORDER = {
     "FARM_ACCESS", "UNKNOWN_PRODUCT", "OUTSIDE_MAP", "UNKNOWN_GROUND", "MIXED_FIELD", "MIXED_CROP",
-    "BARE_GROUND", "UNSUPPORTED_CROP", "CULTIVATION_NO_TARGET", "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE",
+    "N_FIXING_CROP", "BARE_GROUND", "UNSUPPORTED_CROP", "CULTIVATION_NO_TARGET", "SOURCE_CONTRACT_UNAVAILABLE", "DOUBLED_AMOUNT_ACTIVE",
     "NOZZLE_PARTIAL", "CELL_OVERLAP", "SOWABILITY_UNKNOWN", "FOOTPRINT_PRIMING",
 }
 
