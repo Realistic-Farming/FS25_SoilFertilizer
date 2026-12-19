@@ -13,6 +13,11 @@
 -- pH dot and is a MAINTENANCE item), or seeding (none, like the strip: the birth
 -- seeder covers the field polygon and the primitive skips unrecorded pixels).
 --
+-- The stand-in has no getLayerEntry, so the N/P/K dot reaches addPaintStrip through
+-- _addStripBanked's fallback with the dose unchanged, which is what the dose rows below
+-- check. The production path, where a dose below one raw step waits in the field's bank,
+-- is covered by SF-MAINT71-npk_dot_bank_test.lua.
+--
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
 
 local PROFILES = SoilConstants.FERTILIZER_PROFILES

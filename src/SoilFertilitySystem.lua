@@ -7300,9 +7300,11 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         if entry.pH then sd.dPH = sd.dPH + entry.pH * factor * tunFert end
         if entry.OM then sd.dOM = sd.dOM + entry.OM * factor * tunFert end
 
-        -- REFINED: no pH bulk sync. Like PF's lime map, only ground the boom has
-        -- actually passed over gets the new pH (paintBoomStrip / the dot write
-        -- below); unsprayed areas keep their old value on the per-pixel map.
+        -- REFINED: no pH bulk sync. Like PF's lime map, a boom tool's pH goes only onto
+        -- the ground the boom has actually passed over (paintBoomStrip's pass writer);
+        -- unsprayed areas keep their old value on the per-pixel map. A narrow tool has
+        -- no boom line, so its pH dose is applied across the field instead (the dot
+        -- below).
         -- The legacy zoneData bulk loop is gone with the zoneData nutrient path.
 
         -- Throttled per-field diagnostic (debug mode, lime types always logged; nutrients every 4 s).
@@ -7342,8 +7344,11 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- paintBoomStrip (#735/#762, correct local dose). This dot is the
         -- NARROW-TOOL fallback only: tools whose span is under one cell yield no
         -- boom points, so the strip never paints and this dot is their sole
-        -- per-pixel write. It DEFERS whenever a boom paint happened in the last
-        -- ~half second (a wide sprayer), so it can't repaint over the correct strip.
+        -- per-pixel write for N, P, K and OM. (pH is the exception: its dot carries the
+        -- field-average dose and is applied at field scope, see the pH block below.)
+        -- It DEFERS for as long as a boom pass stays open, that is while the last boom
+        -- paint is at most PositionalPH.PASS_GAP_MS (1000 ms) old (a wide sprayer), so it
+        -- can't repaint over the correct strip or count a tick the pass already writes.
         -- The defer flag is the PREVIOUS tick's, so every tool's first tick of a
         -- pass reaches this dot once before its strip.
         --
@@ -7357,9 +7362,11 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- The delta is the same expression as the pH dot below and the scalar
         -- update above: this tick's FIELD-AVERAGE delta, not a local dose (the strip
         -- rescales by its own area; the dot has no travel geometry to rescale by).
-        -- The footprint is the 5 m square the stamp always used, about eleven times
-        -- the pH dot's grain cell; the dose magnitude is a MAINTENANCE item, not
-        -- decided here.
+        -- The footprint is the 5 m square the stamp always used (25 m2). The part of a
+        -- dose below one raw step waits in the
+        -- field's bank (_nMapBank, _pMapBank, _kMapBank, never saved) and joins the
+        -- next dot; whether the dose should be local rather than the field average
+        -- is not decided here.
         -- Seeding: none, like the strip. N/P/K/OM are seeded over the field polygon
         -- at birth (vmSeedField) and addPaintStrip skips unrecorded pixels (raw 0),
         -- so ground the seeder never covered stays unrecorded under every tool
