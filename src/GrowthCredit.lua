@@ -61,6 +61,15 @@ GrowthCredit.CLOSE_LOCKED         = 'CLOSED_LOCKED'
 GrowthCredit.CLOSE_STALE          = 'CLOSED_STALE'
 GrowthCredit.CLOSE_SPEND          = 'SPEND'
 
+-- SF #1198 (decision R-153): the growth credit is OFF and stays off. Its write
+-- (_strokeBucket) changed 0 of 104 points while reporting success, and a correct write
+-- would start early ripening untuned (appliedThisCrop is saved but no code tests it).
+-- While this is not true, isLive() is false: no daily accrual, no bracket at START, no
+-- spend at FINISHED, no read of a bank. Banked days already in a save are left as they
+-- are. If the credit is ever kept, replace the write with the row-run DensityMapModifier
+-- write and clear the banks first. Module value, not a player setting.
+GrowthCredit.WRITES_ENABLED = false
+
 function GrowthCredit.new(manager)
     local self = setmetatable({}, GrowthCredit_mt)
     self.manager = manager
@@ -1248,6 +1257,7 @@ end
 --- The family is live while the mask is enabled; the mask switch is a real toggle
 --- and gates hard.
 function GrowthCredit:isLive()
+    if GrowthCredit.WRITES_ENABLED ~= true then return false end
     local vm = self:_viability()
     if vm ~= nil and vm.enabled == false then return false end
     return true

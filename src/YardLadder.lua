@@ -285,6 +285,72 @@ function YardLadder:onMissionStarted()
     if not self:isArmed() then return end
     self:_ensureLoaded()
     self._discoveryComplete = true
+    self:reconcileRegisteredBales()
+end
+
+--- Rebind exact saved rows to native bales that registered before Soil was armed.
+--- This occurs on the same mission-start path used by a late SoilEnable. FS25's
+--- ItemSystem.itemsToSave contains registered world items; object storage removes
+--- non-fermenting bales and unregisters fermenting ones, so stored bales are not
+--- candidates here. Only an exact PENDING row/unique-id match is allowed through
+--- onBaleCreated: unmatched bales are not born into Soil by this recovery scan.
+---@return number rebound
+function YardLadder:reconcileRegisteredBales()
+    if not self:isArmed() or g_server == nil then return 0 end
+    local mission = g_currentMission
+    local itemSystem = mission ~= nil and mission.itemSystem or nil
+    local items = itemSystem ~= nil and itemSystem.itemsToSave or nil
+    if type(items) ~= "table" or type(itemSystem.itemByUniqueId) ~= "table"
+       or type(entityExists) ~= "function" then
+        return 0
+    end
+
+    self:_ensureLoaded()
+    local md = self.materialDown
+    if md == nil or not self._loaded then return 0 end
+    local rebound = 0
+    for _, itemData in pairs(items) do
+        local bale = type(itemData) == "table" and itemData.item or nil
+        local nodeId = type(bale) == "table" and bale.nodeId or nil
+        if nodeId ~= nil then
+            local okExists, exists = pcall(entityExists, nodeId)
+            if okExists and exists then
+                local okUid, uid = pcall(function() return bale:getUniqueId() end)
+                local token = okUid and type(uid) == "string" and uid ~= "" and self._byUid[uid] or nil
+                local row = token ~= nil and md:getObjectRecord(token) or nil
+                if itemSystem.itemByUniqueId[uid] == bale and type(row) == "table"
+                   and row.carrierState == YardLadder.CARRIER.PENDING then
+                    local fillTypeName = "UNKNOWN"
+                    if type(bale.getFillType) == "function" and g_fillTypeManager ~= nil then
+                        local okType, fillTypeIndex = pcall(bale.getFillType, bale)
+                        if okType and type(fillTypeIndex) == "number" and fillTypeIndex > 0 then
+                            local okFill, fillType = pcall(g_fillTypeManager.getFillTypeByIndex,
+                                g_fillTypeManager, fillTypeIndex)
+                            if okFill and type(fillType) == "table" and type(fillType.name) == "string" then
+                                fillTypeName = fillType.name
+                            end
+                        end
+                    end
+                    local function readNumber(method, fallback)
+                        if type(bale[method]) ~= "function" then return fallback end
+                        local ok, value = pcall(bale[method], bale)
+                        return ok and tonumber(value) or fallback
+                    end
+                    local fillLevel = readNumber("getFillLevel", row.observedLitres or 0)
+                    local capacity = readNumber("getCapacity", fillLevel)
+                    local farmId = readNumber("getOwnerFarmId", row.farmId or 0)
+                    -- No birth receipt: this is an existing native item being restored,
+                    -- not a new bale. The exact uid + PENDING row selects the rebind path.
+                    self:onBaleCreated(nodeId, bale, fillTypeName, fillLevel, farmId, capacity, nil)
+                    if self._live[token] ~= nil and self._live[token].bale == bale
+                       and row.carrierState == YardLadder.CARRIER.WORLD then
+                        rebound = rebound + 1
+                    end
+                end
+            end
+        end
+    end
+    return rebound
 end
 
 -- =========================================================
