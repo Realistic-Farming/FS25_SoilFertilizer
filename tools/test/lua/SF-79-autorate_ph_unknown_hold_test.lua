@@ -62,6 +62,15 @@ g_fieldManager = { fields = {
   { farmland = { id = 133 }, polygonPoints = square(0, 0, 100) },
   { farmland = { id = 134 }, polygonPoints = square(200, 0, 100) },
 } }
+-- After map load the engine publishes each bound Field in farmlandIdFieldMapping with the
+-- area Field:load measured from its polygon: these squares are 100 m x 100 m = 1 ha, a
+-- real loaded and bound field, so the crop area is known. Farmland 135 has no field.
+g_fieldManager.farmlandIdFieldMapping = {}
+for i, f in ipairs(g_fieldManager.fields) do
+  f.areaHa = 1.0
+  f.rootNode = 500 + i
+  g_fieldManager.farmlandIdFieldMapping[f.farmland.id] = f
+end
 
 -- ── the value map: written pH pixels only under field 134's polygon (x >= 200) ──
 local PH_WRITTEN = 5.6
@@ -69,6 +78,8 @@ local VM_READS = 0
 local function newValueMaps()
   return {
     available = true,
+    -- 400 readable pixels over the 1 ha field is a 5 m pH grain.
+    getGrainMetres = function() return 5 end,
     readAverageRawInBand = function(_, key, verts, lo, hi)
       VM_READS = VM_READS + 1
       if key ~= PositionalPH.PH_LAYER then return nil, 0 end

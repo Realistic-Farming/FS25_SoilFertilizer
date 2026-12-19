@@ -527,6 +527,7 @@ function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, bo
         field._phPass = pass
     end
     pass.time = nowMs
+    if pass.held == true then return 'held' end
 
     local anchor = pass.anchor
     if anchor == nil then
@@ -575,11 +576,50 @@ function SoilFertilitySystem:_phPassStrip(fieldId, field, sd, ax, az, bx, bz, bo
     local grain = vm ~= nil and type(vm.getGrainMetres) == 'function' and vm:getGrainMetres() or nil
     local cells = PositionalPH.centresInQuad(quad, grain, vm ~= nil and vm.terrainSize or nil)
     if #cells == 0 then return 'empty' end
-    self:_applyPHFootprint(fieldId, {
-        operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_CELLS,
-        cells = cells, halfSize = grain * PositionalPH.CELL_HALF,
-        value = value, source = 'application', isTrueLime = sd.isTrueLime == true,
-    })
+    -- The ordinary whole-field writer banks amounts smaller than one GRLE
+    -- quantisation step. Boom strips used to truncate each frame independently,
+    -- losing every sub-step dose in a slow or low-rate pass. Keep that remainder
+    -- on the actual raster cell it was earned on; never move it to a later strip.
+    local domainKey = type(self._phDomainKey) == 'function' and self:_phDomainKey(fieldId) or ''
+    local bank = field._phStripPending
+    if bank == nil or bank.domainKey ~= domainKey then
+        bank = { domainKey = domainKey, cells = {} }
+        field._phStripPending = bank
+    end
+    local terrainSize = vm.terrainSize
+    if type(terrainSize) ~= 'number' or terrainSize <= 0 then return 'held' end
+    local groups = {}
+    for _, cell in ipairs(cells) do
+        local ix = math.floor((cell.x + terrainSize * 0.5) / grain)
+        local iz = math.floor((cell.z + terrainSize * 0.5) / grain)
+        local key = tostring(ix) .. ':' .. tostring(iz)
+        local entry = bank.cells[key]
+        local total = value + (entry and entry.amount or 0)
+        local raw = PositionalPH.rawDeltaFor(total)
+        if raw == 0 then
+            bank.cells[key] = { x = cell.x, z = cell.z, amount = total }
+        else
+            local remainder = total - raw * PositionalPH.unitsPerRaw()
+            if remainder == 0 then bank.cells[key] = nil
+            else bank.cells[key] = { x = cell.x, z = cell.z, amount = remainder } end
+            groups[raw] = groups[raw] or {}
+            groups[raw][#groups[raw] + 1] = cell
+        end
+    end
+    for raw, groupCells in pairs(groups) do
+        local applied = self:_applyPHFootprint(fieldId, {
+            operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_CELLS,
+            cells = groupCells, halfSize = grain * PositionalPH.CELL_HALF,
+            value = raw * PositionalPH.unitsPerRaw(), source = 'application', isTrueLime = sd.isTrueLime == true,
+        })
+        if applied == nil or applied.status ~= PositionalPH.STATUS_APPLIED then
+            -- A writer may have partially touched its raster before refusing.
+            -- Stop this pass rather than replaying those cells on a later tick.
+            pass.held = true
+            return 'held'
+        end
+    end
+    if next(groups) == nil then return 'held' end
     self:_phRefreshScalar(fieldId)
     return 'written'
 end
@@ -609,7 +649,10 @@ end
 --- is banked as a domain-scoped remainder (brief 3.B) and applied once the running
 --- total reaches a whole step, so a slow drift is never lost to quantisation and
 --- never leaks into a field-wide scalar bank.
-function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow, targetHigh, source)
+---
+--- isTrueLime is the application callers' optional diagnostic classification (brief
+--- 3.A) and rides on the request unread by the writer; every other caller omits it.
+function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow, targetHigh, source, isTrueLime)
     if type(self._applyPHFootprint) ~= 'function' then return nil end
     local field = self.fieldData and self.fieldData[fieldId]
     if field == nil then return nil end
@@ -639,6 +682,7 @@ function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow,
             targetLow = targetLow,
             targetHigh = targetHigh,
             source = source,
+            isTrueLime = isTrueLime,
         })
         if residual ~= 0 then
             self:_phAddPending(fieldId, source, operation, residual, domainKey)
@@ -654,6 +698,7 @@ function SoilFertilitySystem:_phApplyField(fieldId, operation, value, targetLow,
         targetLow = targetLow,
         targetHigh = targetHigh,
         source = source,
+        isTrueLime = isTrueLime,
     })
     self:_phRefreshScalar(fieldId)
     return result
@@ -698,17 +743,37 @@ function SoilFertilitySystem:_phInvalidateReport(fieldId)
     if field._phReport ~= nil then field._phReport.dirty = true end
 end
 
---- True when the cached report matches the current map and domain revisions.
+--- Confirmed area used by the pH report, or nil while crop area is unknown.
+function SoilFertilitySystem:_phReportAreaHa(fieldId, field)
+    local areaHa = field and field._farmlandAreaConfirmed == true and field.fieldArea or nil
+    if (type(areaHa) ~= 'number' or areaHa <= 0)
+        and type(self._resolveCropAreaHa) == 'function' then
+        areaHa = self:_resolveCropAreaHa(fieldId)
+    end
+    if type(areaHa) ~= 'number' or areaHa <= 0 or areaHa == math.huge then return nil end
+    return areaHa
+end
+
+--- True when the cached report matches the current map, domain and area inputs.
 function SoilFertilitySystem:_phReportIsCurrent(field, rep)
+    local vm = self.valueMaps
+    local grain = vm ~= nil and type(vm.getGrainMetres) == 'function'
+        and self:_phGrainMetres() or nil
     return rep ~= nil and rep.status == PositionalPH.REPORT_CURRENT
         and rep.mapRevision == (self._phMapRevision or 0)
         and rep.domainRevision == (field._phDomainRevision or 0)
+        and rep.areaHa == self:_phReportAreaHa(rep.fieldId, field)
+        and rep.grainMetres == grain and rep.seedScalar == field._phSeedScalar
         and rep.dirty ~= true
 end
 
---- Refresh and return the derived field report (brief 3.B). The value is the
---- area-weighted mean over the written pixels of the complete cultivated parcel
---- domain, via equal-grain affine decode. CURRENT/EMPTY/UNAVAILABLE are distinct;
+--- Refresh and return the derived field report (brief 3.B, amended: the report is
+--- the whole-parcel mean, not the mean over the written pixels alone). The value is
+--- the area-weighted mean over the cultivated parcel domain: the written pixels plus
+--- the pixels the polygon read does not return, counted at the frozen seed value,
+--- over the larger of the confirmed crop area in pixels and the written pixels. It is
+--- UNAVAILABLE when pixels are missing and there is no seed.
+--- CURRENT/EMPTY/UNAVAILABLE are distinct;
 --- dirty is never CURRENT. Repeated reads of an unchanged revision reuse the cache.
 --- @return table
 function SoilFertilitySystem:_ensurePHReport(fieldId)
@@ -718,19 +783,37 @@ function SoilFertilitySystem:_ensurePHReport(fieldId)
     if self:_phReportIsCurrent(field, rep) then return rep end
 
     local out = {
+        fieldId = fieldId,
         mapRevision = self._phMapRevision or 0,
         domainRevision = field._phDomainRevision or 0,
         dirty = false,
         value = nil,
         writtenPixels = 0,
+        reportPixels = 0,
+        expectedPixels = 0,
+        rasterAreaHa = nil,
+        seedWeightedPixels = 0,
         status = PositionalPH.REPORT_UNAVAILABLE,
+        reason = 'PENDING',
     }
     field._phReport = out
 
     local vm = self.valueMaps
     local def = PositionalPH.phDef()
+    local grain = vm ~= nil and vm.available == true and type(vm.getGrainMetres) == 'function'
+        and self:_phGrainMetres() or nil
+    local areaHa = self:_phReportAreaHa(fieldId, field)
+    out.areaHa, out.grainMetres, out.seedScalar = areaHa, grain, field._phSeedScalar
+    if type(areaHa) == 'number' and type(grain) == 'number' and grain > 0 then
+        out.expectedPixels = areaHa * 10000 / (grain * grain)
+        out.reportPixels = out.expectedPixels
+    end
     local polys = self:_phFieldPolygons(fieldId)
     if vm == nil or not vm.available or def == nil or polys == nil or #polys == 0 then
+        if vm == nil or not vm.available then out.reason = 'VALUE_MAP_UNAVAILABLE'
+        elseif def == nil then out.reason = 'PH_LAYER_UNAVAILABLE'
+        elseif polys == nil then out.reason = 'FIELD_POLYGONS_UNAVAILABLE'
+        else out.reason = 'EMPTY_FIELD_POLYGONS' end
         return out
     end
 
@@ -746,9 +829,60 @@ function SoilFertilitySystem:_ensurePHReport(fieldId)
     out.writtenPixels = pixels
     if pixels <= 0 then
         out.status = PositionalPH.REPORT_EMPTY
+        out.reason = 'NO_READABLE_PIXELS'
     else
-        out.value = PositionalPH.phValue(sumRaw / pixels, def)
+        -- The report is a field-area mean, not a mean of whichever density
+        -- pixels happen to be readable inside the polygon query. At native
+        -- boundaries the polygon read can cover fewer map cells than the
+        -- confirmed crop area represents. Those absent cells have had no
+        -- positional pH effect, so use the frozen pre-migration/genesis seed
+        -- for their contribution; never let a partial pixel set inflate the
+        -- field scalar. The native raster can include boundary cells beyond the
+        -- fractional crop-area estimate, so those observed cells expand the
+        -- denominator rather than invalidating the report.
+        grain = type(vm.getGrainMetres) == 'function' and self:_phGrainMetres() or nil
+        areaHa = self:_phReportAreaHa(fieldId, field)
+        local seed = field._phSeedScalar
+        out.areaHa, out.grainMetres, out.seedScalar = areaHa, grain, seed
+        if type(grain) ~= 'number' or grain <= 0 or type(areaHa) ~= 'number' or areaHa <= 0 then
+            out.status = PositionalPH.REPORT_UNAVAILABLE
+            if type(grain) ~= 'number' or grain <= 0 then out.reason = 'GRAIN_UNAVAILABLE'
+            else out.reason = 'AREA_UNAVAILABLE' end
+            return out
+        end
+        local expectedPixels = areaHa * 10000 / (grain * grain)
+        out.areaHa, out.grainMetres, out.seedScalar = areaHa, grain, seed
+        out.expectedPixels = expectedPixels
+        if expectedPixels <= 0 then
+            out.status = PositionalPH.REPORT_UNAVAILABLE
+            out.reason = 'EXPECTED_PIXEL_COUNT_INVALID'
+            return out
+        end
+        -- The crop polygon's continuous area and the number of valid density-map
+        -- cells can differ at rasterized boundaries. executeGet is the authoritative
+        -- domain used by the pH reader/writer; when it returns more cells than the
+        -- fractional area estimate, include those observed cells in the denominator
+        -- instead of refusing a real report or truncating their contribution.
+        local reportPixels = math.max(expectedPixels, pixels)
+        local missingPixels = math.max(0, reportPixels - pixels)
+        out.reportPixels = reportPixels
+        out.rasterAreaHa = pixels * grain * grain / 10000
+        out.seedWeightedPixels = missingPixels
+        if missingPixels > 0.000001 and type(seed) ~= 'number' then
+            out.status = PositionalPH.REPORT_UNAVAILABLE
+            out.reason = 'FROZEN_SEED_REQUIRED_BUT_MISSING'
+            out.seedWeightedPixels = missingPixels
+            return out
+        end
+        local seedRaw = type(seed) == 'number' and PositionalPH.phRaw(seed, def) or 0
+        out.areaHa = areaHa
+        out.grainMetres = grain
+        out.seedScalar = seed
+        out.seedWeightedPixels = missingPixels
+        out.value = PositionalPH.phValue((sumRaw + seedRaw * missingPixels) / reportPixels, def)
         out.status = PositionalPH.REPORT_CURRENT
+        out.reason = pixels > expectedPixels + 0.000001
+            and 'CURRENT_RASTERIZED_DOMAIN' or 'CURRENT'
     end
     return out
 end
