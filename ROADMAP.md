@@ -895,6 +895,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-MAINT66-narrow_tool_ph_dot_test.lua`: 24 rows, 16 fail on development ("the map is asked to add 0 raw steps over the parcel (12 due)"). Six mutants, all killed. `SF-79-is_true_lime_test.lua` and `sf_application_dot_delta_test.lua` now expect the field-scope request. The 23 test files that reach the pH writer or the dot pass, 1,188 assertions.
 - [~] Not proved: in game with a tool that has no boom line. A field-average dose is applied evenly across the parcel, so a narrow tool leaves no local pH pattern on the map; a local dose from the tool's width and travel is not built.
 
+## 2026-12-18: the pH field report is the whole-parcel mean (#1304)
+
+- [x] The derived pH field report (`_ensurePHReport`) was the mean over the pixels the polygon read returned. At a native boundary that read can return fewer cells than the confirmed crop area represents, so a partial read inflated the field value. The report is now the whole-parcel mean: the written pixels plus the pixels the read did not return, counted at the frozen seed value, over the larger of the confirmed crop area in pixels and the written pixels. It is UNAVAILABLE when pixels are missing and no seed exists (`FROZEN_SEED_REQUIRED_BUT_MISSING`), the cached report is refreshed when the area, the grain or the seed changes, and the scalar is republished only from a CURRENT report. The SF-79 brief's 3.B text and the comment on `_ensurePHReport` now say the same.
+- [x] Bar `SOIL-PH-report-field-area-weighting_test.lua` (110 rows) fails on development's source (15 rows before it errors); four one-line mutants killed; the report and writer tests pass on the merge with the narrow-tool change, 16 files and 837 assertions.
+- [~] Not proved: in game at the current development; clients in multiplayer were not traced.
+
 ## 2026-12-18: the narrow-tool dot defers for as long as a boom pass is open
 
 - [x] The narrow-tool dot (N, P, K, OM and pH, one guard for all five) skipped only when a boom paint had happened under 500 ms ago, while a boom pass stays open for `PositionalPH.PASS_GAP_MS` (1000 ms; the pass writers end it only when the gap is strictly greater). A boom tick 500 to 1000 ms after the last one was written by the open pass and again by the dot, so one tick's dose counted twice. The dot now defers while `now - last boom paint <= PASS_GAP_MS`, the comparison the pass writers use. A tool with no boom line never paints a strip and is unaffected.

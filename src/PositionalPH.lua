@@ -767,9 +767,12 @@ function SoilFertilitySystem:_phReportIsCurrent(field, rep)
         and rep.dirty ~= true
 end
 
---- Refresh and return the derived field report (brief 3.B). The value is the
---- area-weighted mean over written pixels of the cultivated parcel domain, using
---- the larger of confirmed crop-area pixels and observed raster-domain pixels.
+--- Refresh and return the derived field report (brief 3.B, amended: the report is
+--- the whole-parcel mean, not the mean over the written pixels alone). The value is
+--- the area-weighted mean over the cultivated parcel domain: the written pixels plus
+--- the pixels the polygon read does not return, counted at the frozen seed value,
+--- over the larger of the confirmed crop area in pixels and the written pixels. It is
+--- UNAVAILABLE when pixels are missing and there is no seed.
 --- CURRENT/EMPTY/UNAVAILABLE are distinct;
 --- dirty is never CURRENT. Repeated reads of an unchanged revision reuse the cache.
 --- @return table
