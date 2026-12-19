@@ -602,6 +602,11 @@
 - [x] `TargetFootprint.witness` accepts off-field edge cells up to 10 percent of the core cells and returns `fieldCells`. `TargetApplication.updateGuard` stops a helper after `HELPER_STOP_DISTANCE` (10 m) of counted and paused travel, with no field ground under the boom as a neutral cycle. Bars and a 35 mutant battery as in ROADMAP.md.
 - [~] In game (owed): a corner or an angled field end on a normal field, with a helper (the base AI may keep the boom down with more than 10 percent off field).
 - [ ] Open: off-field ground of another farmland at the edge (own land on a second farmland, buyable unowned land) still refuses. An off-field gap inside a field on the field's own farmland (a pond, a tree island) is dosed and charged like a verge, up to 10 percent.
+## Traffic bruise gate on the millimetre moisture scale (#1249) (2026-12-10)
+
+- [x] `SoilFertilityManager:_trafficWetnessThreshold` and `TRAFFIC_DRAG.MM_WETNESS_THRESHOLD` 0.65, used by `_maybeWriteTrafficDrag` only. Bar 24 assertions (development fails 6); 15 mutants, all killed.
+- [~] In game (owed): the TESTING row for this PR, with Seasonal Crop Stress water part A.
+- [ ] Open: on the millimetre scale the rain-scalar fallback (a field SCS does not track) also needs 0.65; the other #1249 rules are separate PRs.
 ## Yield follows each crop's own N, P and K targets (#1196, yield rule) (2026-12-06)
 
 - [x] `SoilFertilitySystem.cropTargetRow`, `yieldThresholds`, `_nutrientPenalty` (the name and arguments of #1200), `_readLiveCrop` (as #1200), `_standingCropName`, `nutrientNeedLevels`. `getFieldInfo` returns `needLevels` (with the row they come from) and `exact`. `_vmComputeUrgency` and `_vmDisplayValues` take the field id. The console forecast, the advice screens and the field detail dialog read them.
