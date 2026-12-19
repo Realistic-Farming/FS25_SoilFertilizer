@@ -893,3 +893,8 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] `Constants.lua` (`DISEASE_CATEGORY_DEFAULT`, the catalog rows, the `ergot` category), `DiseaseSystem.lua` (`baseRate`, `recommend` `noControl`), `SoilFertilitySystem.lua` (no window at control 0 on `applyNamedFungicide` and `onFungicideAppliedDirect`), the four readers, two new text keys in all 27 translation files (English text in the others, marked [EN]).
+- [ ] Owed: a Pro Staff issue for its disease flush, which still charges its fee for a `best` that does nothing; a Dairy Core issue for the herd penalty on lucerne verticillium (the pressure can no longer be controlled); translations of the two new keys.
