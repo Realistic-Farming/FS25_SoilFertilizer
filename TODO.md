@@ -888,3 +888,8 @@
 
 - [x] `PositionalPH.lua` `_ensurePHReport` and `_phReportIsCurrent`: the whole-parcel mean with the pixels the polygon read does not return counted at the frozen seed; the cache is keyed on the area, the grain and the seed.
 - [ ] Owed: an in-game check at the current development, and a trace of the report path on a multiplayer client.
+
+## 2026-12-18: the narrow-tool dot defers for as long as a boom pass is open
+
+- [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
+- [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.

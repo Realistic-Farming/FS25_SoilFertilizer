@@ -7366,8 +7366,12 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- instead of being invented at the field average by this one.
         local sprayX = self._lastSprayX
         local sprayZ = self._lastSprayZ
+        -- Defer for as long as a boom pass stays open (PositionalPH.PASS_GAP_MS), not a
+        -- fixed half second: a tick 500 to 1000 ms after the last boom paint still belongs
+        -- to the open pass, which writes it, so a dot there would count it a second time.
+        local passGapMs = (PositionalPH ~= nil and PositionalPH.PASS_GAP_MS) or 500
         local boomRecent = field._vmBoomPaintTime ~= nil
-            and (now - field._vmBoomPaintTime) >= 0 and (now - field._vmBoomPaintTime) < 500
+            and (now - field._vmBoomPaintTime) >= 0 and (now - field._vmBoomPaintTime) <= passGapMs
         if sprayX and sprayZ and self:vmAvailable() and not boomRecent then
             local vm = self.valueMaps
             local r = 2.5
