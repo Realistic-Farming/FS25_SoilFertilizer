@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- A planned crop per farmland (Rotation Planner and Esc Soil page). AUTO's pre-plant build for P and K aims at that crop's targets; the plan clears when the crop is sown (#1197).
 - Two read functions for other mods: `getSprayerView` and `getHarvestView` on the Soil manager give the sprayer view and the harvest view of the machine in use (#1285).
 
 ### Changed

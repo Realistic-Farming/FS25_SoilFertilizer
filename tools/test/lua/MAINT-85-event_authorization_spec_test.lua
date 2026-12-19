@@ -22,7 +22,7 @@
 -- tables by the real readers. Sources run under the mod's own environment.
 --
 --!env: modenv
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/SprayerRateManager.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/SprayerRateManager.lua, src/network/NetworkEvents.lua, src/target/TargetNutrientCore.lua, src/PlannedCrop.lua
 
 local INFO, WARN = {}, {}
 SoilLogger.info = function(fmt, ...) INFO[#INFO + 1] = string.format(fmt, ...) end
@@ -378,6 +378,64 @@ group("S", function()
     deliver(SoilSprayerRateEvent.new(501, 3), SoilSprayerRateEvent, AT_HOST_FROM_FARM1)
     deliver(SoilSprayerRateEvent.new(500, 3), SoilSprayerRateEvent, AT_HOST_FROM_FARM1)
     T.eq("S7 a dedicated server applies the same rule", tostring(W.rm.vehicleRates[W.vehicles[501].id]) .. "/" .. tostring(W.rm.vehicleRates[W.vehicles[500].id]), "nil/3")
+end)
+
+-- ══════════════════════════════════════════════════════════════════════════
+-- PC. THE PLANNED CROP REQUEST (#1197): the server sets it for the SENDER'S OWN FARM on each
+--     farmland that farm owns, and tells the clients; the plan travels on the field's wire
+-- ══════════════════════════════════════════════════════════════════════════
+group("PC", function()
+    world("host")
+    W.soilSystem.getOrCreateField = function(self, id) return self.fieldData[id] end
+    local function plan(id) return tostring(W.soilSystem.fieldData[id].plannedCrop) .. "@" .. tostring(W.soilSystem.fieldData[id].plannedByFarmId) end
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "maize"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC1 the owner farm's client sets its farmland 7; the field update broadcasts", plan(7) .. "/" .. #W.broadcasts, "maize@1/1")
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "wheat"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM2)
+    T.eq("PC2 NAMED: farm 2's client cannot change farm 1's plan", plan(7) .. "/" .. #W.broadcasts, "maize@1/1")
+    deliver(SoilPlannedCropSetEvent.new({ 9 }, "maize"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    deliver(SoilPlannedCropSetEvent.new({ 11 }, "maize"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC3 farm 1 cannot set farm 2's land nor land with no owner", plan(9) .. "/" .. plan(11), "nil@nil/nil@nil")
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "maize"), SoilPlannedCropSetEvent, AT_HOST_UNPLAYERED)
+    deliver(SoilPlannedCropSetEvent.new({ 9 }, "wheat"), SoilPlannedCropSetEvent, AT_HOST_UNPLAYERED)
+    T.eq("PC4 a connection with no player record is refused", plan(9), "nil@nil")
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "potato"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "alfalfa"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC5 a false crop name is refused", plan(7), "maize@1")
+    deliver(SoilPlannedCropSetEvent.new({ 7, 9, 11 }, "barley"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC6 one request over a row sets the farmland the farm owns and leaves the rest", plan(7) .. "/" .. plan(9), "barley@1/nil@nil")
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, ""), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC7 an empty crop removes the plan", plan(7), "nil@nil")
+    -- a forged count: refused whole, nothing set
+    local s = _sfMockStream()
+    streamWriteUInt8(s, 200)
+    local bad = SoilPlannedCropSetEvent.emptyNew()
+    bad:readStream(s, AT_HOST_FROM_FARM1)
+    T.eq("PC8 a forged count is refused before any read", tostring(bad.refused) .. "/" .. plan(7), "COUNT/nil@nil")
+    -- a pure client and a dedicated server
+    world("client")
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "maize"), SoilPlannedCropSetEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("PC9 a pure client never applies a request", tostring(W.soilSystem.fieldData[7].plannedCrop), "nil")
+    world("dedi", { noLocalPlayer = true })
+    W.soilSystem.getOrCreateField = function(self, id) return self.fieldData[id] end
+    deliver(SoilPlannedCropSetEvent.new({ 7 }, "maize"), SoilPlannedCropSetEvent, AT_HOST_FROM_FARM1)
+    T.eq("PC10 a dedicated server applies it for the sender's farm", tostring(W.soilSystem.fieldData[7].plannedCrop), "maize")
+    -- the wire: the server's field carries the plan to a client and the client reads it back
+    local serverField = sampleField()
+    PlannedCrop.applyToField(serverField, "canola", 1)
+    world("client")
+    deliver(SoilFieldUpdateEvent.new(7, serverField), SoilFieldUpdateEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("PC11 NAMED: a field update carries the plan to the client", plan(7), "canola@1")
+    deliver(SoilFieldBatchSyncEvent.new({ [7] = serverField }, true), SoilFieldBatchSyncEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("PC12 so does a join batch", plan(7), "canola@1")
+    T.eq("PC13 and the client reads it as in force (the farm still owns the land)", PlannedCrop.read(W.soilSystem.fieldData[7], 7), "canola")
+    local none = sampleField()
+    deliver(SoilFieldUpdateEvent.new(7, none), SoilFieldUpdateEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("PC14 a field update with no plan removes it on the client", plan(7), "nil@nil")
+    -- a forged plan on the wire: a crop off the list reads as none
+    local forged = sampleField()
+    forged.plannedCrop, forged.plannedByFarmId = "potato", 1
+    deliver(SoilFieldUpdateEvent.new(7, forged), SoilFieldUpdateEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("PC15 a crop off the list on the wire is dropped", plan(7), "nil@nil")
 end)
 
 T.summary()

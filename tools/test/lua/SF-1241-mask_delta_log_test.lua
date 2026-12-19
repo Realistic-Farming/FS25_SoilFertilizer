@@ -5,7 +5,7 @@
 -- info level each time, so the log filled while a player walked a field. The
 -- line is now a debug line; the delta is still sent to every remote teammate.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/SpatialScouting.lua, src/integrations/SoilScoutingBridge.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/SpatialScouting.lua, src/integrations/SoilScoutingBridge.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 
 FarmManager = FarmManager or { FARM_ID_SEND_NUM_BITS = 4, MAX_NUM_FARMS = 8 }
 

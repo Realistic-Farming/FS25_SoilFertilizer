@@ -15,7 +15,7 @@
 --    display intervals and keeps an inactive final one inspectable.
 --
 --!env: modenv
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 
 SoilLogger.info = function() end
 SoilLogger.debug = function() end
@@ -133,7 +133,7 @@ end
 -- ── R: the result event ──────────────────────────────────────────────────────
 local function sample(epoch, seq, active)
     return {
-        schema = 1, epoch = epoch, sequence = seq, active = active ~= false, scope = "FOOTPRINT",
+        schema = TargetNutrientCore.SCHEMA, epoch = epoch, sequence = seq, active = active ~= false, scope = "FOOTPRINT",
         productFillType = 101, productName = "UREA", cropFruitIndex = 1, cropKey = "wheat", fieldId = 7,
         grainMetres = 2, knowledgeState = "KNOWN",
         nutrients = {
@@ -163,12 +163,22 @@ do
     T.ok("R9 the client stored the confirmed result for the current object", W.ta:getApplicationTargetResult(W.vehicles[500]) ~= nil)
 end
 do
+    -- #1197: the plan a build aimed at rides the result (schema 2), absent when there is none
+    world("client")
+    local withPlan = sample("3", "8"); withPlan.cropKey = nil; withPlan.cropFruitIndex = nil; withPlan.plannedCropKey = "maize"
+    local ev, faults = deliver(SoilApplicationTargetResultEvent.new(500, withPlan), SoilApplicationTargetResultEvent, CLIENT_SIDE)
+    T.eq("R9a NAMED: the planned crop of a build reaches the client", ev.result and ev.result.plannedCropKey, "maize")
+    T.eq("R9b with no stream fault", faults, 0)
+    local ev2 = deliver(SoilApplicationTargetResultEvent.new(500, sample("3", "9")), SoilApplicationTargetResultEvent, CLIENT_SIDE)
+    T.eq("R9c a result with no plan reads none", ev2.result and ev2.result.plannedCropKey, nil)
+end
+do
     world("dedi")
     local ev = deliver(SoilApplicationTargetResultEvent.new(500, sample("1", "1")), SoilApplicationTargetResultEvent, FROM_FARM1)
     T.eq("R10 a server never takes a result from a client (wrong side, nothing read)", ev.refused, "WRONG_SIDE")
     world("client")
     local s = _sfMockStream()
-    streamWriteInt32(s, 2)
+    streamWriteInt32(s, 99)
     local bad = SoilApplicationTargetResultEvent.emptyNew()
     bad:readStream(s, CLIENT_SIDE)
     T.eq("R11 a different schema is refused, reading no further", bad.refused, "SCHEMA")
