@@ -893,3 +893,8 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: Field Detail and Rotation Planner open from buttons on the Soil cards (#1289)
+
+- [x] `RfPdaSoilPanel.lua` `refreshCardButtons`, `openFieldDetail`, `openRotationPlanner`; `RfPdaMenuPage.xml` two buttons.
+- [ ] Owed: the same two buttons in the other nine copies of `RfPdaMenuPage.xml`, and a look at them on screen in game.
