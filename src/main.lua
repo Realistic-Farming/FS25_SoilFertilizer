@@ -121,6 +121,7 @@ source(modDirectory .. "src/config/Constants.lua")
 -- writes the 28 derived blend registrations back into SoilConstants, so every later
 -- module (HookManager's spray lists, the fungicide path) sees a complete picture.
 source(modDirectory .. "src/config/SoilBlends.lua")
+source(modDirectory .. "src/SoilBlendMixer.lua")
 source(modDirectory .. "src/utils/DurationScaling.lua")
 -- [#1192] The one read of "soybean or pea": the yield rule, the field flag and the machines read it.
 -- After Constants (it reads SoilConstants.N_EXEMPT_CROPS at call time), before every user.

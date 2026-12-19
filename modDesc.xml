@@ -71,10 +71,15 @@
 
     <!-- Per-nozzle effects specialization (no PF dependency) -->
     <specializations>
+        <specialization name="sfBlendMixer" className="SFBlendMixer" filename="src/specializations/SFBlendMixer.lua"/>
         <specialization name="sfNozzleEffects" className="SFNozzleEffects" filename="src/specializations/SFNozzleEffects.lua"/>
     </specializations>
 
     <vehicleTypes>
+        <type name="sfBlendMixerTrailer" parent="trailer" filename="$dataS/scripts/vehicles/Vehicle.lua">
+            <specialization name="fillTriggerVehicle"/>
+            <specialization name="sfBlendMixer"/>
+        </type>
         <type name="sfSprayer" parent="sprayer" filename="$dataS/scripts/vehicles/Vehicle.lua">
             <specialization name="sfNozzleEffects"/>
         </type>
@@ -168,6 +173,7 @@
         Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
     -->
     <storeItems>
+        <storeItem xmlFilename="objects/blendMixer/blendMixer.xml" />
         <!-- IBC Liquid Tanks (multi-purchase) -->
         <storeItem xmlFilename="objects/liquidTank/uan32/multiPurchaseLiquidTank_uan32.xml"/>
         <storeItem xmlFilename="objects/liquidTank/uan28/multiPurchaseLiquidTank_uan28.xml"/>
