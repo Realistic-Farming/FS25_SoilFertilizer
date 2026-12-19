@@ -1177,6 +1177,12 @@ end
 function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId)
     if not fieldId or fieldId <= 0 then return end
 
+    -- #1197: a plan made by another farm ends with the owner change (before the early
+    -- returns below: a sale to farm id 0 and NPC-managed ground both return).
+    if PlannedCrop ~= nil and self.fieldData ~= nil then
+        PlannedCrop.onOwnerChanged(fieldId, self.fieldData[fieldId], farmId)
+    end
+
     if farmId == nil or farmId == 0 then
         -- Field sold / abandoned - pull it out of the active simulation set,
         -- UNLESS it is NPC-managed ground (the designation keeps it active; the
@@ -1314,6 +1320,9 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.frozenYieldModifier  = nil
     field.frozenYieldFruitType = nil
     field.zoneYieldCaptureReady = nil
+    -- #1197: the planned crop has served once a crop with a target row goes in (the clear
+    -- broadcasts itself).
+    if PlannedCrop ~= nil then PlannedCrop.onSowing(fieldId, field, seedsFruitType) end
     -- A new crop cycle: its first harvest cut applies the pest reset one time (onHarvest).
     field.pestHarvestResetDone = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
@@ -3191,6 +3200,13 @@ function SoilFertilitySystem:update(dt)
     -- in effect: on a client scanFields returns true immediately and never sets
     -- the pending flag.
     self:_scanRetryTick(dt)
+
+    -- #1197: one sweep of dead plans at the first update (farmland owners are read by
+    -- Mission00.load before any update runs).
+    if not self._plannedCropSwept and self.isInitialized and g_server ~= nil and PlannedCrop ~= nil then
+        self._plannedCropSwept = true
+        PlannedCrop.sweep(self)
+    end
 
     -- CD-15 step 1a: the local disease day cursor, at most 256 cells a call. [CD-15 1b,
     -- #1062's MINOR 1] Under pcall: a raise marks the model unavailable and the pass runs on.
@@ -9095,8 +9111,37 @@ function SoilFertilitySystem:nutrientNeedLevels(fieldId, field, live)
         local th = SoilFertilitySystem.yieldThresholds(crop)
         return { N = th.N, P = th.P, K = th.K, crop = crop, targets = SoilFertilitySystem.cropTargetRow(crop) }
     end
+    -- #1197: no crop stands and the player planned one: P and K judge that crop's row. N keeps
+    -- the general level (part 2 of the item opens planned N). `planned` names the crop.
+    local planKey = self:_plannedCropKey(fieldId)
+    if planKey ~= nil then
+        local th = SoilFertilitySystem.yieldThresholds(planKey)
+        local row = SoilFertilitySystem.cropTargetRow(planKey)
+        local def = SoilConstants.CROP_NUTRIENT_TARGETS.default
+        return { P = th.P, K = th.K, planned = planKey,
+                 targets = { N = def.N, P = row.P, K = row.K } }
+    end
     local th = SoilFertilitySystem.yieldThresholds("default")
     return { P = th.P, K = th.K, targets = SoilConstants.CROP_NUTRIENT_TARGETS.default }
+end
+
+--- [#1197] The plan in force for a farmland: its crop key, or nil. On every peer; a plan of a
+--- farm that no longer owns the land reads as none (PlannedCrop.read).
+---@param fieldId number
+---@return string|nil
+function SoilFertilitySystem:_plannedCropKey(fieldId)
+    if PlannedCrop == nil or type(self.fieldData) ~= "table" or fieldId == nil then return nil end
+    return (PlannedCrop.read(self.fieldData[fieldId], fieldId))
+end
+
+--- [#1197] A copy of the plan in force for a farmland: { crop = <table key>, farmId = n }, or
+--- nil. The one public read (FarmTablet and other mods read through it).
+---@param fieldId number
+---@return table|nil
+function SoilFertilitySystem:getFieldPlan(fieldId)
+    local key = self:_plannedCropKey(fieldId)
+    if key == nil then return nil end
+    return { crop = key, farmId = self.fieldData[fieldId].plannedByFarmId }
 end
 
 --- [#1192] Is N not needed for this live crop: soybean or pea standing (NExempt.isStanding).
@@ -9309,6 +9354,14 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         cropName = needLevels.crop
         cropTargets = needLevels.targets or SoilFertilitySystem.cropTargetRow(cropName)
     end
+    -- [#1197] No crop stands and a crop is planned: the monitor, the map and the treatment rows
+    -- show the planned P and K targets, and name that crop.
+    local plannedCrop = self:_plannedCropKey(fieldId)
+    local plannedActive = false
+    if plannedCrop ~= nil and needLevels.crop == nil and needLevels.planned ~= nil then
+        cropTargets = needLevels.targets
+        plannedActive = true
+    end
     -- The status words use crop targets only while a crop stands: on stubble cropTargets is
     -- the bare-ground build row (#1227), which the words must not use (the HUD shows it).
     local wordTargets = needLevels.crop and cropTargets or nil
@@ -9454,6 +9507,8 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         pHRevision = phRevision,
         pHLastKnown = phLastKnown,
         lastCrop = cropName,
+        plannedCrop = plannedCrop,        -- #1197: the plan in force (nil = none), whatever stands
+        plannedActive = plannedActive,    -- #1197: true while the plan sets the targets (no crop stands)
         lastCrop2 = field.lastCrop2,
         lastCrop3 = field.lastCrop3,  -- #739: third-back crop, already stored+synced, now published for the rotation planner
         rotationStatus = rotationStatus,
@@ -9637,6 +9692,11 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
                 setXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate", field.legumeCreditRate)
             end
             setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
+            -- #1197: the planned crop and the farm that made it (absent = no plan)
+            if field.plannedCrop ~= nil and field.plannedByFarmId ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#plannedCrop", field.plannedCrop)
+                setXMLInt(xmlFile, fieldKey .. "#plannedByFarmId", field.plannedByFarmId)
+            end
             setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
             setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
             setXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest", field.tilledSinceHarvest and 1 or 0)  -- #738
@@ -9845,6 +9905,8 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             lastCrop2 = getXMLString(xmlFile, fieldKey .. "#lastCrop2"),
             lastCrop3 = getXMLString(xmlFile, fieldKey .. "#lastCrop3"),
             sownCrop = getXMLString(xmlFile, fieldKey .. "#sownCrop"),
+            plannedCrop = getXMLString(xmlFile, fieldKey .. "#plannedCrop"),         -- #1197
+            plannedByFarmId = getXMLInt(xmlFile, fieldKey .. "#plannedByFarmId"),    -- #1197
             rotationBonusDaysLeft = getXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft") or 0,
             lastHarvest = getXMLInt(xmlFile, fieldKey .. "#lastHarvest") or 0,
             tilledSinceHarvest = (getXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest") or 0) == 1,  -- #738
@@ -10092,6 +10154,13 @@ function SoilFertilitySystem:_finalizeLoadedField(fieldId, f)
     if f.lastCrop2 == "" then f.lastCrop2 = nil end
     if f.lastCrop3 == "" then f.lastCrop3 = nil end
     if f.sownCrop  == "" then f.sownCrop  = nil end
+    -- #1197: a stored plan must be a plannable crop of a real farm, else none (both load paths).
+    -- The owner and the map are judged by the sweep at the first update.
+    if PlannedCrop ~= nil then
+        PlannedCrop.applyToField(f, f.plannedCrop, f.plannedByFarmId)
+    else
+        f.plannedCrop, f.plannedByFarmId = nil, nil
+    end
 
     -- Named disease: empty -> nil, and rebuild the cached yield severity.
     if f.activeDisease == "" then f.activeDisease = nil end
@@ -10233,6 +10302,8 @@ function SoilFertilitySystem:getSoilStateTable()
                 lastCrop2             = field.lastCrop2 or "",
                 lastCrop3             = field.lastCrop3 or "",
                 sownCrop              = field.sownCrop or "",
+                plannedCrop           = field.plannedCrop or "",         -- #1197
+                plannedByFarmId       = field.plannedByFarmId or 0,      -- #1197
                 rotationBonusDaysLeft = field.rotationBonusDaysLeft or 0,
                 lastHarvest           = field.lastHarvest or 0,
                 fertilizerApplied     = field.fertilizerApplied or 0,
@@ -10421,6 +10492,8 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 lastCrop2             = e.lastCrop2,
                 lastCrop3             = e.lastCrop3,
                 sownCrop              = e.sownCrop,
+                plannedCrop           = e.plannedCrop,                   -- #1197
+                plannedByFarmId       = e.plannedByFarmId,               -- #1197
                 rotationBonusDaysLeft = e.rotationBonusDaysLeft or 0,
                 lastHarvest           = e.lastHarvest or 0,
                 fertilizerApplied     = e.fertilizerApplied or 0,
