@@ -1041,20 +1041,17 @@ function GrowthBlock:saveToXMLFile(xmlFile, key)
     setXMLInt(xmlFile, key .. "#count", idx)
 end
 
---- Restore the small metadata (called after the GRLE pair restored; the capture
---- stays PENDING_VALIDATION until current-session membership/fruit validation).
-function GrowthBlock:loadFromXMLFile(xmlFile, key)
-    self._metadata = {}
-    self._pendingValidation = {}
-    self._envelope = nil
-    if xmlFile == nil or key == nil then return end
-    self._captureGeneration = getXMLInt(xmlFile, key .. "#captureGeneration") or 0
+--- Decode the saved hold metadata without classifying or changing its GRLE pair.
+function GrowthBlock.readStateXML(xmlFile, key)
+    local state = { schema = 1, farmlands = {} }
+    if xmlFile == nil or key == nil then return state end
+    state.captureGeneration = getXMLInt(xmlFile, key .. "#captureGeneration") or 0
     local count = getXMLInt(xmlFile, key .. "#count") or 0
     for i = 0, count - 1 do
         local entryKey = string.format("%s.farmland(%d)", key, i)
         local id = getXMLInt(xmlFile, entryKey .. "#id")
         if id ~= nil then
-            self._metadata[id] = {
+            state.farmlands[id] = {
                 schema = 1,
                 active = (getXMLInt(xmlFile, entryKey .. "#active") or 0) == 1,
                 fruitRosterFingerprint = getXMLString(xmlFile, entryKey .. "#fruitRoster") or '',
@@ -1067,8 +1064,20 @@ function GrowthBlock:loadFromXMLFile(xmlFile, key)
                 lastTransitionPeriod = getXMLInt(xmlFile, entryKey .. "#lastPeriod") or 0,
                 migration = getXMLString(xmlFile, entryKey .. "#migration") or '',
             }
-            self._pendingValidation[id] = true
         end
+    end
+    return state
+end
+
+function GrowthBlock:loadFromXMLFile(xmlFile, key)
+    local state = GrowthBlock.readStateXML(xmlFile, key)
+    self._metadata = state.farmlands
+    self._pendingValidation = {}
+    self._envelope = nil
+    if xmlFile == nil or key == nil then return end
+    self._captureGeneration = state.captureGeneration
+    for id in pairs(self._metadata) do
+        self._pendingValidation[id] = true
     end
     self:_classifyPairState()
 end

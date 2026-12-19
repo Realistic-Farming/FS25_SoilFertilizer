@@ -571,7 +571,10 @@ function SoilValueMaps:establishGrowthInputRevisions(farmlandIds)
         self.growthInputInitialized      = true
         self.growthInputRevision         = 1
         self.growthInputUnscopedRevision = 1
+        self.legacyNutrientRevision      = 1
         self.growthInputFarmlandRevision = {}
+        self.legacyOrganicMatterEpoch    = {}
+        self.legacyOrganicMatterRevision = 0
     end
     -- Seed a revision of 1 for every farmland not yet known (idempotent per id),
     -- so a farmland bought after the first generation gains a token here rather
@@ -591,8 +594,11 @@ function SoilValueMaps:resetGrowthInputRevisions()
     self.growthInputInitialized      = false
     self.growthInputRevision         = nil
     self.growthInputUnscopedRevision = nil
+    self.legacyNutrientRevision      = nil
     self.growthInputFarmlandRevision = {}
     self._suppressGrowthObserve      = false
+    self.legacyOrganicMatterEpoch    = nil
+    self.legacyOrganicMatterRevision = nil
 end
 
 --- Observe one public read-set write at the mutator boundary and advance the
@@ -611,10 +617,13 @@ function SoilValueMaps:_observeGrowthWrite(key, outcome, growthDomain)
     if self._suppressGrowthObserve then return end
     if g_server == nil then return end
     if not self.growthInputInitialized then return end
-    if not GROWTH_READ_KEYS[key] then return end
     if outcome ~= SoilValueMaps.GROWTH_WRITE_EXECUTED then return end
+    if not GROWTH_READ_KEYS[key] then return end
 
     self.growthInputRevision = self.growthInputRevision + 1
+    if key == "nitrogen" or key == "phosphorus" or key == "potassium" then
+        self.legacyNutrientRevision = self.legacyNutrientRevision + 1
+    end
 
     local farmlandIds = growthDomain and growthDomain.farmlandIds
     if type(farmlandIds) == "table" and #farmlandIds > 0 then
@@ -630,9 +639,165 @@ end
 --- Global growth-input revision, or nil before coherent initialization or on a
 --- non-authoritative client. Consumers compare equality (brief 3.2).
 ---@return number|nil
-function SoilValueMaps:getGrowthInputRevision()
+-- Mark the generation before each native mutation that can reach the legacy
+-- OM bitmap. A clamp, earlier block, or even the throwing call may have written.
+-- OM observations are independent of the NPK growth-input token.
+local function beforeLegacyWrite(self, key)
+    if key == "organicMatter" and g_server ~= nil and self.legacyOrganicMatterRevision ~= nil then
+        self.legacyOrganicMatterRevision = self.legacyOrganicMatterRevision + 1
+    end
+end
+
+local function growthInputRevision(self)
     if not self.growthInputInitialized then return nil end
     return self.growthInputRevision
+end
+
+function SoilValueMaps:getGrowthInputRevision()
+    return growthInputRevision(self)
+end
+
+-- The migration read set is strictly N/P/K; compaction remains part of the
+-- broader crop-growth witness but cannot stale these three source layers.
+function SoilValueMaps:getLegacyNutrientRevision()
+    if not self.growthInputInitialized then return nil end
+    return self.legacyNutrientRevision
+end
+
+-- Read the exact stored fertility pixels from a previous career. Each chosen
+-- carrier must match the centred 2 m coordinate system on both axes.
+local function openLegacyRead(self, geom, includeNutrients, includeOrganicMatter, freshSeedCurrent)
+    local mission, server = g_currentMission, g_server
+    local size, channels, point = getBitVectorMapSize, getBitVectorMapNumChannels,
+        getBitVectorMapPoint
+    local nutrientRevisionReader = includeNutrients and self.getLegacyNutrientRevision or nil
+    local revision, layers = nutrientRevisionReader ~= nil and nutrientRevisionReader(self) or nil, self.layers
+    if mission == nil or server == nil or not self.available then
+        return nil, "LEGACY_NUTRIENT_MAP_UNAVAILABLE"
+    end
+    if includeNutrients and revision == nil then
+        return nil, "LEGACY_NUTRIENT_REVISION_UNINITIALIZED"
+    end
+    -- A fresh career has no restored density-map files: after the ordinary
+    -- field seed completes, those newly-created maps are the only truthful
+    -- NPK source available to the first fine-grid migration. Permit that
+    -- source only when the save owner supplies its live, native-pinned NEW
+    -- career witness. `loaded=false` alone is never migration authority.
+    local freshSeeded = type(freshSeedCurrent) == "function"
+    local function freshSeedIsCurrent()
+        if not freshSeeded then return false end
+        local ok, current = pcall(freshSeedCurrent)
+        return ok and current == true and self.loadedFromSave == false
+            and self.growthInputInitialized == true
+    end
+    if includeNutrients and freshSeeded and not freshSeedIsCurrent() then
+        return nil, "LEGACY_NUTRIENT_FRESH_SOURCE_UNVERIFIED"
+    end
+    if type(geom) ~= "table" or geom.origin ~= "CENTRED" or geom.cellSize ~= 2
+        or geom.terrainSize ~= self.terrainSize or mission.terrainSize ~= self.terrainSize
+        or type(geom.dim) ~= "number" or geom.dim < 1 or geom.dim % 1 ~= 0
+        or geom.dim ~= self.resolution or geom.dim * 2 ~= self.terrainSize then
+        return nil, "LEGACY_NUTRIENT_GEOMETRY_UNAVAILABLE"
+    end
+    if type(size) ~= "function" or type(channels) ~= "function" or type(point) ~= "function" then
+        return nil, "LEGACY_NUTRIENT_ENGINE_API_UNAVAILABLE"
+    end
+    local terrain, dim = self.terrainSize, self.resolution
+    local carriers, handles = {}, {}
+    local sourceLayers = includeNutrients and { { "nitrogen", 100 }, { "phosphorus", 100 }, { "potassium", 100 } } or {}
+    local organicEpoch, organicRevision
+    if includeOrganicMatter == true then
+        organicEpoch, organicRevision = self.legacyOrganicMatterEpoch, self.legacyOrganicMatterRevision
+        if organicEpoch == nil or organicRevision == nil then
+            return nil, "LEGACY_ORGANIC_MATTER_REVISION_UNINITIALIZED"
+        end
+        sourceLayers[#sourceLayers + 1] = { "organicMatter", 10 }
+    end
+    for _, sourceLayer in ipairs(sourceLayers) do
+        local key, maximum = sourceLayer[1], sourceLayer[2]
+        local layer = layers[key]
+        local def = type(layer) == "table" and layer.def
+        local expectedLoaded = not freshSeeded
+        if type(def) ~= "table" or def.key ~= key or layer.loaded ~= expectedLoaded
+            or layer.channels ~= NUM_CHANNELS or type(layer.bvm) ~= "number"
+            or layer.bvm < 1 or layer.bvm % 1 ~= 0
+            or def.minVal ~= 0 or def.maxVal ~= maximum then
+            return nil, "LEGACY_NUTRIENT_LAYER_SOURCE:" .. key
+        end
+        if handles[layer.bvm] then return nil, "LEGACY_NUTRIENT_ALIAS" end
+        handles[layer.bvm] = true
+        carriers[#carriers + 1] = { key = key, layer = layer, def = def, handle = layer.bvm, maximum = maximum }
+    end
+    local function organicSourceSeparate()
+        if includeNutrients or not includeOrganicMatter then return true end
+        local handle = carriers[1].handle
+        for _, key in ipairs({ "nitrogen", "phosphorus", "potassium" }) do
+            local entry = layers[key]
+            if type(entry) == "table" and entry.bvm == handle then return false end
+        end
+        return true
+    end
+    if not organicSourceSeparate() then return nil, "LEGACY_NUTRIENT_ALIAS" end
+    local function current()
+        if g_currentMission ~= mission or g_server ~= server or not self.available
+            or self.layers ~= layers or self.resolution ~= dim or self.terrainSize ~= terrain
+            or geom.dim ~= dim or geom.terrainSize ~= terrain or geom.origin ~= "CENTRED"
+            or geom.cellSize ~= 2
+            or mission.terrainSize ~= terrain
+            or includeNutrients and (self.getLegacyNutrientRevision ~= nutrientRevisionReader
+                or nutrientRevisionReader(self) ~= revision)
+            or includeNutrients and freshSeeded and not freshSeedIsCurrent()
+            or not organicSourceSeparate() or getBitVectorMapSize ~= size or getBitVectorMapNumChannels ~= channels
+            or getBitVectorMapPoint ~= point then return false end
+        if includeOrganicMatter == true and (self.legacyOrganicMatterEpoch ~= organicEpoch
+            or self.legacyOrganicMatterRevision ~= organicRevision) then return false end
+        for _, row in ipairs(carriers) do
+            local layer = layers[row.key]
+            if layer ~= row.layer or layer.bvm ~= row.handle or layer.def ~= row.def
+                or layer.loaded ~= (not freshSeeded) or layer.channels ~= NUM_CHANNELS
+                or row.def.key ~= row.key or row.def.minVal ~= 0
+                or row.def.maxVal ~= row.maximum then return false end
+        end
+        return true
+    end
+    local function verify()
+        if not current() then return nil, "LEGACY_NUTRIENT_CHANGED" end
+        for _, row in ipairs(carriers) do
+            local ok, width, height = pcall(size, row.handle)
+            local channelOk, bits = pcall(channels, row.handle)
+            if not ok or not channelOk or width ~= dim or height ~= dim
+                or bits ~= NUM_CHANNELS then return nil, "LEGACY_NUTRIENT_GRAIN" end
+        end
+        if not current() then return nil, "LEGACY_NUTRIENT_CHANGED" end
+        return true
+    end
+    local ok, reason = verify()
+    if not ok then return nil, reason end
+    local function read(gx, gz)
+        if type(gx) ~= "number" or gx < 0 or gx >= dim or gx % 1 ~= 0
+            or type(gz) ~= "number" or gz < 0 or gz >= dim or gz % 1 ~= 0 then
+            return nil, "LEGACY_NUTRIENT_CELLS"
+        end
+        local values = {}
+        for _, row in ipairs(carriers) do
+            local readable, raw = pcall(point, row.handle, gx, gz, 0, NUM_CHANNELS)
+            if not readable or type(raw) ~= "number" or raw < 0 or raw > RAW_MAX
+                or raw % 1 ~= 0 then return nil, "LEGACY_NUTRIENT_READ_FAILED" end
+            if raw > 0 then values[row.key] = decode(raw, row.def) end
+        end
+        return values
+    end
+    return { read = read, verify = verify, isCurrent = current }
+end
+
+function SoilValueMaps:openLegacyNutrientRead(geom, includeOrganicMatter, freshSeedCurrent)
+    return openLegacyRead(self, geom, true, includeOrganicMatter == true, freshSeedCurrent)
+end
+
+-- Existing fine NPK already owns its values. An organic upgrade must not read
+-- those nutrients from the legacy map or overwrite newer work.
+function SoilValueMaps:openLegacyOrganicMatterRead(geom)
+    return openLegacyRead(self, geom, false, true)
 end
 
 --- The three-part observation token for a farmland, or nil before initialization
@@ -678,6 +843,7 @@ function SoilValueMaps:writeValueAtWorld(key, worldX, worldZ, value, radius, gro
         worldX + r, worldZ - r,   -- width point
         worldX - r, worldZ + r,   -- height point
         DensityCoordType.POINT_POINT_POINT)
+    beforeLegacyWrite(self, key)
     m:executeSet(encode(value, entry.def))
     self:_markSyncDirtyZ(key, worldZ - r, worldZ + r)
     self:_observeGrowthWrite(key, SoilValueMaps.GROWTH_WRITE_EXECUTED, growthDomain)
@@ -747,6 +913,7 @@ function SoilValueMaps:paintStrip(key, ax, az, bx, bz, halfThickness, value, gro
         bx - ux * h, bz - uz * h,   -- width point  (along boom)
         ax + ux * h, az + uz * h,   -- height point (along travel)
         DensityCoordType.POINT_POINT_POINT)
+    beforeLegacyWrite(self, key)
     m:executeSet(encode(value, entry.def))
     self:_markSyncDirtyZ(key, math.min(az - uz * h, bz - uz * h, az + uz * h, bz + uz * h),
                               math.max(az - uz * h, bz - uz * h, az + uz * h, bz + uz * h))
@@ -808,11 +975,13 @@ function SoilValueMaps:addPaintStrip(key, sx, sz, wx, wz, hx, hz, delta, growthD
                 -- Everything from the add's ceiling upward saturates to RAW_MAX.
                 filter:setValueCompareParams(DensityValueCompareType.BETWEEN,
                     math.max(rawLow, RAW_MAX - rawDelta + 1), RAW_MAX)
+                beforeLegacyWrite(self, key)
                 m:executeSet(RAW_MAX, filter)
             else
                 -- Mirror at the bottom, never below the layer's own floor.
                 filter:setValueCompareParams(DensityValueCompareType.BETWEEN,
                     rawLow, math.min(RAW_MAX, rawLow - rawDelta - 1))
+                beforeLegacyWrite(self, key)
                 m:executeSet(rawLow, filter)
             end
         end)
@@ -828,6 +997,7 @@ function SoilValueMaps:addPaintStrip(key, sx, sz, wx, wz, hx, hz, delta, growthD
         filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow - rawDelta, RAW_MAX)
     end
     local ok, err = pcall(function()
+        beforeLegacyWrite(self, key)
         m:executeAdd(rawDelta, filter)
     end)
     if not ok then
@@ -959,12 +1129,14 @@ function SoilValueMaps:paintPolygon(key, verts, value, growthDomain)
     local raw = encode(value, entry.def)
     local m = entry.modifier
     if setPolygonRegion(self, m, verts) then
+        beforeLegacyWrite(self, key)
         m:executeSet(raw)
     else
         forEachPolyBlock(verts, 8, function(cx, cz, half)
             m:setParallelogramWorldCoords(
                 cx - half, cz - half, cx + half, cz - half, cx - half, cz + half,
                 DensityCoordType.POINT_POINT_POINT)
+            beforeLegacyWrite(self, key)
             m:executeSet(raw)
         end)
     end
@@ -987,8 +1159,11 @@ function SoilValueMaps:seedPolygon(key, verts, baseValue, spread, growthDomain)
 
     if spread > 0 and self.noiseFilterA and self.noiseFilterB
        and setPolygonRegion(self, m, verts) then
+        beforeLegacyWrite(self, key)
         m:executeSet(encode(baseValue, def))
+        beforeLegacyWrite(self, key)
         m:executeSet(encode(baseValue + spread, def), self.noiseFilterA)
+        beforeLegacyWrite(self, key)
         m:executeSet(encode(baseValue - spread, def), self.noiseFilterB)
         self:_markSyncDirtyVerts(key, verts)
         self:_observeGrowthWrite(key, SoilValueMaps.GROWTH_WRITE_EXECUTED, growthDomain)
@@ -1006,6 +1181,7 @@ function SoilValueMaps:seedPolygon(key, verts, baseValue, spread, growthDomain)
         m:setParallelogramWorldCoords(
             cx - half, cz - half, cx + half, cz - half, cx - half, cz + half,
             DensityCoordType.POINT_POINT_POINT)
+        beforeLegacyWrite(self, key)
         m:executeSet(encode(v, def))
     end)
     self:_markSyncDirtyVerts(key, verts)
@@ -1121,6 +1297,7 @@ function SoilValueMaps:seedPolygonByRelief(key, verts, baseValue, amplitude, gro
         m:setParallelogramWorldCoords(
             xs[i] - half, zs[i] - half, xs[i] + half, zs[i] - half, xs[i] - half, zs[i] + half,
             DensityCoordType.POINT_POINT_POINT)
+        beforeLegacyWrite(self, key)
         m:executeSet(encode(baseValue + dev[i], def))
     end
     self:_markSyncDirtyVerts(key, verts)
@@ -1132,74 +1309,118 @@ end
 --- preserving spatial variation (daily processes, rain leaching, harvest
 --- extraction). Deltas smaller than one raw step must be accumulated by the
 --- caller (see SoilFertilitySystem field._mapPendingDelta) before calling.
---- Returns the semantic amount actually applied (0 when below one raw step).
-function SoilValueMaps:applyDeltaToPolygon(key, verts, delta, growthDomain)
-    if not self.available or not verts or #verts < 3 then return 0 end
+--- Returns the nominal semantic shift, an outcome, and block counts on a guarded refusal.
+--- An UNKNOWN write may already have touched pixels. A PARTIAL write stopped after completed blocks.
+function SoilValueMaps:applyDeltaToPolygon(key, verts, delta, growthDomain, canWrite)
+    if not self.available or not verts or #verts < 3 then return 0, "DEFERRED" end
     local entry = self.layers[key]
-    if not entry then return 0 end
+    if not entry then return 0, "DEFERRED" end
     local def = entry.def
     local upr = unitsPerRaw(def)
     local rawDelta = (delta >= 0) and math.floor(delta / upr) or -math.floor(-delta / upr)
-    if rawDelta == 0 then return 0 end
+    if rawDelta == 0 then return 0, "BELOW_STEP" end
 
     local m = entry.modifier
     local applied = rawDelta * upr
-
-    if self.hasExecuteAdd then
-        -- Filter guards: only touch written pixels, and never push a pixel
-        -- past the raw range (which could wrap into the no-data sentinel).
-        -- Display layers guard at their rawFloor so negative shifts can't
-        -- drop pixels into the transparent DMV state.
-        local rawLow = def.rawFloor or RAW_MIN
-        local filter = entry.filter
-        if rawDelta > 0 then
-            filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow, RAW_MAX - rawDelta)
-        else
-            filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow - rawDelta, RAW_MAX)
+    local attempted, completed = 0, 0
+    local function write(member, effect, filter, ...)
+        if canWrite ~= nil and (canWrite() ~= true or self.layers[key] ~= entry
+            or entry.modifier ~= m or m[member] ~= effect or filter ~= nil and entry.filter ~= filter) then
+            return false
         end
-        local function run()
-            m:executeAdd(rawDelta, filter)
-        end
-        if setPolygonRegion(self, m, verts) then
-            local ok, err = pcall(run)
-            if not ok then
-                SoilLogger.debug("SoilValueMaps: executeAdd failed (%s) - disabling add path", tostring(err))
-                self.hasExecuteAdd = false
-                return 0
-            end
-        else
-            local okAll = true
-            forEachPolyBlock(verts, 16, function(cx, cz, half)
-                m:setParallelogramWorldCoords(
-                    cx - half, cz - half, cx + half, cz - half, cx - half, cz + half,
-                    DensityCoordType.POINT_POINT_POINT)
-                local ok = pcall(run)
-                if not ok then okAll = false end
-            end)
-            if not okAll then
-                self.hasExecuteAdd = false
-                return 0
-            end
-        end
-        self:_markSyncDirtyVerts(key, verts)
-        self:_observeGrowthWrite(key, SoilValueMaps.GROWTH_WRITE_EXECUTED, growthDomain)
-        return applied
+        beforeLegacyWrite(self, key)
+        attempted = attempted + 1
+        local result = effect(m, ...)
+        if canWrite ~= nil and result == false then return false end
+        completed = completed + 1
+        return true
+    end
+    local function refused()
+        if canWrite ~= nil and attempted > 0 then pcall(self._markSyncDirtyVerts, self, key, verts) end
+        local outcome = "REFUSED"
+        if attempted > completed then outcome = "UNKNOWN"
+        elseif completed > 0 then outcome = "PARTIAL" end
+        return 0, outcome, { attempted = attempted, completed = completed }
+    end
+    local function setBlock(cx, cz, half)
+        m:setParallelogramWorldCoords(
+            cx - half, cz - half, cx + half, cz - half, cx - half, cz + half,
+            DensityCoordType.POINT_POINT_POINT)
     end
 
-    -- No executeAdd on this engine build: approximate with a coarse-block
-    -- read-shift-write that still preserves block-level variation.
-    forEachPolyBlock(verts, 16, function(cx, cz, half)
-        local current = self:readValueAtWorld(key, cx, cz)
-        if current ~= nil then
-            m:setParallelogramWorldCoords(
-                cx - half, cz - half, cx + half, cz - half, cx - half, cz + half,
-                DensityCoordType.POINT_POINT_POINT)
-            m:executeSet(encode(current + applied, def))
+    if self.hasExecuteAdd then
+        -- Preserve the written range and its no-data sentinel.
+        local rawLow = def.rawFloor or RAW_MIN
+        local filter = entry.filter
+        local function configure()
+            if rawDelta > 0 then
+                filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow, RAW_MAX - rawDelta)
+            else
+                filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow - rawDelta, RAW_MAX)
+            end
         end
-    end)
+        if canWrite == nil then configure()
+        elseif not pcall(configure) then return refused() end
+        local function run()
+            if entry.filter ~= filter then return false end
+            return write("executeAdd", m.executeAdd, filter, rawDelta, filter)
+        end
+        local function guardedBlock(cx, cz, half)
+            setBlock(cx, cz, half)
+            return run()
+        end
+        if setPolygonRegion(self, m, verts) then
+            local ok, wrote = pcall(run)
+            if not ok then
+                SoilLogger.debug("SoilValueMaps: executeAdd failed (%s) - disabling add path", tostring(wrote))
+                self.hasExecuteAdd = false
+                return refused()
+            end
+            if not wrote then return refused() end
+        else
+            local refusedBlock = false
+            forEachPolyBlock(verts, 16, function(cx, cz, half)
+                local ok, wrote
+                if canWrite == nil then
+                    setBlock(cx, cz, half)
+                    ok, wrote = pcall(run)
+                else
+                    ok, wrote = pcall(guardedBlock, cx, cz, half)
+                end
+                if not ok and (canWrite == nil or attempted > completed) then self.hasExecuteAdd = false end
+                if not ok or not wrote then
+                    refusedBlock = true
+                    return false
+                end
+            end, canWrite ~= nil)
+            if refusedBlock then return refused() end
+        end
+    else
+        -- A coarse read-shift-write still preserves variation between blocks.
+        local function block(cx, cz, half)
+            local current = self:readValueAtWorld(key, cx, cz)
+            if current == nil then return true end
+            setBlock(cx, cz, half)
+            return write("executeSet", m.executeSet, nil, encode(current + applied, def))
+        end
+        if canWrite == nil then
+            forEachPolyBlock(verts, 16, block)
+        else
+            local refusedBlock = false
+            forEachPolyBlock(verts, 16, function(cx, cz, half)
+                local ok, wrote = pcall(block, cx, cz, half)
+                if not ok or not wrote then
+                    refusedBlock = true
+                    return false
+                end
+            end, true)
+            if refusedBlock then return refused() end
+        end
+    end
+    if canWrite ~= nil and attempted == 0 then return 0, "DEFERRED" end
     self:_markSyncDirtyVerts(key, verts)
     self:_observeGrowthWrite(key, SoilValueMaps.GROWTH_WRITE_EXECUTED, growthDomain)
-    return applied
+    return applied, "APPLIED"
 end
 
 -- ─────────────────────────────────────────────────────────
@@ -1317,6 +1538,7 @@ function SoilValueMaps:applyRawDeltaToLayer(key, rawDelta, rawLow, rawHigh, grow
     if satLow then
         coverWholeMap()
         filter:setValueCompareParams(DensityValueCompareType.BETWEEN, satLow, satHigh)
+        beforeLegacyWrite(self, key)
         local okSat, errSat = pcall(function() m:executeSet(RAW_MAX, filter) end)
         if not okSat then
             SoilLogger.warning("SoilValueMaps: saturating pass failed on '%s' (%s)", key, tostring(errSat))
@@ -1328,6 +1550,7 @@ function SoilValueMaps:applyRawDeltaToLayer(key, rawDelta, rawLow, rawHigh, grow
     if addLow then
         coverWholeMap()
         filter:setValueCompareParams(DensityValueCompareType.BETWEEN, addLow, addHigh)
+        beforeLegacyWrite(self, key)
         local ok, err = pcall(function() m:executeAdd(rawDelta, filter) end)
         if not ok then
             self.hasExecuteAdd = false
@@ -1400,6 +1623,7 @@ function SoilValueMaps:applyRawDeltaToPolygonBand(key, verts, rawDelta, rawLow, 
     -- add had just carried into its window.
     if edgeLow then
         filter:setValueCompareParams(DensityValueCompareType.BETWEEN, edgeLow, edgeHigh)
+        beforeLegacyWrite(self, key)
         local okEdge, errEdge = pcall(function() m:executeSet(edgeValue, filter) end)
         if not okEdge then
             SoilLogger.warning("SoilValueMaps: edge pass failed on '%s' (%s)", key, tostring(errEdge))
@@ -1408,6 +1632,7 @@ function SoilValueMaps:applyRawDeltaToPolygonBand(key, verts, rawDelta, rawLow, 
 
     if addLow then
         filter:setValueCompareParams(DensityValueCompareType.BETWEEN, addLow, addHigh)
+        beforeLegacyWrite(self, key)
         local ok, err = pcall(function() m:executeAdd(rawDelta, filter) end)
         if not ok then
             self.hasExecuteAdd = false
@@ -1455,7 +1680,7 @@ end
 --- reason ask 1 refuses: the block-walk would paint whole 16 m blocks unfiltered,
 --- inventing records on ground no machine touched.
 ---@return boolean written  false = REFUSED (nothing was written)
-function SoilValueMaps:setPolygonWhere(key, verts, rawValue, rawLow, rawHigh, growthDomain)
+function SoilValueMaps:setPolygonWhere(key, verts, rawValue, rawLow, rawHigh, growthDomain, canWrite)
     if not self.available or not verts or #verts < 3 then return false end
     local entry = self.layers[key]
     if not entry then return false end
@@ -1475,6 +1700,9 @@ function SoilValueMaps:setPolygonWhere(key, verts, rawValue, rawLow, rawHigh, gr
     end
 
     filter:setValueCompareParams(DensityValueCompareType.BETWEEN, rawLow, rawHigh)
+    if canWrite ~= nil and (not canWrite() or self.layers[key] ~= entry
+        or entry.modifier ~= m or entry.filter ~= filter or m.executeSet ~= write) then return false end
+    beforeLegacyWrite(self, key)
     local ok, err = pcall(function() m:executeSet(rawValue, filter) end)
     if not ok then
         SoilLogger.warning("SoilValueMaps: aimed write failed on '%s' (%s)", key, tostring(err))
@@ -1878,6 +2106,7 @@ function SoilValueMaps:clearLayer(key)
     m:setParallelogramWorldCoords(
         -half, -half, half, -half, -half, half,
         DensityCoordType.POINT_POINT_POINT)
+    beforeLegacyWrite(self, key)
     m:executeSet(0)
     self:markSyncLayerDirty(key)
 end
@@ -1911,6 +2140,7 @@ function SoilValueMaps:applySyncRow(key, gy, row)
         m:setParallelogramWorldCoords(
             x1, wz, x2, wz, x1, wz + blockM,
             DensityCoordType.POINT_POINT_POINT)
+        beforeLegacyWrite(self, key)
         m:executeSet(raw)
         gx = gx + 1
     end
