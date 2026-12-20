@@ -802,7 +802,7 @@
   "v2.6.0.0": {
     "published_at": "2026-10-13T09:41:53Z",
     "tag": "v2.6.0.0",
-    "peak_downloads": 114
+    "peak_downloads": 115
   },
   "v2.6.0.2": {
     "published_at": "2026-10-14T13:18:34Z",
@@ -822,6 +822,6 @@
   "v2.6.1.0": {
     "published_at": "2026-12-07T12:02:29Z",
     "tag": "v2.6.1.0",
-    "peak_downloads": 449
+    "peak_downloads": 461
   }
 }
