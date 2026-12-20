@@ -893,3 +893,10 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield.lua`: `_readPrecheck`, `_beginRead`, `_readSlice`, `_finishRead`, `_advanceReads`; `advanceJobs` runs the read stage first. `_queueFarmland` is gone. The SF-1206, SF-1128 and sf14 bars call `_advanceReads` after the step.
+- [~] Owed: multiplayer client and host; a 16x map; the frozen-regrowth thaw test in `_finishRead` is still one unsliced call per farmland.
+- [ ] Known gap: a harvest between the step and a farmland's read uses last step's READY receipt, not the fallback scalar.
+
