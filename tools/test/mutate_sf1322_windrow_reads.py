@@ -35,7 +35,7 @@ MUTATIONS = [
   [("            if rec.pickup and present ~= nil and cell.before ~= nil and cell.beforeAny == false then", "            if present ~= nil and cell.before ~= nil and cell.beforeAny == false then", 1)],
   "a drop onto an empty cell is recorded as nothing landed"),
  ("W7-dropped-type-not-read-after-a-drop", OBS,
-  [("                rec.presentAfter[fillTypeIndex] = true\n", "", 1)],
+  [("                if type(fillTypeIndex) == \"number\" then rec.presentAfter[fillTypeIndex] = true end\n", "", 1)],
   "after a drop of a type that was not there, that type is not read"),
  ("W8-any-material-threshold-raised", OBS,
   [("for _, litres in pairs(cell.before) do if litres > 0 then any = true; break end end", "for _, litres in pairs(cell.before) do if litres > 1e9 then any = true; break end end", 1)],

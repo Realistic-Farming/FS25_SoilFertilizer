@@ -307,7 +307,7 @@ function O.pickupProbeArea(grain, sx, sz, ex, ez, reach)
     if not (finite(grain) and finite(sx) and finite(sz) and finite(ex) and finite(ez) and finite(reach)) or reach < 0 then
         return nil
     end
-    local ext = reach + grain * 1.4144
+    local ext = reach + grain * 2.4144    -- the cell's far corner (1.4143 grains) plus one grain of margin
     local dx, dz = ex - sx, ez - sz
     local len = math.sqrt(dx * dx + dz * dz)
     local ux, uz = 1, 0
@@ -387,7 +387,7 @@ local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius,
     -- by marking every cell it covers unavailable.
     local probedEmpty = rec.pickup and O.pickupFindsNothing(frame.geometry, fillTypeIndex, sx, sz, ex, ez, reach)
     -- The probe read the ground and found the type: the other types are probed once below
-    -- (an unreadable probe answers false too, but then the types are not trusted either: typesPresent reads again).
+    -- (an unreadable probe answers false too: the picked type is then taken as present, so it is only over-read).
     local probedNonEmpty = rec.pickup and not probedEmpty
     if probedEmpty and type(O.envelopeCells(frame.geometry, sx, sz, ex, ez, reach, O.MAX_CELLS, true)) == "number" then
         -- Nothing of this type lies where the pickup can reach: a record with no cells, which the
@@ -422,7 +422,7 @@ local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius,
             if not rec.pickup then
                 rec.presentAfter = {}
                 for ft in pairs(rec.present) do rec.presentAfter[ft] = true end
-                rec.presentAfter[fillTypeIndex] = true
+                if type(fillTypeIndex) == "number" then rec.presentAfter[fillTypeIndex] = true end
             end
         end
     end
