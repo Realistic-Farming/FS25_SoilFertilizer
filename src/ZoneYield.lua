@@ -55,6 +55,21 @@ ZoneYield.WRITE_TOLERANCE = 0.5
 -- Job pump: bounded region operations advanced per manager update.
 ZoneYield.JOB_OPS_PER_UPDATE = 96
 
+-- Capture read stage: the standing-fruit read of the plan regions runs a slice per manager
+-- update, by the engine clock, so the growth step never reads a whole map in one frame
+-- (about 5 microseconds a region: 276 to 280 ms for 91 owned farmlands). A slice stops at
+-- READ_MS_PER_UPDATE milliseconds; the clock is read every READ_CLOCK_EVERY regions; the cap
+-- READ_MAX_PER_UPDATE bounds a slice when the clock is missing or stopped.
+ZoneYield.READ_MS_PER_UPDATE = 1.0
+ZoneYield.READ_CLOCK_EVERY = 8
+ZoneYield.READ_MAX_PER_UPDATE = 512
+
+-- The engine clock in seconds. Replaced by the bench; 0 when absent (the cap then bounds a slice).
+function ZoneYield._now()
+    if type(getTimeSec) == 'function' then return getTimeSec() end
+    return 0
+end
+
 -- #1206: a growth step that finds no current region plan for a farmland does not drop
 -- the capture. The farmland waits and the capture queues as soon as the plan is
 -- current. Each wait may ask the plan pass to start this many times (a farmland that
@@ -115,6 +130,12 @@ function ZoneYield.new(manager)
     self._fallbacks = {}
     -- Ordered pending farmland capture jobs (never persisted).
     self._queue = {}
+    -- The read stage in front of the queue: farmlands waiting for their standing-fruit read
+    -- (entries { farmlandId, generation, variationScale }), the one being read, and a set of
+    -- the farmlands in either. Never persisted.
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
     -- farmlandId -> { starts = n } for a farmland whose growth-step capture waits for a
     -- current region plan (#1206). Never persisted.
     self._wanted = {}
@@ -144,6 +165,9 @@ function ZoneYield:delete()
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}
@@ -491,24 +515,34 @@ function ZoneYield:onFinishedGrowthPeriod(finishedPeriod, hasPendingGrowth)
     if vm == nil then return end
     local variationScale = ZoneYield.effectiveVariationScale(self:_readProfile())
 
-    -- A new growth step replaces every capture still waiting from an older one.
+    -- A new growth step replaces every capture still waiting from an older one, and the read
+    -- in progress.
     self._wanted = {}
     self._driftCount = {}
     self._growthStep = (self._growthStep or 0) + 1
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
+    local generation = self._captureGeneration
     for _, farmlandId in ipairs(self:_currentFarmlandIds()) do
-        local queued, why = self:_queueFarmland(farmlandId, vm, variationScale)
-        -- #1206: no current plan is not "nothing to capture". The plan pass runs on its
-        -- own cadence and is usually behind the growth step (a daily N, P or K write
-        -- makes every plan stale), so the capture waits for it and runs at once when
-        -- the plan is current.
-        if not queued and (why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE) then
+        -- Only the cheap plan checks run here. The standing-fruit read of a farmland whose plan
+        -- is current waits in the read list and runs a slice per manager update (_advanceReads),
+        -- so this call stays small however many farmlands the map has.
+        local plan, _, why = self:_readPrecheck(farmlandId)
+        if plan ~= nil then
+            self:_enqueueRead(farmlandId, generation, variationScale)
+        elseif why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then
+            -- #1206: no current plan is not "nothing to capture". The plan pass runs on its
+            -- own cadence and is usually behind the growth step (a daily N, P or K write
+            -- makes every plan stale), so the capture waits for it and runs at once when
+            -- the plan is current.
             self._wanted[farmlandId] = { starts = 0 }
         end
     end
     self:_serveWanted()
 end
 
---- Queue the capture of every farmland waiting for a current plan, and ask the plan
+--- Hand every farmland waiting for a current plan to the read stage, and ask the plan
 --- pass to start while one is still missing. Runs at the growth step and on every
 --- manager update through advanceJobs. Cheap while the plans are not current.
 function ZoneYield:_serveWanted()
@@ -522,8 +556,11 @@ function ZoneYield:_serveWanted()
     local viability = self.manager and self.manager.viability
     local needPass = false
     for _, farmlandId in ipairs(ids) do
-        local queued, why = self:_queueFarmland(farmlandId, vm, variationScale)
-        if queued or (why ~= ZoneYield.WHY_NO_PLAN and why ~= ZoneYield.WHY_STALE) then
+        local plan, _, why = self:_readPrecheck(farmlandId)
+        if plan ~= nil then
+            self:_enqueueRead(farmlandId, self._captureGeneration, variationScale)
+            self._wanted[farmlandId] = nil
+        elseif why ~= ZoneYield.WHY_NO_PLAN and why ~= ZoneYield.WHY_STALE then
             self._wanted[farmlandId] = nil
         else
             needPass = true
@@ -548,26 +585,90 @@ function ZoneYield:_serveWanted()
     end
 end
 
---- Build one farmland capture job: validate the complete current plan and token,
---- enumerate actual standing fruit per provider-owned region, thaw regrowing
---- frozen receipts, mark affected non-frozen observed receipts PENDING before any
---- write, then queue one ordered job.
-function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
+--- The checks that decide whether a farmland can be read now: a complete current plan with a
+--- current token and a grain. Cheap; reads no density map.
+--- @return table|nil plan
+--- @return number|nil grain
+--- @return string|nil why  (a WHY_ constant when plan is nil)
+function ZoneYield:_readPrecheck(farmlandId)
     local plan = self:_plan(farmlandId)
-    if plan == nil then return false, ZoneYield.WHY_NO_PLAN end
-    if ViabilityMask.regionCount(plan) == 0 then return false, ZoneYield.WHY_NO_CROP end
+    if plan == nil then return nil, nil, ZoneYield.WHY_NO_PLAN end
+    if ViabilityMask.regionCount(plan) == 0 then return nil, nil, ZoneYield.WHY_NO_CROP end
     local token = self:_token(farmlandId)
-    if token == nil then return false, ZoneYield.WHY_NO_PLAN end
+    if token == nil then return nil, nil, ZoneYield.WHY_NO_PLAN end
     if plan.farmlandInputRevision ~= token.farmlandRevision
-        or plan.unscopedInputRevision ~= token.unscopedRevision then return false, ZoneYield.WHY_STALE end
+        or plan.unscopedInputRevision ~= token.unscopedRevision then return nil, nil, ZoneYield.WHY_STALE end
     local grain = self:_grain(plan)
-    if grain == nil then return false, ZoneYield.WHY_NO_CROP end
-    local radius = grain * ZoneYield.WRITE_RADIUS_FACTOR
+    if grain == nil then return nil, nil, ZoneYield.WHY_NO_CROP end
+    return plan, grain, nil
+end
 
-    local regions = {}
-    local observed = {}        -- fp -> { fruit -> true }
-    local observedForage = {}  -- fp -> { fruit -> boolean }
-    for i = 1, ViabilityMask.regionCount(plan) do
+--- Put a farmland in the read list (once).
+function ZoneYield:_enqueueRead(farmlandId, generation, variationScale)
+    if self._readSet[farmlandId] then return end
+    self._readSet[farmlandId] = true
+    self._readList[#self._readList + 1] = {
+        farmlandId = farmlandId, generation = generation, variationScale = variationScale,
+    }
+end
+
+--- A capture that a write or a new plan cancelled is wanted again, once the plan is current.
+--- Only for the current growth step, only while nothing newer is queued for the farmland, and
+--- only up to the same bound as the plan wait.
+function ZoneYield:_wantAgain(farmlandId, jobStep, newer)
+    local n = (self._driftCount[farmlandId] or 0) + 1
+    self._driftCount[farmlandId] = n
+    if jobStep == self._growthStep and not newer and self._wanted[farmlandId] == nil
+        and n <= ZoneYield.PLAN_WAIT_MAX_STARTS then
+        self._wanted[farmlandId] = { starts = 0 }
+    end
+end
+
+--- Open one farmland read: validate the complete current plan and token, and keep the plan
+--- identity the read observes (the job built from it carries the same identity).
+--- @return table|nil ctx
+--- @return string|nil why
+function ZoneYield:_beginRead(farmlandId, variationScale, generation)
+    local plan, grain, why = self:_readPrecheck(farmlandId)
+    if plan == nil then return nil, why end
+    return {
+        farmlandId = farmlandId,
+        plan = plan,
+        grain = grain,
+        radius = grain * ZoneYield.WRITE_RADIUS_FACTOR,
+        count = ViabilityMask.regionCount(plan),
+        i = 0,
+        regions = {},
+        observed = {},         -- fp -> { fruit -> true }
+        observedForage = {},   -- fp -> { fruit -> boolean }
+        fruits = {},           -- fruitIndex -> { desc, route, forage }
+        planContentHash = plan.planContentHash,
+        carrierOwnershipHash = plan.carrierOwnershipHash,
+        polygonUnionFingerprint = plan.polygonUnionFingerprint,
+        farmlandInputRevision = plan.farmlandInputRevision,
+        unscopedInputRevision = plan.unscopedInputRevision,
+        settingsFingerprint = plan.settingsFingerprint or '',
+        generation = generation,
+        growthStep = self._growthStep,
+        variationScale = variationScale,
+    }, nil
+end
+
+--- Read up to maxRegions plan regions of an open read, enumerating the actual standing fruit
+--- per provider-owned region. With t0 (a ZoneYield._now() value) the slice also stops once
+--- READ_MS_PER_UPDATE milliseconds have passed; the clock is read every READ_CLOCK_EVERY regions.
+--- Reads no table and no closure per region; only an accepted region allocates its entry.
+--- @return number regions visited
+function ZoneYield:_readSlice(ctx, maxRegions, t0)
+    local plan, grain = ctx.plan, ctx.grain
+    local regions, observed, observedForage, fruits = ctx.regions, ctx.observed, ctx.observedForage, ctx.fruits
+    local count, i = ctx.count, ctx.i
+    local every, budgetMs = ZoneYield.READ_CLOCK_EVERY, ZoneYield.READ_MS_PER_UPDATE
+    local ftm = g_fruitTypeManager
+    local n = 0
+    while i < count and n < maxRegions do
+        i = i + 1
+        n = n + 1
         local key, gx, gz, blocked, _, writable, sourceFp = ViabilityMask.regionAt(plan, i)
         if writable and not blocked then
             if gx ~= nil then
@@ -575,27 +676,49 @@ function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
                 local cz = gz * grain + grain * 0.5
                 local state, fruitIndex = self:_readCellState(cx, cz)
                 if fruitIndex ~= nil and fruitIndex >= 1 and fruitIndex <= ZoneYield.FRUIT_MAX then
-                    local desc = g_fruitTypeManager and g_fruitTypeManager:getFruitTypeByIndex(fruitIndex)
-                    local route = ZoneYield.classifyCapability(desc)
-                    if route ~= ZoneYield.ROUTE_SCALAR and state ~= nil
+                    local fc = fruits[fruitIndex]
+                    if fc == nil then
+                        local desc = ftm and ftm:getFruitTypeByIndex(fruitIndex)
+                        local route = ZoneYield.classifyCapability(desc)
+                        fc = { desc = desc, route = route,
+                               forage = route ~= ZoneYield.ROUTE_SCALAR and ZoneYield.isForageRoute(desc, route) }
+                        fruits[fruitIndex] = fc
+                    end
+                    local desc = fc.desc
+                    if fc.route ~= ZoneYield.ROUTE_SCALAR and state ~= nil
                         and not desc:getIsCut(state) and not desc:getIsWithered(state) then
                         local fp = sourceFp
                         regions[#regions + 1] = {
                             key = key, gx = gx, gz = gz, cx = cx, cz = cz,
                             sourcePolygonFingerprint = fp,
                             fruitTypeIndex = fruitIndex,
-                            route = route,
-                            forageRoute = ZoneYield.isForageRoute(desc, route),
+                            route = fc.route,
+                            forageRoute = fc.forage,
                         }
-                        observed[fp] = observed[fp] or {}
-                        observed[fp][fruitIndex] = true
-                        observedForage[fp] = observedForage[fp] or {}
-                        observedForage[fp][fruitIndex] = ZoneYield.isForageRoute(desc, route)
+                        local o = observed[fp]
+                        if o == nil then o = {}; observed[fp] = o end
+                        o[fruitIndex] = true
+                        local of = observedForage[fp]
+                        if of == nil then of = {}; observedForage[fp] = of end
+                        of[fruitIndex] = fc.forage
                     end
                 end
             end
         end
+        if t0 ~= nil and n % every == 0 and (ZoneYield._now() - t0) * 1000 >= budgetMs then break end
     end
+    ctx.i = i
+    return n
+end
+
+--- Close a finished read: thaw regrowing frozen receipts, mark affected non-frozen observed
+--- receipts PENDING before any write, then queue one ordered job.
+--- @return boolean queued
+--- @return string|nil why
+function ZoneYield:_finishRead(ctx)
+    local farmlandId = ctx.farmlandId
+    local plan, grain = ctx.plan, ctx.grain
+    local regions, observed = ctx.regions, ctx.observed
     if #regions == 0 then return false, ZoneYield.WHY_NO_CROP end
 
     -- Regrowth thaw test on frozen regrowing receipts (brief 3.4).
@@ -617,28 +740,88 @@ function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
     for i = #self._queue, 1, -1 do
         if self._queue[i].farmlandId == farmlandId then table.remove(self._queue, i) end
     end
-
     self._queue[#self._queue + 1] = {
         farmlandId = farmlandId,
-        planContentHash = plan.planContentHash,
-        carrierOwnershipHash = plan.carrierOwnershipHash,
-        polygonUnionFingerprint = plan.polygonUnionFingerprint,
-        farmlandInputRevision = plan.farmlandInputRevision,
-        unscopedInputRevision = plan.unscopedInputRevision,
-        settingsFingerprint = plan.settingsFingerprint or '',
-        generation = self._captureGeneration,
-        growthStep = self._growthStep,
-        variationScale = variationScale,
-        radius = radius,
+        planContentHash = ctx.planContentHash,
+        carrierOwnershipHash = ctx.carrierOwnershipHash,
+        polygonUnionFingerprint = ctx.polygonUnionFingerprint,
+        farmlandInputRevision = ctx.farmlandInputRevision,
+        unscopedInputRevision = ctx.unscopedInputRevision,
+        settingsFingerprint = ctx.settingsFingerprint,
+        generation = ctx.generation,
+        growthStep = ctx.growthStep,
+        variationScale = ctx.variationScale,
+        radius = ctx.radius,
         regions = regions,
         observed = observed,
-        observedForage = observedForage,
+        observedForage = ctx.observedForage,
         baselines = {},
         cursor = 0,
         done = false,
         failed = false,
     }
     return true
+end
+
+--- The whole capture of one farmland in one call: begin, read every region, finish. The
+--- production path slices the read (_advanceReads); this runs it at once.
+--- @return boolean queued
+--- @return string|nil why
+function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
+    local ctx, why = self:_beginRead(farmlandId, variationScale, self._captureGeneration)
+    if ctx == nil then return false, why end
+    self:_readSlice(ctx, ctx.count, nil)
+    return self:_finishRead(ctx)
+end
+
+--- The read stage of the pump: reads the farmlands of the read list one slice per manager
+--- update, by the engine clock, in list order. A new plan that lands between slices cancels the
+--- read in progress exactly as it cancels a running write job (_jobDrifted): the farmland is
+--- wanted again and reads once its plan is current.
+--- @return number regions read
+function ZoneYield:_advanceReads()
+    if self._readCtx == nil and #self._readList == 0 then return 0 end
+    local ctx = self._readCtx
+    if ctx ~= nil and self:_jobDrifted(ctx) then
+        self._readCtx = nil
+        self._readSet[ctx.farmlandId] = nil
+        self:_wantAgain(ctx.farmlandId, ctx.growthStep, false)
+        ctx = nil
+    end
+    local t0 = ZoneYield._now()
+    local budgetMs = ZoneYield.READ_MS_PER_UPDATE
+    local left = ZoneYield.READ_MAX_PER_UPDATE
+    local used = 0
+    while left > 0 do
+        if ctx == nil then
+            local entry = table.remove(self._readList, 1)
+            if entry == nil then break end
+            local why
+            ctx, why = self:_beginRead(entry.farmlandId, entry.variationScale, entry.generation)
+            if ctx == nil then
+                self._readSet[entry.farmlandId] = nil
+                -- The plan went stale since the farmland was listed: wait for the next one.
+                if why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then
+                    self:_wantAgain(entry.farmlandId, self._growthStep, false)
+                end
+            end
+        end
+        if ctx ~= nil then
+            local n = self:_readSlice(ctx, left, t0)
+            used = used + n
+            left = left - n
+            if ctx.i < ctx.count then
+                self._readCtx = ctx
+                break
+            end
+            self._readCtx = nil
+            self._readSet[ctx.farmlandId] = nil
+            self:_finishRead(ctx)
+            ctx = nil
+            if (ZoneYield._now() - t0) * 1000 >= budgetMs then break end
+        end
+    end
+    return used
 end
 
 --- Two-part regrowth thaw over the frozen receipts of one farmland (brief 3.4).
@@ -708,6 +891,7 @@ function ZoneYield:advanceJobs(budget)
     if not self:_layerAvailable() then return 0 end
 
     self:_serveWanted()
+    self:_advanceReads()
 
     local used = 0
     while #self._queue > 0 and used < budget do
@@ -736,12 +920,7 @@ function ZoneYield:_advanceJob(job, vm, budget)
         for _, q in ipairs(self._queue) do
             if q ~= job and q.farmlandId == fid then newer = true end
         end
-        local n = (self._driftCount[fid] or 0) + 1
-        self._driftCount[fid] = n
-        if job.growthStep == self._growthStep and not newer and self._wanted[fid] == nil
-            and n <= ZoneYield.PLAN_WAIT_MAX_STARTS then
-            self._wanted[fid] = { starts = 0 }
-        end
+        self:_wantAgain(fid, job.growthStep, newer)
         return 0
     end
     local spent = 0
@@ -1378,6 +1557,9 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}
@@ -1448,6 +1630,9 @@ function ZoneYield:applyStateTable(data)
     self._receipts = {}
     self._fallbacks = {}
     self._queue = {}
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}

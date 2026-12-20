@@ -1,0 +1,79 @@
+# Mutation battery for the ZoneYield capture read stage (growth step read sliced by the engine clock).
+# Rows live in tools/test/lua/SF-perf-zy_capture_slices_test.lua (plus the SF-1206, SF-1128 and sf14 ZoneYield bars).
+# Each mutant runs the tests that can reach src/ZoneYield.lua (run-tests.mjs --loads). The edit is proved to
+# land (exact occurrence count) and the restore is proved by a hash. KILLED* = killed only by a Lua error.
+#
+# NOT COVERED OFFLINE: the frame time in game (the in-game A/B covers it).
+#
+# Usage (repo root):  python3 tools/test/mutate_zy_capture_slices.py <id> | --check | --baseline | --list
+import hashlib, os, subprocess, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+VM = os.path.join(ROOT, "src/ZoneYield.lua")
+
+MUTATIONS = [
+ ("M01-no-cap", [("while i < count and n < maxRegions do", "while i < count do", 1)], "a slice ignores the per-call cap (B2)"),
+ ("M02-no-clock-check", [("if t0 ~= nil and n % every == 0 and (ZoneYield._now() - t0) * 1000 >= budgetMs then break end", "", 1)], "a slice never looks at the clock (B4)"),
+ ("M03-clock-inverted", [("(ZoneYield._now() - t0) * 1000 >= budgetMs then break end\n    end\n    ctx.i = i", "(ZoneYield._now() - t0) * 1000 <= budgetMs then break end\n    end\n    ctx.i = i", 1)], "a slice stops while the budget is still free (B4, B5)"),
+ ("M04-step-reads-all", [("self:_enqueueRead(farmlandId, generation, variationScale)\n        elseif", "self:_queueFarmland(farmlandId, nil, variationScale)\n        elseif", 1)], "the growth step reads every region again (A2, A3)"),
+ ("M05-generation-at-read", [("        generation = generation,\n        growthStep = self._growthStep,", "        generation = self._captureGeneration,\n        growthStep = self._growthStep,", 1)], "a job takes the generation at read time, not the step's (C2)"),
+ ("M06-no-drift-check", [("if ctx ~= nil and self:_jobDrifted(ctx) then", "if false then", 1)], "a read keeps running on a plan a new pass replaced (D4)"),
+ ("M07-no-wait-on-stale-begin", [("if why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then\n                    self:_wantAgain(entry.farmlandId, self._growthStep, false)\n                end", "", 1)], "a farmland whose plan went stale before its read is dropped (D11, D13)"),
+ ("M08-observed-not-kept", [("o[fruitIndex] = true", "o[fruitIndex] = nil", 1)], "no observed fruit: no receipt is minted (C1, C2)"),
+ ("M09-queue-not-replaced", [("        if self._queue[i].farmlandId == farmlandId then table.remove(self._queue, i) end\n    end\n    self._queue[#self._queue + 1] = {\n        farmlandId = farmlandId,\n        planContentHash = ctx.planContentHash,", "        if false then table.remove(self._queue, i) end\n    end\n    self._queue[#self._queue + 1] = {\n        farmlandId = farmlandId,\n        planContentHash = ctx.planContentHash,", 1)], "an older job of the same farmland stays queued"),
+ ("M10-read-list-dedupe-off", [("    if self._readSet[farmlandId] then return end\n", "", 1)], "a farmland is listed twice in the read stage (F11)"),
+ ("M11-step-keeps-read", [("    self._readSet = {}\n    self._readCtx = nil\n    local generation = self._captureGeneration", "    self._readSet = {}\n    local generation = self._captureGeneration", 1)], "a new step does not drop the read in progress (E2)"),
+ ("M12-step-keeps-list", [("    self._readList = {}\n    self._readSet = {}\n    self._readCtx = nil\n    local generation = self._captureGeneration", "    self._readSet = {}\n    self._readCtx = nil\n    local generation = self._captureGeneration", 1)], "a new step keeps the old step's list (E3)"),
+ ("M13-cap-huge", [("ZoneYield.READ_MAX_PER_UPDATE = 512", "ZoneYield.READ_MAX_PER_UPDATE = 100000", 1)], "the shipped cap is no cap (E6)"),
+ ("M14-pump-skips-reads", [("    self:_serveWanted()\n    self:_advanceReads()\n", "    self:_serveWanted()\n", 1)], "advanceJobs never runs the read stage (B1, C1)"),
+ ("M15-serve-wanted-no-enqueue", [("            self:_enqueueRead(farmlandId, self._captureGeneration, variationScale)\n            self._wanted[farmlandId] = nil", "            self._wanted[farmlandId] = nil", 1)], "a farmland whose plan became current is never read (C1 stale, D12)"),
+ ("M16-drift-unbounded", [("        and n <= ZoneYield.PLAN_WAIT_MAX_STARTS then\n        self._wanted[farmlandId] = { starts = 0 }", "        then\n        self._wanted[farmlandId] = { starts = 0 }", 1)], "a cancelled read is wanted again without bound (D9)"),
+ ("M17-empty-read-queues-job", [("    if #regions == 0 then return false, ZoneYield.WHY_NO_CROP end\n\n    -- Regrowth thaw", "    -- Regrowth thaw", 1)], "a farmland with no standing crop queues an empty job (C2 harvested)"),
+ ("M18-no-clock-check-after-farmland", [("            self:_finishRead(ctx)\n            ctx = nil\n            if (ZoneYield._now() - t0) * 1000 >= budgetMs then break end", "            self:_finishRead(ctx)\n            ctx = nil", 1)], "the next farmland starts after the budget is spent (B4)"),
+ ("M19-job-step-unstamped", [("        growthStep = ctx.growthStep,\n        variationScale = ctx.variationScale,", "        growthStep = nil,\n        variationScale = ctx.variationScale,", 1)], "a job carries no growth step: a cancelled job is never wanted again (G8.7 of SF-1206)"),
+ ("M20-token-not-checked-at-begin", [("    if plan.farmlandInputRevision ~= token.farmlandRevision\n        or plan.unscopedInputRevision ~= token.unscopedRevision then return nil, nil, ZoneYield.WHY_STALE end", "", 1)], "a stale plan is read as if current (G1 of SF-1206, D11)"),
+]
+
+def sha(b): return hashlib.sha256(b).hexdigest()
+def run():
+    r = subprocess.run(["node", "tools/test/run-tests.mjs", "--loads", "src/ViabilityMask.lua"], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    out = r.stdout + r.stderr
+    return r.returncode, out
+
+def apply(src, edits):
+    for old, new, n in edits:
+        if src.count(old) != n: return None, old
+        src = src.replace(old, new)
+    return src, None
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else "--list"
+    orig = open(VM, "rb").read(); text = orig.decode()
+    if arg == "--list":
+        for m in MUTATIONS: print(m[0], "-", m[2]); return 0
+    if arg == "--check":
+        bad = 0
+        for m in MUTATIONS:
+            _, miss = apply(text, m[1])
+            if miss is not None: print("ANCHOR MISS", m[0], repr(miss[:50])); bad += 1
+        print("anchors ok" if not bad else "anchors BAD"); return 1 if bad else 0
+    if arg == "--baseline":
+        rc, out = run(); print(out[-400:]); return rc
+    ms = [m for m in MUTATIONS if m[0].startswith(arg)]
+    if len(ms) != 1: print("need exactly one match"); return 2
+    m = ms[0]
+    mutated, miss = apply(text, m[1])
+    if mutated is None: print("ANCHOR MISS", repr(miss)); return 2
+    try:
+        open(VM, "w").write(mutated)
+        try: rc, out = run()
+        except subprocess.TimeoutExpired: rc, out = 1, "TIMEOUT (hang)"
+    finally:
+        open(VM, "wb").write(orig)
+    assert sha(open(VM, "rb").read()) == sha(orig), "restore failed"
+    fails = [l.strip() for l in out.splitlines() if "FAIL" in l or "TIMEOUT" in l]
+    errs = [l for l in out.splitlines() if "Lua error" in l]
+    status = "SURVIVED" if rc == 0 else ("KILLED*" if errs and not any(l.startswith("FAIL") for l in fails) else "KILLED")
+    print(m[0], status, "-", m[2]); [print("   ", f[:150]) for f in fails[:3]]
+    return 0
+sys.exit(main())
