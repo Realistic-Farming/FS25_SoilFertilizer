@@ -75,7 +75,7 @@ end
 
 -- Random fixture: several farmlands, touching and overlapping, some with two fields and a gap,
 -- negative coordinates, an L shape.
-local function buildFixture(seed, grain)
+local function buildFixture(seed, grain, fieldFn)
   local rnd = lcg(seed)
   local polys = {}
   local nf = 4 + math.floor(rnd() * 3)
@@ -93,7 +93,7 @@ local function buildFixture(seed, grain)
     polys[id] = fields
   end
   local revisions = {}
-  local vm = newVM(grain, mixedField(seed), revisions)
+  local vm = newVM(grain, fieldFn or mixedField(seed), revisions)
   local mask, ss = newMask(vm, polys, revisions)
   return mask, vm, polys, revisions, ss
 end
@@ -225,6 +225,25 @@ for _, case in ipairs({ { 11, 2 }, { 12, 2 }, { 13, 1.5 }, { 14, 0.7 }, { 15, 3 
   end)
 end
 
+-- a region with both layers unreadable: unknown area stays unknown (never normal)
+group("G unknown", function()
+  local field = function(key, x, z)
+    if x > 5 then return nil end
+    return mixedField(16)(key, x, z)
+  end
+  local mask, vm, polys = buildFixture(16, 2, field)
+  runTimed(mask, 1.0, 0.0002)
+  local plans, sums = golden(polys, 2, vm, mask._planGeneration)
+  local sawUnknown = false
+  for id, gp in pairs(plans) do
+    local ok, why = samePlan(mask._plans[id], gp)
+    T.ok("G unknown farmland " .. id .. " plan equals the golden model" .. (why and (" (" .. why .. ")") or ""), ok)
+    T.ok("G unknown farmland " .. id .. " summary equals the golden model", sameSummary(mask._summaries[id], sums[id]))
+    if mask._summaries[id].unknownFrac > 0 then sawUnknown = true end
+  end
+  T.ok("G unknown [reached] some area is unknown", sawUnknown)
+end)
+
 -- the whole-pass entry (runPass) reaches the same plans as the timed one
 group("G runPass", function()
   local a, _, polys = buildFixture(21, 2)
@@ -329,6 +348,21 @@ group("P2", function()
   T.ok("P2 a clean rectangle gets a padded box", b ~= false and b[1] < 0 and b[2] > 10)
   local dupSt = mask:_beginEnumeration(6, { { { x = 0, z = 0 }, { x = 0, z = 0 }, { x = 5, z = 5 } } }, 1)
   T.eq("P2 a polygon with a zero-length edge gets no box", dupSt.boxes[1], false)
+end)
+
+group("P3", function()
+  -- grain 2 over a field with odd integer corners: square centres fall exactly on the box edge
+  local polys = { [5] = { rect(1, 1, 9, 9) }, [7] = { rect(-9, -9, -1, -1) } }
+  local revisions = {}
+  local vm = newVM(2, mixedField(7), revisions)
+  local mask = newMask(vm, polys, revisions)
+  runTimed(mask, 1.0, 0.0002)
+  local plans = golden(polys, 2, vm, mask._planGeneration)
+  for id in pairs(polys) do
+    local ok, why = samePlan(mask._plans[id], plans[id])
+    T.ok("P3 centres on the box edge are kept, farmland " .. id .. (why and (" (" .. why .. ")") or ""), ok)
+    T.ok("P3 the field has squares", mask._plans[id] ~= nil and mask._plans[id].regionCount > 0)
+  end
 end)
 
 -- ============================================================
