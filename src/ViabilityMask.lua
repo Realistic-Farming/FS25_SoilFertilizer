@@ -73,10 +73,12 @@ ViabilityMask.PASS_MS_PER_UPDATE   = 1.0
 ViabilityMask.PASS_UNIT_SQUARES    = 32
 ViabilityMask.PASS_UNIT_OWNERS     = 512
 ViabilityMask.PASS_UNIT_KEYS       = 256
+ViabilityMask.PASS_MAX_UNITS_PER_CALL = 64   -- a stopped or missing clock cannot make one call run the pass
 -- A carrier square's integer key (gx, gz are far below 2^19 on any map).
 -- (Kept as fields, not file locals: a Lua chunk holds at most 200 locals and the bench loads
 -- this file beside many others.)
-ViabilityMask.KEY_BASE, ViabilityMask.KEY_HALF = 1048576, 524288
+-- (gz must stay within +-524288 squares: a map 524 km wide at 1 m. The base is spelled out in
+-- squareKey, squareKeyParts and the inlined copy in _enumerateSome; change all three together.)
 function ViabilityMask.squareKey(gx, gz) return gx * 1048576 + gz end
 function ViabilityMask.squareKeyParts(k)
     local gz = ((k + 524288) % 1048576) - 524288
@@ -85,7 +87,8 @@ end
 -- Wall clock in seconds. Replaced by the bench.
 function ViabilityMask._now()
     if type(getTimeSec) == 'function' then return getTimeSec() end
-    return os.clock()
+    if g_currentMission ~= nil and type(g_currentMission.time) == 'number' then return g_currentMission.time / 1000 end
+    return 0   -- no clock: stepPassTimed's unit cap still bounds a call
 end
 
 function ViabilityMask.new(manager)
@@ -916,10 +919,11 @@ function ViabilityMask:stepPassTimed(ms)
     pass.timed = true
     local now = ViabilityMask._now
     local deadline = now() + (ms or ViabilityMask.PASS_MS_PER_UPDATE) / 1000
-    local running = true
+    local running, units = true, 0
     repeat
         running = self:stepPass(ViabilityMask.PASS_UNIT_SQUARES)
-    until not running or now() >= deadline
+        units = units + 1
+    until not running or now() >= deadline or units >= ViabilityMask.PASS_MAX_UNITS_PER_CALL
     return running
 end
 
@@ -1236,6 +1240,17 @@ end
 --- Publish a finished commit job: the plan and the summary, one farmland at a time.
 function ViabilityMask:_finishCommit(job)
     local weighted, token, vm = job.weighted, job.token, job.vm
+    -- The job ran over several updates: a write to this farmland, an unscoped write or a geometry
+    -- change since _beginCommit cancels it, as it always cancelled a commit (nothing is published).
+    local live = vm:getGrowthInputToken(job.farmlandId)
+    if live == nil or live.farmlandRevision ~= token.farmlandRevision
+        or live.unscopedRevision ~= token.unscopedRevision then
+        return false
+    end
+    if job.data.fingerprint ~= nil then
+        local liveFp = self:_farmlandFingerprint(job.farmlandId)
+        if liveFp ~= nil and liveFp ~= job.data.fingerprint then return false end
+    end
     local generation, farmlandId, grain = job.generation, job.farmlandId, job.grain
     local resultHash = string.format('%d|%.6f|%.6f|%.6f|%.6f', generation,
         weighted.blockedFrac, weighted.excellentFrac, weighted.normalFrac, weighted.unknownFrac)

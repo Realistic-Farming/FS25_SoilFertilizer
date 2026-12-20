@@ -317,6 +317,43 @@ group("C1", function()
   T.eq("C1 the other farmlands committed", count(mask._plans), count(polys) - 1)
 end)
 
+-- a write that lands while the farmland's commit job is running (after _beginCommit, before the publish)
+group("C2", function()
+  local mask, _, polys, revisions = buildFixture(42, 2)
+  local target
+  for id in pairs(polys) do if target == nil or id > target then target = id end end
+  local bumped = false
+  local origStepCommit = V._stepCommit
+  V._stepCommit = function(self, job, units)
+    -- the first unit of the target's job has run; the write lands before the next
+    if not bumped and job.farmlandId == target and job.stage ~= 'KEYS' then revisions[target] = revisions[target] + 1; bumped = true end
+    return origStepCommit(self, job, units)
+  end
+  local old = V._now
+  V._now = fakeClock(0.0002)
+  assert(mask:startPass())
+  local n = 0
+  while mask:stepPassTimed(1.0) do n = n + 1; if n > 100000 then error("no end") end end
+  V._now, V._stepCommit = old, origStepCommit
+  T.ok("C2 [reached] the write landed while the commit job ran", bumped)
+  T.eq("C2 the farmland is not published from stale data", mask._plans[target], nil)
+  T.eq("C2 and stays pending", mask._pendingFarmlands[target], true)
+end)
+
+-- a stopped clock cannot make one call run the whole pass
+group("W5", function()
+  local mask = buildFixture(43, 1)
+  local old = V._now
+  V._now = function() return 0 end
+  assert(mask:startPass())
+  local squares = 0
+  local origSource = V._squareSource
+  V._squareSource = function(self, ...) squares = squares + 1; return origSource(self, ...) end
+  mask:stepPassTimed(1.0)
+  V._now, V._squareSource = old, origSource
+  T.ok("W5 one call with a stopped clock still stops (" .. squares .. " squares)", mask._pass ~= nil and squares <= V.PASS_MAX_UNITS_PER_CALL * V.PASS_UNIT_SQUARES)
+end)
+
 -- ============================================================
 -- P: the bounding-box prefilter changes no square
 -- ============================================================

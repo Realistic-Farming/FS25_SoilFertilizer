@@ -36,6 +36,9 @@ MUTATIONS = [
  ("M13-nil-needs-both", [("if bn ~= nil or bc ~= nil then", "if bn ~= nil and bc ~= nil then", 1)], "a square with one unreadable layer becomes unknown (G)"),
  ("M14-key-base", [("local key = gx * 1048576 + gz        -- squareKey, inlined", "local key = gx * 1048575 + gz", 1)], "the owner map uses a different key than the plan lookup (G)"),
  ("M15-poly-index", [("gxs[n], gzs[n], polys[n], bands[n] = gx, gz, fpIndex[srcFp], code", "gxs[n], gzs[n], polys[n], bands[n] = gx, gz, 1, code", 1)], "every square names the first polygon (G)"),
+ ("M17-no-recheck-at-publish", [("    if live == nil or live.farmlandRevision ~= token.farmlandRevision\n        or live.unscopedRevision ~= token.unscopedRevision then\n        return false\n    end\n    if job.data.fingerprint",
+   "    if job.data.fingerprint", 1)], "a write during the commit job no longer cancels the publish (C2)"),
+ ("M18-no-unit-cap", [("units >= ViabilityMask.PASS_MAX_UNITS_PER_CALL", "false", 1)], "a stopped clock runs the whole pass in one call (W5)"),
  ("M16-owner-unit-zero", [("ViabilityMask.PASS_UNIT_OWNERS     = 512", "ViabilityMask.PASS_UNIT_OWNERS     = 0", 1)], "the ownership digest never advances: the pass hangs (all G)"),
 ]
 
