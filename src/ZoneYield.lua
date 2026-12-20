@@ -136,6 +136,9 @@ function ZoneYield.new(manager)
     self._readList = {}
     self._readSet = {}
     self._readCtx = nil
+    -- farmlandId -> { receiptKey -> status before the growth step marked it PENDING } until the
+    -- farmland's read ends (_enqueueRead, _finishRead). Never persisted.
+    self._preStatus = {}
     -- farmlandId -> { starts = n } for a farmland whose growth-step capture waits for a
     -- current region plan (#1206). Never persisted.
     self._wanted = {}
@@ -168,6 +171,7 @@ function ZoneYield:delete()
     self._readList = {}
     self._readSet = {}
     self._readCtx = nil
+    self._preStatus = {}
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}
@@ -524,13 +528,14 @@ function ZoneYield:onFinishedGrowthPeriod(finishedPeriod, hasPendingGrowth)
     self._readSet = {}
     self._readCtx = nil
     local generation = self._captureGeneration
+    local keysByFarmland = self:_receiptKeysByFarmland()
     for _, farmlandId in ipairs(self:_currentFarmlandIds()) do
         -- Only the cheap plan checks run here. The standing-fruit read of a farmland whose plan
         -- is current waits in the read list and runs a slice per manager update (_advanceReads),
         -- so this call stays small however many farmlands the map has.
         local plan, _, why = self:_readPrecheck(farmlandId)
         if plan ~= nil then
-            self:_enqueueRead(farmlandId, generation, variationScale)
+            self:_enqueueRead(farmlandId, generation, variationScale, keysByFarmland[farmlandId] or {})
         elseif why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then
             -- #1206: no current plan is not "nothing to capture". The plan pass runs on its
             -- own cadence and is usually behind the growth step (a daily N, P or K write
@@ -538,6 +543,10 @@ function ZoneYield:onFinishedGrowthPeriod(finishedPeriod, hasPendingGrowth)
             -- the plan is current.
             self._wanted[farmlandId] = { starts = 0 }
         end
+    end
+    -- A farmland an earlier step listed that this step does not list (nor wait for) makes no capture.
+    for farmlandId in pairs(self._preStatus) do
+        if not self._readSet[farmlandId] and self._wanted[farmlandId] == nil then self:_restoreAll(farmlandId) end
     end
     self:_serveWanted()
 end
@@ -603,13 +612,75 @@ function ZoneYield:_readPrecheck(farmlandId)
     return plan, grain, nil
 end
 
---- Put a farmland in the read list (once).
-function ZoneYield:_enqueueRead(farmlandId, generation, variationScale)
+--- Put a farmland in the read list (once). As on the step that used to read at once, its
+--- non-frozen receipts turn PENDING now (a cut between the step and the read takes the field
+--- average, not last step's value) and an older queued job for it is dropped. A receipt the read
+--- then does not observe gets its old status back in _finishRead.
+function ZoneYield:_enqueueRead(farmlandId, generation, variationScale, keys)
     if self._readSet[farmlandId] then return end
     self._readSet[farmlandId] = true
     self._readList[#self._readList + 1] = {
         farmlandId = farmlandId, generation = generation, variationScale = variationScale,
     }
+    local pre = self._preStatus[farmlandId]
+    local function mark(key, r)
+        if r.farmlandId == farmlandId and r.status ~= ZoneYield.STATUS_FROZEN_SPATIAL
+            and r.status ~= ZoneYield.STATUS_FROZEN_FALLBACK then
+            if pre == nil then pre = {}; self._preStatus[farmlandId] = pre end
+            if pre[key] == nil then pre[key] = r.status end
+            r.status = ZoneYield.STATUS_PENDING
+        end
+    end
+    if keys ~= nil then
+        for _, key in ipairs(keys) do
+            local r = self._receipts[key]
+            if r ~= nil then mark(key, r) end
+        end
+    else
+        for key, r in pairs(self._receipts) do mark(key, r) end
+    end
+    for i = #self._queue, 1, -1 do
+        if self._queue[i].farmlandId == farmlandId then table.remove(self._queue, i) end
+    end
+end
+
+--- Receipt keys of each farmland, in one pass (the growth step marks every farmland's receipts).
+function ZoneYield:_receiptKeysByFarmland()
+    local byFarmland = {}
+    for key, r in pairs(self._receipts) do
+        local list = byFarmland[r.farmlandId]
+        if list == nil then list = {}; byFarmland[r.farmlandId] = list end
+        list[#list + 1] = key
+    end
+    return byFarmland
+end
+
+--- A farmland leaves the read stage with no capture to make (no crop, or not listed again by a
+--- new step): every receipt the step marked PENDING gets its old status back.
+function ZoneYield:_restoreAll(farmlandId)
+    local pre = self._preStatus[farmlandId]
+    if pre == nil then return end
+    self._preStatus[farmlandId] = nil
+    for key, status in pairs(pre) do
+        local r = self._receipts[key]
+        if r ~= nil and r.status == ZoneYield.STATUS_PENDING then r.status = status end
+    end
+end
+
+--- The read ended: a receipt marked PENDING at the step that the read did not observe gets its
+--- old status back (the step that read at once never touched it).
+function ZoneYield:_restoreUnobserved(ctx)
+    local pre = self._preStatus[ctx.farmlandId]
+    if pre == nil then return end
+    self._preStatus[ctx.farmlandId] = nil
+    local seen = {}
+    for fp, fruits in pairs(ctx.observed) do
+        for fruit in pairs(fruits) do seen[ZoneYield.receiptKey(ctx.farmlandId, fp, fruit)] = true end
+    end
+    for key, status in pairs(pre) do
+        local r = self._receipts[key]
+        if r ~= nil and not seen[key] and r.status == ZoneYield.STATUS_PENDING then r.status = status end
+    end
 end
 
 --- A capture that a write or a new plan cancelled is wanted again, once the plan is current.
@@ -719,6 +790,7 @@ function ZoneYield:_finishRead(ctx)
     local farmlandId = ctx.farmlandId
     local plan, grain = ctx.plan, ctx.grain
     local regions, observed = ctx.regions, ctx.observed
+    self:_restoreUnobserved(ctx)
     if #regions == 0 then return false, ZoneYield.WHY_NO_CROP end
 
     -- Regrowth thaw test on frozen regrowing receipts (brief 3.4).
@@ -735,11 +807,7 @@ function ZoneYield:_finishRead(ctx)
         end
     end
 
-    -- A newer drained delivery replaces unfinished non-frozen work for this
-    -- farmland; an older queued job for the same farmland is dropped.
-    for i = #self._queue, 1, -1 do
-        if self._queue[i].farmlandId == farmlandId then table.remove(self._queue, i) end
-    end
+    -- (An older queued job of this farmland was dropped when it entered the read list.)
     self._queue[#self._queue + 1] = {
         farmlandId = farmlandId,
         planContentHash = ctx.planContentHash,
@@ -792,6 +860,8 @@ function ZoneYield:_advanceReads()
                 -- The plan went stale since the farmland was listed: wait for the next one.
                 if why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then
                     if self._wanted[entry.farmlandId] == nil then self._wanted[entry.farmlandId] = { starts = 0 } end
+                else
+                    self:_restoreAll(entry.farmlandId)
                 end
             end
         end
@@ -1560,6 +1630,7 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
     self._readList = {}
     self._readSet = {}
     self._readCtx = nil
+    self._preStatus = {}
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}
@@ -1633,6 +1704,7 @@ function ZoneYield:applyStateTable(data)
     self._readList = {}
     self._readSet = {}
     self._readCtx = nil
+    self._preStatus = {}
     self._wanted = {}
     self._driftCount = {}
     self._pendingValidation = {}

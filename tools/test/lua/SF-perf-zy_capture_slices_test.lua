@@ -463,11 +463,17 @@ end
 SCEN.harvested = function()        -- a field cut before the step: no standing fruit, no capture
   newWorld(); WORLD.fields[MEDIUM].standing = 0; dailyPassDone(); growthStep(); return runUntilQuiet()
 end
+SCEN.cutthenstep = function()      -- a field is cut after the first capture, then the second step: its receipt is not observed
+  newWorld(); dailyPassDone(); growthStep(); runUntilQuiet()
+  WORLD.fields[MEDIUM].standing = 0
+  growthStep(); return runUntilQuiet()
+end
+local HARVEST_BETWEEN = 0.5
 local SHIPPED_CAP, SHIPPED_MS = ZoneYield.READ_MAX_PER_UPDATE, ZoneYield.READ_MS_PER_UPDATE
 local GOLDEN = {
-  current = "1c226800932ebd", stale = "1a368660649926", noplan = "1a368660649926", twice = "087c64a3b866d0", harvested = "064121c12af4c9",
+  current = "1c226800932ebd", stale = "1a368660649926", noplan = "1a368660649926", twice = "087c64a3b866d0", harvested = "064121c12af4c9", cutthenstep = "228631c00c9cf4",
 }
-local ORDER = { "current", "stale", "noplan", "twice", "harvested" }
+local ORDER = { "current", "stale", "noplan", "twice", "harvested", "cutthenstep" }
 
 local function group(name, fn)
   local ok, err = pcall(fn)
@@ -725,4 +731,80 @@ group("F", function()
   local c = 0
   for _, e in ipairs(W.zy._readList) do if e.farmlandId == POOR then c = c + 1 end end
   T.ok("F11 a farmland already in the read stage is not listed twice (" .. c .. ")", c <= 1)
+end)
+
+-- =====================================================================
+-- H. A harvest between the step and the read behaves as on development
+-- =====================================================================
+local function statuses(id)
+  local out = {}
+  for _, r in pairs(W.zy._receipts) do if r.farmlandId == id then out[#out + 1] = r.status end end
+  return out
+end
+group("H", function()
+  newWorld(); dailyPassDone(); growthStep(); runUntilQuiet()
+  T.eq("H0 [reached] after the first capture the poor field forecasts its limited 70", forecast(POOR), 70)
+  growthStep()                       -- the second step: no frame has run, no read has started
+  for _, id in ipairs({ POOR, MEDIUM, GOOD }) do
+    local st = statuses(id)
+    local allPending = #st > 0
+    for _, v in ipairs(st) do if v ~= ZoneYield.STATUS_PENDING then allPending = false end end
+    T.ok("H1 field " .. id .. ": every receipt is PENDING at the step, before any read (" .. table.concat(st, ",") .. ")", allPending)
+  end
+  local applied = cutArea(POOR)
+  print("recorded harvest-between " .. tostring(applied))
+  T.ok("H2 a harvest between the step and the read does not apply last step's capture (" .. tostring(applied) .. ")", near(applied, HARVEST_BETWEEN))
+  -- a field cut before the step keeps its old receipt (nothing standing is observed)
+  newWorld(); dailyPassDone(); growthStep(); runUntilQuiet()
+  local gen = nil
+  for _, r in pairs(W.zy._receipts) do if r.farmlandId == MEDIUM then gen = r.captureGeneration end end
+  WORLD.fields[MEDIUM].standing = 0
+  growthStep()
+  runUntilQuiet()
+  local st = statuses(MEDIUM)
+  T.ok("H3 [reached] the cut field has a receipt", #st > 0)
+  local readyOld = #st > 0
+  for _, r in pairs(W.zy._receipts) do
+    if r.farmlandId == MEDIUM and not (r.status == ZoneYield.STATUS_READY and r.captureGeneration == gen) then readyOld = false end
+  end
+  T.ok("H4 the cut field's receipt is READY with the old generation, as on development (the read observed nothing)", readyOld)
+  -- the old status is also kept when a read is cancelled and the step repeats
+  newWorld(); dailyPassDone(); growthStep(); runUntilQuiet()
+  WORLD.fields[MEDIUM].standing = 0
+  growthStep(); growthStep()
+  runUntilQuiet()
+  local readyOld2 = true
+  for _, r in pairs(W.zy._receipts) do
+    if r.farmlandId == MEDIUM and r.status ~= ZoneYield.STATUS_READY then readyOld2 = false end
+  end
+  T.ok("H5 two steps in a row keep the cut field's original status", readyOld2)
+  -- an older job of the farmland still queued at the step is dropped at once
+  newWorld(); dailyPassDone(); growthStep()
+  for _ = 1, 100 do W.zy:_advanceReads(); if #W.zy._queue > 0 then break end end
+  local fid = W.zy._queue[1] and W.zy._queue[1].farmlandId
+  growthStep()
+  local left = 0
+  for _, q in ipairs(W.zy._queue) do if q.farmlandId == fid then left = left + 1 end end
+  T.eq("H6 the step drops the farmland's older queued job (as the step that read at once did)", left, 0)
+
+  -- a farmland that leaves the read stage with nothing to capture gets its old receipt status back
+  newWorld(); dailyPassDone()
+  local key = "bare-receipt"
+  W.zy._receipts[key] = { farmlandId = BARE, sourcePolygonFingerprint = "x", fruitTypeIndex = WHEAT, status = ZoneYield.STATUS_READY, captureGeneration = 3 }
+  W.zy:_enqueueRead(BARE, 0, 1, { key })
+  T.eq("H7 [reached] the listing marked the receipt PENDING", W.zy._receipts[key].status, ZoneYield.STATUS_PENDING)
+  local realPlan = W.manager.getGrowthEligibleRegionPlan
+  W.manager.getGrowthEligibleRegionPlan = function(self, id)
+    if id == BARE then return { regionCount = 0 } end
+    return realPlan(self, id)
+  end
+  W.zy:_advanceReads()
+  W.manager.getGrowthEligibleRegionPlan = realPlan
+  T.eq("H8 a farmland with no crop at its read gets its receipt back as READY", W.zy._receipts[key].status, ZoneYield.STATUS_READY)
+  T.eq("H9 and the remembered status is gone", W.zy._preStatus[BARE], nil)
+  -- a farmland an earlier step listed and a new step does not list gets its receipts back
+  W.zy._receipts[key] = { farmlandId = 9999, sourcePolygonFingerprint = "x", fruitTypeIndex = WHEAT, status = ZoneYield.STATUS_PENDING }
+  W.zy._preStatus[9999] = { [key] = ZoneYield.STATUS_READY }
+  growthStep()
+  T.eq("H10 a farmland the new step does not list gets its receipt back as READY", W.zy._receipts[key].status, ZoneYield.STATUS_READY)
 end)

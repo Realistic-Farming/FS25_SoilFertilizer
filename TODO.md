@@ -898,5 +898,5 @@
 
 - [x] `ZoneYield.lua`: `_readPrecheck`, `_beginRead`, `_readSlice`, `_finishRead`, `_advanceReads`; `advanceJobs` runs the read stage first. `_queueFarmland` is gone. The SF-1206, SF-1128 and sf14 bars call `_advanceReads` after the step.
 - [~] Owed: multiplayer client and host; a 16x map; the frozen-regrowth thaw test in `_finishRead` is still one unsliced call per farmland.
-- [ ] Known gap: a harvest between the step and a farmland's read uses last step's READY receipt, not the fallback scalar.
+- [ ] Known gap: a harvest that cuts a field while its read is in progress is read as cut for the regions not yet visited.
 
