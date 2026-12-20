@@ -899,3 +899,8 @@
 - [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
 - [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
 - [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
+
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] `GroundNativeObserver.lua`: `typesPresent` (one read per other type over the probe rectangle), `readCell` takes the present set, `prepare` and `complete` skip empty cells after a pickup.
+- [ ] Owed: multiplayer, other mower and baler models; a second run per side for the windrower.

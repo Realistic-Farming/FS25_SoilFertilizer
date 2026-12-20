@@ -913,3 +913,9 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
+
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] After #1342, a pickup over real material still read every type on every cell, before and after: up to six density reads a cell. The observer now reads once per other windrow type over the same probe rectangle. A type that is absent there is zero on every cell and is not read. A pickup skips the after-read of a cell that was empty before. A drop reads the types present plus the dropped type after.
+- [x] Bar `SF-1322-windrow_reads_spec_test.lua`: 20 rows, fails on the #1342 head (reads over a windrow, reads per pass, the type probe). Random-scene rows prove every cell's recorded before and after levels equal the full read. Mutation battery `mutate_sf1322_windrow_reads.py`: 15 mutants.
+- [~] Not proved: multiplayer, other mower and baler models, the windrower is near the 0.5 ms bar (single runs).

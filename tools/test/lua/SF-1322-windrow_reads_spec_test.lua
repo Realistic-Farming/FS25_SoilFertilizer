@@ -199,22 +199,44 @@ end)
 -- ══════════════════════════════════════════════════════════════════════════
 group("U", function()
     world(100)
+    local geometry = W.sys.groundConditionCells:getConditionGeometry()
+    local types = { FT.GRASS_WINDROW, FT.DRYGRASS_WINDROW, FT.STRAW }
+    HEIGHT.pixels = {}
+    HEIGHT.fill(FT.GRASS_WINDROW, 0, 0, 6, 2, 30)
+    HEIGHT.set(FT.STRAW, 2, 1, 10)
+    local present = O.typesPresent(geometry, types, FT.GRASS_WINDROW, 0, 0, 6, 0, 2)
+    T.ok("U1 the type probe names the types that are there (grass as known, straw found, dry grass absent)",
+        present ~= nil and present[FT.GRASS_WINDROW] == true and present[FT.STRAW] == true and present[FT.DRYGRASS_WINDROW] == nil)
+    -- a read that raises: no answer (nil), never "absent"
+    local armedRead = DensityMapHeightUtil.getFillLevelAtArea
+    DensityMapHeightUtil.getFillLevelAtArea = function(ft, ...)
+        if ft == FT.DRYGRASS_WINDROW then error("density read failed") end
+        return armedRead(ft, ...)
+    end
+    local failed = O.typesPresent(geometry, types, FT.GRASS_WINDROW, 0, 0, 6, 0, 2)
+    DensityMapHeightUtil.getFillLevelAtArea = armedRead
+    T.ok("U2 a type probe whose read raises gives no answer, so every type is read on every cell", failed == nil)
+    -- a read that is not a number, or negative
+    DensityMapHeightUtil.getFillLevelAtArea = function(ft, ...) if ft == FT.STRAW then return -1 end return armedRead(ft, ...) end
+    local negative = O.typesPresent(geometry, types, FT.GRASS_WINDROW, 0, 0, 6, 0, 2)
+    DensityMapHeightUtil.getFillLevelAtArea = armedRead
+    T.ok("U3 a negative answer gives no answer either", negative == nil)
+    T.ok("U4 a non-finite line gives no answer", O.typesPresent(geometry, types, FT.GRASS_WINDROW, 0, 0, 0 / 0, 0, 2) == nil)
+    -- and a whole pass with the probe failing for its first read still records what the full read records
     local tedder = install(tedderInWorld())
+    HEIGHT.pixels = {}
     HEIGHT.fill(FT.GRASS_WINDROW, 0, 0, 8, 2, 50)
     setCell(8, 8, 3, 60)
     setCell(9, 8, 5, 100)
-    local armedRead = DensityMapHeightUtil.getFillLevelAtArea
-    local calls = 0
-    DensityMapHeightUtil.getFillLevelAtArea = function(...)
-        calls = calls + 1
-        if calls == 2 then error("density read failed") end    -- the first type probe after the empty probe
-        return armedRead(...)
-    end
-    local cells0 = O.stats.cellsRead
-    local reads, picks = counted(function() ENGINE.tick(tedder, 16) end)
-    DensityMapHeightUtil.getFillLevelAtArea = armedRead
-    local cells = O.stats.cellsRead - cells0
-    T.ok("U1 [reached] the pass picked up the grass", HEIGHT.total(FT.GRASS_WINDROW) == 0)
-    T.ok("U2 a type probe that raises falls back to reading every type on every cell of the pickup (6 reads a cell)", reads >= 48)
-    T.eq("U3 and the condition still moves", condition(8, 9) .. " " .. condition(9, 9), "5/100 5/100")
+    local failedOnce = false
+    local origTP = O.typesPresent
+    O.typesPresent = function(...) if not failedOnce then failedOnce = true; return nil end return origTP(...) end
+    local R = watchRecords()
+    ENGINE.tick(tedder, 16)
+    R.restore()
+    O.typesPresent = origTP
+    T.ok("U5 [reached] the pass picked up the grass", HEIGHT.total(FT.GRASS_WINDROW) == 0 and failedOnce)
+    T.eq("U6 the record equals the full read (before)", R.badBefore, 0)
+    T.eq("U7 and after", R.badAfter, 0)
+    T.eq("U8 and the condition still moves", condition(8, 9) .. " " .. condition(9, 9), "5/100 5/100")
 end)
