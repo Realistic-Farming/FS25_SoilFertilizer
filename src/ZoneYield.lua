@@ -76,7 +76,7 @@ end
 -- never gets a plan, or a plan that a write keeps cancelling, must not spin forever).
 ZoneYield.PLAN_WAIT_MAX_STARTS = 4
 
--- Why _queueFarmland queued nothing. WAIT reasons are retried; the others are final.
+-- Why a farmland could not be read (_readPrecheck). WAIT reasons are retried; the others are final.
 ZoneYield.WHY_NO_PLAN   = 'NO_PLAN'
 ZoneYield.WHY_STALE     = 'PLAN_STALE'
 ZoneYield.WHY_NO_CROP   = 'NO_CROP'
@@ -763,17 +763,6 @@ function ZoneYield:_finishRead(ctx)
     return true
 end
 
---- The whole capture of one farmland in one call: begin, read every region, finish. The
---- production path slices the read (_advanceReads); this runs it at once.
---- @return boolean queued
---- @return string|nil why
-function ZoneYield:_queueFarmland(farmlandId, vm, variationScale)
-    local ctx, why = self:_beginRead(farmlandId, variationScale, self._captureGeneration)
-    if ctx == nil then return false, why end
-    self:_readSlice(ctx, ctx.count, nil)
-    return self:_finishRead(ctx)
-end
-
 --- The read stage of the pump: reads the farmlands of the read list one slice per manager
 --- update, by the engine clock, in list order. A new plan that lands between slices cancels the
 --- read in progress exactly as it cancels a running write job (_jobDrifted): the farmland is
@@ -802,7 +791,7 @@ function ZoneYield:_advanceReads()
                 self._readSet[entry.farmlandId] = nil
                 -- The plan went stale since the farmland was listed: wait for the next one.
                 if why == ZoneYield.WHY_NO_PLAN or why == ZoneYield.WHY_STALE then
-                    self:_wantAgain(entry.farmlandId, self._growthStep, false)
+                    if self._wanted[entry.farmlandId] == nil then self._wanted[entry.farmlandId] = { starts = 0 } end
                 end
             end
         end
@@ -879,8 +868,10 @@ end
 
 --- Advance pending jobs under a positive measured operation budget from the
 --- manager update path (brief 3.3). A zero or unavailable budget leaves the
---- queue untouched. Visits every ordered region or fails the farmland job.
---- @return number operations used
+--- queue untouched. Visits every ordered region or fails the farmland job. The standing-fruit
+--- read stage (_advanceReads) runs first on its own clock budget (READ_MS_PER_UPDATE, capped by
+--- READ_MAX_PER_UPDATE regions); it is not charged against `budget` and not in the return value.
+--- @return number write operations used
 function ZoneYield:advanceJobs(budget)
     if not self.isInitialized then return 0 end
     if type(budget) ~= 'number' or budget <= 0 then return 0 end
@@ -891,7 +882,16 @@ function ZoneYield:advanceJobs(budget)
     if not self:_layerAvailable() then return 0 end
 
     self:_serveWanted()
-    self:_advanceReads()
+    -- The read ran inside the growth step's pcall before; keep a throw out of the manager update.
+    local okReads, errReads = pcall(self._advanceReads, self)
+    if not okReads then
+        self._readCtx = nil
+        self._readList = {}
+        self._readSet = {}
+        if SoilLogger ~= nil and type(SoilLogger.warning) == 'function' then
+            SoilLogger.warning("ZoneYield capture read failed, this growth step's remaining reads are dropped: %s", tostring(errReads))
+        end
+    end
 
     local used = 0
     while #self._queue > 0 and used < budget do

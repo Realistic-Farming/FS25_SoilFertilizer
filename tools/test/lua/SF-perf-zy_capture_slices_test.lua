@@ -16,7 +16,7 @@
 -- WHAT IS PROVED: (A) the step reads no region; (B) every frame reads at most the cap, and at most
 -- what the clock budget allows; (C) the receipts, the captured generation and the captured layer after
 -- the capture equal GOLDEN digests recorded on development (47c9e471) over the same world, and equal
--- the synchronous read (_queueFarmland) on the same world; (D) a write or a new plan under a read in
+-- the same digests at every slice size (1, 7, 64, 512 regions); (D) a write or a new plan under a read in
 -- progress cancels it and the capture is made again, bounded; (E) a second step replaces a read in
 -- progress; (F) edges: clients, no plan source, delete, reload.
 -- NOT PROVED here: the frame time in game (in-game A/B), multiplayer, a 16x map.
@@ -551,7 +551,7 @@ group("C", function()
 end)
 
 group("C3", function()
-  -- on the same world, the sliced capture equals the synchronous read of the same farmlands
+  -- the sliced capture equals development's at every slice size
   local realCap = ZoneYield.READ_MAX_PER_UPDATE
   for _, cap in ipairs({ 1, 7, 64, 512 }) do
     ZoneYield.READ_MAX_PER_UPDATE = cap
@@ -633,6 +633,7 @@ group("D", function()
   for _, id in ipairs({ POOR, MEDIUM, GOOD }) do
     T.ok("D13 field " .. id .. " holds a READY capture", hasReceipt(id))
   end
+  T.eq("D15 a plan that went stale before its read does not use up the cancel bound", W.zy._driftCount[POOR], nil)
   T.eq("D14 the capture equals the stale-plan scenario's digest on development", (digest()), GOLDEN.stale)
 end)
 
@@ -708,6 +709,14 @@ group("F", function()
   T.eq("F9 a reload keeps no read list", #W.zy._readList, 0)
   newWorld({ noViability = true }); growthStep()
   T.ok("F10 with no plan source the capture is wanted and nothing is read", (W.zy._wanted or {})[POOR] ~= nil and #W.zy._readList == 0)
+  -- a read that raises does not raise out of the pump and leaves no stuck state
+  newWorld(); dailyPassDone(); growthStep()
+  local realSlice = W.zy._readSlice
+  W.zy._readSlice = function() error("boom") end
+  local okPump = pcall(function() W.zy:advanceJobs(ZoneYield.JOB_OPS_PER_UPDATE) end)
+  W.zy._readSlice = realSlice
+  T.ok("F12 a read that raises does not raise out of advanceJobs", okPump)
+  T.ok("F13 and the read stage is left empty", #W.zy._readList == 0 and W.zy._readCtx == nil and next(W.zy._readSet) == nil)
   newWorld(); dailyPassDone(); growthStep()
   W.zy:_advanceReads(); W.zy:_advanceReads()
   W.zy._readList[#W.zy._readList + 1] = { farmlandId = POOR, generation = 0, variationScale = 1 }
