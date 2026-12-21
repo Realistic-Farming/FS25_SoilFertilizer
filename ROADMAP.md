@@ -913,3 +913,23 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
+
+## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
+
+- [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
+- [x] Contract and unowned fields are no longer refreshed: a combine harvest on one takes the uniform (one band) removal, which is a change from today. A sold field's bands are dropped.
+- [~] Later, as their own changes: the spread refresh after a load, the cached band shapes, a time budget for the batch.
+
+## 2026-12-19: a late day's soil batch no longer drains in one frame (perf)
+
+- [x] A new day that arrived while the day before was still being processed finished the old batch in one frame (30 to 46 ms for 91 fields, 159 ms at ten repeats each, measured in game). The old batch now finishes by a clock budget a frame (2 ms), and the new day waits behind it and starts when it is done. Every field gets the same passes in the same order, so the soil ends in the same state.
+- [x] A normal day's batch frame is now bounded by a 1 ms clock budget, not by 25 fields whatever they cost (a field standing in for ten skipped days costs ten passes).
+- [x] A save finishes the days that are waiting first, so none is lost.
+- [~] The one-frame cost of the daily update itself (17.7 ms at midnight) is the moisture band refresh; it is moved by its own change (#1276). After it, 1.8 ms remains and is not spread.
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield:onFinishedGrowthPeriod` read the standing fruit of every plan region of every farmland in one frame (267 to 321 ms at the growth step on a save with 91 owned farmlands, 237,912 regions at a 2 m grain). The step now keeps only the plan checks; the read runs a slice per manager update by the engine clock (1 ms, at most 512 regions) and queues the same job as before. A new growth step drops a read in progress; a new plan under a read cancels it and the farmland is wanted again, as for a running write job.
+- [x] Bar `SF-perf-zy_capture_slices_test.lua` fails on development's source (rows, and the groups that need the new entry raise); mutation battery `mutate_zy_capture_slices.py`, 27 mutants killed. The receipts, the captured generation and the captured layer equal development's by digest in the bar (five scenarios, four slice sizes) and in game (four growth steps, 35 receipts, 237,912 cells).
+- [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
+- [~] Not proved: multiplayer, a 16x map.
