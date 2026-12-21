@@ -556,6 +556,7 @@
     <e k="sf_treat_action_weed" v="Onmiddellijk HERBICIDE toepassen." eh="625551c5" />
     <e k="sf_treat_action_pest" v="Onmiddellijk INSECTICIDE toepassen." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Onmiddellijk FUNGICIDE toepassen." eh="9228323a" />
+    <e k="sf_treat_action_disease_unknown" v="[EN] Disease unknown - scout the field before any fungicide advice." eh="11d14cf4" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="Opbr. effic." eh="2aa6bf08" />
     <e k="sf_detail_yield_optimal" v="Optimaal" eh="cb61fef1" />
@@ -1072,6 +1073,8 @@
     <e k="sf_scout_healthy" v="[EN] Field %d: no disease detected." eh="98e53fbf" />
     <e k="sf_scout_clean" v="[EN] healthy" eh="741839f3" />
     <e k="sf_treat_best" v="[EN] best" eh="db82206b" />
+    <e k="sf_scout_no_control" v="[EN] No product controls this: rotate" eh="d8b0ae6b" />
+    <e k="sf_scout_found_no_control" v="[EN] Field %d: %s detected (%d%% pressure). No product controls this: rotate" eh="b7efd4e5" />
     <e k="sf_disease_difficulty_short" v="[EN] Disease Difficulty" eh="882ec867" />
     <e k="sf_disease_difficulty_long" v="[EN] How aggressively named crop diseases build up and how well fungicides work." eh="9027ce0f" />
     <e k="sf_desc_diseaseDifficulty" v="[EN] Easy/Normal/Hard: named-disease pressure and fungicide efficacy." eh="83eb161e" />
@@ -1586,6 +1589,12 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />
+    <e k="sf_planned_crop_none" v="[EN] none" eh="7f9000cf" />
+    <e k="sf_planned_crop_mixed" v="[EN] mixed" eh="e919ff23" />
+    <e k="sf_tgt_d_pass_build_plan" v="[EN] %s, pre-plant for %s, field %s" eh="167cda31" />
 </elements>
 
 

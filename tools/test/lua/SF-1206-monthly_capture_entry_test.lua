@@ -351,7 +351,7 @@ local function frames(n, between)
   end
 end
 local function quiet()
-  return #W.zy._queue == 0 and next(W.zy._wanted or {}) == nil and (W.viability == nil or W.viability._pass == nil)
+  return #W.zy._queue == 0 and next(W.zy._wanted or {}) == nil and #W.zy._readList == 0 and W.zy._readCtx == nil and (W.viability == nil or W.viability._pass == nil)
 end
 local function runUntilQuiet(max)
   for _ = 1, max or 3000 do
@@ -508,7 +508,9 @@ group("G5", function()
   T.eq("G5.6 current plans: the blocked field is not waited for", (W.zy._wanted or {})[BLOCKED], nil)
   T.eq("G5.7 current plans: the bare field is not waited for", (W.zy._wanted or {})[BARE], nil)
   T.eq("G5.8 current plans: no plan pass was asked for", W.viability._pass, nil)
-  T.ok("G5.9 current plans: the capture queued at the step itself", #W.zy._queue >= 3)
+  T.ok("G5.9 current plans: the three fields wait in the read list at the step", #W.zy._readList >= 3)
+  W.zy:_advanceReads()
+  T.ok("G5.9b current plans: one frame of the read stage queued the capture", #W.zy._queue >= 3)
   T.eq("G5.5 the bare field has no capture and is not waiting", (W.zy._wanted or {})[BARE], nil)
 end)
 
@@ -646,10 +648,10 @@ group("G8", function()
   dailyPassDone()
   dailyNitrogenWrite()
   local queuedPoor = 0
-  local realQueue = W.zy._queueFarmland
-  W.zy._queueFarmland = function(self, id, ...)
-    local ok, why = realQueue(self, id, ...)
-    if ok and id == POOR then queuedPoor = queuedPoor + 1 end
+  local realQueue = W.zy._finishRead
+  W.zy._finishRead = function(self, ctx, ...)
+    local ok, why = realQueue(self, ctx, ...)
+    if ok and ctx.farmlandId == POOR then queuedPoor = queuedPoor + 1 end
     return ok, why
   end
   growthStep()
@@ -667,13 +669,14 @@ group("G8", function()
   T.ok("G8.1 [reached] the poor field was queued at least once (" .. queuedPoor .. ")", queuedPoor >= 1)
   T.ok("G8.2 the cancelled capture is queued a bounded number of times (" .. queuedPoor .. ")",
        queuedPoor <= (ZoneYield.PLAN_WAIT_MAX_STARTS or 0) + 2)
-  W.zy._queueFarmland = realQueue
+  W.zy._finishRead = realQueue
   T.ok("G8.3 and a quiet map then settles", runUntilQuiet())
 
   -- a drifted job of an older growth step does not want itself again
   newWorld()
   dailyPassDone()
   growthStep()
+  W.zy:_advanceReads()
   local old
   for _, q in ipairs(W.zy._queue) do if q.farmlandId == POOR then old = q end end
   T.ok("G8.4 [reached] the step queued a job for the poor field", old ~= nil)
@@ -687,6 +690,7 @@ group("G8", function()
   newWorld()
   dailyPassDone()
   growthStep()
+  W.zy:_advanceReads()
   old = nil
   for _, q in ipairs(W.zy._queue) do if q.farmlandId == POOR then old = q end end
   local twin = {}

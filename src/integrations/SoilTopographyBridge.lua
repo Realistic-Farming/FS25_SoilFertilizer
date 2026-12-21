@@ -19,7 +19,25 @@ SoilTopographyBridge.SYNC_CHANNEL  = "SoilFertilizer_TopographySync"
 SoilTopographyBridge.ledgerActive = false
 SoilTopographyBridge.syncActive   = false
 
+-- A Ledger can deliver before the Soil system initializes. Keep that exact
+-- payload through disabled saves; after the real cache build, a rejected old
+-- shape must not keep overriding the current cache's serializable state.
+local ledgerRegistration
+function SoilTopographyBridge.applyPending(topo)
+    local r = ledgerRegistration
+    if r == nil or r.topo ~= topo or r.mission ~= g_currentMission
+        or r.ledger ~= ((g_currentMission and g_currentMission.stateLedger) or g_stateLedger)
+        or r.pending == nil then return false end
+    local ok, applied = pcall(topo.applyStateTable, topo, r.pending)
+    if ok and applied == true then
+        r.pending = nil
+        return true
+    end
+    return false
+end
+
 function SoilTopographyBridge.register(mgr)
+    ledgerRegistration = nil
     local topo = mgr and mgr.topography
     if topo == nil then return end
 
@@ -27,13 +45,22 @@ function SoilTopographyBridge.register(mgr)
     SoilTopographyBridge.ledgerActive = false
     local ledger = (g_currentMission ~= nil and g_currentMission.stateLedger) or g_stateLedger
     if ledger ~= nil and type(ledger.registerModule) == "function" then
-        local ok = pcall(function()
-            ledger:registerModule(SoilTopographyBridge.LEDGER_MODULE, {
-                serialize = function() return topo:getStateTable() end,
-                deserialize = function(data) topo:applyStateTable(data) end,
+        local ok, registered = pcall(function()
+            local r = { topo = topo, mission = g_currentMission, ledger = ledger }
+            ledgerRegistration = r
+            return ledger:registerModule(SoilTopographyBridge.LEDGER_MODULE, {
+                serialize = function()
+                    if r.pending ~= nil and topo.isInitialized ~= true then return r.pending end
+                    return topo:getStateTable()
+                end,
+                deserialize = function(data)
+                    if data == nil then return end
+                    r.pending = data
+                    SoilTopographyBridge.applyPending(topo)
+                end,
             })
         end)
-        if ok then
+        if ok and registered == true then
             SoilTopographyBridge.ledgerActive = true
             SoilLogger.info("[SF-77] TopographyCache registered with StateLedger")
         end
