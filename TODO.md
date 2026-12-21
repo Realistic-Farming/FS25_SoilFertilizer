@@ -9,6 +9,9 @@
 - [ ] Confirm getFieldInfo should stay the sole companion read path; verify CropDisease and DairyCore call it (not `soilSystem.fields`) during their audits.
 - [ ] Decide whether getFieldInfo exposes FieldSentry state or companions keep reading `g_currentMission.fieldSentry`.
 
+## Planned crop (#1197)
+- [~] Planned crop per farmland for the pre-plant build, P and K (#1197 part 1): draft, not yet run in game. Part 2 (nitrogen) is open.
+
 ## Bugs
 - [x] Unplantable cells + crop vanishing from PDA (issues #878/#879): two defects in the SF-18 establishment kill. `killRegion` released the density-change ignore toggle inside the pcall that armed it, so a mid-write error left the growth system ignoring density changes for the whole session (freezing crop visibility and re-drilling); the release now runs unconditionally. A whole-stand kill reset the window but never cleared `field.sownCrop`, so SF kept reporting a planted/growing crop the vanilla PDA showed as absent; `_recordFullKill` clears the display bridge at every full-kill site, partial kills keep the crop. 10 assertions in `sf18_kill_state_spec_test.lua`. PR #892 merged. Copy-save in-game check still owed to fully close #878 (the fruit-plane/planter mechanism).
 - [x] Starting Spring fresh-save all-zero fields (issue #880): the first `scanFields()` could run while `g_fieldManager.fields` was still empty (mission-start lifecycle mods), leaving `fieldData` empty so the post-load seeds painted nothing. Now a pending flag + bounded retry pump in `update()` re-scans until the fields appear (~20 s window), then replays zone-data + GRLE + value-map seeding. Client path untouched. 17 assertions in `deferred_scan_retry_spec_test.lua`. PR #891 merged.
