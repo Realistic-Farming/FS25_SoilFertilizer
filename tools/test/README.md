@@ -89,6 +89,12 @@ systems). Construct `self` with `setmetatable({…}, { __index = SoilFertilitySy
 and call methods directly so you skip `.new()` (which pulls in the live game). Extend
 `prelude.lua` when a function under test reaches for more of the engine.
 
+Each declared file (src and the tools/test/lua models) is wrapped in its own `do ... end` block, as the engine loads each
+file as its own chunk: a file's top-level `local`s do not count against the 200-local limit
+of the joined program and are not visible to later files or to the test. Globals and shared
+module tables behave as before. A test that needs a `src` local must read it through a
+global the file already exposes.
+
 ## Limits (the "1/10" that still needs a human)
 
 Rendering/HUD layout, real density-map C++ calls, multiplayer-over-the-wire sync, and
