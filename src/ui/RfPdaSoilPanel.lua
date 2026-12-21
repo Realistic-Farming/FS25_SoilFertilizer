@@ -371,7 +371,7 @@ local function paintWhatIfRows(page, entry, tr, clip)
     local cands, cache = nil, nil
     if rpd ~= nil and info ~= nil and fieldId ~= nil then
         if type(rpd.pickCandidates) == "function" then
-            local ok, c = pcall(rpd.pickCandidates, info.lastCrop, nil)
+            local ok, c = pcall(rpd.pickCandidates, info.lastCrop, nil, info.plannedCrop)
             if ok then cands = c end
         end
         if type(rpd.cacheForFields) == "function" then

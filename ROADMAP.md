@@ -582,6 +582,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
 - [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
 - [~] Not proved: multiplayer.
+## 2026-12-19: a planned crop for the pre-plant build, P and K (#1197, part 1)
+- [~] Draft. A farm can plan one crop per farmland from the Rotation Planner and the Esc Soil page (the start list: the plannable crops with a target row). AUTO's pre-plant build on bare ground then aims at that crop's P and K row instead of the default 40/40. The plan clears when a crop with a target row is sown, when the land changes owner, and when the map no longer has the crop. Set by any member of the owning farm; the server checks the sender's farm per farmland, and one selection on a Soil list row sets every farmland of the row it owns, saved per farmland. Saved in soilData.xml and the state ledger; carried on the field wire, the join batch and the target result.
+- [x] Bars: `SF-1197-planned_crop_dose_test.lua`, `SF-1197-planned_crop_store_screens_test.lua`, `SF-1197-planned_crop_hud_l10n_test.lua`, group PC of `MAINT-85-event_authorization_spec_test.lua`, `networksync_roundtrip_test.lua`, R9 rows of `SF-73-mode_and_result_events_spec_test.lua`. Battery `mutate_1197_planned_crop.py`, 25 mutants.
+- [~] Not proved: the screens in game, multiplayer on a real server. Not built: nitrogen (part 2), the legume screens, FarmTablet.
 ## 2026-12-10: one farm-of-record helper (proposal #1246)
 - [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
 ## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
@@ -939,3 +943,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `xml/gui/RfPdaMenuPage.xml`, `RfPdaSoilPanel.lua`: a Field Detail button on the Selected line and a Rotation Planner button on the Rotation card, shown while a field is selected, opening the dialog on that field. The footer stays Back and Help; no key; the dialogs stay. Decided in #1289 (R-151, option 2).
 - [x] Bar `SF-1289-card_buttons_test.lua` (21 rows, 6 fail and the rest error on development). Eight mutants, all killed.
 - [ ] Owed: the buttons on screen in game (size, clip, a click), and the other nine copies of the shared page XML (a door built from another mod's copy has no buttons).
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] Lucerne verticillium wilt and ergot take control 0 from every foliar product (ergot has its own category, it shared the head blight one). Head blight takes the sourced rates only: prothioconazole .48, tebuconazole .40, propiconazole and flusilazole .32, strobilurins and every unsourced product 0. `DISEASE_CATEGORY_DEFAULT` is read before the global 0.25 by `effectiveness()` and `recommend()`.
+- [x] `recommend()` keeps `best` and gains `noControl` when the best rate is under `MIN_EFFECTIVE`; the scout dialog, the scout report, the `SoilFungicides` command and the scout hotkey message say "No product controls this: rotate". A hybrid strain is never flagged.
+- [x] A pass at control 0 grants no protection window, on the menu path and on the spray path (a tank mix at 0 too).
+- [~] Not changed, by decision: plain FUNGICIDE stays an abstraction; boscalid on late blight stays (no source); Pro Staff still reads `best` (own issue); the spray-path window is still a flat length for a product with control (only the zero case changed).

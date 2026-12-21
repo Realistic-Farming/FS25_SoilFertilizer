@@ -4,7 +4,7 @@
 -- flattened. SoilDiseaseSystem is absent here, so disease severity defaults to 1.0
 -- (nil-guarded). Zone cells are intentionally NOT on the wire (overflow safety) and
 -- are reconstructed from the aggregate at apply time, so they are not asserted here.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/integrations/SoilNetworkSyncBridge.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/integrations/SoilNetworkSyncBridge.lua, src/target/TargetNutrientCore.lua, src/PlannedCrop.lua
 
 local B = SoilNetworkSyncBridge
 
@@ -154,4 +154,19 @@ end
 do
   T.eq("guard: nil input = 0 fields", next((B.deserializeFields(nil))) == nil and 0 or 1, 0)
   T.eq("guard: empty array = 0 fields", next((B.deserializeFields({ 0 }))) == nil and 0 or 1, 0)
+end
+
+-- #1197: the planned crop and its farm ride the whole-map batch, or the 1 Hz apply would wipe them.
+do
+  local src = { [5] = { fieldArea = 1.0, nitrogen = 30, phosphorus = 30, potassium = 30, organicMatter = 3.0, pH = 6.2,
+                        plannedCrop = "maize", plannedByFarmId = 2 },
+                [6] = { fieldArea = 1.0, nitrogen = 30, phosphorus = 30, potassium = 30, organicMatter = 3.0, pH = 6.2 },
+                [7] = { fieldArea = 1.0, nitrogen = 30, phosphorus = 30, potassium = 30, organicMatter = 3.0, pH = 6.2,
+                        plannedCrop = "potato", plannedByFarmId = 1 } }
+  local arr = B.serializeFields(src)
+  local out, ok = B.deserializeFields(arr)
+  T.eq("plan: the array shape still lands exactly", ok, true)
+  T.eq("plan: crop and farm survive", tostring(out[5].plannedCrop) .. "/" .. tostring(out[5].plannedByFarmId), "maize/2")
+  T.eq("plan: a field with none stays none", tostring(out[6].plannedCrop) .. "/" .. tostring(out[6].plannedByFarmId), "nil/nil")
+  T.eq("plan: a crop off the start list is dropped on read", tostring(out[7].plannedCrop), "nil")
 end
