@@ -1,7 +1,7 @@
 # Repository Traffic Dashboard
 
-**Last updated:** 2026-12-20T00:43:29Z
-**Days tracked:** 194 | **Download snapshots:** 2039 (hourly)
+**Last updated:** 2026-12-21T01:00:17Z
+**Days tracked:** 195 | **Download snapshots:** 2044 (hourly)
 
 ---
 
@@ -11,10 +11,10 @@
 
 | Metric | 14-Day Total | Unique |
 |--------|-------------|--------|
-| Page Views | 2752 | 900 |
-| Git Clones | 1435 | 435 |
+| Page Views | 2742 | 878 |
+| Git Clones | 1517 | 453 |
 
-> **Engagement:** 3.0 pages per visitor (14-day avg)
+> **Engagement:** 3.1 pages per visitor (14-day avg)
 
 ---
 
@@ -30,9 +30,9 @@
 
 ![Conversion](charts/conversion.png)
 
-> **14-day conversion:** 9477 of 900 visitors cloned or downloaded (**1053.0%**)
+> **14-day conversion:** 9531 of 878 visitors cloned or downloaded (**1085.5%**)
 >
-> Unique cloners: 435 | Release downloads: 9042
+> Unique cloners: 453 | Release downloads: 9078
 
 ---
 
@@ -42,9 +42,9 @@
 
 | Channel | Count |
 |---------|-------|
-| Zip Downloads | 9042 |
-| Git Clones (14-day) | 1435 |
-| **Total Acquisitions** | **10477** |
+| Zip Downloads | 9078 |
+| Git Clones (14-day) | 1517 |
+| **Total Acquisitions** | **10595** |
 
 ---
 
@@ -54,16 +54,16 @@
 
 | Source | Views | Unique |
 |--------|-------|--------|
-| Google | 358 | 239 |
-| github.com | 310 | 148 |
+| Google | 357 | 241 |
+| github.com | 302 | 146 |
 | Bing | 62 | 43 |
-| yandex.ru | 34 | 4 |
+| yandex.ru | 36 | 4 |
 | kingmods.net | 32 | 27 |
-| youtube.com | 27 | 22 |
-| reddit.com | 15 | 11 |
-| search.brave.com | 15 | 10 |
-| realisticfarming.com | 14 | 13 |
-| l.facebook.com | 11 | 5 |
+| youtube.com | 25 | 21 |
+| realisticfarming.com | 18 | 16 |
+| reddit.com | 16 | 12 |
+| search.brave.com | 15 | 9 |
+| l.facebook.com | 10 | 5 |
 
 ---
 
@@ -83,16 +83,16 @@
 
 | Page | Views | Unique |
 |------|-------|--------|
-| `/Realistic-Farming/FS25_SoilFertilizer` | 1239 | 557 |
-| `/Realistic-Farming/FS25_SoilFertilizer/releases/tag/v2.6.1.0` | 290 | 206 |
-| `/Realistic-Farming/FS25_SoilFertilizer/releases` | 285 | 165 |
-| `/Realistic-Farming/FS25_SoilFertilizer/issues` | 179 | 68 |
-| `/Realistic-Farming/FS25_SoilFertilizer/pulls` | 35 | 17 |
-| `/Realistic-Farming/FS25_SoilFertilizer/discussions` | 33 | 14 |
-| `/Realistic-Farming/FS25_SoilFertilizer/releases/tag/v2.6.0.3` | 27 | 20 |
-| `/Realistic-Farming/FS25_SoilFertilizer/tree/development` | 25 | 10 |
-| `/Realistic-Farming/FS25_SoilFertilizer/blob/main/README.md` | 18 | 17 |
-| `/Realistic-Farming/FS25_SoilFertilizer/branches` | 18 | 3 |
+| `/Realistic-Farming/FS25_SoilFertilizer` | 1251 | 560 |
+| `/Realistic-Farming/FS25_SoilFertilizer/releases/tag/v2.6.1.0` | 305 | 217 |
+| `/Realistic-Farming/FS25_SoilFertilizer/releases` | 279 | 160 |
+| `/Realistic-Farming/FS25_SoilFertilizer/issues` | 172 | 62 |
+| `/Realistic-Farming/FS25_SoilFertilizer/pulls` | 36 | 17 |
+| `/Realistic-Farming/FS25_SoilFertilizer/discussions` | 32 | 14 |
+| `/Realistic-Farming/FS25_SoilFertilizer/tree/development` | 24 | 10 |
+| `/Realistic-Farming/FS25_SoilFertilizer/releases/tag/v2.6.0.3` | 21 | 15 |
+| `/Realistic-Farming/FS25_SoilFertilizer/blob/main/README.md` | 19 | 18 |
+| `/Realistic-Farming/FS25_SoilFertilizer/issues/1322` | 17 | 8 |
 
 ---
 
