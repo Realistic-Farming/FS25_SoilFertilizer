@@ -1187,6 +1187,11 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
             return
         end
         self:_removeFromActiveSet(fieldId)
+        -- #1276: nothing refreshes a field outside the active set, so drop its bands; a harvest
+        -- on it (contract work, unowned) takes the uniform removal.
+        if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
+            SpatialNutrients:clearFieldBands(self.fieldData[fieldId])
+        end
         -- Clear GRLE so unmasked DMV no longer colours this unowned field.
         if self.layerSystem and self.layerSystem.available then
             self.layerSystem:clearFieldFromLayers(fieldId, nil)
@@ -1203,6 +1208,9 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         -- the parcel union, so drop the union cache alongside the per-field one.
         self:_invalidateFarmlandPolygons()
         self:_addToActiveSet(fieldId)
+        -- #1276: a bought field gets its bands at once (the polygon cache is clear), not at the
+        -- next midnight.
+        self:_refreshFieldBandsForBatch(fieldId, field)
         SoilLogger.debug("[PERF-P1] Field %d acquired by farm %d - added to active set", fieldId, farmId)
     end
 end
@@ -3304,6 +3312,7 @@ function SoilFertilitySystem:update(dt)
                     -- decay...) is mirrored onto the per-pixel value maps as one
                     -- uniform whole-field shift that preserves spatial variation.
                     local vmSnap = self:_vmSnapshotField(fd)
+                    self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
                     for _ = 1, (self._dailyBatchRepeat or 1) do
                         self:_processOneDailyField(fid, fd)
                     end
@@ -5256,6 +5265,17 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
     end
 end
 
+-- #1276: refresh one field's moisture bands for today's batch, just before its daily pass.
+-- Server only (the daily pass is server-authoritative); neutral when Spatial Nutrients is absent.
+-- A field sold while today's batch runs is still in the batch's list but no longer active: it
+-- keeps the cleared bands.
+function SoilFertilitySystem:_refreshFieldBandsForBatch(fieldId, field)
+    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED
+       and self.activeFieldIds and self.activeFieldIds[fieldId] then
+        SpatialNutrients:refreshFieldBands(self, fieldId, field)
+    end
+end
+
 -- Finish the in-flight daily batch synchronously: process every field still past
 -- the cursor with the batch's current repeat count, then close it out. Called when
 -- a new day arrives before the async batch drained, so a field's daily pass is
@@ -5278,6 +5298,7 @@ function SoilFertilitySystem:_drainDailyBatchSync()
         local fd  = self.fieldData[fid]
         if fd then
             local vmSnap = self:_vmSnapshotField(fd)
+            self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
             for _ = 1, repeatDays do
                 self:_processOneDailyField(fid, fd)
             end
@@ -5343,13 +5364,8 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
     -- pass uses only the read taken for this day.
     self:_queueDailyHostReads()
 
-    -- [SF-23] SPATIAL NUTRIENTS: refresh the cached moisture bands once per day,
-    -- before the per-field batch runs, so the leach path reads settled water.
-    -- Server-only (the daily pass is server-authoritative). Bands that cannot be
-    -- derived collapse to the one-band uniform fallback. Neutral when absent.
-    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
-        SpatialNutrients:refreshAllBands(self)
-    end
+    -- [SF-23] SPATIAL NUTRIENTS: the cached moisture bands are refreshed field by field
+    -- inside the batch (_refreshFieldBandsForBatch), not here in the day-rollover frame (#1276).
 
     -- [SF-21] NEIGHBOUR CROSSING: the crossing PRE-PASS runs once per day, before
     -- the mutation batches (the completion gate is LAW: no mutation before the
