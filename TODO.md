@@ -893,3 +893,9 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
+- [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
+- [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.

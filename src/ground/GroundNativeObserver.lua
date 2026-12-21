@@ -144,8 +144,10 @@ end
 --- within reach plus half its diagonal of the segment: a superset, because a cell
 --- whose occupancy did not change is skipped by the handler anyway.
 ---@param limit number|nil  the most cells to enumerate (default MAX_MARK_CELLS)
----@return table|nil cells  { { gx, gz, x0, z0, x1, z1, x2, z2 }, ... }, string|nil reason
-function O.envelopeCells(geometry, sx, sz, ex, ez, reach, limit)
+---@param countOnly boolean|nil  [SF #1322] build no cell tables: return how many cells there are
+---       (or the same nil and reason), so a caller can ask "would this be read?" without the garbage
+---@return table|number|nil cells  { { gx, gz, x0, z0, x1, z1, x2, z2 }, ... } (a count with countOnly), string|nil reason
+function O.envelopeCells(geometry, sx, sz, ex, ez, reach, limit, countOnly)
     limit = limit or O.MAX_MARK_CELLS
     if type(geometry) ~= "table" then return nil, "NO_GEOMETRY" end
     if not (finite(sx) and finite(sz) and finite(ex) and finite(ez) and finite(reach)) or reach < 0 then
@@ -159,16 +161,20 @@ function O.envelopeCells(geometry, sx, sz, ex, ez, reach, limit)
     local gz0 = math.max(0, math.floor((math.min(sz, ez) - reach - oz) / grain))
     local gz1 = math.min(n - 1, math.floor((math.max(sz, ez) + reach - oz) / grain))
     if gx1 < gx0 or gz1 < gz0 then return nil, "OFF_MAP" end
-    local cells = {}
+    local cells, count = {}, 0
     for gx = gx0, gx1 do
         for gz = gz0, gz1 do
             local x0, z0 = ox + gx * grain, oz + gz * grain
             if distanceToSegment(x0 + grain * 0.5, z0 + grain * 0.5, sx, sz, ex, ez) <= pad then
-                if #cells >= limit then return nil, "ENVELOPE_UNBOUNDED" end
-                cells[#cells + 1] = { gx = gx, gz = gz, x0 = x0, z0 = z0, x1 = x0 + grain, z1 = z0, x2 = x0, z2 = z0 + grain }
+                if count >= limit then return nil, "ENVELOPE_UNBOUNDED" end
+                count = count + 1
+                if not countOnly then
+                    cells[count] = { gx = gx, gz = gz, x0 = x0, z0 = z0, x1 = x0 + grain, z1 = z0, x2 = x0, z2 = z0 + grain }
+                end
             end
         end
     end
+    if countOnly then return count, nil end
     return cells, nil
 end
 
@@ -285,6 +291,49 @@ O.readCell = readCell
 -- The wrap
 -- =========================================================
 
+--- The oriented rectangle (a density-map area: start, width point, height point) that holds
+--- every cell O.envelopeCells enumerates for this line and reach. A cell is enumerated when
+--- its centre is within reach + 0.7072 grain of the segment and it reaches another 0.7072
+--- grain from its centre, so the rectangle is the segment grown by reach + 1.4144 grain on
+--- every side. nil for a non-finite argument.
+function O.pickupProbeArea(grain, sx, sz, ex, ez, reach)
+    if not (finite(grain) and finite(sx) and finite(sz) and finite(ex) and finite(ez) and finite(reach)) or reach < 0 then
+        return nil
+    end
+    local ext = reach + grain * 1.4144
+    local dx, dz = ex - sx, ez - sz
+    local len = math.sqrt(dx * dx + dz * dz)
+    local ux, uz = 1, 0
+    if len > 1e-9 then ux, uz = dx / len, dz / len end
+    local nx, nz = -uz, ux
+    local x0, z0 = sx - ux * ext - nx * ext, sz - uz * ext - nz * ext
+    local sideN, sideU = 2 * ext, len + 2 * ext
+    return x0, z0, x0 + nx * sideN, z0 + nz * sideN, x0 + ux * sideU, z0 + uz * sideU
+end
+
+--- [SF #1322] Whether a PICKUP of `fillTypeIndex` along this line has nothing to take: ONE
+--- read of that type over an oriented rectangle that holds every cell the envelope below
+--- would enumerate (reach plus the cell's half diagonal, plus the cell's own extent), against
+--- up to 6 reads per cell for every cell the envelope names. A tedder asks for a pickup of each
+--- of its input types on every work area on every frame, over bare ground as over a windrow;
+--- before this probe a lowered tedder read about 3,500 cells' occupancy each frame (10 ms on
+--- the main thread) to learn that nothing was there. A pickup's handlers (the carrier's
+--- GroundMovementProjector.pickup, the baler's collection) act only on the litres the cells lost
+--- of the type asked for, so with none of that type in the rectangle the record would hold only
+--- cells that lost nothing and the handlers would do nothing with it. (The full path also marks
+--- a cell unavailable when ANOTHER type's read fails; the probe does not read the other types.)
+--- An unreadable or non-zero answer is "not empty": the full path runs.
+---@return boolean empty
+function O.pickupFindsNothing(geometry, fillTypeIndex, sx, sz, ex, ez, reach)
+    local read = type(DensityMapHeightUtil) == "table" and DensityMapHeightUtil.getFillLevelAtArea or nil
+    if type(read) ~= "function" or type(geometry) ~= "table" or type(fillTypeIndex) ~= "number" then return false end
+    local x0, z0, x1, z1, x2, z2 = O.pickupProbeArea(geometry.grainMetres, sx, sz, ex, ez, reach)
+    if x0 == nil then return false end
+    O.stats.probeReads = (O.stats.probeReads or 0) + 1
+    local ok, litres = pcall(read, fillTypeIndex, x0, z0, x1, z1, x2, z2)
+    return ok and finite(litres) and litres == 0
+end
+
 --- Everything the primitive needs recorded BEFORE the native call. Returns nil when
 --- this primitive cannot be observed; the native call then runs with no record.
 local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius, radius)
@@ -300,6 +349,18 @@ local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius,
         kind = O.PRIMITIVE_TIP_LINE, pickup = delta < 0, delta = delta, fillTypeIndex = fillTypeIndex,
         sx = sx, sz = sz, ex = ex, ez = ez, reach = reach, cells = nil, refused = nil,
     }
+    -- Only where the full path would READ these cells (a known envelope of at most MAX_CELLS cells).
+    -- A line off the map or an envelope over the cap keeps its old record, which the carrier answers
+    -- by marking every cell it covers unavailable.
+    if rec.pickup and O.pickupFindsNothing(frame.geometry, fillTypeIndex, sx, sz, ex, ez, reach)
+       and type(O.envelopeCells(frame.geometry, sx, sz, ex, ez, reach, O.MAX_CELLS, true)) == "number" then
+        -- Nothing of this type lies where the pickup can reach: a record with no cells, which the
+        -- handlers read as "no cell changed" (litres the native call took anyway still count as
+        -- unexplained, as before).
+        rec.cells, rec.typeIndices, rec.windrowSet = {}, {}, {}
+        O.stats.emptyPickups = (O.stats.emptyPickups or 0) + 1
+        return rec
+    end
     local cells, why = O.envelopeCells(frame.geometry, sx, sz, ex, ez, reach)
     if cells == nil then
         rec.refused = why
