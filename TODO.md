@@ -846,6 +846,15 @@
 - [x] `Constants.lua` positions and `SoilSprayerInfoPanel.lua`: default placement clear of the key help (PR #1316).
 - [~] Owed: in-game checks per each PR's TESTING row.
 
+## 2026-12-17: catch-up docs for PRs #1295, #1300, #1301, #1311 and #1312
+
+- [x] `src/hooks/HookManager.lua` (`installSprayerAreaHook`): the secondary replay skips a local unit that holds the pass product when `workAreaParameters.sprayVehicle` is nil, the engine's external fill (PR #1295).
+- [x] `src/ui/SoilHUD.lua`: `SoilHUD.farmlandHasField` and its one-table cache; the farmland fallback of `detectCurrentFieldId` needs a field on that farmland (PR #1300).
+- [x] `src/PositionalPH.lua` (`_phPassStrip`): per cell sub-step bank `field._phStripPending`, refused write sets `pass.held` for the current pass only (PR #1301).
+- [x] `src/integrations/SoilTopographyBridge.lua`, `src/integrations/SoilStateLedgerBridge.lua` and `src/SoilFertilityManager.lua`: pending topography block kept while the cache is not initialized, `applyPending` after the rebuild, primary block kept while Soil is not initialized (PR #1311).
+- [x] `src/MaterialDown.lua` (`pendingSaveEnvelope`), `src/integrations/SoilMaterialDownBridge.lua` (`saveStore` pending case), `src/SoilFertilityManager.lua` (`saveSoilData` never initialized branch) and `src/YardLadder.lua` (`reconcileRegisteredBales`) (PR #1312).
+- [~] Owed: in-game checks per each PR's TESTING row; multiplayer.
+
 ## 2026-12-17: packed zone cells in the StateLedger block (#1275)
 
 - [x] `src/SoilFertilitySystem.lua`: `packZoneCells`, `unpackZoneCells`, `ZONE_PACK_FORMAT`; `getSoilStateTable` writes `zonePacked`, `zonePackedCount` and `zonePackedFormat`; `applySoilStateTable` reads both shapes and marks `_zoneXmlFallback`; `_readZoneCellsXML` is the one reader the XML load and the fallback share.
@@ -859,3 +868,34 @@
 - [x] `HookManager.lua` `installSprayTypeEffectsHook`: category members added to the fertilizer slots, own-slot rule, late registration through `FillTypeManager.addFillTypeToCategory`.
 - [~] Owed: in-game A/B with a custom fill type registered late; multiplayer.
 - [ ] The base game FERTILIZER category contents are not read from a source; the exclusion list covers manure, digestate and lime.
+
+## 2026-12-17: sfSprayerDebug console command
+
+- [x] `src/main.lua` registers `sfSprayerDebug` on a table target; `ftNamesOf` prints name strings, index arrays and index sets.
+- [ ] Owed: in-game run on a sprayer with spray types, to see a real `fillTypes` list and the swath width path.
+
+## 2026-12-18: the narrow-tool N/P/K dot keeps a dose below one raw step
+
+- [x] `SoilFertilitySystem.lua`: `_addStripBanked` (the organic matter bank, keyed by layer) and the N/P/K dot in `applyFertilizer` goes through it.
+- [ ] Owed: an in-game check with a tool that has no boom line. The pH dot fallback write and the boom strip writes are unchanged.
+
+## 2026-12-18: lime from a narrow tool moves the field's pH
+
+- [x] `PositionalPH.lua` `_phApplyField` takes an optional `isTrueLime`; the narrow-tool pH dot in `SoilFertilitySystem.lua` `applyFertilizer` calls it at field scope.
+- [ ] Owed: an in-game check with a tool that has no boom line (which shipped tools reach the dot is not measured). A local dose from the tool's width and travel is not built.
+
+## 2026-12-18: the pH field report is the whole-parcel mean (#1304)
+
+- [x] `PositionalPH.lua` `_ensurePHReport` and `_phReportIsCurrent`: the whole-parcel mean with the pixels the polygon read does not return counted at the frozen seed; the cache is keyed on the area, the grain and the seed.
+- [ ] Owed: an in-game check at the current development, and a trace of the report path on a multiplayer client.
+
+## 2026-12-18: the narrow-tool dot defers for as long as a boom pass is open
+
+- [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
+- [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
+- [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
+- [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
