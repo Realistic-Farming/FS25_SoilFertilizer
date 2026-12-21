@@ -907,6 +907,19 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-MAINT-dot_defer_pass_gap_test.lua`: 20 rows, 4 fail on development (at 700 ms and at exactly 1000 ms the dot writes N, P, K, OM and pH that the open pass also writes). Three mutants killed: an exclusive comparison, a gate twice as long, the fixed 500 ms. Rows F3 and F7 to F9 of `sf_application_dot_delta_test.lua` now pin the boundary. The 27 test files that touch the dot, the guard or the boom paint pass, 1,256 assertions.
 - [~] Not proved: in game with a boom sprayer that pauses for a few hundred milliseconds. The dose that was counted twice was one tick's.
 
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] A lowered, running tedder asks the engine for a pickup of each of its input types on every work area on every frame, over bare ground as over a windrow. The ground-condition observer read the occupancy of every cell the pickup could reach, three types before and three after, to learn that nothing was there: on a Poettinger HIT 16.18 T about 3,500 density reads and 10 to 17 ms of main-thread time per frame (measured in game). The frame rate fell with no GPU load to match, which is what the reporter saw.
+- [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
+- [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
+- [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
+
+## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
+
+- [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
+- [x] Contract and unowned fields are no longer refreshed: a combine harvest on one takes the uniform (one band) removal, which is a change from today. A sold field's bands are dropped.
+- [~] Later, as their own changes: the spread refresh after a load, the cached band shapes, a time budget for the batch.
+
 ## 2026-12-19: a late day's soil batch no longer drains in one frame (perf)
 
 - [x] A new day that arrived while the day before was still being processed finished the old batch in one frame (30 to 46 ms for 91 fields, 159 ms at ten repeats each, measured in game). The old batch now finishes by a clock budget a frame (2 ms), and the new day waits behind it and starts when it is done. Every field gets the same passes in the same order, so the soil ends in the same state.

@@ -894,6 +894,19 @@
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
 
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
+- [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
+- [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
+
+## 2026-12-19: the moisture band refresh runs per field inside the daily batch (perf, #1276)
+
+- [x] `SpatialNutrients:refreshAllBands` (every field, in the day-rollover frame) is replaced by `refreshFieldBands(sys, fieldId, field)`, called from the daily batch and `_drainDailyBatchSync` once per field, outside the repeat loop. Active set only. `onFieldOwnershipChanged` refreshes a bought field at once and `clearFieldBands` drops a sold field's bands (server only; an NPC-managed field stays active and keeps them).
+- [x] `refreshBands` widens its grid step until the bounding box holds at most `MAX_SAMPLE_POINTS` (100) points.
+- [x] Bar `SF-1276-band_refresh_batch_test.lua` (through `updateDailySoil`, `update(dt)`, `_drainDailyBatchSync` and `onFieldOwnershipChanged`); battery `mutate_1276_band_refresh.py`.
+- [~] Not part of this change (decided on #1276): the spread refresh after a load, the cached band shapes `_snBandHull`, and a time budget for the daily batch.
+
 ## 2026-12-19: the late-day drain of the daily soil batch runs by a clock budget (perf)
 
 - [x] `_drainDailyBatchSync` (kept name) is called each frame by `update()` while a day waits in `_dailyDeferred`; it runs `DAILY_DRAIN_BUDGET_MS` (2 ms) and at most `DAILY_BATCH_SIZE` field passes (a field standing in for N days is N passes), at least one field, and keeps its cursor before each pass. `updateDailySoil` queues a day that arrives behind a pending batch with its day, season and repeat (`_startDeferredDay` starts it).
