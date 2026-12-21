@@ -4963,19 +4963,28 @@ end
 --- the next write. Used by the two OM strip writes that have no pixel loop to spread over.
 ---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
 function SoilFertilitySystem:_addOMStripBanked(field, sx, sz, wx, wz, hx, hz, delta)
+    return self:_addStripBanked(field, "organicMatter", "_omMapBank", sx, sz, wx, wz, hx, hz, delta)
+end
+
+--- [N/P/K dot bank] The same bank for any additive layer: one strip write that keeps the
+--- part below a raw step on the field (field[bankKey], semantic units of that layer, never
+--- saved: it is below one step) and joins the next write, instead of addPaintStrip flooring
+--- it to nothing. The narrow-tool N/P/K dot uses it with its own bank for each layer.
+---@return number semantic amount handed to addPaintStrip (0 when the bank holds it)
+function SoilFertilitySystem:_addStripBanked(field, layerKey, bankKey, sx, sz, wx, wz, hx, hz, delta)
     local vm = self.valueMaps
-    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry("organicMatter") or nil
+    local entry = vm ~= nil and type(vm.getLayerEntry) == "function" and vm:getLayerEntry(layerKey) or nil
     local def = entry ~= nil and entry.def or nil
     local rawSpan = SoilValueMaps ~= nil and SoilValueMaps.RAW_SPAN or nil
     if field == nil or def == nil or def.maxVal == nil or def.minVal == nil or rawSpan == nil then
-        return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, delta)
+        return vm:addPaintStrip(layerKey, sx, sz, wx, wz, hx, hz, delta)
     end
     local upr = (def.maxVal - def.minVal) / rawSpan
-    local total = (field._omMapBank or 0) + delta
+    local total = (field[bankKey] or 0) + delta
     local n = total >= 0 and math.floor(total / upr) or -math.floor(-total / upr)
-    field._omMapBank = total - n * upr
+    field[bankKey] = total - n * upr
     if n == 0 then return 0 end
-    return vm:addPaintStrip("organicMatter", sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
+    return vm:addPaintStrip(layerKey, sx, sz, wx, wz, hx, hz, (n > 0 and (n + 0.5) or (n - 0.5)) * upr)
 end
 
 --- [SF-2m] The value-map keys the sprayer pass writes once per pixel (_nutrientPassStrip).
@@ -7291,9 +7300,11 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         if entry.pH then sd.dPH = sd.dPH + entry.pH * factor * tunFert end
         if entry.OM then sd.dOM = sd.dOM + entry.OM * factor * tunFert end
 
-        -- REFINED: no pH bulk sync. Like PF's lime map, only ground the boom has
-        -- actually passed over gets the new pH (paintBoomStrip / the dot write
-        -- below); unsprayed areas keep their old value on the per-pixel map.
+        -- REFINED: no pH bulk sync. Like PF's lime map, a boom tool's pH goes only onto
+        -- the ground the boom has actually passed over (paintBoomStrip's pass writer);
+        -- unsprayed areas keep their old value on the per-pixel map. A narrow tool has
+        -- no boom line, so its pH dose is applied across the field instead (the dot
+        -- below).
         -- The legacy zoneData bulk loop is gone with the zoneData nutrient path.
 
         -- Throttled per-field diagnostic (debug mode, lime types always logged; nutrients every 4 s).
@@ -7333,8 +7344,11 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- paintBoomStrip (#735/#762, correct local dose). This dot is the
         -- NARROW-TOOL fallback only: tools whose span is under one cell yield no
         -- boom points, so the strip never paints and this dot is their sole
-        -- per-pixel write. It DEFERS whenever a boom paint happened in the last
-        -- ~half second (a wide sprayer), so it can't repaint over the correct strip.
+        -- per-pixel write for N, P, K and OM. (pH is the exception: its dot carries the
+        -- field-average dose and is applied at field scope, see the pH block below.)
+        -- It DEFERS for as long as a boom pass stays open, that is while the last boom
+        -- paint is at most PositionalPH.PASS_GAP_MS (1000 ms) old (a wide sprayer), so it
+        -- can't repaint over the correct strip or count a tick the pass already writes.
         -- The defer flag is the PREVIOUS tick's, so every tool's first tick of a
         -- pass reaches this dot once before its strip.
         --
@@ -7348,17 +7362,23 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
         -- The delta is the same expression as the pH dot below and the scalar
         -- update above: this tick's FIELD-AVERAGE delta, not a local dose (the strip
         -- rescales by its own area; the dot has no travel geometry to rescale by).
-        -- The footprint is the 5 m square the stamp always used, about eleven times
-        -- the pH dot's grain cell; the dose magnitude is a MAINTENANCE item, not
-        -- decided here.
+        -- The footprint is the 5 m square the stamp always used (25 m2). The part of a
+        -- dose below one raw step waits in the
+        -- field's bank (_nMapBank, _pMapBank, _kMapBank, never saved) and joins the
+        -- next dot; whether the dose should be local rather than the field average
+        -- is not decided here.
         -- Seeding: none, like the strip. N/P/K/OM are seeded over the field polygon
         -- at birth (vmSeedField) and addPaintStrip skips unrecorded pixels (raw 0),
         -- so ground the seeder never covered stays unrecorded under every tool
         -- instead of being invented at the field average by this one.
         local sprayX = self._lastSprayX
         local sprayZ = self._lastSprayZ
+        -- Defer for as long as a boom pass stays open (PositionalPH.PASS_GAP_MS), not a
+        -- fixed half second: a tick 500 to 1000 ms after the last boom paint still belongs
+        -- to the open pass, which writes it, so a dot there would count it a second time.
+        local passGapMs = (PositionalPH ~= nil and PositionalPH.PASS_GAP_MS) or 500
         local boomRecent = field._vmBoomPaintTime ~= nil
-            and (now - field._vmBoomPaintTime) >= 0 and (now - field._vmBoomPaintTime) < 500
+            and (now - field._vmBoomPaintTime) >= 0 and (now - field._vmBoomPaintTime) <= passGapMs
         if sprayX and sprayZ and self:vmAvailable() and not boomRecent then
             local vm = self.valueMaps
             local r = 2.5
@@ -7369,18 +7389,20 @@ function SoilFertilitySystem:applyFertilizer(fieldId, fillTypeIndex, liters, boo
             local dotK  = sf73 and 0 or (entry.K  or 0) * factor * tunFert
             local dotPH = (entry.pH or 0) * factor * tunFert
             local dotOM = (entry.OM or 0) * factor * tunFert
-            if dotN ~= 0 then vm:addPaintStrip("nitrogen",   sx, sz, wx, wz, hx, hz, dotN) end
-            if dotP ~= 0 then vm:addPaintStrip("phosphorus", sx, sz, wx, wz, hx, hz, dotP) end
-            if dotK ~= 0 then vm:addPaintStrip("potassium",  sx, sz, wx, wz, hx, hz, dotK) end
-            -- [SF-79] The narrow-tool pH dot goes through the positional writer, then
-            -- republishes the field scalar from the derived report.
-            if entry.pH and type(self._applyPHFootprint) == "function" then
-                self:_applyPHFootprint(fieldId, {
-                    operation = PositionalPH.OP_DELTA, scope = PositionalPH.SCOPE_POINT,
-                    x = sprayX, z = sprayZ, value = entry.pH * factor * tunFert, source = 'application',
-                    isTrueLime = isTrueLime,
-                })
-                self:_phRefreshScalar(fieldId)
+            -- [N/P/K dot bank] A dot below one raw step banks its remainder on the field, as OM does.
+            if dotN ~= 0 then self:_addStripBanked(field, "nitrogen",   "_nMapBank", sx, sz, wx, wz, hx, hz, dotN) end
+            if dotP ~= 0 then self:_addStripBanked(field, "phosphorus", "_pMapBank", sx, sz, wx, wz, hx, hz, dotP) end
+            if dotK ~= 0 then self:_addStripBanked(field, "potassium",  "_kMapBank", sx, sz, wx, wz, hx, hz, dotK) end
+            -- [SF-79] The narrow-tool pH dot carries this tick's FIELD-AVERAGE dose, the
+            -- same expression the scalar update above uses for N, P and K. Written at one
+            -- grain cell it moved the field's pH by cell area over field area of the dose,
+            -- and it was dropped whenever it was below one raw step (a point write is
+            -- never banked), so lime from a narrow tool did nothing to the reported pH.
+            -- It now goes through the field-scope writer: the part below one raw step is
+            -- banked per cause and kind (saved) and the rest is applied across the whole
+            -- parcel, then the scalar is republished from the derived report.
+            if entry.pH and dotPH ~= 0 and type(self._phApplyField) == "function" then
+                self:_phApplyField(fieldId, PositionalPH.OP_DELTA, dotPH, nil, nil, 'application', isTrueLime)
             elseif dotPH ~= 0 then
                 vm:addPaintStrip("pH", sx, sz, wx, wz, hx, hz, dotPH)
             end
@@ -9131,8 +9153,9 @@ end
 ---@param fieldId number The field ID to query
 ---@param x number|nil Optional world X coordinate for local cell lookup
 ---@param z number|nil Optional world Z coordinate for local cell lookup
+---@param skipLocalBurnRisk boolean|nil Keep the field-level warning for readers that only need local values
 ---@return table|nil Field info with nutrient values and status, or nil if not found
-function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
+function SoilFertilitySystem:getFieldInfo(fieldId, x, z, skipLocalBurnRisk)
     if not fieldId or fieldId <= 0 then return nil end
 
     local field = self:getOrCreateField(fieldId, true)
@@ -9438,8 +9461,10 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
     -- Only the warning is positional. Keep the live crop used by field-average
     -- nitrogen/yield/target decisions at the established field-centre read.
     local amendBurnRisk = self:isAmendmentBurnRisk(liveFruitTypeIndex, liveGrowthState)
-    local localBurnRisk = self:getAmendBurnRiskAt(fieldId, x, z)
-    if localBurnRisk ~= nil then amendBurnRisk = localBurnRisk end
+    if not skipLocalBurnRisk and x ~= nil and z ~= nil then
+        local localBurnRisk = self:getAmendBurnRiskAt(fieldId, x, z)
+        if localBurnRisk ~= nil then amendBurnRisk = localBurnRisk end
+    end
 
     return {
         fieldId = fieldId,

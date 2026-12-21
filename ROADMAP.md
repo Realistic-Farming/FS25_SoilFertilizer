@@ -882,3 +882,40 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A type added to a category after load reaches the vehicles already loaded.
 - [x] Bar `SF-spraytype_category_test.lua`: 24 rows, 5 fail on development. Battery: 14 of 14 killed. Suite 14887 passed, 0 failed.
 - [~] Not proved: in game (A/B queued), multiplayer.
+
+## 2026-12-17: sfSprayerDebug console command
+
+- [x] `sfSprayerDebug` is registered as an engine console command (it was only a global Lua function the console could not run). It prints the active spray type and fill type names, each spray type's working width, each work area's width, and the swath width and path Soil uses for its footprint.
+- [x] Fill type lists print as the engine stores them (array of names), and also as index arrays and index sets.
+- [~] Not proved: in game on a sprayer with spray types (the one run had none).
+
+## 2026-12-18: the narrow-tool N/P/K dot keeps a dose below one raw step
+
+- [x] The narrow-tool dot of `applyFertilizer` (a tool with no boom line) wrote nitrogen, phosphorus and potassium through `addPaintStrip`, which floors to whole raw steps (0.394 on a 0 to 100 layer) and wrote nothing for a dot below one step, call after call. Each of the three now goes through the field bank organic matter already uses (`_addStripBanked`: `_nMapBank`, `_pMapBank`, `_kMapBank`, never saved because the remainder is below one step), so the remainder joins the next dot and the map shows the dose.
+- [x] Bar `SF-MAINT71-npk_dot_bank_test.lua`: 32 rows, 12 fail on development (an empty map after 40 sub-step dots, where 12 steps are due). Nine mutants, all killed. The DOT rows of `SF-2m-nutrient_whole_pixel_dose_entry_test.lua` now expect no dot write over a slow pass, with each bank holding its dose.
+- [~] Not proved: in game with a tool that has no boom line. Not changed: the pH dot fallback write (reached only when `_applyPHFootprint` is absent) and the boom strip writes.
+
+## 2026-12-18: lime from a narrow tool moves the field's pH
+
+- [x] The narrow-tool pH dot of `applyFertilizer` wrote this tick's field-average dose as a point delta on one grain cell. A point delta below one raw step (0.0098 pH) is dropped and was never banked, and one tick is about 1/1,800 of a step on 1 ha, so the dot never wrote. The pH scalar is not changed there (the map owns it and the scalar is re-derived from the report), so lime from a narrow tool did nothing to the reported pH while N, P, K and OM still moved. The dot now goes through the field-scope writer `_phApplyField` (cause `application`): the part below one raw step is banked per cause and kind (saved, as for rain, burn and scorch), the rest is applied across the parcel, and the scalar is republished. `isTrueLime` still rides on the request.
+- [x] Bar `SF-MAINT66-narrow_tool_ph_dot_test.lua`: 24 rows, 16 fail on development ("the map is asked to add 0 raw steps over the parcel (12 due)"). Six mutants, all killed. `SF-79-is_true_lime_test.lua` and `sf_application_dot_delta_test.lua` now expect the field-scope request. The 23 test files that reach the pH writer or the dot pass, 1,188 assertions.
+- [~] Not proved: in game with a tool that has no boom line. A field-average dose is applied evenly across the parcel, so a narrow tool leaves no local pH pattern on the map; a local dose from the tool's width and travel is not built.
+
+## 2026-12-18: the pH field report is the whole-parcel mean (#1304)
+
+- [x] The derived pH field report (`_ensurePHReport`) was the mean over the pixels the polygon read returned. At a native boundary that read can return fewer cells than the confirmed crop area represents, so a partial read inflated the field value. The report is now the whole-parcel mean: the written pixels plus the pixels the read did not return, counted at the frozen seed value, over the larger of the confirmed crop area in pixels and the written pixels. It is UNAVAILABLE when pixels are missing and no seed exists (`FROZEN_SEED_REQUIRED_BUT_MISSING`), the cached report is refreshed when the area, the grain or the seed changes, and the scalar is republished only from a CURRENT report. The SF-79 brief's 3.B text and the comment on `_ensurePHReport` now say the same.
+- [x] Bar `SOIL-PH-report-field-area-weighting_test.lua` (110 rows) fails on development's source (15 rows before it errors); four one-line mutants killed; the report and writer tests pass on the merge with the narrow-tool change, 16 files and 837 assertions.
+- [~] Not proved: in game at the current development; clients in multiplayer were not traced.
+
+## 2026-12-18: the narrow-tool dot defers for as long as a boom pass is open
+
+- [x] The narrow-tool dot (N, P, K, OM and pH, one guard for all five) skipped only when a boom paint had happened under 500 ms ago, while a boom pass stays open for `PositionalPH.PASS_GAP_MS` (1000 ms; the pass writers end it only when the gap is strictly greater). A boom tick 500 to 1000 ms after the last one was written by the open pass and again by the dot, so one tick's dose counted twice. The dot now defers while `now - last boom paint <= PASS_GAP_MS`, the comparison the pass writers use. A tool with no boom line never paints a strip and is unaffected.
+- [x] Bar `SF-MAINT-dot_defer_pass_gap_test.lua`: 20 rows, 4 fail on development (at 700 ms and at exactly 1000 ms the dot writes N, P, K, OM and pH that the open pass also writes). Three mutants killed: an exclusive comparison, a gate twice as long, the fixed 500 ms. Rows F3 and F7 to F9 of `sf_application_dot_delta_test.lua` now pin the boundary. The 27 test files that touch the dot, the guard or the boom paint pass, 1,256 assertions.
+- [~] Not proved: in game with a boom sprayer that pauses for a few hundred milliseconds. The dose that was counted twice was one tick's.
+
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] A lowered, running tedder asks the engine for a pickup of each of its input types on every work area on every frame, over bare ground as over a windrow. The ground-condition observer read the occupancy of every cell the pickup could reach, three types before and three after, to learn that nothing was there: on a Poettinger HIT 16.18 T about 3,500 density reads and 10 to 17 ms of main-thread time per frame (measured in game). The frame rate fell with no GPU load to match, which is what the reporter saw.
+- [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
+- [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
+- [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).

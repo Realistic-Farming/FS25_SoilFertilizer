@@ -37,7 +37,7 @@
 -- live display timing. The hook's box injection is driven here; actual engine reads remain a
 -- native check.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua, src/ui/SoilSmartSensorPanel.lua
 
 SoilLogger.debug   = function() end
 SoilLogger.info    = function() end
@@ -485,6 +485,36 @@ do
     T.eq("I3 unavailable local result stays nil for fallback", seen[#seen], true)
 
     PlayerHUDUpdater, g_localPlayer, getWorldTranslation = savedUpdater, savedPlayer, savedTranslation
+end
+
+-- J. Smart Sensors asks for local nutrients on every draw. It has no burn row.
+do
+    local sys = buildWorld()
+    setGround(CENTROID_X, CENTROID_Z, 6)
+    setGround(20, 60, WHEAT.cutState)
+    local oldTranslation, oldUpdate = getWorldTranslation, FieldState.update
+    getWorldTranslation = function() return 20, 0, 60 end
+    g_farmlandManager.getFarmlandAtWorldPosition = function() return g_farmlandManager.farmlands[7] end
+    local pointReads = 0
+    FieldState.update = function(self, x, z)
+        if x == 20 and z == 60 then pointReads = pointReads + 1 end
+        return oldUpdate(self, x, z)
+    end
+    local getInfo, sampleX, sampleZ = sys.getFieldInfo
+    sys.getFieldInfo = function(self, id, x, z, ...)
+        sampleX, sampleZ = x, z
+        return getInfo(self, id, x, z, ...)
+    end
+    local panel = SoilSmartSensorPanel.new(sys, {})
+    local id, info
+    for i = 1, 10 do id, info = panel:getFieldData({ rootNode = 202 }) end
+    T.ok("J1 the sensor still gets field data", id == 7 and info and info.nitrogen ~= nil)
+    T.ok("J1 local zone coordinates retained", sampleX == 20 and sampleZ == 60)
+    T.eq("J2 ten sensor refreshes need no positional crop reads", pointReads, 0)
+    pointReads = 0
+    T.eq("J3 a warning caller still sees stubble", sys:getFieldInfo(7, 20, 60).amendBurnRisk, false)
+    T.eq("J4 a warning caller samples the crop once", pointReads, 1)
+    getWorldTranslation, FieldState.update = oldTranslation, oldUpdate
 end
 
 T.summary()
