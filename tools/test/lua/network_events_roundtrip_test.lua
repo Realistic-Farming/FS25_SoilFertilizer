@@ -8,7 +8,7 @@
 -- fills it; a fresh instance's readStream drains it. A correct pair leaves the FIFO
 -- exactly empty with zero type mismatches. run() is a no-op here (g_server/g_client
 -- are nil in the prelude), so readStream's trailing self:run() does not interfere.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 
 -- The receiver here is a pure client (g_server nil), so the connection it reads on is
 -- its server connection, isServer = true (Client.lua:152): a server-to-client event's
