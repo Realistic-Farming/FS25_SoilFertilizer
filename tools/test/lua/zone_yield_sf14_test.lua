@@ -351,6 +351,7 @@ do
 
     -- A drained FINISHED queues one ordered farmland job.
     zy:onFinishedGrowthPeriod(4, false)
+    zy:_advanceReads()   -- the standing-fruit read runs in slices; one call reads this small map
     T.eq("G1 drained FINISHED queues one job", #zy._queue, 1)
     T.eq("G2 the job targets the tracked farmland", zy._queue[1] and zy._queue[1].farmlandId, 7)
     T.eq("G3 the job enumerates both owned regions", zy._queue[1] and #zy._queue[1].regions, 2)
@@ -381,6 +382,7 @@ do
                          getGrowthEligibleRegionPlan = function() return plan end })
     zy2:initialize()
     zy2:onFinishedGrowthPeriod(4, false)
+    zy2:_advanceReads()   -- the standing-fruit read runs in slices; one call reads this small map
     plan.planContentHash = "drifted"
     zy2:advanceJobs(100)
     T.eq("G13 drift cancels the job", #zy2._queue, 0)
@@ -395,6 +397,7 @@ do
                          getGrowthEligibleRegionPlan = function() return plan end })
     zy3:initialize()
     zy3:onFinishedGrowthPeriod(4, false)
+    zy3:_advanceReads()   -- the standing-fruit read runs in slices; one call reads this small map
     vm._failN = true
     zy3:advanceJobs(100)
     T.eq("G16 a failed read empties the queue", #zy3._queue, 0)

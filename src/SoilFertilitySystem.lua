@@ -12,6 +12,11 @@
 SoilFertilitySystem = SoilFertilitySystem or {}
 local SoilFertilitySystem_mt = Class(SoilFertilitySystem)
 
+-- [perf] Milliseconds of wall clock one update() call spends on the daily batch, and the same
+-- while the batch of a late day drains (a new day arrived before the day before it finished).
+SoilFertilitySystem.DAILY_BUDGET_MS       = 1.0
+SoilFertilitySystem.DAILY_DRAIN_BUDGET_MS = 2.0
+
 local COVERAGE_MILESTONES = { 0.10, 0.25, 0.50, 0.75, 1.0 }
 
 -- CD-9: Mode of Action → FRAC group mapping for resistance tracking.
@@ -261,7 +266,8 @@ function SoilFertilitySystem.new(settings)
     self._dailyBatchCursor   = 0     -- how many fields processed so far today
     self._dailyBatchDay      = 0     -- game day the active batch belongs to
     self._dailyBatchSeason   = nil   -- season snapshot taken at batch start
-    self.DAILY_BATCH_SIZE    = 25    -- fields per update() call (~0.5 ms budget)
+    self._dailyDeferred      = nil   -- [perf] days that arrived while a batch was pending, in arrival order: { {elapsed, day, season}, ... }
+    self.DAILY_BATCH_SIZE    = 25    -- most field passes one update() call may run (a cap: the clock budget, DAILY_BUDGET_MS, usually stops it first)
 
     return self
 end
@@ -1187,6 +1193,11 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
             return
         end
         self:_removeFromActiveSet(fieldId)
+        -- #1276: nothing refreshes a field outside the active set, so drop its bands; a harvest
+        -- on it (contract work, unowned) takes the uniform removal.
+        if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
+            SpatialNutrients:clearFieldBands(self.fieldData[fieldId])
+        end
         -- Clear GRLE so unmasked DMV no longer colours this unowned field.
         if self.layerSystem and self.layerSystem.available then
             self.layerSystem:clearFieldFromLayers(fieldId, nil)
@@ -1203,6 +1214,9 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         -- the parcel union, so drop the union cache alongside the per-field one.
         self:_invalidateFarmlandPolygons()
         self:_addToActiveSet(fieldId)
+        -- #1276: a bought field gets its bands at once (the polygon cache is clear), not at the
+        -- next midnight.
+        self:_refreshFieldBandsForBatch(fieldId, field)
         SoilLogger.debug("[PERF-P1] Field %d acquired by farm %d - added to active set", fieldId, farmId)
     end
 end
@@ -3264,13 +3278,26 @@ function SoilFertilitySystem:update(dt)
     -- =========================================================
     -- PHASE 4: Batched daily field processing
     -- =========================================================
-    -- Drains the queue set by updateDailySoil() at DAILY_BATCH_SIZE
-    -- fields per frame so no single frame pays the full update cost.
-    if self._pendingDailyUpdate then
+    -- Drains the queue set by updateDailySoil() by a wall-clock budget per frame
+    -- (DAILY_BUDGET_MS, at most DAILY_BATCH_SIZE field passes) so no single frame
+    -- pays the full update cost.
+    if self._pendingDailyUpdate or self._dailyDeferred ~= nil then
         -- Guard: clients must never run the daily simulation.
         -- Field data is authoritative on the server and pushed via SoilFieldUpdateEvent.
         if g_server == nil then
             self._pendingDailyUpdate = false
+            self._dailyDeferred = nil
+            return
+        end
+
+        -- [perf] A day arrived while the batch before it was pending (updateDailySoil
+        -- queued it): the old batch finishes first, by budget, then the waiting day starts.
+        if self._dailyDeferred ~= nil then
+            if self._pendingDailyUpdate then
+                self:_drainDailyBatchSync()
+            else
+                self:_startDeferredDay()
+            end
             return
         end
 
@@ -3291,7 +3318,12 @@ function SoilFertilitySystem:update(dt)
             local processed = 0
             local cursor    = self._dailyBatchCursor
 
-            while processed < self.DAILY_BATCH_SIZE and cursor < n do
+            local clock    = SoilFertilitySystem._dailyClock()
+            local deadline = clock ~= nil and (clock() + self.DAILY_BUDGET_MS / 1000) or nil
+            local repeats  = self._dailyBatchRepeat or 1
+            local maxUnits = math.max(self.DAILY_BATCH_SIZE, repeats)   -- [perf] field passes: a field standing in for N days is N
+
+            while cursor < n do
                 -- #1037: a field waits while its whole-field weed read for today runs.
                 -- #1210: and while its host read runs (never an older host read).
                 if self:_weedReadPending(list[cursor + 1]) or self:_hostReadPending(list[cursor + 1]) then break end
@@ -3304,6 +3336,7 @@ function SoilFertilitySystem:update(dt)
                     -- decay...) is mirrored onto the per-pixel value maps as one
                     -- uniform whole-field shift that preserves spatial variation.
                     local vmSnap = self:_vmSnapshotField(fd)
+                    self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
                     for _ = 1, (self._dailyBatchRepeat or 1) do
                         self:_processOneDailyField(fid, fd)
                     end
@@ -3314,6 +3347,9 @@ function SoilFertilitySystem:update(dt)
                         self:_vmMirrorDisplayField(fid, fd)
                     end
                     processed = processed + 1
+                    -- [perf] at least one field a call; then the pass cap or the clock stops the frame
+                    if processed * repeats >= maxUnits then break end
+                    if deadline ~= nil and clock() >= deadline then break end
                 end
             end
 
@@ -5256,11 +5292,25 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
     end
 end
 
+-- #1276: refresh one field's moisture bands for today's batch, just before its daily pass.
+-- Server only (the daily pass is server-authoritative); neutral when Spatial Nutrients is absent.
+-- A field sold while today's batch runs is still in the batch's list but no longer active: it
+-- keeps the cleared bands.
+function SoilFertilitySystem:_refreshFieldBandsForBatch(fieldId, field)
+    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED
+       and self.activeFieldIds and self.activeFieldIds[fieldId] then
+        SpatialNutrients:refreshFieldBands(self, fieldId, field)
+    end
+end
+
 -- Finish the in-flight daily batch synchronously: process every field still past
 -- the cursor with the batch's current repeat count, then close it out. Called when
 -- a new day arrives before the async batch drained, so a field's daily pass is
--- never abandoned (the stranded-tail bug). Rare (only under rapid time advance),
--- so paying the remainder in one frame at the catch-up moment is acceptable.
+-- never abandoned (the stranded-tail bug). [perf] The name stays, the work does not: it
+-- is no longer one frame. update() calls it each frame while a new day waits behind the
+-- batch, and a call runs by DAILY_DRAIN_BUDGET_MS (at least one field, at most
+-- DAILY_BATCH_SIZE passes) and keeps its cursor. As one frame it measured 30 to 46 ms
+-- for 91 fields at one repeat and 159 ms at ten.
 function SoilFertilitySystem:_drainDailyBatchSync()
     local list = self._activeFieldList
     if not list then
@@ -5270,14 +5320,20 @@ function SoilFertilitySystem:_drainDailyBatchSync()
     local n          = #list
     local cursor     = self._dailyBatchCursor or 0
     local repeatDays = self._dailyBatchRepeat or 1
-    -- #1210: no point-grid host reads in this one-frame drain (see _livingHostAt).
+    local clock      = SoilFertilitySystem._dailyClock()
+    local deadline   = clock ~= nil and (clock() + self.DAILY_DRAIN_BUDGET_MS / 1000) or nil
+    local maxUnits   = math.max(self.DAILY_BATCH_SIZE, repeatDays)
+    local passes     = 0
+    -- #1210: no point-grid host reads in a late day's drain (see _livingHostAt).
     self._hostNoGrid = true
     while cursor < n do
         cursor = cursor + 1
+        self._dailyBatchCursor = cursor   -- kept before the pass: a pass that raises is not run again next frame
         local fid = list[cursor]
         local fd  = self.fieldData[fid]
         if fd then
             local vmSnap = self:_vmSnapshotField(fd)
+            self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
             for _ = 1, repeatDays do
                 self:_processOneDailyField(fid, fd)
             end
@@ -5285,23 +5341,64 @@ function SoilFertilitySystem:_drainDailyBatchSync()
             if self:vmAvailable() then
                 self:_vmMirrorDisplayField(fid, fd)
             end
+            passes = passes + repeatDays
+            if passes >= maxUnits then break end
+            if deadline ~= nil and clock() >= deadline then break end
         end
     end
     self._hostNoGrid = nil
-    self._dailyBatchCursor   = n
-    self._pendingDailyUpdate = false
-    self.lastSeason          = self._dailyBatchSeason
+    self._dailyBatchCursor = cursor
+    if cursor >= n then
+        self._pendingDailyUpdate = false
+        self.lastSeason          = self._dailyBatchSeason
+    end
+end
+
+-- [perf] Finish every day that waits behind a late batch, now, in this call: the old batch
+-- and each waiting day but the last, which is left started (a normal batch). A save calls it
+-- (saveToXMLFile): the waiting days are held only in memory, so a save or quit during a long
+-- backlog would lose them. The save frame pays the cost, as the one-frame drain did at the rollover.
+function SoilFertilitySystem:_flushDailyBacklog()
+    if g_server == nil then return end
+    local guard = 0
+    while self._dailyDeferred ~= nil and guard < 1000000 do
+        guard = guard + 1
+        if self._pendingDailyUpdate then
+            self:_drainDailyBatchSync()
+        else
+            self:_startDeferredDay()
+        end
+    end
+end
+
+-- [perf] The clock the daily batch budgets by: engine seconds, nil when there is none (the
+-- per-call pass cap then bounds a frame). Replaced by the bench.
+function SoilFertilitySystem._dailyClock()
+    if type(getTimeSec) == "function" then return getTimeSec end
+    return nil
+end
+
+-- [perf] Start the day that waited behind a late batch (the batch before it is done). It
+-- starts with the day, season and repeat taken when it arrived, in the order it arrived.
+function SoilFertilitySystem:_startDeferredDay()
+    local q = self._dailyDeferred
+    local nxt = table.remove(q, 1)
+    if #q == 0 then self._dailyDeferred = nil end
+    self:updateDailySoil(nxt.elapsed, nxt.day, nxt.season)
 end
 
 -- Daily soil update - PHASE 4: converted to batch scheduler.
 -- Instead of processing every field synchronously on the day-rollover tick
 -- (which can stall for hundreds of ms on large maps), we queue work and
 -- drain it across multiple frames via the update(dt) batch loop.
-function SoilFertilitySystem:updateDailySoil(elapsedDays)
+--
+-- dayOverride and seasonOverride are given only when a day that waited behind a late
+-- batch starts (_startDeferredDay): the day and season it arrived with.
+function SoilFertilitySystem:updateDailySoil(elapsedDays, dayOverride, seasonOverride)
     if not self.settings.enabled or not self.settings.nutrientCycles then return end
     self._hostNoGrid = nil   -- #1210: a drain that raised cannot leave the grid off
 
-    local currentDay = (g_currentMission and g_currentMission.environment and
+    local currentDay = dayOverride or (g_currentMission and g_currentMission.environment and
                         g_currentMission.environment.currentDay) or 0
 
     -- Guard: don't re-queue if already started a batch for today
@@ -5310,21 +5407,37 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
         return
     end
 
-    -- Stranding fix: if the PREVIOUS day's batch never finished draining before
-    -- this new day arrived (rapid time advance), finish its remaining fields now
-    -- instead of resetting the cursor and freezing that unprocessed tail forever.
-    if self._pendingDailyUpdate then
-        self:_drainDailyBatchSync()
-    end
-
     -- Skipped-day catch-up: how many days this pass stands in for. Each active
     -- field runs its daily logic this many times so missed days are applied
     -- rather than silently dropped.
-    self._dailyBatchRepeat = math.max(1, math.floor(elapsedDays or 1))
+    local repeatDays = math.max(1, math.floor(elapsedDays or 1))
+
+    -- Stranding fix: if the PREVIOUS day's batch never finished draining before
+    -- this new day arrived (rapid time advance), its remaining fields must still run,
+    -- instead of resetting the cursor and freezing that unprocessed tail forever.
+    -- [perf] They no longer run in this frame: this day waits (its day, season and
+    -- repeat taken now, behind any day already waiting) and update() finishes the old
+    -- batch by budget, then starts this one (_drainDailyBatchSync, _startDeferredDay).
+    if dayOverride == nil and (self._pendingDailyUpdate or self._dailyDeferred ~= nil) then
+        local q = self._dailyDeferred or {}
+        if #q > 0 and q[#q].day == currentDay then
+            SoilLogger.debug("[PERF-P4] Day %d already waiting behind the pending batch, skipping duplicate trigger", currentDay)
+            return
+        end
+        q[#q + 1] = { elapsed = repeatDays, day = currentDay,
+                      season = (g_currentMission and g_currentMission.environment and
+                                g_currentMission.environment.currentSeason) or nil }
+        self._dailyDeferred = q
+        SoilLogger.debug("[PERF-P4] Day %d waits behind the pending day %s batch (cursor %s)",
+            currentDay, tostring(self._dailyBatchDay), tostring(self._dailyBatchCursor))
+        return
+    end
+
+    self._dailyBatchRepeat = repeatDays
 
     -- Snapshot current state for all per-field workers in this batch
     self._dailyBatchDay    = currentDay
-    self._dailyBatchSeason = (g_currentMission and g_currentMission.environment and
+    self._dailyBatchSeason = seasonOverride or (g_currentMission and g_currentMission.environment and
                               g_currentMission.environment.currentSeason) or nil
     self._batchLastSeason  = self.lastSeason  -- spring-transition check uses PREVIOUS season
 
@@ -5343,13 +5456,8 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
     -- pass uses only the read taken for this day.
     self:_queueDailyHostReads()
 
-    -- [SF-23] SPATIAL NUTRIENTS: refresh the cached moisture bands once per day,
-    -- before the per-field batch runs, so the leach path reads settled water.
-    -- Server-only (the daily pass is server-authoritative). Bands that cannot be
-    -- derived collapse to the one-band uniform fallback. Neutral when absent.
-    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
-        SpatialNutrients:refreshAllBands(self)
-    end
+    -- [SF-23] SPATIAL NUTRIENTS: the cached moisture bands are refreshed field by field
+    -- inside the batch (_refreshFieldBandsForBatch), not here in the day-rollover frame (#1276).
 
     -- [SF-21] NEIGHBOUR CROSSING: the crossing PRE-PASS runs once per day, before
     -- the mutation batches (the completion gate is LAW: no mutation before the
@@ -5362,8 +5470,8 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
         end
     end
 
-    SoilLogger.debug("[PERF-P4] Day %d: queued daily update for %d active field(s) (batch=%d/frame)",
-        currentDay, #self._activeFieldList, self.DAILY_BATCH_SIZE)
+    SoilLogger.debug("[PERF-P4] Day %d: queued daily update for %d active field(s) (budget=%.1f ms/frame, cap %d passes)",
+        currentDay, #self._activeFieldList, self.DAILY_BUDGET_MS, self.DAILY_BATCH_SIZE)
 end
 
 --- Process daily simulation for ONE field.
@@ -9610,6 +9718,9 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
         SoilLogger.error("saveToXMLFile called with invalid self")
         return
     end
+
+    -- [perf] days waiting behind a late daily batch are held in memory only: finish them first
+    self:_flushDailyBacklog()
 
     if not self.fieldData or type(self.fieldData) ~= "table" then
         SoilLogger.warning("Cannot save - fieldData invalid (type: %s)", type(self.fieldData))
