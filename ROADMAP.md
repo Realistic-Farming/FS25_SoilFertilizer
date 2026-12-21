@@ -919,3 +919,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
 - [x] Contract and unowned fields are no longer refreshed: a combine harvest on one takes the uniform (one band) removal, which is a change from today. A sold field's bands are dropped.
 - [~] Later, as their own changes: the spread refresh after a load, the cached band shapes, a time budget for the batch.
+
+## 2026-12-19: a late day's soil batch no longer drains in one frame (perf)
+
+- [x] A new day that arrived while the day before was still being processed finished the old batch in one frame (30 to 46 ms for 91 fields, 159 ms at ten repeats each, measured in game). The old batch now finishes by a clock budget a frame (2 ms), and the new day waits behind it and starts when it is done. Every field gets the same passes in the same order, so the soil ends in the same state.
+- [x] A normal day's batch frame is now bounded by a 1 ms clock budget, not by 25 fields whatever they cost (a field standing in for ten skipped days costs ten passes).
+- [x] A save finishes the days that are waiting first, so none is lost.
+- [~] The one-frame cost of the daily update itself (17.7 ms at midnight) is the moisture band refresh; it is moved by its own change (#1276). After it, 1.8 ms remains and is not spread.
