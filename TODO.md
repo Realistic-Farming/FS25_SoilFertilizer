@@ -913,3 +913,9 @@
 - [x] The normal batch loop stops at `DAILY_BUDGET_MS` (1 ms) or the pass cap. `_flushDailyBacklog` runs from `saveToXMLFile`.
 - [x] Bar `SF-perf-daily_rollover_test.lua` (digest equal to a whole-batch oracle at four clock speeds, a stopped and a missing clock, a sleep through three nights, duplicates, the gap between two batches, a raising pass, the flush, a client); battery `mutate_perf_daily_rollover.py`.
 - [~] Not done: a cap on the length of `_dailyDeferred`; the late drain still waits for no weed or host read (as the one-frame drain did).
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield.lua`: `_readPrecheck`, `_beginRead`, `_readSlice`, `_finishRead`, `_advanceReads`; `advanceJobs` runs the read stage first. `_queueFarmland` is gone. The SF-1206, SF-1128 and sf14 bars call `_advanceReads` after the step.
+- [~] Owed: multiplayer client and host; a 16x map; the frozen-regrowth thaw test in `_finishRead` is still one unsliced call per farmland.
+- [ ] Known gap: a harvest that cuts a field while its read is in progress is read as cut for the regions not yet visited.

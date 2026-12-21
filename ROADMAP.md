@@ -926,3 +926,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A normal day's batch frame is now bounded by a 1 ms clock budget, not by 25 fields whatever they cost (a field standing in for ten skipped days costs ten passes).
 - [x] A save finishes the days that are waiting first, so none is lost.
 - [~] The one-frame cost of the daily update itself (17.7 ms at midnight) is the moisture band refresh; it is moved by its own change (#1276). After it, 1.8 ms remains and is not spread.
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield:onFinishedGrowthPeriod` read the standing fruit of every plan region of every farmland in one frame (267 to 321 ms at the growth step on a save with 91 owned farmlands, 237,912 regions at a 2 m grain). The step now keeps only the plan checks; the read runs a slice per manager update by the engine clock (1 ms, at most 512 regions) and queues the same job as before. A new growth step drops a read in progress; a new plan under a read cancels it and the farmland is wanted again, as for a running write job.
+- [x] Bar `SF-perf-zy_capture_slices_test.lua` fails on development's source (rows, and the groups that need the new entry raise); mutation battery `mutate_zy_capture_slices.py`, 27 mutants killed. The receipts, the captured generation and the captured layer equal development's by digest in the bar (five scenarios, four slice sizes) and in game (four growth steps, 35 receipts, 237,912 cells).
+- [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
+- [~] Not proved: multiplayer, a 16x map.
