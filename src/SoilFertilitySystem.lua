@@ -2891,7 +2891,13 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
     -- Protection scales with climate (shorter in wet climates) and the control achieved.
     local cm = SoilConstants.DISEASE_CLIMATE_MOISTURE[self.settings.diseaseMoisture or 2]
         or SoilConstants.DISEASE_CLIMATE_MOISTURE[2]
-    local protDays = math.floor((chem.prot or 10) * (cm.fungicideMult or 1.0) * math.max(0.25, control) + 0.5)
+    -- #1261: a pass the catalog says does nothing against a KNOWN disease (control 0) grants
+    -- no window. The 0.25 floor is for a weak product, not a useless one. A disease id the
+    -- catalog does not know is no verdict, so it keeps the old floor.
+    local protDays = 0
+    if control > 0 or SoilDiseaseSystem.diseaseDef(effDiseaseId) == nil then
+        protDays = math.floor((chem.prot or 10) * (cm.fungicideMult or 1.0) * math.max(0.25, control) + 0.5)
+    end
     field.fungicideDaysLeft = math.max(field.fungicideDaysLeft or 0, protDays)
     field.lastFungicide = chemId
     self.fungicideAppliedDay[fieldId] = self:_currentDay() or 0
@@ -8561,6 +8567,9 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     -- CD-12: is this a tank mix? NIL MEANS BEHAVE EXACTLY AS BEFORE -- every branch below
     -- collapses to the single-chemical path when it is.
     local blendPartners = SoilBlends.getPartners(chemId)
+    -- #1261: set when the catalog gives this product (or every partner of this blend) base
+    -- control 0 against the field's disease: such a pass grants no protection window.
+    local catalogControlZero = false
 
     if blendPartners then
         -- The blend carries its own calibrated rate (the mean of its partners'), so the
@@ -8583,6 +8592,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             -- composed with the hybrid's flat 0.25 category default means a two-chemical mix
             -- answers a hybrid no better than one jug. No-op on ordinary diseases.
             best = best * HybridStrains.freshModeFactor(field, field.activeDisease, blendPartners)
+            catalogControlZero = best <= 0
             effectiveness = (effectiveness or 1.0) * best
         end
     elseif chemId and SoilConstants.FUNGICIDE_CATALOG[chemId] then
@@ -8593,6 +8603,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             -- CD-10: one jug spans one mode, so against a two-mode hybrid it earns half
             -- control at best. This is the asymmetry that makes mixing worth doing.
             control = control * HybridStrains.freshModeFactor(field, field.activeDisease, { chemId })
+            catalogControlZero = control <= 0
             effectiveness = (effectiveness or 1.0) * control
         end
     end
@@ -8718,7 +8729,9 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     self:trackSprayerCoverage(fieldId, liters, chemId or "FUNGICIDE", false)
 
     -- #1030: the grant runs on every tick, whatever the day's cap left for `reduction`.
-    if self:_grantCropProtection(fieldId, field, "fungicide") then
+    -- #1261: not for a pass at catalog control 0 (a cheap product must not freeze a disease it
+    -- cannot touch). An existing window from another product is left as it is.
+    if not catalogControlZero and self:_grantCropProtection(fieldId, field, "fungicide") then
         self:_broadcastProtectionUpdate(fieldId, field)
     end
 end

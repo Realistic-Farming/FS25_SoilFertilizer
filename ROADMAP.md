@@ -933,3 +933,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-perf-zy_capture_slices_test.lua` fails on development's source (rows, and the groups that need the new entry raise); mutation battery `mutate_zy_capture_slices.py`, 27 mutants killed. The receipts, the captured generation and the captured layer equal development's by digest in the bar (five scenarios, four slice sizes) and in game (four growth steps, 35 receipts, 237,912 cells).
 - [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
 - [~] Not proved: multiplayer, a 16x map.
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] Lucerne verticillium wilt and ergot take control 0 from every foliar product (ergot has its own category, it shared the head blight one). Head blight takes the sourced rates only: prothioconazole .48, tebuconazole .40, propiconazole and flusilazole .32, strobilurins and every unsourced product 0. `DISEASE_CATEGORY_DEFAULT` is read before the global 0.25 by `effectiveness()` and `recommend()`.
+- [x] `recommend()` keeps `best` and gains `noControl` when the best rate is under `MIN_EFFECTIVE`; the scout dialog, the scout report, the `SoilFungicides` command and the scout hotkey message say "No product controls this: rotate". A hybrid strain is never flagged.
+- [x] A pass at control 0 grants no protection window, on the menu path and on the spray path (a tank mix at 0 too).
+- [~] Not changed, by decision: plain FUNGICIDE stays an abstraction; boscalid on late blight stays (no source); Pro Staff still reads `best` (own issue); the spray-path window is still a flat length for a product with control (only the zero case changed).
