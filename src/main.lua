@@ -278,6 +278,8 @@ source(modDirectory .. "src/PositionalPH.lua")
 -- SoilFertilitySystem:computeYieldModifier at runtime; installed as a class hook by HookManager.
 source(modDirectory .. "src/HarvestContractUnderwrite.lua")
 source(modDirectory .. "src/OrganicCertification.lua")
+-- #1197: the planned crop of a farmland (P and K part). Needs TargetNutrientCore and OrganicCertification at run time only.
+source(modDirectory .. "src/PlannedCrop.lua")
 source(modDirectory .. "src/ResistanceBands.lua")
 -- CD-10: after ResistanceBands, whose ceilingForMode it uses for the threshold arithmetic.
 source(modDirectory .. "src/HybridStrains.lua")

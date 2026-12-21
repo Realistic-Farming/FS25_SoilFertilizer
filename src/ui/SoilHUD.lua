@@ -2749,7 +2749,7 @@ SoilHUD.TARGET_REL_COPY = {
 -- notice's join. The notice's title and a client's failure notice reuse
 -- sf_target_failed_title and sf_target_failed_body.
 SoilHUD.TARGET_KEYS = {
-    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", passBuild = "sf_tgt_d_pass_build", footprint = "sf_tgt_d_footprint",
+    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", passBuild = "sf_tgt_d_pass_build", passBuildPlan = "sf_tgt_d_pass_build_plan", footprint = "sf_tgt_d_footprint",
     nutrient = "sf_tgt_d_nutrient", binding = "sf_tgt_d_binding", litres = "sf_tgt_d_litres",
     useful = "sf_tgt_d_useful", notify = "sf_tgt_notify",
 }
@@ -2874,7 +2874,13 @@ function SoilHUD.formatTargetRows(view)
         and TargetApplication.isBuildOutcome(r)
     -- #1192: a pass over standing soybean or pea has no N target either: no N row
     local noNRow = build or SoilHUD.hasNFixingReason(r)
-    if build then
+    if build and type(r.plannedCropKey) == "string" and r.plannedCropKey ~= "" then
+        -- #1197: the build aimed at a planned crop
+        local planName = SoilUtils ~= nil and SoilUtils.getCropDisplayName and SoilUtils.getCropDisplayName(r.plannedCropKey)
+            or r.plannedCropKey
+        rows[#rows + 1] = { text = string.format(tgt.text(K.passBuildPlan), tgt.productTitle(r), planName,
+            tostring(r.fieldId or "?")), tone = "detail" }
+    elseif build then
         rows[#rows + 1] = { text = string.format(tgt.text(K.passBuild), tgt.productTitle(r),
             tostring(r.fieldId or "?")), tone = "detail" }
     else

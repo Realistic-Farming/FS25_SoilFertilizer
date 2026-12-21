@@ -37,12 +37,16 @@
       <Text profile="sfDetail_status" id="rpCand3Status" text="" position="-40px -314px"/>
       <Text profile="sfDetail_value"  id="rpCand3Effect" text="" position="120px -314px"/>
 
+      <!-- #1197: the planned crop of this field (and the farmlands of its row) -->
+      <Text profile="sfDetail_label" id="rpPlan" text="" position="0px -340px" size="520px 24px" visible="false"/>
+
       <Text profile="sfDetail_label" id="rpHint"
             text="$l10n_sf_rp_hint"
-            position="0px -360px" size="520px 80px" wrapText="true"/>
+            position="0px -372px" size="520px 80px" wrapText="true"/>
     </GuiElement>
 
     <BoxLayout profile="fs25_dialogButtonBox">
+      <Button profile="buttonOK"   id="rpPlanBtn" text="" onClick="onClickPlan" visible="false"/>
       <Button profile="buttonOK"   id="rpPrevBtn" text="$l10n_sf_rp_prev" onClick="onClickPrev"/>
       <Button profile="buttonOK"   id="rpNextBtn" text="$l10n_sf_rp_next" onClick="onClickNext"/>
       <Button profile="buttonBack" id="rpBackBtn" text="$l10n_button_back" onClick="onClickBack"/>

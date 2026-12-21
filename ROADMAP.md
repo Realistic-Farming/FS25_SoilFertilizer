@@ -591,6 +591,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
 - [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
 - [~] Not proved: multiplayer.
+## 2026-12-19: a planned crop for the pre-plant build, P and K (#1197, part 1)
+- [~] Draft. A farm can plan one crop per farmland from the Rotation Planner and the Esc Soil page (the start list: the plannable crops with a target row). AUTO's pre-plant build on bare ground then aims at that crop's P and K row instead of the default 40/40. The plan clears when a crop with a target row is sown, when the land changes owner, and when the map no longer has the crop. Set by any member of the owning farm; the server checks the sender's farm per farmland, and one selection on a Soil list row sets every farmland of the row it owns, saved per farmland. Saved in soilData.xml and the state ledger; carried on the field wire, the join batch and the target result.
+- [x] Bars: `SF-1197-planned_crop_dose_test.lua`, `SF-1197-planned_crop_store_screens_test.lua`, `SF-1197-planned_crop_hud_l10n_test.lua`, group PC of `MAINT-85-event_authorization_spec_test.lua`, `networksync_roundtrip_test.lua`, R9 rows of `SF-73-mode_and_result_events_spec_test.lua`. Battery `mutate_1197_planned_crop.py`, 25 mutants.
+- [~] Not proved: the screens in game, multiplayer on a real server. Not built: nitrogen (part 2), the legume screens, FarmTablet.
 ## 2026-12-10: one farm-of-record helper (proposal #1246)
 - [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
 ## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
@@ -915,3 +919,37 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The narrow-tool dot (N, P, K, OM and pH, one guard for all five) skipped only when a boom paint had happened under 500 ms ago, while a boom pass stays open for `PositionalPH.PASS_GAP_MS` (1000 ms; the pass writers end it only when the gap is strictly greater). A boom tick 500 to 1000 ms after the last one was written by the open pass and again by the dot, so one tick's dose counted twice. The dot now defers while `now - last boom paint <= PASS_GAP_MS`, the comparison the pass writers use. A tool with no boom line never paints a strip and is unaffected.
 - [x] Bar `SF-MAINT-dot_defer_pass_gap_test.lua`: 20 rows, 4 fail on development (at 700 ms and at exactly 1000 ms the dot writes N, P, K, OM and pH that the open pass also writes). Three mutants killed: an exclusive comparison, a gate twice as long, the fixed 500 ms. Rows F3 and F7 to F9 of `sf_application_dot_delta_test.lua` now pin the boundary. The 27 test files that touch the dot, the guard or the boom paint pass, 1,256 assertions.
 - [~] Not proved: in game with a boom sprayer that pauses for a few hundred milliseconds. The dose that was counted twice was one tick's.
+
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] A lowered, running tedder asks the engine for a pickup of each of its input types on every work area on every frame, over bare ground as over a windrow. The ground-condition observer read the occupancy of every cell the pickup could reach, three types before and three after, to learn that nothing was there: on a Poettinger HIT 16.18 T about 3,500 density reads and 10 to 17 ms of main-thread time per frame (measured in game). The frame rate fell with no GPU load to match, which is what the reporter saw.
+- [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
+- [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
+- [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
+
+## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
+
+- [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
+- [x] Contract and unowned fields are no longer refreshed: a combine harvest on one takes the uniform (one band) removal, which is a change from today. A sold field's bands are dropped.
+- [~] Later, as their own changes: the spread refresh after a load, the cached band shapes, a time budget for the batch.
+
+## 2026-12-19: a late day's soil batch no longer drains in one frame (perf)
+
+- [x] A new day that arrived while the day before was still being processed finished the old batch in one frame (30 to 46 ms for 91 fields, 159 ms at ten repeats each, measured in game). The old batch now finishes by a clock budget a frame (2 ms), and the new day waits behind it and starts when it is done. Every field gets the same passes in the same order, so the soil ends in the same state.
+- [x] A normal day's batch frame is now bounded by a 1 ms clock budget, not by 25 fields whatever they cost (a field standing in for ten skipped days costs ten passes).
+- [x] A save finishes the days that are waiting first, so none is lost.
+- [~] The one-frame cost of the daily update itself (17.7 ms at midnight) is the moisture band refresh; it is moved by its own change (#1276). After it, 1.8 ms remains and is not spread.
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield:onFinishedGrowthPeriod` read the standing fruit of every plan region of every farmland in one frame (267 to 321 ms at the growth step on a save with 91 owned farmlands, 237,912 regions at a 2 m grain). The step now keeps only the plan checks; the read runs a slice per manager update by the engine clock (1 ms, at most 512 regions) and queues the same job as before. A new growth step drops a read in progress; a new plan under a read cancels it and the farmland is wanted again, as for a running write job.
+- [x] Bar `SF-perf-zy_capture_slices_test.lua` fails on development's source (rows, and the groups that need the new entry raise); mutation battery `mutate_zy_capture_slices.py`, 27 mutants killed. The receipts, the captured generation and the captured layer equal development's by digest in the bar (five scenarios, four slice sizes) and in game (four growth steps, 35 receipts, 237,912 cells).
+- [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
+- [~] Not proved: multiplayer, a 16x map.
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] Lucerne verticillium wilt and ergot take control 0 from every foliar product (ergot has its own category, it shared the head blight one). Head blight takes the sourced rates only: prothioconazole .48, tebuconazole .40, propiconazole and flusilazole .32, strobilurins and every unsourced product 0. `DISEASE_CATEGORY_DEFAULT` is read before the global 0.25 by `effectiveness()` and `recommend()`.
+- [x] `recommend()` keeps `best` and gains `noControl` when the best rate is under `MIN_EFFECTIVE`; the scout dialog, the scout report, the `SoilFungicides` command and the scout hotkey message say "No product controls this: rotate". A hybrid strain is never flagged.
+- [x] A pass at control 0 grants no protection window, on the menu path and on the spray path (a tank mix at 0 too).
+- [~] Not changed, by decision: plain FUNGICIDE stays an abstraction; boscalid on late blight stays (no source); Pro Staff still reads `best` (own issue); the spray-path window is still a flat length for a product with control (only the zero case changed).

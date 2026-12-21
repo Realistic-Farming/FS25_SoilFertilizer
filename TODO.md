@@ -9,6 +9,9 @@
 - [ ] Confirm getFieldInfo should stay the sole companion read path; verify CropDisease and DairyCore call it (not `soilSystem.fields`) during their audits.
 - [ ] Decide whether getFieldInfo exposes FieldSentry state or companions keep reading `g_currentMission.fieldSentry`.
 
+## Planned crop (#1197)
+- [~] Planned crop per farmland for the pre-plant build, P and K (#1197 part 1): draft, not yet run in game. Part 2 (nitrogen) is open.
+
 ## Bugs
 - [x] Unplantable cells + crop vanishing from PDA (issues #878/#879): two defects in the SF-18 establishment kill. `killRegion` released the density-change ignore toggle inside the pcall that armed it, so a mid-write error left the growth system ignoring density changes for the whole session (freezing crop visibility and re-drilling); the release now runs unconditionally. A whole-stand kill reset the window but never cleared `field.sownCrop`, so SF kept reporting a planted/growing crop the vanilla PDA showed as absent; `_recordFullKill` clears the display bridge at every full-kill site, partial kills keep the crop. 10 assertions in `sf18_kill_state_spec_test.lua`. PR #892 merged. Copy-save in-game check still owed to fully close #878 (the fruit-plane/planter mechanism).
 - [x] Starting Spring fresh-save all-zero fields (issue #880): the first `scanFields()` could run while `g_fieldManager.fields` was still empty (mission-start lifecycle mods), leaving `fieldData` empty so the post-load seeds painted nothing. Now a pending flag + bounded retry pump in `update()` re-scans until the fields appear (~20 s window), then replays zone-data + GRLE + value-map seeding. Client path untouched. 17 assertions in `deferred_scan_retry_spec_test.lua`. PR #891 merged.
@@ -904,3 +907,34 @@
 
 - [x] `SoilFertilitySystem.lua` `applyFertilizer`: the dot's `boomRecent` guard uses `PositionalPH.PASS_GAP_MS` (inclusive) instead of a fixed 500 ms, for all five layers.
 - [ ] Owed: an in-game check with a boom sprayer that pauses for a few hundred milliseconds and resumes.
+
+## 2026-12-19: a tedder pass over bare ground no longer reads every cell (#1322)
+
+- [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
+- [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
+- [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
+
+## 2026-12-19: the moisture band refresh runs per field inside the daily batch (perf, #1276)
+
+- [x] `SpatialNutrients:refreshAllBands` (every field, in the day-rollover frame) is replaced by `refreshFieldBands(sys, fieldId, field)`, called from the daily batch and `_drainDailyBatchSync` once per field, outside the repeat loop. Active set only. `onFieldOwnershipChanged` refreshes a bought field at once and `clearFieldBands` drops a sold field's bands (server only; an NPC-managed field stays active and keeps them).
+- [x] `refreshBands` widens its grid step until the bounding box holds at most `MAX_SAMPLE_POINTS` (100) points.
+- [x] Bar `SF-1276-band_refresh_batch_test.lua` (through `updateDailySoil`, `update(dt)`, `_drainDailyBatchSync` and `onFieldOwnershipChanged`); battery `mutate_1276_band_refresh.py`.
+- [~] Not part of this change (decided on #1276): the spread refresh after a load, the cached band shapes `_snBandHull`, and a time budget for the daily batch.
+
+## 2026-12-19: the late-day drain of the daily soil batch runs by a clock budget (perf)
+
+- [x] `_drainDailyBatchSync` (kept name) is called each frame by `update()` while a day waits in `_dailyDeferred`; it runs `DAILY_DRAIN_BUDGET_MS` (2 ms) and at most `DAILY_BATCH_SIZE` field passes (a field standing in for N days is N passes), at least one field, and keeps its cursor before each pass. `updateDailySoil` queues a day that arrives behind a pending batch with its day, season and repeat (`_startDeferredDay` starts it).
+- [x] The normal batch loop stops at `DAILY_BUDGET_MS` (1 ms) or the pass cap. `_flushDailyBacklog` runs from `saveToXMLFile`.
+- [x] Bar `SF-perf-daily_rollover_test.lua` (digest equal to a whole-batch oracle at four clock speeds, a stopped and a missing clock, a sleep through three nights, duplicates, the gap between two batches, a raising pass, the flush, a client); battery `mutate_perf_daily_rollover.py`.
+- [~] Not done: a cap on the length of `_dailyDeferred`; the late drain still waits for no weed or host read (as the one-frame drain did).
+
+## 2026-12-19: the growth step no longer reads every capture region in one frame
+
+- [x] `ZoneYield.lua`: `_readPrecheck`, `_beginRead`, `_readSlice`, `_finishRead`, `_advanceReads`; `advanceJobs` runs the read stage first. `_queueFarmland` is gone. The SF-1206, SF-1128 and sf14 bars call `_advanceReads` after the step.
+- [~] Owed: multiplayer client and host; a 16x map; the frozen-regrowth thaw test in `_finishRead` is still one unsliced call per farmland.
+- [ ] Known gap: a harvest that cuts a field while its read is in progress is read as cut for the regions not yet visited.
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] `Constants.lua` (`DISEASE_CATEGORY_DEFAULT`, the catalog rows, the `ergot` category), `DiseaseSystem.lua` (`baseRate`, `recommend` `noControl`), `SoilFertilitySystem.lua` (no window at control 0 on `applyNamedFungicide` and `onFungicideAppliedDirect`), the four readers, two new text keys in all 27 translation files (English text in the others, marked [EN]).
+- [ ] Owed: a Pro Staff issue for its disease flush, which still charges its fee for a `best` that does nothing; a Dairy Core issue for the herd penalty on lucerne verticillium (the pressure can no longer be controlled); translations of the two new keys.

@@ -12,6 +12,11 @@
 SoilFertilitySystem = SoilFertilitySystem or {}
 local SoilFertilitySystem_mt = Class(SoilFertilitySystem)
 
+-- [perf] Milliseconds of wall clock one update() call spends on the daily batch, and the same
+-- while the batch of a late day drains (a new day arrived before the day before it finished).
+SoilFertilitySystem.DAILY_BUDGET_MS       = 1.0
+SoilFertilitySystem.DAILY_DRAIN_BUDGET_MS = 2.0
+
 local COVERAGE_MILESTONES = { 0.10, 0.25, 0.50, 0.75, 1.0 }
 
 -- CD-9: Mode of Action → FRAC group mapping for resistance tracking.
@@ -261,7 +266,8 @@ function SoilFertilitySystem.new(settings)
     self._dailyBatchCursor   = 0     -- how many fields processed so far today
     self._dailyBatchDay      = 0     -- game day the active batch belongs to
     self._dailyBatchSeason   = nil   -- season snapshot taken at batch start
-    self.DAILY_BATCH_SIZE    = 25    -- fields per update() call (~0.5 ms budget)
+    self._dailyDeferred      = nil   -- [perf] days that arrived while a batch was pending, in arrival order: { {elapsed, day, season}, ... }
+    self.DAILY_BATCH_SIZE    = 25    -- most field passes one update() call may run (a cap: the clock budget, DAILY_BUDGET_MS, usually stops it first)
 
     return self
 end
@@ -1177,6 +1183,12 @@ end
 function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId)
     if not fieldId or fieldId <= 0 then return end
 
+    -- #1197: a plan made by another farm ends with the owner change (before the early
+    -- returns below: a sale to farm id 0 and NPC-managed ground both return).
+    if PlannedCrop ~= nil and self.fieldData ~= nil then
+        PlannedCrop.onOwnerChanged(fieldId, self.fieldData[fieldId], farmId)
+    end
+
     if farmId == nil or farmId == 0 then
         -- Field sold / abandoned - pull it out of the active simulation set,
         -- UNLESS it is NPC-managed ground (the designation keeps it active; the
@@ -1187,6 +1199,11 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
             return
         end
         self:_removeFromActiveSet(fieldId)
+        -- #1276: nothing refreshes a field outside the active set, so drop its bands; a harvest
+        -- on it (contract work, unowned) takes the uniform removal.
+        if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
+            SpatialNutrients:clearFieldBands(self.fieldData[fieldId])
+        end
         -- Clear GRLE so unmasked DMV no longer colours this unowned field.
         if self.layerSystem and self.layerSystem.available then
             self.layerSystem:clearFieldFromLayers(fieldId, nil)
@@ -1203,6 +1220,9 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         -- the parcel union, so drop the union cache alongside the per-field one.
         self:_invalidateFarmlandPolygons()
         self:_addToActiveSet(fieldId)
+        -- #1276: a bought field gets its bands at once (the polygon cache is clear), not at the
+        -- next midnight.
+        self:_refreshFieldBandsForBatch(fieldId, field)
         SoilLogger.debug("[PERF-P1] Field %d acquired by farm %d - added to active set", fieldId, farmId)
     end
 end
@@ -1314,6 +1334,9 @@ function SoilFertilitySystem:onSowing(fieldId, area, seedsFruitType, cropBiomass
     field.frozenYieldModifier  = nil
     field.frozenYieldFruitType = nil
     field.zoneYieldCaptureReady = nil
+    -- #1197: the planned crop has served once a crop with a target row goes in (the clear
+    -- broadcasts itself).
+    if PlannedCrop ~= nil then PlannedCrop.onSowing(fieldId, field, seedsFruitType) end
     -- A new crop cycle: its first harvest cut applies the pest reset one time (onHarvest).
     field.pestHarvestResetDone = nil
     -- RSF-741 item 10: a new crop cycle ends the harvest-underwrite record too.
@@ -2877,7 +2900,13 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
     -- Protection scales with climate (shorter in wet climates) and the control achieved.
     local cm = SoilConstants.DISEASE_CLIMATE_MOISTURE[self.settings.diseaseMoisture or 2]
         or SoilConstants.DISEASE_CLIMATE_MOISTURE[2]
-    local protDays = math.floor((chem.prot or 10) * (cm.fungicideMult or 1.0) * math.max(0.25, control) + 0.5)
+    -- #1261: a pass the catalog says does nothing against a KNOWN disease (control 0) grants
+    -- no window. The 0.25 floor is for a weak product, not a useless one. A disease id the
+    -- catalog does not know is no verdict, so it keeps the old floor.
+    local protDays = 0
+    if control > 0 or SoilDiseaseSystem.diseaseDef(effDiseaseId) == nil then
+        protDays = math.floor((chem.prot or 10) * (cm.fungicideMult or 1.0) * math.max(0.25, control) + 0.5)
+    end
     field.fungicideDaysLeft = math.max(field.fungicideDaysLeft or 0, protDays)
     field.lastFungicide = chemId
     self.fungicideAppliedDay[fieldId] = self:_currentDay() or 0
@@ -3192,6 +3221,13 @@ function SoilFertilitySystem:update(dt)
     -- the pending flag.
     self:_scanRetryTick(dt)
 
+    -- #1197: one sweep of dead plans at the first update (farmland owners are read by
+    -- Mission00.load before any update runs).
+    if not self._plannedCropSwept and self.isInitialized and g_server ~= nil and PlannedCrop ~= nil then
+        self._plannedCropSwept = true
+        PlannedCrop.sweep(self)
+    end
+
     -- CD-15 step 1a: the local disease day cursor, at most 256 cells a call. [CD-15 1b,
     -- #1062's MINOR 1] Under pcall: a raise marks the model unavailable and the pass runs on.
     if self.cd15 ~= nil then
@@ -3264,13 +3300,26 @@ function SoilFertilitySystem:update(dt)
     -- =========================================================
     -- PHASE 4: Batched daily field processing
     -- =========================================================
-    -- Drains the queue set by updateDailySoil() at DAILY_BATCH_SIZE
-    -- fields per frame so no single frame pays the full update cost.
-    if self._pendingDailyUpdate then
+    -- Drains the queue set by updateDailySoil() by a wall-clock budget per frame
+    -- (DAILY_BUDGET_MS, at most DAILY_BATCH_SIZE field passes) so no single frame
+    -- pays the full update cost.
+    if self._pendingDailyUpdate or self._dailyDeferred ~= nil then
         -- Guard: clients must never run the daily simulation.
         -- Field data is authoritative on the server and pushed via SoilFieldUpdateEvent.
         if g_server == nil then
             self._pendingDailyUpdate = false
+            self._dailyDeferred = nil
+            return
+        end
+
+        -- [perf] A day arrived while the batch before it was pending (updateDailySoil
+        -- queued it): the old batch finishes first, by budget, then the waiting day starts.
+        if self._dailyDeferred ~= nil then
+            if self._pendingDailyUpdate then
+                self:_drainDailyBatchSync()
+            else
+                self:_startDeferredDay()
+            end
             return
         end
 
@@ -3291,7 +3340,12 @@ function SoilFertilitySystem:update(dt)
             local processed = 0
             local cursor    = self._dailyBatchCursor
 
-            while processed < self.DAILY_BATCH_SIZE and cursor < n do
+            local clock    = SoilFertilitySystem._dailyClock()
+            local deadline = clock ~= nil and (clock() + self.DAILY_BUDGET_MS / 1000) or nil
+            local repeats  = self._dailyBatchRepeat or 1
+            local maxUnits = math.max(self.DAILY_BATCH_SIZE, repeats)   -- [perf] field passes: a field standing in for N days is N
+
+            while cursor < n do
                 -- #1037: a field waits while its whole-field weed read for today runs.
                 -- #1210: and while its host read runs (never an older host read).
                 if self:_weedReadPending(list[cursor + 1]) or self:_hostReadPending(list[cursor + 1]) then break end
@@ -3304,6 +3358,7 @@ function SoilFertilitySystem:update(dt)
                     -- decay...) is mirrored onto the per-pixel value maps as one
                     -- uniform whole-field shift that preserves spatial variation.
                     local vmSnap = self:_vmSnapshotField(fd)
+                    self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
                     for _ = 1, (self._dailyBatchRepeat or 1) do
                         self:_processOneDailyField(fid, fd)
                     end
@@ -3314,6 +3369,9 @@ function SoilFertilitySystem:update(dt)
                         self:_vmMirrorDisplayField(fid, fd)
                     end
                     processed = processed + 1
+                    -- [perf] at least one field a call; then the pass cap or the clock stops the frame
+                    if processed * repeats >= maxUnits then break end
+                    if deadline ~= nil and clock() >= deadline then break end
                 end
             end
 
@@ -5256,11 +5314,25 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
     end
 end
 
+-- #1276: refresh one field's moisture bands for today's batch, just before its daily pass.
+-- Server only (the daily pass is server-authoritative); neutral when Spatial Nutrients is absent.
+-- A field sold while today's batch runs is still in the batch's list but no longer active: it
+-- keeps the cleared bands.
+function SoilFertilitySystem:_refreshFieldBandsForBatch(fieldId, field)
+    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED
+       and self.activeFieldIds and self.activeFieldIds[fieldId] then
+        SpatialNutrients:refreshFieldBands(self, fieldId, field)
+    end
+end
+
 -- Finish the in-flight daily batch synchronously: process every field still past
 -- the cursor with the batch's current repeat count, then close it out. Called when
 -- a new day arrives before the async batch drained, so a field's daily pass is
--- never abandoned (the stranded-tail bug). Rare (only under rapid time advance),
--- so paying the remainder in one frame at the catch-up moment is acceptable.
+-- never abandoned (the stranded-tail bug). [perf] The name stays, the work does not: it
+-- is no longer one frame. update() calls it each frame while a new day waits behind the
+-- batch, and a call runs by DAILY_DRAIN_BUDGET_MS (at least one field, at most
+-- DAILY_BATCH_SIZE passes) and keeps its cursor. As one frame it measured 30 to 46 ms
+-- for 91 fields at one repeat and 159 ms at ten.
 function SoilFertilitySystem:_drainDailyBatchSync()
     local list = self._activeFieldList
     if not list then
@@ -5270,14 +5342,20 @@ function SoilFertilitySystem:_drainDailyBatchSync()
     local n          = #list
     local cursor     = self._dailyBatchCursor or 0
     local repeatDays = self._dailyBatchRepeat or 1
-    -- #1210: no point-grid host reads in this one-frame drain (see _livingHostAt).
+    local clock      = SoilFertilitySystem._dailyClock()
+    local deadline   = clock ~= nil and (clock() + self.DAILY_DRAIN_BUDGET_MS / 1000) or nil
+    local maxUnits   = math.max(self.DAILY_BATCH_SIZE, repeatDays)
+    local passes     = 0
+    -- #1210: no point-grid host reads in a late day's drain (see _livingHostAt).
     self._hostNoGrid = true
     while cursor < n do
         cursor = cursor + 1
+        self._dailyBatchCursor = cursor   -- kept before the pass: a pass that raises is not run again next frame
         local fid = list[cursor]
         local fd  = self.fieldData[fid]
         if fd then
             local vmSnap = self:_vmSnapshotField(fd)
+            self:_refreshFieldBandsForBatch(fid, fd)   -- #1276: once, outside the repeat loop
             for _ = 1, repeatDays do
                 self:_processOneDailyField(fid, fd)
             end
@@ -5285,23 +5363,64 @@ function SoilFertilitySystem:_drainDailyBatchSync()
             if self:vmAvailable() then
                 self:_vmMirrorDisplayField(fid, fd)
             end
+            passes = passes + repeatDays
+            if passes >= maxUnits then break end
+            if deadline ~= nil and clock() >= deadline then break end
         end
     end
     self._hostNoGrid = nil
-    self._dailyBatchCursor   = n
-    self._pendingDailyUpdate = false
-    self.lastSeason          = self._dailyBatchSeason
+    self._dailyBatchCursor = cursor
+    if cursor >= n then
+        self._pendingDailyUpdate = false
+        self.lastSeason          = self._dailyBatchSeason
+    end
+end
+
+-- [perf] Finish every day that waits behind a late batch, now, in this call: the old batch
+-- and each waiting day but the last, which is left started (a normal batch). A save calls it
+-- (saveToXMLFile): the waiting days are held only in memory, so a save or quit during a long
+-- backlog would lose them. The save frame pays the cost, as the one-frame drain did at the rollover.
+function SoilFertilitySystem:_flushDailyBacklog()
+    if g_server == nil then return end
+    local guard = 0
+    while self._dailyDeferred ~= nil and guard < 1000000 do
+        guard = guard + 1
+        if self._pendingDailyUpdate then
+            self:_drainDailyBatchSync()
+        else
+            self:_startDeferredDay()
+        end
+    end
+end
+
+-- [perf] The clock the daily batch budgets by: engine seconds, nil when there is none (the
+-- per-call pass cap then bounds a frame). Replaced by the bench.
+function SoilFertilitySystem._dailyClock()
+    if type(getTimeSec) == "function" then return getTimeSec end
+    return nil
+end
+
+-- [perf] Start the day that waited behind a late batch (the batch before it is done). It
+-- starts with the day, season and repeat taken when it arrived, in the order it arrived.
+function SoilFertilitySystem:_startDeferredDay()
+    local q = self._dailyDeferred
+    local nxt = table.remove(q, 1)
+    if #q == 0 then self._dailyDeferred = nil end
+    self:updateDailySoil(nxt.elapsed, nxt.day, nxt.season)
 end
 
 -- Daily soil update - PHASE 4: converted to batch scheduler.
 -- Instead of processing every field synchronously on the day-rollover tick
 -- (which can stall for hundreds of ms on large maps), we queue work and
 -- drain it across multiple frames via the update(dt) batch loop.
-function SoilFertilitySystem:updateDailySoil(elapsedDays)
+--
+-- dayOverride and seasonOverride are given only when a day that waited behind a late
+-- batch starts (_startDeferredDay): the day and season it arrived with.
+function SoilFertilitySystem:updateDailySoil(elapsedDays, dayOverride, seasonOverride)
     if not self.settings.enabled or not self.settings.nutrientCycles then return end
     self._hostNoGrid = nil   -- #1210: a drain that raised cannot leave the grid off
 
-    local currentDay = (g_currentMission and g_currentMission.environment and
+    local currentDay = dayOverride or (g_currentMission and g_currentMission.environment and
                         g_currentMission.environment.currentDay) or 0
 
     -- Guard: don't re-queue if already started a batch for today
@@ -5310,21 +5429,37 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
         return
     end
 
-    -- Stranding fix: if the PREVIOUS day's batch never finished draining before
-    -- this new day arrived (rapid time advance), finish its remaining fields now
-    -- instead of resetting the cursor and freezing that unprocessed tail forever.
-    if self._pendingDailyUpdate then
-        self:_drainDailyBatchSync()
-    end
-
     -- Skipped-day catch-up: how many days this pass stands in for. Each active
     -- field runs its daily logic this many times so missed days are applied
     -- rather than silently dropped.
-    self._dailyBatchRepeat = math.max(1, math.floor(elapsedDays or 1))
+    local repeatDays = math.max(1, math.floor(elapsedDays or 1))
+
+    -- Stranding fix: if the PREVIOUS day's batch never finished draining before
+    -- this new day arrived (rapid time advance), its remaining fields must still run,
+    -- instead of resetting the cursor and freezing that unprocessed tail forever.
+    -- [perf] They no longer run in this frame: this day waits (its day, season and
+    -- repeat taken now, behind any day already waiting) and update() finishes the old
+    -- batch by budget, then starts this one (_drainDailyBatchSync, _startDeferredDay).
+    if dayOverride == nil and (self._pendingDailyUpdate or self._dailyDeferred ~= nil) then
+        local q = self._dailyDeferred or {}
+        if #q > 0 and q[#q].day == currentDay then
+            SoilLogger.debug("[PERF-P4] Day %d already waiting behind the pending batch, skipping duplicate trigger", currentDay)
+            return
+        end
+        q[#q + 1] = { elapsed = repeatDays, day = currentDay,
+                      season = (g_currentMission and g_currentMission.environment and
+                                g_currentMission.environment.currentSeason) or nil }
+        self._dailyDeferred = q
+        SoilLogger.debug("[PERF-P4] Day %d waits behind the pending day %s batch (cursor %s)",
+            currentDay, tostring(self._dailyBatchDay), tostring(self._dailyBatchCursor))
+        return
+    end
+
+    self._dailyBatchRepeat = repeatDays
 
     -- Snapshot current state for all per-field workers in this batch
     self._dailyBatchDay    = currentDay
-    self._dailyBatchSeason = (g_currentMission and g_currentMission.environment and
+    self._dailyBatchSeason = seasonOverride or (g_currentMission and g_currentMission.environment and
                               g_currentMission.environment.currentSeason) or nil
     self._batchLastSeason  = self.lastSeason  -- spring-transition check uses PREVIOUS season
 
@@ -5343,13 +5478,8 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
     -- pass uses only the read taken for this day.
     self:_queueDailyHostReads()
 
-    -- [SF-23] SPATIAL NUTRIENTS: refresh the cached moisture bands once per day,
-    -- before the per-field batch runs, so the leach path reads settled water.
-    -- Server-only (the daily pass is server-authoritative). Bands that cannot be
-    -- derived collapse to the one-band uniform fallback. Neutral when absent.
-    if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
-        SpatialNutrients:refreshAllBands(self)
-    end
+    -- [SF-23] SPATIAL NUTRIENTS: the cached moisture bands are refreshed field by field
+    -- inside the batch (_refreshFieldBandsForBatch), not here in the day-rollover frame (#1276).
 
     -- [SF-21] NEIGHBOUR CROSSING: the crossing PRE-PASS runs once per day, before
     -- the mutation batches (the completion gate is LAW: no mutation before the
@@ -5362,8 +5492,8 @@ function SoilFertilitySystem:updateDailySoil(elapsedDays)
         end
     end
 
-    SoilLogger.debug("[PERF-P4] Day %d: queued daily update for %d active field(s) (batch=%d/frame)",
-        currentDay, #self._activeFieldList, self.DAILY_BATCH_SIZE)
+    SoilLogger.debug("[PERF-P4] Day %d: queued daily update for %d active field(s) (budget=%.1f ms/frame, cap %d passes)",
+        currentDay, #self._activeFieldList, self.DAILY_BUDGET_MS, self.DAILY_BATCH_SIZE)
 end
 
 --- Process daily simulation for ONE field.
@@ -8453,6 +8583,9 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     -- CD-12: is this a tank mix? NIL MEANS BEHAVE EXACTLY AS BEFORE -- every branch below
     -- collapses to the single-chemical path when it is.
     local blendPartners = SoilBlends.getPartners(chemId)
+    -- #1261: set when the catalog gives this product (or every partner of this blend) base
+    -- control 0 against the field's disease: such a pass grants no protection window.
+    local catalogControlZero = false
 
     if blendPartners then
         -- The blend carries its own calibrated rate (the mean of its partners'), so the
@@ -8475,6 +8608,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             -- composed with the hybrid's flat 0.25 category default means a two-chemical mix
             -- answers a hybrid no better than one jug. No-op on ordinary diseases.
             best = best * HybridStrains.freshModeFactor(field, field.activeDisease, blendPartners)
+            catalogControlZero = best <= 0
             effectiveness = (effectiveness or 1.0) * best
         end
     elseif chemId and SoilConstants.FUNGICIDE_CATALOG[chemId] then
@@ -8485,6 +8619,7 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
             -- CD-10: one jug spans one mode, so against a two-mode hybrid it earns half
             -- control at best. This is the asymmetry that makes mixing worth doing.
             control = control * HybridStrains.freshModeFactor(field, field.activeDisease, { chemId })
+            catalogControlZero = control <= 0
             effectiveness = (effectiveness or 1.0) * control
         end
     end
@@ -8610,7 +8745,9 @@ function SoilFertilitySystem:onFungicideAppliedDirect(fieldId, effectiveness, li
     self:trackSprayerCoverage(fieldId, liters, chemId or "FUNGICIDE", false)
 
     -- #1030: the grant runs on every tick, whatever the day's cap left for `reduction`.
-    if self:_grantCropProtection(fieldId, field, "fungicide") then
+    -- #1261: not for a pass at catalog control 0 (a cheap product must not freeze a disease it
+    -- cannot touch). An existing window from another product is left as it is.
+    if not catalogControlZero and self:_grantCropProtection(fieldId, field, "fungicide") then
         self:_broadcastProtectionUpdate(fieldId, field)
     end
 end
@@ -9095,8 +9232,37 @@ function SoilFertilitySystem:nutrientNeedLevels(fieldId, field, live)
         local th = SoilFertilitySystem.yieldThresholds(crop)
         return { N = th.N, P = th.P, K = th.K, crop = crop, targets = SoilFertilitySystem.cropTargetRow(crop) }
     end
+    -- #1197: no crop stands and the player planned one: P and K judge that crop's row. N keeps
+    -- the general level (part 2 of the item opens planned N). `planned` names the crop.
+    local planKey = self:_plannedCropKey(fieldId)
+    if planKey ~= nil then
+        local th = SoilFertilitySystem.yieldThresholds(planKey)
+        local row = SoilFertilitySystem.cropTargetRow(planKey)
+        local def = SoilConstants.CROP_NUTRIENT_TARGETS.default
+        return { P = th.P, K = th.K, planned = planKey,
+                 targets = { N = def.N, P = row.P, K = row.K } }
+    end
     local th = SoilFertilitySystem.yieldThresholds("default")
     return { P = th.P, K = th.K, targets = SoilConstants.CROP_NUTRIENT_TARGETS.default }
+end
+
+--- [#1197] The plan in force for a farmland: its crop key, or nil. On every peer; a plan of a
+--- farm that no longer owns the land reads as none (PlannedCrop.read).
+---@param fieldId number
+---@return string|nil
+function SoilFertilitySystem:_plannedCropKey(fieldId)
+    if PlannedCrop == nil or type(self.fieldData) ~= "table" or fieldId == nil then return nil end
+    return (PlannedCrop.read(self.fieldData[fieldId], fieldId))
+end
+
+--- [#1197] A copy of the plan in force for a farmland: { crop = <table key>, farmId = n }, or
+--- nil. The one public read (FarmTablet and other mods read through it).
+---@param fieldId number
+---@return table|nil
+function SoilFertilitySystem:getFieldPlan(fieldId)
+    local key = self:_plannedCropKey(fieldId)
+    if key == nil then return nil end
+    return { crop = key, farmId = self.fieldData[fieldId].plannedByFarmId }
 end
 
 --- [#1192] Is N not needed for this live crop: soybean or pea standing (NExempt.isStanding).
@@ -9309,6 +9475,14 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         cropName = needLevels.crop
         cropTargets = needLevels.targets or SoilFertilitySystem.cropTargetRow(cropName)
     end
+    -- [#1197] No crop stands and a crop is planned: the monitor, the map and the treatment rows
+    -- show the planned P and K targets, and name that crop.
+    local plannedCrop = self:_plannedCropKey(fieldId)
+    local plannedActive = false
+    if plannedCrop ~= nil and needLevels.crop == nil and needLevels.planned ~= nil then
+        cropTargets = needLevels.targets
+        plannedActive = true
+    end
     -- The status words use crop targets only while a crop stands: on stubble cropTargets is
     -- the bare-ground build row (#1227), which the words must not use (the HUD shows it).
     local wordTargets = needLevels.crop and cropTargets or nil
@@ -9454,6 +9628,8 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         pHRevision = phRevision,
         pHLastKnown = phLastKnown,
         lastCrop = cropName,
+        plannedCrop = plannedCrop,        -- #1197: the plan in force (nil = none), whatever stands
+        plannedActive = plannedActive,    -- #1197: true while the plan sets the targets (no crop stands)
         lastCrop2 = field.lastCrop2,
         lastCrop3 = field.lastCrop3,  -- #739: third-back crop, already stored+synced, now published for the rotation planner
         rotationStatus = rotationStatus,
@@ -9572,6 +9748,9 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
         return
     end
 
+    -- [perf] days waiting behind a late daily batch are held in memory only: finish them first
+    self:_flushDailyBacklog()
+
     if not self.fieldData or type(self.fieldData) ~= "table" then
         SoilLogger.warning("Cannot save - fieldData invalid (type: %s)", type(self.fieldData))
         return
@@ -9637,6 +9816,11 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
                 setXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate", field.legumeCreditRate)
             end
             setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
+            -- #1197: the planned crop and the farm that made it (absent = no plan)
+            if field.plannedCrop ~= nil and field.plannedByFarmId ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#plannedCrop", field.plannedCrop)
+                setXMLInt(xmlFile, fieldKey .. "#plannedByFarmId", field.plannedByFarmId)
+            end
             setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
             setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
             setXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest", field.tilledSinceHarvest and 1 or 0)  -- #738
@@ -9845,6 +10029,8 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             lastCrop2 = getXMLString(xmlFile, fieldKey .. "#lastCrop2"),
             lastCrop3 = getXMLString(xmlFile, fieldKey .. "#lastCrop3"),
             sownCrop = getXMLString(xmlFile, fieldKey .. "#sownCrop"),
+            plannedCrop = getXMLString(xmlFile, fieldKey .. "#plannedCrop"),         -- #1197
+            plannedByFarmId = getXMLInt(xmlFile, fieldKey .. "#plannedByFarmId"),    -- #1197
             rotationBonusDaysLeft = getXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft") or 0,
             lastHarvest = getXMLInt(xmlFile, fieldKey .. "#lastHarvest") or 0,
             tilledSinceHarvest = (getXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest") or 0) == 1,  -- #738
@@ -10092,6 +10278,13 @@ function SoilFertilitySystem:_finalizeLoadedField(fieldId, f)
     if f.lastCrop2 == "" then f.lastCrop2 = nil end
     if f.lastCrop3 == "" then f.lastCrop3 = nil end
     if f.sownCrop  == "" then f.sownCrop  = nil end
+    -- #1197: a stored plan must be a plannable crop of a real farm, else none (both load paths).
+    -- The owner and the map are judged by the sweep at the first update.
+    if PlannedCrop ~= nil then
+        PlannedCrop.applyToField(f, f.plannedCrop, f.plannedByFarmId)
+    else
+        f.plannedCrop, f.plannedByFarmId = nil, nil
+    end
 
     -- Named disease: empty -> nil, and rebuild the cached yield severity.
     if f.activeDisease == "" then f.activeDisease = nil end
@@ -10233,6 +10426,8 @@ function SoilFertilitySystem:getSoilStateTable()
                 lastCrop2             = field.lastCrop2 or "",
                 lastCrop3             = field.lastCrop3 or "",
                 sownCrop              = field.sownCrop or "",
+                plannedCrop           = field.plannedCrop or "",         -- #1197
+                plannedByFarmId       = field.plannedByFarmId or 0,      -- #1197
                 rotationBonusDaysLeft = field.rotationBonusDaysLeft or 0,
                 lastHarvest           = field.lastHarvest or 0,
                 fertilizerApplied     = field.fertilizerApplied or 0,
@@ -10421,6 +10616,8 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 lastCrop2             = e.lastCrop2,
                 lastCrop3             = e.lastCrop3,
                 sownCrop              = e.sownCrop,
+                plannedCrop           = e.plannedCrop,                   -- #1197
+                plannedByFarmId       = e.plannedByFarmId,               -- #1197
                 rotationBonusDaysLeft = e.rotationBonusDaysLeft or 0,
                 lastHarvest           = e.lastHarvest or 0,
                 fertilizerApplied     = e.fertilizerApplied or 0,

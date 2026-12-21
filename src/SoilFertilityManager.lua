@@ -1135,7 +1135,11 @@ function SoilFertilityManager:onScoutInput()
     end
 
     local msg
-    if rep.diseaseId and rep.recommend then
+    if rep.diseaseId and rep.recommend and rep.recommend.noControl then
+        -- #1261: no product controls this disease; say so instead of naming one.
+        msg = string.format(g_i18n:getText("sf_scout_found_no_control"),
+            fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5))
+    elseif rep.diseaseId and rep.recommend then
         msg = string.format(g_i18n:getText("sf_scout_found"),
             fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5), chemName(rep.recommend.best))
     elseif rep.pressure and rep.pressure >= (SoilConstants.DISEASE_PRESSURE.LOW or 20) then
@@ -1921,8 +1925,8 @@ function SoilFertilityManager:update(dt)
 
     -- [#1128] ViabilityMask's daily pass runs a slice per update; Time Guard's
     -- midnight settle only starts it.
-    if self.viability and type(self.viability.stepPass) == 'function' then
-        self.viability:stepPass(ViabilityMask.PASS_SQUARES_PER_UPDATE)
+    if self.viability and type(self.viability.stepPassTimed) == 'function' then
+        self.viability:stepPassTimed(ViabilityMask.PASS_MS_PER_UPDATE)
     end
 
     -- Always update soil system (server side)
