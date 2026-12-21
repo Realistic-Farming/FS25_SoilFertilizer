@@ -710,6 +710,7 @@ group("S12c-ZoneYield-jobDrifted", function()
   zy:initialize()
 
   zy:onFinishedGrowthPeriod(4, false)
+  zy:_advanceReads()   -- the standing-fruit read runs in slices; one call reads this small map
   T.ok("S12c [reached] the job queued", #zy._queue == 1)
   planZY.planContentHash = NEW_FORMAT_HASH
   local ok = pcall(function() zy:advanceJobs(100) end)
