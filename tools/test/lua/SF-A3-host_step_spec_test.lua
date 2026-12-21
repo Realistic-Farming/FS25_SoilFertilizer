@@ -307,8 +307,10 @@ group("H drain", function()
   sys._hostGridRead = function(...) grids = grids + 1; return orig(...) end
   g_currentMission.environment.currentDay = 601
   sys:updateDailySoil(1)
-  sys:_drainDailyBatchSync()                             -- the next day arrived first
-  T.eq("H17 the one-frame drain of a late batch reads no point grid", grids, 0)
+  g_currentMission.environment.currentDay = 602
+  sys:updateDailySoil(1)                                 -- the next day arrived first: it waits
+  sys:_drainDailyBatchSync()                                  -- the late batch runs by budget
+  T.eq("H17 the drain of a late batch reads no point grid", grids, 0)
   T.eq("H17b and the field keeps its state (no read, no event)", f.hostLive, nil)
 end)
 

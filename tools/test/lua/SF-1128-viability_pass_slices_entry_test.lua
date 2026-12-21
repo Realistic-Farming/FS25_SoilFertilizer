@@ -43,6 +43,10 @@
 -- proved here; only reference behaviour.
 --!load: src/utils/Logger.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/GrowthBlock.lua, src/GrowthCredit.lua, src/ZoneYield.lua
 
+-- SF #1198 (R-153): both ship off; these rows reach the machinery for the day they are kept.
+GrowthBlock.WRITES_ENABLED = true
+GrowthCredit.WRITES_ENABLED = true
+
 local V = ViabilityMask
 
 local function group(name, fn)
@@ -706,6 +710,7 @@ group("S12c-ZoneYield-jobDrifted", function()
   zy:initialize()
 
   zy:onFinishedGrowthPeriod(4, false)
+  zy:_advanceReads()   -- the standing-fruit read runs in slices; one call reads this small map
   T.ok("S12c [reached] the job queued", #zy._queue == 1)
   planZY.planContentHash = NEW_FORMAT_HASH
   local ok = pcall(function() zy:advanceJobs(100) end)

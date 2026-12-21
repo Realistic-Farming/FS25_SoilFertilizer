@@ -3,7 +3,7 @@
 -- just-sown crop. Both events replace the client's field table wholesale, and the
 -- client's field info reads these values: before this, a client got a table with none
 -- of them, so the HUD Pass line was 0 and the crop name fell back to last year's crop.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 
 local CONN = { getIsServer = function() return true end }
 

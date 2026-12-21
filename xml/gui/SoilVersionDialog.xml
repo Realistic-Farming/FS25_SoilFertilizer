@@ -55,7 +55,7 @@
         <Text profile="sfVer_exDesc"  text="The full manual, every system explained" position="180px -44px"/>
 
         <Text profile="sfVer_exLabel" text="Read the Dirt"   position="21px -74px"/>
-        <Text profile="sfVer_exDesc"  text="Kneel and use the Read the Dirt key"     position="180px -74px"/>
+        <Text profile="sfVer_exDesc"  text="Kneel and use the Read the Dirt key to read a spot" id="sfVer_exReadDirt"  position="180px -74px"/>
 
         <Text profile="sfVer_exLabel" text="Soil Monitor"    position="21px -104px"/>
         <Text profile="sfVer_exDesc"  text="Live N, P, K and pH as you drive"        position="180px -104px"/>
