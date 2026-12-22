@@ -797,7 +797,7 @@
   "v2.5.0.83-pre": {
     "published_at": "2026-08-17T18:57:36Z",
     "tag": "v2.5.0.83-pre",
-    "peak_downloads": 317
+    "peak_downloads": 318
   },
   "v2.6.0.0": {
     "published_at": "2026-10-13T09:41:53Z",
@@ -822,6 +822,6 @@
   "v2.6.1.0": {
     "published_at": "2026-12-07T12:02:29Z",
     "tag": "v2.6.1.0",
-    "peak_downloads": 493
+    "peak_downloads": 500
   }
 }
