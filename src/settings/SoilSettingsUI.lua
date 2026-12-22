@@ -136,6 +136,49 @@ function SoilSettingsUI:updateAdminState(frame)
     end
 end
 
+--- Take the mod's ONE INPUT_BINDINGS_CHANGED subscription. The manager's post-load door
+--- calls it, so a key change made before this page has ever opened is heard: SettingsHub's
+--- keybind dialog commits without the page, and in a vehicle nothing else re-registers the
+--- on-foot keys. onFrameOpen calls it again once the header element exists.
+function SoilSettingsUI:subscribeBindingChanges()
+    if g_messageCenter == nil or MessageType == nil
+        or MessageType.INPUT_BINDINGS_CHANGED == nil then return end
+    -- The message centre lives for the game session and does not dedupe subscribers.
+    -- Drop the PREVIOUS subscriber first, then record this one. Passing `self` here
+    -- would leave the previous mission's closure alive, which is exactly the
+    -- accumulation this is meant to stop.
+    SoilSettingsUI.releaseHeaderSubscription()
+    SoilSettingsUI._headerSubscriber = self
+    pcall(function()
+        g_messageCenter:subscribe(MessageType.INPUT_BINDINGS_CHANGED,
+            function()
+                -- F201: the mod's ONE binding-change subscriber, so the stale
+                -- active-binding repair and the context re-registration ride here
+                -- too. Cleanup first, then re-register, then the cosmetic label.
+                pcall(function()
+                    if SoilContextInput ~= nil and SoilFertilityManager ~= nil
+                        and type(SoilContextInput.onBindingsChanged) == "function" then
+                        SoilContextInput.onBindingsChanged(
+                            SoilContextInput.record(SoilFertilityManager, "_f201Input"),
+                            g_inputBinding)
+                    end
+                end)
+                pcall(function()
+                    if self._headerEl == nil then return end  -- page not opened yet
+                    local h = ""
+                    if SoilLiveHint ~= nil and SoilLiveHint.chord ~= nil then
+                        local c2 = SoilLiveHint.chord("SF_OPEN_SETTINGS")
+                        if type(c2) == "string" and c2 ~= "" then
+                            h = "  (" .. c2 .. " for full settings)"
+                        end
+                    end
+                    self._headerEl:setText((tr("sf_section")
+                        or "Soil & Fertilizer") .. h)
+                end)
+            end, self)
+    end)
+end
+
 --- Called when InGameMenuSettingsFrame opens.
 --- Only injects the 3 core settings kept in the vanilla page.
 function SoilSettingsUI:onFrameOpen(frame)
@@ -166,39 +209,13 @@ function SoilSettingsUI:onFrameOpen(frame)
     end
     local ok, err = pcall(UIHelper.createSectionHeader, layout,
         (tr("sf_section") or "Soil & Fertilizer") .. sfHint)
-    -- This header is injected once per frame (soilFertilizer_initDone) and
-    -- Soil ships no INPUT_BINDINGS_CHANGED subscriber anywhere, so without
-    -- this the label would keep a chord from before a remap for the life of
-    -- the frame. createSectionHeader returns the element, which pcall hands
-    -- back as its second value on success.
-    if ok and err ~= nil and g_messageCenter ~= nil and MessageType ~= nil
-        and MessageType.INPUT_BINDINGS_CHANGED ~= nil then
-        local headerEl = err
-        -- The frame is rebuilt each mission while the message centre lives for
-        -- the game session and does not dedupe subscribers, so subscribing
-        -- unconditionally added one closure over a dead header per mission.
-        -- Drop the PREVIOUS subscriber first, then record this one. Passing
-        -- `self` here would unsubscribe the frame that is about to subscribe
-        -- and leave the previous mission's closure alive, which is exactly the
-        -- accumulation this is meant to stop.
-        SoilSettingsUI.releaseHeaderSubscription()
-        SoilSettingsUI._headerSubscriber = self
-        pcall(function()
-            g_messageCenter:subscribe(MessageType.INPUT_BINDINGS_CHANGED,
-                function()
-                    pcall(function()
-                        local h = ""
-                        if SoilLiveHint ~= nil and SoilLiveHint.chord ~= nil then
-                            local c2 = SoilLiveHint.chord("SF_OPEN_SETTINGS")
-                            if type(c2) == "string" and c2 ~= "" then
-                                h = "  (" .. c2 .. " for full settings)"
-                            end
-                        end
-                        headerEl:setText((tr("sf_section")
-                            or "Soil & Fertilizer") .. h)
-                    end)
-                end, self)
-        end)
+    -- The header is injected once per frame (soilFertilizer_initDone), so its chord is
+    -- kept current by the binding-change subscriber. createSectionHeader returns the
+    -- element, which pcall hands back as its second value on success. Subscribing
+    -- again replaces the post-load subscriber; it never adds a second one.
+    if ok and err ~= nil then
+        self._headerEl = err
+        self:subscribeBindingChanges()
     end
     if not ok then
         SoilLogger.warning("Failed to create section header: %s", tostring(err))

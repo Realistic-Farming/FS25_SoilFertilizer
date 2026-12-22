@@ -163,7 +163,11 @@ function SoilScoutDialog:_populate()
     if rep.diseaseId then
         setText(self.scoutDisease, disName(rep.diseaseId))
         setText(self.scoutSci, rep.diseaseSci or "")
-        if rep.recommend then
+        if rep.recommend and rep.recommend.noControl then
+            -- #1261: no product reaches the control floor for this disease (the best is kept in
+            -- the report for the readers that need an id, but is not offered as an answer).
+            setText(self.scoutReco, tr("sf_scout_no_control", "No product controls this: rotate"))
+        elseif rep.recommend then
             setText(self.scoutReco, string.format("%s: %s   ·   2nd: %s   ·   %s: %s",
                 tr("sf_treat_best", "Best"), chemName(rep.recommend.best),
                 chemName(rep.recommend.second),

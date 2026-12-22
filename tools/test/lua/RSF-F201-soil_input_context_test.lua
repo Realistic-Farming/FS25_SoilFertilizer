@@ -76,7 +76,21 @@ local wPlayer, wVehicle = PlayerInputComponent.registerActionEvents, InputBindin
 T.ok("F201 SF A1 PLAYER wrapper installed", wPlayer ~= nativePlayer)
 T.ok("F201 SF A2 VEHICLE wrapper installed", wVehicle ~= nativeVehicle)
 T.eq("F201 SF A3 owner bound on the class-table record", record.owner, sfm)
-T.eq("F201 SF A3a Soil listener installed beside native subscriber", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 2)
+-- SINGLE SUBSCRIBER: the mod installs NONE of its own. a4c97d8a removed the listener this
+-- module used to install and it is deliberately not revived, so installContextInput must
+-- leave the native subscriber standing alone.
+T.eq("F201 SF A3a the mod installs no binding-change subscriber of its own", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 1)
+-- SoilSettingsUI owns the mod's ONE subscriber and its callback calls the production handler.
+-- This stands in for that callback, with the same accessor and the same binding argument the
+-- real one passes, so this bar stays on the handler's behaviour. The REAL subscription is
+-- driven through the real SoilSettingsUI frame in RSF-F201-stale_binding_recovery_test.lua,
+-- which asserts production adds exactly one subscriber and no more.
+local uiSubscriber = {}
+g_messageCenter:subscribe(MessageType.INPUT_BINDINGS_CHANGED, function()
+    SoilContextInput.onBindingsChanged(
+        SoilContextInput.record(SoilFertilityManager, "_f201Input"), g_inputBinding)
+end, uiSubscriber)
+T.eq("F201 SF A3b the one UI subscriber sits beside the native one", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 2)
 sfm:installContextInput(mission)
 T.eq("F201 SF A4 second install stacks nothing", PlayerInputComponent.registerActionEvents, wPlayer)
 
@@ -186,7 +200,7 @@ sfm:registerPlayerContextInputEvents(b)
 T.eq("F201 SF G2a unavailable Scout remains absent before retry", b:count("PLAYER", "SF_SCOUT"), 0)
 registrationAvailable = true
 local listeners = g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED]
-T.eq("F201 SF G2b native and Soil subscribers are present", #listeners, 2)
+T.eq("F201 SF G2b the native and the one UI subscriber are present", #listeners, 2)
 listeners[1], listeners[2] = listeners[2], listeners[1]
 local reverseOrderAttempts = b.attempts
 g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
@@ -203,7 +217,10 @@ T.eq("F201 SF H1 cab key reaches the owner", hits.onSprayerRateUpInput, 1)
 SoilContextInput.retire(record)
 ev.callback(ev.targetObject, ev.actionName, 1)
 T.eq("F201 SF H2 retired target forwards nothing", hits.onSprayerRateUpInput, 1)
-T.eq("F201 SF H3 binding-change listener retired", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 1)
+-- retire() has no subscription of its own to release here, so the count is untouched. What
+-- has to hold instead is H4: a publish after retire cannot bring Scout back, which the
+-- handler's own canRegister guard enforces rather than an unsubscribe.
+T.eq("F201 SF H3 retire releases no subscription, having installed none", #(g_messageCenter.subscribers[MessageType.INPUT_BINDINGS_CHANGED] or {}), 2)
 local scoutCount = b:count("PLAYER", "SF_SCOUT")
 g_messageCenter:publish(MessageType.INPUT_BINDINGS_CHANGED, {})
 T.eq("F201 SF H4 retired listener cannot recreate Scout", b:count("PLAYER", "SF_SCOUT"), scoutCount)

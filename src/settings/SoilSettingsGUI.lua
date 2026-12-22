@@ -703,6 +703,12 @@ local function diseaseDisplayName(id)
     return (id:gsub("_", " "))
 end
 
+-- #1261: the line shown in place of a product name when no product controls the disease.
+function SoilSettingsGUI.noControlText()
+    if g_i18n and g_i18n:hasText("sf_scout_no_control") then return g_i18n:getText("sf_scout_no_control") end
+    return "No product controls this: rotate"
+end
+
 -- Localized display name for a chemical id (chemical names are international).
 local function chemDisplayName(id)
     if not id then return "?" end
@@ -1120,7 +1126,9 @@ function SoilSettingsGUI:consoleCommandScout(fieldId)
     end
     if rep.diseaseId then
         lines[#lines+1] = string.format("Detected: %s (%s)", diseaseDisplayName(rep.diseaseId), rep.diseaseSci or "?")
-        if rep.recommend then
+        if rep.recommend and rep.recommend.noControl then
+            lines[#lines+1] = SoilSettingsGUI.noControlText()   -- #1261: nothing to treat with
+        elseif rep.recommend then
             lines[#lines+1] = string.format("Best: %s   2nd: %s   Budget: %s",
                 chemDisplayName(rep.recommend.best),
                 chemDisplayName(rep.recommend.second),
@@ -1173,6 +1181,10 @@ function SoilSettingsGUI:consoleCommandFungicides(diseaseId)
     if diseaseId and SoilConstants.DISEASE_DEFS[diseaseId] then
         local rec = SoilDiseaseSystem.recommend(diseaseId)
         local def = SoilConstants.DISEASE_DEFS[diseaseId]
+        if rec.noControl then
+            return string.format("%s (%s) - %s",
+                diseaseDisplayName(diseaseId), def.sci or "?", SoilSettingsGUI.noControlText())
+        end
         return string.format("%s (%s) - Best: %s | 2nd: %s | Budget: %s",
             diseaseDisplayName(diseaseId), def.sci or "?",
             chemDisplayName(rec.best), chemDisplayName(rec.second), chemDisplayName(rec.budget))
@@ -1986,7 +1998,7 @@ function SoilSettingsGUI:consoleCommandRerollUnownedFields()
 
     return string.format(
         "Re-rolled starting soil for %d field(s) no farm owns and saved; " ..
-        "left %d field(s) owned by a farm (or NPC-managed) untouched. Reopen the soil map if it looks stale. " ..
+        "left %d field(s) owned by a farm, under a contract or NPC-managed untouched. Reopen the soil map if it looks stale. " ..
         "Joined players get the new field values now; their soil map layer refreshes when they rejoin.",
         rerolled, skipped)
 end

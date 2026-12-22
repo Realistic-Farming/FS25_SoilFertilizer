@@ -90,58 +90,10 @@ function M.record(home, key)
             inFlight       = false,  -- this participant's own injection is running
             targets        = {},     -- contextName -> forwarding target for the current owner
             memo           = {},     -- per-update-interval attempt admission
-            bindingMessageCenter = nil,
-            bindingMessageType = nil,
-            bindingMessageTarget = nil,
         }
         home[key] = r
     end
     return r
-end
-
---- Reconcile PLAYER actions after the engine announces a control-binding change.
---- A registration may be unavailable for a transient reason. Once the player
---- resets or rebinds controls, this message is the engine's supported signal that
---- the action bindings have changed. Clear this
---- participant's per-update refusal memo first: the native PlayerInputComponent
---- subscriber may already have called our wrapper in the same message dispatch.
-function M.installBindingChangeListener(record)
-    local center = g_messageCenter
-    local messageType = MessageType and MessageType.INPUT_BINDINGS_CHANGED
-    if center == nil or type(center.subscribe) ~= "function" or messageType == nil then return false end
-    if record.bindingMessageCenter == center and record.bindingMessageType == messageType
-        and record.bindingMessageTarget ~= nil then return true end
-
-    M.releaseBindingChangeListener(record)
-    local target = {}
-    target.onBindingsChanged = function()
-        if not M.canRegister(record) or not M.hasLocalOwner(nil) then return end
-        M.resetAdmission(record)
-        M.catchUpPlayer(record, record.playerSpecs)
-    end
-    local ok = pcall(center.subscribe, center, messageType, target.onBindingsChanged, target)
-    if not ok then
-        if type(center.unsubscribe) == "function" then
-            pcall(center.unsubscribe, center, messageType, target)
-        end
-        return false
-    end
-    record.bindingMessageCenter = center
-    record.bindingMessageType = messageType
-    record.bindingMessageTarget = target
-    return true
-end
-
-function M.releaseBindingChangeListener(record)
-    local center, messageType, target = record.bindingMessageCenter,
-        record.bindingMessageType, record.bindingMessageTarget
-    if center ~= nil and messageType ~= nil and target ~= nil
-        and type(center.unsubscribe) == "function" then
-        pcall(center.unsubscribe, center, messageType, target)
-    end
-    record.bindingMessageCenter = nil
-    record.bindingMessageType = nil
-    record.bindingMessageTarget = nil
 end
 
 --- Builds one forwarding target for a context. The callbacks are created once
@@ -208,7 +160,6 @@ end
 --- restore captured methods and opens no begin/end during teardown.
 function M.retire(record)
     record.active = false
-    M.releaseBindingChangeListener(record)
     for _, t in pairs(record.targets) do
         t.__f201Live = false
         t.__f201Owner = nil
@@ -405,4 +356,61 @@ function M.catchUpPlayer(record, playerSpecs)
     local contexts = binding.contexts
     if type(contexts) ~= "table" or contexts[PlayerInputComponent.INPUT_CONTEXT_NAME] == nil then return 0, 0 end
     return M.reconcile(record, binding, PlayerInputComponent.INPUT_CONTEXT_NAME, playerSpecs)
+end
+
+--- FS25's Controls deletion path removes an InputAction binding from the
+--- committed list but does not rebuild that action's activeBindings cache
+--- before publishing INPUT_BINDINGS_CHANGED. Repair only active entries whose
+--- binding identity is absent from the committed list. A still-assigned
+--- binding, including a real competing chord, remains active and continues to
+--- block registration normally.
+function M.refreshRemovedActiveBindings(binding)
+    if type(binding) ~= "table" or type(binding.nameActions) ~= "table" then return 0 end
+    local refreshed = 0
+    for _, action in pairs(binding.nameActions) do
+        if type(action) == "table" and type(action.getBindings) == "function"
+            and type(action.getActiveBindings) == "function" and type(action.resetActiveBindings) == "function" then
+            local okBindings, committed = pcall(action.getBindings, action)
+            local okActive, active = pcall(action.getActiveBindings, action)
+            if okBindings and okActive and type(committed) == "table" and type(active) == "table" then
+                local committedIds, committedRefs = {}, {}
+                for _, item in pairs(committed) do
+                    if type(item) == "table" and item.id ~= nil then
+                        committedIds[item.id] = true
+                    else
+                        committedRefs[item] = true
+                    end
+                end
+                local hasRemovedBinding = false
+                for _, item in pairs(active) do
+                    local retained = type(item) == "table" and item.id ~= nil
+                        and committedIds[item.id] or committedRefs[item]
+                    if not retained then
+                        hasRemovedBinding = true
+                        break
+                    end
+                end
+                if hasRemovedBinding and pcall(action.resetActiveBindings, action) then
+                    refreshed = refreshed + 1
+                end
+            end
+        end
+    end
+    return refreshed
+end
+
+--- The single binding-change entry point for F201. SoilSettingsUI owns the only
+--- INPUT_BINDINGS_CHANGED subscriber in the mod and calls this; the listener this
+--- module used to install was removed in a4c97d8a and is deliberately not revived.
+--- The stale-cache repair runs BEFORE re-registration, because a competing key the
+--- player has just cleared must be out of the active cache before the Scout
+--- registration attempt reads it. Returns false when there is nothing to do, so a
+--- caller can tell "not applicable" from "repaired".
+function M.onBindingsChanged(record, binding)
+    if type(record) ~= "table" then return false end
+    if not M.canRegister(record) or not M.hasLocalOwner(nil) then return false end
+    M.resetAdmission(record)
+    M.refreshRemovedActiveBindings(binding or g_inputBinding)
+    M.catchUpPlayer(record, record.playerSpecs)
+    return true
 end

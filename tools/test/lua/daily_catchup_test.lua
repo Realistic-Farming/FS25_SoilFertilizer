@@ -29,6 +29,7 @@ do
   s._dailyBatchRepeat  = 3      -- this batch stands in for 3 days
   s._pendingDailyUpdate = true
   s._dailyBatchSeason  = 2
+  s._dailyDeferred     = { { elapsed = 1, day = 9, season = 3 } }   -- a newer day is waiting: the batch is late
 
   s:_drainDailyBatchSync()
 
@@ -40,6 +41,7 @@ do
   T.eq("cursor settled to n", s._dailyBatchCursor, 5)
   T.eq("batch closed", s._pendingDailyUpdate, false)
   T.eq("season committed", s.lastSeason, 2)
+  T.eq("the waiting day is still waiting", #s._dailyDeferred, 1)
 end
 
 -- ── updateDailySoil drains a pending prior batch, then queues the new day ──
@@ -58,8 +60,13 @@ do
   g_currentMission.environment.currentDay = 5   -- a new day
   s:updateDailySoil(2)                           -- 2 monotonic days elapsed
 
+  T.eq("the new day waits, nothing ran in the trigger call", s._calls[11], nil)
+  T.eq("old batch day kept while it drains", s._dailyBatchDay, 4)
+  s:_drainDailyBatchSync()                       -- the late batch finishes
   T.eq("prior-day stranded field 11 drained once", s._calls[11], 1)
   T.eq("prior-day done field 10 not re-drained", s._calls[10], nil)
+  T.eq("batch closed before the waiting day starts", s._pendingDailyUpdate, false)
+  s:_startDeferredDay()                          -- the waiting day starts
   T.eq("new batch day = 5", s._dailyBatchDay, 5)
   T.eq("new repeat = elapsed 2", s._dailyBatchRepeat, 2)
   T.eq("new cursor reset to 0", s._dailyBatchCursor, 0)

@@ -72,6 +72,15 @@ GrowthBlock.RESTORE_DECLARATION = {
     curve    = { at0 = 1, at1 = 1, at2 = 2, ease = 2 },
 }
 
+-- SF #1198 (decision R-153): the growth hold is OFF. Its write (_strokeBucket) changed
+-- 0 of 104 points while reporting success, and a correct write would start the hold
+-- untuned on unowned low-N ground. While this is not true, isLive() is false, so the
+-- hold captures nothing at START, restores nothing at FINISHED and reports no witness.
+-- If the hold is ever kept, replace the write with the row-run DensityMapModifier write
+-- (one parallelogram per run of cells in a row, BETWEEN filter), not one executeSet
+-- per ring. Module value, not a player setting.
+GrowthBlock.WRITES_ENABLED = false
+
 function GrowthBlock.new(manager)
     local self = setmetatable({}, GrowthBlock_mt)
     self.manager = manager
@@ -1110,6 +1119,7 @@ end
 --- The family is live while the mask is enabled; the mask switch is a real toggle
 --- and gates hard.
 function GrowthBlock:isLive()
+    if GrowthBlock.WRITES_ENABLED ~= true then return false end
     local vm = self:_viability()
     if vm ~= nil and vm.enabled == false then return false end
     return true
