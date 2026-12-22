@@ -6,7 +6,7 @@
 -- non-finite as 0, number keys come back as numbers), the real deserialize runs, and the real
 -- loadSoilData applies it. Only the XML text model, the file system and the field polygon
 -- (g_fieldManager) are modelled.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/integrations/SoilStateLedgerBridge.lua, src/SoilFertilityManager.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/integrations/SoilStateLedgerBridge.lua, src/SoilFertilityManager.lua
 
 -- ---- the StateLedgerXML model ---------------------------------------------------------------
 local function writeModel(tbl)

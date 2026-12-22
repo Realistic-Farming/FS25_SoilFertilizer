@@ -153,7 +153,7 @@
 - [x] F111 closed: the driving compaction pass enumerates every server-side vehicle (wheel-on-ground gate, per-vehicle segment continuity) instead of `getPlayerVehicle()`, fixing compaction being dead on dedicated servers and host-only on listen servers.
 - [x] Wetness-input substitution at both compaction call sites (driving + harvest): positional blend of SCS `getMoisture(fieldId)` with the rain-scalar fallback (confirm 2: max rule, rain as the calibrated floor). SoilCompactionModel scoring untouched.
 - [x] `trafficDrag` layer: SoilValueMaps-registered, server-only, persisted, bounded 0.0-0.3 at the write, written on the driving segment walk when wet above threshold AND a standing crop occupies the cell, deduped once per cell per day on TimeGuard monotonicDay (never environment.currentDay). Second-writer fence holds; SF-55 never writes yieldEfficiency.
-- [x] `TrafficDrag.lua` pure arithmetic module; `traffic_drag_test.lua` at 43 assertions. Suite 2962/0 across 73 files (om_213 needs the sibling MarketDynamics repo, absent in the temp clone). Bumped to 2.5.0.76.
+- [x] `TrafficDrag.lua` pure arithmetic module; `traffic_drag_test.lua` at 46 assertions. Suite 2962/0 across 73 files (om_213 needs the sibling MarketDynamics repo, absent in the temp clone). Bumped to 2.5.0.76.
 - [~] Read-time composition with SF-14's yieldEfficiency (`effective = capturedEfficiency * (1 - trafficDrag)`) is a documented addendum owed on SF-14's staged brief at travel; until it lands, trafficDrag persists and composes with nothing.
 - [~] In-game (owed): wet-field bruise at harvest, MP join confirms all actors compact, SCS present vs absent parity. Dials (magnitude 0.05, threshold 0.5, cap 0.3, min standing state 1) are AWAITING-SPINE neutral defaults.
 
@@ -499,13 +499,13 @@
 
 ## See & Spray herbicide reads the game's weed map (2026-11-27)
 - [x] `SFNozzleEffects.lua`: the per-nozzle HERBICIDE decision reads the game's weed state at the probe point (`readEngineWeedState`, guarded by `getMapHasWeed()`) and falls back to Soil's pressure only when the map cannot be read. The whole-boom closing is logged once per closing, at most every 30 s, with its reason and the source of the weed reading.
-- [x] Bar `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (33 assertions) and `mutate_maint343.py` (13 of 13 killed). The four other tests that name `SFNozzleEffects` stay green (99 assertions). Targeted runs only; the whole suite was not rerun.
+- [x] Bar `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (33 assertions) and `mutate_maint343.py` (14 of 14 killed). The four other tests that name `SFNozzleEffects` stay green (99 assertions). Targeted runs only; the whole suite was not rerun.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gap, not part of this change: `sfCheckFieldSeeSpraysTarget`, the field-level check for a sprayer with no nozzle nodes, still reads Soil's weed pressure only.
 
 ## One shared weed-state boundary for See & Spray herbicide (2026-11-27)
 - [x] `Constants.lua`: `SEE_AND_SPRAY.WEED_STATE_WITHERED_FROM = 7`. `HookManager.installSeeAndSprayHook` and `SFNozzleEffects:sfUpdateNozzleEffectState` both read it; the nozzle path's own copy is gone. No behaviour change.
-- [x] Bars `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions) and group W8 of the MAINT-343 bar; `mutate_maint346.py` (5 of 5 killed) and `mutate_maint343.py` (13 of 13). The four other tests that name `SFNozzleEffects` stay green. Targeted runs only; the whole suite was not rerun.
+- [x] Bars `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions) and group W8 of the MAINT-343 bar; `mutate_maint346.py` (5 of 5 killed) and `mutate_maint343.py` (14 of 14). The four other tests that name `SFNozzleEffects` stay green. Targeted runs only; the whole suite was not rerun.
 - [~] In game: none needed, the behaviour is unchanged.
 - [ ] Known gap, not part of this change: deriving the boundary from the map's own herbicide table, for a map whose weed table differs.
 
@@ -584,6 +584,10 @@
 - [x] Bar `establishment_scs_scale_entry_test.lua` (121 assertions; development fails 77) and 25 hand mutants, all killed.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
+
+## The StateLedger table keeps the tillage flags (2026-12-12)
+- [x] `SoilFertilitySystem:getSoilStateTable` and `applySoilStateTable` carry `tilledSinceHarvest` and `noTillActive`. Bar 18/18; development fails 12. 13 mutants killed (`tools/test/mutate_t9_ledger_tillage_flags.py`).
+- [~] In game (owed): a ploughed field reloaded with StateLedger installed shows no no-till credit.
 
 ## Neighbour crossing gate on the millimetre moisture scale (2026-12-10)
 - [x] `NeighbourCrossing:arcConducive`: `CONDUCIVE_THRESHOLD_MM = 0.7` when the manager has `getFieldWater`, else `CONDUCIVE_THRESHOLD` 0.6 (#1249, rule 4).
@@ -774,6 +778,11 @@
 - [x] Bar `SF-1244-leach_field_capacity_entry_test.lua` and 16 hand mutants, all killed.
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: the rain-day amplifier (kept by D3) reads the millimetre moisture; `IRRIGATION_RATE_LEACH_REF` (0.018) on the filled-day path needs its own check after part A merges; the time basis of the leach (#1201, #1202).
+## The bale hooks and every early hook are undone when the mod unloads (2026-12-12)
+- [x] `HookManager.installBaleBirthHook`, `installBaleDeleteHook` and `installBaleStorageFrame` write a row each. `uninstallAll` runs on any manager that holds rows or a client-join listener, not only after `installAll` finished.
+- [x] Bar `SF-T7-hook_cleanup_spec_test.lua` (46 assertions; development fails 6 and then stops on a nil row) and 14 hand mutants, all killed.
+- [~] In game (owed): unload and reload the mod in one session and read the wrapper depth.
+- [ ] Known gap, not part of this change: a hook installed outside `HookManager` is not looked at.
 
 ## Soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192) (2026-12-06)
 - [x] `Constants.lua`: `SoilConstants.N_EXEMPT_CROPS = { soybean, pea, peas }`. `src/NExempt.lua` (new, sourced after Constants): `isExemptCropName`, `isExemptFruitIndex`, `isStanding`. Not `CROP_ROTATION.LEGUMES`, which also holds green beans, field beans and the forage legumes.
