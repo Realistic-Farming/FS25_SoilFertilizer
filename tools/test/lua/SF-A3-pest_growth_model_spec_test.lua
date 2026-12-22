@@ -521,6 +521,7 @@ group("G22", function()
   sys._pestBatchTemp = nil
   sys._activeFieldList = {}; sys._activeListDirty = false
   sys.vmAvailable = function() return false end
+  sys.DAILY_BATCH_SIZE, sys.DAILY_DRAIN_BUDGET_MS = 5, 3   -- set by the constructor, which this rig skips
   sys.settings.enabled, sys.settings.nutrientCycles = true, true
   local env = g_currentMission.environment
   env.currentDay = 7
@@ -544,10 +545,16 @@ group("G22", function()
   env.weather = { getCurrentMinMaxTemperatures = function() error("no") end }
   g_currentMission.weatherGuard = { getClimate = function(_, s) return { meanTemp = s == 2 and 21.5 or 0 } end }
   env.currentDay = 8
+  -- A day that arrives while the batch before it is pending waits behind it: the pending
+  -- batch keeps its own temperature, and the waiting day takes one when it starts.
   sys:updateDailySoil(1)
+  T.eq("G22.6 a waiting day does not change the pending batch's temperature", sys._pestBatchTemp, 15)
+  sys:_drainDailyBatchSync()   -- update() does these two steps over the next frames
+  sys:_startDeferredDay()
   T.eq("G22.4 the call fails: WeatherGuard's season mean", sys._pestBatchTemp, 21.5)
   g_currentMission.weatherGuard = nil
   env.currentDay = 9; env.currentSeason = 3
+  sys:_drainDailyBatchSync()
   sys:updateDailySoil(1)
   T.eq("G22.5 NAMED: no weather and no WeatherGuard: the season table (autumn 10)", sys._pestBatchTemp, 10)
 end)

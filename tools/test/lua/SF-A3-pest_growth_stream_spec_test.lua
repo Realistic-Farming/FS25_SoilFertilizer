@@ -11,7 +11,7 @@
 -- typed mock stream (width, range, underflow and drain checked), the real bridge
 -- serialize / deserialize, and the real getFieldInfo on a pure client.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua, src/integrations/SoilNetworkSyncBridge.lua, src/config/SoilBlends.lua, src/HybridStrains.lua, src/utils/DurationScaling.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/maps/SoilValueMaps.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua, src/integrations/SoilNetworkSyncBridge.lua, src/config/SoilBlends.lua, src/HybridStrains.lua, src/utils/DurationScaling.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/PlannedCrop.lua
 
 local CONN = { getIsServer = function() return true end }
 
