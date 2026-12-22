@@ -2,7 +2,7 @@
 -- tillage flags (tilledSinceHarvest, noTillActive) the XML save and load already write.
 -- Without them a ploughed field came back from a ledger load with no flags, and a later
 -- no-till crop on it was read as no-till (daily OM credit) when the field had been tilled.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua
 
 local function newSys(fields)
   return setmetatable({
