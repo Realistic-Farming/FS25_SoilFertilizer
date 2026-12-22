@@ -22,7 +22,7 @@
 -- not run (it is the whole sim). Each "load" is a NEW Settings + manager, exactly as a
 -- reload builds them, so nothing in memory can carry the flag across.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/settings/SettingsManager.lua, src/settings/Settings.lua, src/SoilFertilityManager.lua, src/utils/SoilUtils.lua, src/network/NetworkEvents.lua, src/settings/SoilSettingsGUI.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SettingsSchema.lua, src/settings/SettingsManager.lua, src/settings/Settings.lua, src/SoilFertilityManager.lua, src/utils/SoilUtils.lua, src/network/NetworkEvents.lua, src/settings/SoilSettingsGUI.lua, src/PlannedCrop.lua
 
 SoilLogger.info = function() end
 SoilLogger.debug = function() end

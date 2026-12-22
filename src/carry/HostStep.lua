@@ -555,8 +555,8 @@ function SoilFertilitySystem:_livingHostAt(fieldId)
     if r ~= nil and not r.failed and (r.total or 0) > 0 and r.day == self._dailyBatchDay then
         return r
     end
-    -- The synchronous drain of a late batch (_drainDailyBatchSync) reads no grid: a grid
-    -- for every remaining field in one frame would stall the game. Those fields keep
+    -- The drain of a late batch (_drainDailyBatchSync) reads no grid: a grid for every
+    -- remaining field in the drain's frames would stall the game. Those fields keep
     -- their state for that day.
     if self._hostNoGrid then return nil end
     self._hostGridCache = self._hostGridCache or {}

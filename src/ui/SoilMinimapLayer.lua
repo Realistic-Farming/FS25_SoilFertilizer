@@ -99,10 +99,36 @@ function SoilMinimapLayer:initialize()
 end
 
 function SoilMinimapLayer:delete()
-    -- Overlay handles are managed by the engine; nothing to free from Lua.
+    -- Cancel any in-flight build before a handle is freed.
+    self._buildInFlight = false
+
+    -- The note that stood here said the engine manages these handles and there
+    -- was nothing to free from Lua. That was wrong: _getOrCreateOverlay creates
+    -- one native DensityMapVisualizationOverlay per GRLE layer, and emptying the
+    -- table left every one of them alive and still referencing the backing maps,
+    -- which is what the engine warned about once soilSystem deleted them.
+    --
+    -- RESET THEN DELETE, per MapOverlayGenerator:delete (:33-38).
+    -- pairs(), not ipairs(): _overlays is keyed by LAYER INDEX and is sparse, so
+    -- an ipairs walk would stop at the first gap and leak everything past it.
+    if self._overlays ~= nil then
+        for _, entry in pairs(self._overlays) do
+            local ov = entry ~= nil and entry.ov or nil
+            if ov ~= nil and ov ~= 0 then
+                if resetDensityMapVisualizationOverlay ~= nil then
+                    resetDensityMapVisualizationOverlay(ov)
+                end
+                if delete ~= nil then delete(ov) end
+            end
+            if entry ~= nil then
+                entry.ov       = nil
+                entry.inFlight = false
+            end
+        end
+    end
+
     self._initialized = false
     self._overlays    = {}
-    self._buildInFlight = false
     if self._dotOverlay and self._dotOverlay ~= 0 then
         delete(self._dotOverlay)
         self._dotOverlay = nil

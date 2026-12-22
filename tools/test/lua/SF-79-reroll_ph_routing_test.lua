@@ -25,9 +25,10 @@
 -- What this bar does NOT prove: native density-map execution, how a joined client
 -- learns a re-roll, and the console commands' server gate. Those are the in-game row.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/FarmOfRecord.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua
 
 local saved = { g_server = g_server, fields = g_fieldManager and g_fieldManager.fields,
+                mapping = g_fieldManager and g_fieldManager.farmlandIdFieldMapping,
                 g_farmlandManager = g_farmlandManager, NpcSoilBridge = NpcSoilBridge,
                 getWorldTranslation = getWorldTranslation, getFarmId = g_currentMission.getFarmId }
 g_server = true
@@ -48,6 +49,14 @@ local function square(fieldId, ox, oz)
 end
 g_fieldManager = g_fieldManager or {}
 g_fieldManager.fields = { square(1, 0, 0), square(2, 100, 0), square(9, 200, 0) }
+-- After map load the engine publishes each bound Field in farmlandIdFieldMapping with the
+-- area Field:load measured from its polygon (20 m x 20 m = 0.04 ha). The pH report reads
+-- its crop area there; without the entry it correctly reports UNAVAILABLE.
+g_fieldManager.farmlandIdFieldMapping = {}
+for _, f in ipairs(g_fieldManager.fields) do
+  f.areaHa = 0.04
+  g_fieldManager.farmlandIdFieldMapping[f.farmland.id] = f
+end
 getWorldTranslation = function(id) local p = NODES[id]; if p == nil then error("no node " .. tostring(id)) end return p.x, 0, p.z end
 g_farmlandManager = {
   getFarmlandById = function(_s, id) return { id = id, areaInHa = 0.04 } end,
@@ -134,8 +143,10 @@ local function newSys()
   s.settings = { enabled = true, replenishmentRate = 3 }
   s.fieldData = {}
   for _, fid in ipairs({ 1, 2, 9 }) do
+    -- A born or loaded field always carries its frozen genesis pH as the seed (the re-roll
+    -- leaves it alone); the report fills ground the map has not written from it.
     s.fieldData[fid] = { fieldArea = 0.04, nitrogen = 50, phosphorus = 50, potassium = 50, organicMatter = 3.0,
-                         pH = OLD, zoneData = {}, sessionCoverageCells = {} }
+                         pH = OLD, _phSeedScalar = OLD, zoneData = {}, sessionCoverageCells = {} }
   end
   s.valueMaps = newMap()
   for _, fid in ipairs({ 1, 2, 9 }) do paintOld(s.valueMaps, fid, OLD) end
@@ -210,6 +221,9 @@ do
   T.ok("RR B3: control: the scalar alone says the new base", math.abs(afterReroll - GEN[1]) < 1e-9)
   T.ok("RR B4: control: but the map still holds the OLD pixels", allEqual((function() local p, out = pixelsOf(s.valueMaps, 1), {}
        for _, v in ipairs(p) do if v ~= 0 then out[#out + 1] = v end end return out end)(), PositionalPH.phRaw(OLD)))
+  -- The load migration (the real _migratePH) fills unwritten ground from the frozen seed
+  -- before any pH write can land, so the next write meets a fully written old map.
+  s:_migratePH(1)
   s:_phApplyField(1, PositionalPH.OP_DELTA, LIME, nil, nil, 'application')
   local snapped = s.fieldData[1].pH
   T.ok("RR B5: control: the next pH write republishes the OLD mean plus the lime, the re-roll UNDONE",
@@ -254,5 +268,6 @@ end
 
 g_server = saved.g_server
 g_fieldManager.fields = saved.fields
+g_fieldManager.farmlandIdFieldMapping = saved.mapping
 g_farmlandManager, NpcSoilBridge, getWorldTranslation = saved.g_farmlandManager, saved.NpcSoilBridge, saved.getWorldTranslation
 g_currentMission.getFarmId = saved.getFarmId

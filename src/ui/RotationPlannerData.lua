@@ -46,18 +46,28 @@ function RotationPlannerData.candidateLists(soil)
 end
 
 --- Same curated 3-crop set as field-detail foresight.
-function RotationPlannerData.pickCandidates(currentCrop, soil)
+function RotationPlannerData.pickCandidates(currentCrop, soil, plannedCrop)
     local cur = currentCrop and string.lower(currentCrop) or ""
     local legumes, neutrals = RotationPlannerData.candidateLists(soil)
     local legume
     for _, c in ipairs(legumes) do
-        if c ~= cur then legume = c break end
+        if c ~= cur and c ~= plannedCrop then legume = c break end
     end
     local neutral
     for _, c in ipairs(neutrals) do
-        if c ~= cur and c ~= legume then neutral = c break end
+        if c ~= cur and c ~= legume and c ~= plannedCrop then neutral = c break end
     end
     local same = (cur ~= "") and cur or nil
+    -- #1197: the planned crop leads the rows; the curated set follows without repeating it.
+    if type(plannedCrop) == "string" and plannedCrop ~= "" then
+        local out = { plannedCrop }
+        local rest = { same, legume, neutral }
+        for i = 1, 3 do   -- not ipairs: an entry may be nil
+            local c = rest[i]
+            if c ~= nil and #out < 3 and c ~= plannedCrop then out[#out + 1] = c end
+        end
+        return out
+    end
     return { same, legume, neutral }
 end
 

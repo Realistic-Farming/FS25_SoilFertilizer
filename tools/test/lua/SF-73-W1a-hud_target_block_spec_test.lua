@@ -44,7 +44,7 @@ end
 -- widths, controller and viewport behaviour, and real dedicated-server delivery. The
 -- TESTING row names those observations.
 --
---!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua
+--!load: tools/test/lua/SF-995-engine_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua, src/hooks/HookManager.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 --!text: translations/translation_br.xml, translations/translation_cs.xml, translations/translation_ct.xml, translations/translation_cz.xml, translations/translation_da.xml, translations/translation_de.xml, translations/translation_ea.xml, translations/translation_en.xml, translations/translation_es.xml, translations/translation_fc.xml, translations/translation_fi.xml, translations/translation_fr.xml, translations/translation_hu.xml, translations/translation_id.xml, translations/translation_it.xml, translations/translation_jp.xml, translations/translation_kr.xml, translations/translation_nl.xml, translations/translation_no.xml, translations/translation_pl.xml, translations/translation_pt.xml, translations/translation_ro.xml, translations/translation_ru.xml, translations/translation_sv.xml, translations/translation_tr.xml, translations/translation_uk.xml, translations/translation_vi.xml, src/ui/SoilPalette.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua
 
 SoilLogger.debug = function() end
@@ -1609,7 +1609,7 @@ end)
 -- =====================================================================
 group(function()
   local keys = hudKeys()
-  T.eq("X0 the block reads 50 keys (from the module's own tables)", #keys, 50)
+  T.eq("X0 the block reads 51 keys (from the module's own tables)", #keys, 51)
   for _, l in ipairs(LANGS) do
     local missing = {}
     for _, k in ipairs(keys) do if LANG[l][k] == nil then missing[#missing + 1] = k end end
