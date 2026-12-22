@@ -942,6 +942,11 @@
 - [x] Bar `SF-1276-band_refresh_batch_test.lua` (through `updateDailySoil`, `update(dt)`, `_drainDailyBatchSync` and `onFieldOwnershipChanged`); battery `mutate_1276_band_refresh.py`.
 - [~] Not part of this change (decided on #1276): the spread refresh after a load, the cached band shapes `_snBandHull`, and a time budget for the daily batch.
 
+## 2026-12-21: the cached band shapes follow the bands (#1346 item 1)
+
+- [x] `SpatialNutrients.lua`: `_retireBandCache` from `refreshFieldBands` and `clearFieldBands` (now `clearFieldBands(soilSystem, field)`). Bar `SF-1346-band_cache_test.lua`; battery `mutate_1346_band_cache.py`.
+- [ ] #1346 items 2 and 3: the spread refresh after a load, a measured time budget for the daily batch.
+
 ## 2026-12-19: the late-day drain of the daily soil batch runs by a clock budget (perf)
 
 - [x] `_drainDailyBatchSync` (kept name) is called each frame by `update()` while a day waits in `_dailyDeferred`; it runs `DAILY_DRAIN_BUDGET_MS` (2 ms) and at most `DAILY_BATCH_SIZE` field passes (a field standing in for N days is N passes), at least one field, and keeps its cursor before each pass. `updateDailySoil` queues a day that arrives behind a pending batch with its day, season and repeat (`_startDeferredDay` starts it).
