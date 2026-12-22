@@ -17,8 +17,12 @@ g_currentMission = {}
 g_gui = nil
 RenderText = { ALIGN_LEFT = 0, ALIGN_CENTER = 1 }
 g_i18n = {
-    hasText = function(_, key) return key == "sf_sensor_sync_pending" end,
-    getText = function(_, key) return key == "sf_sensor_sync_pending" and "Waiting for sensor state" or key end,
+    hasText = function(_, key) return key == "sf_sensor_sync_pending" or key == "sf_sensor_lowest_npk" end,
+    getText = function(_, key)
+        if key == "sf_sensor_sync_pending" then return "Waiting for sensor state" end
+        if key == "sf_sensor_lowest_npk" then return "Lowest N/P/K %.0f" end
+        return key
+    end,
 }
 local messages, dots = {}, 0
 function setTextBold() end
@@ -42,6 +46,8 @@ end
 screen:draw()
 T.eq("Readout uses the active sprayer", screen:getActiveSprayer(), a)
 T.eq("Known A shows its own nutrient reading", table.concat(messages, "|"):find("42", 1, true) ~= nil, true)
+T.eq("The summary explicitly identifies the lowest N/P/K value",
+    table.concat(messages, "|"):find("Lowest N/P/K 42", 1, true) ~= nil, true)
 T.eq("Known A renders sensor state dots", dots, 3)
 messages, dots = {}, 0
 panelFieldInfo = {
@@ -51,14 +57,32 @@ panelFieldInfo = {
 }
 screen:draw()
 T.eq("Production getFieldInfo nutrient records render zero without throwing",
-    table.concat(messages, "|"):find("0", 1, true) ~= nil, true)
+    table.concat(messages, "|"):find("Lowest N/P/K 0", 1, true) ~= nil, true)
 messages, dots = {}, 0
 panelFieldInfo = {
-    nitrogen = { value = 12, exact = 12 },
+    nitrogen = { value = 12, status = "Poor" },
+    phosphorus = { value = 20, status = "Fair" },
+    potassium = { value = 34, status = "Fair" },
+}
+screen:draw()
+T.eq("Legacy production nutrient records without exact still render",
+    table.concat(messages, "|"):find("Lowest N/P/K 12", 1, true) ~= nil, true)
+messages, dots = {}, 0
+panelFieldInfo = {
+    nitrogen = { value = 18, exact = 12 },
     phosphorus = nil,
     potassium = { value = 20, exact = 20 },
 }
 screen:draw()
 T.eq("An unavailable nutrient keeps the sensor value blank",
-    table.concat(messages, "|"):find("12", 1, true), nil)
+    table.concat(messages, "|"):find("Lowest N/P/K", 1, true), nil)
+messages, dots = {}, 0
+panelFieldInfo = {
+    nitrogen = { value = 18, exact = 12 },
+    phosphorus = { value = 20, exact = 21.5 },
+    potassium = { value = 34, exact = 34.25 },
+}
+screen:draw()
+T.eq("Exact numeric reading takes precedence over rounded value",
+    table.concat(messages, "|"):find("Lowest N/P/K 12", 1, true) ~= nil, true)
 T.summary()

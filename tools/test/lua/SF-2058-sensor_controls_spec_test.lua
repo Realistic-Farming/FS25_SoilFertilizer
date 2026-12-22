@@ -131,7 +131,8 @@ local function world(side, vehicles)
     }
 
     local sm = SoilSensorManager.new()
-    g_SoilFertilityManager = setmetatable({ sensorManager = sm }, { __index = SoilFertilityManager })
+    g_SoilFertilityManager = setmetatable({ sensorManager = sm,
+        settings = { enabled = false, smartSensorEnabled = true } }, { __index = SoilFertilityManager })
     g_currentMission = {
         connectionsToPlayer = {
             [AT_HOST_FROM_FARM1] = driverIn(1, vehicles[1]),
@@ -220,6 +221,23 @@ group("B", function()
     T.eq("B16 only one explicit request was sent", #W.sent, 1)
 end)
 
+-- A disabled master option must not arm a switch that appears active when re-enabled.
+group("B-master-disabled", function()
+    local v = vehicle(14, 104)
+    local sm = world("client", { v })
+    g_SoilFertilityManager.settings.smartSensorEnabled = false
+    sitIn(v)
+    W.sent = {}
+    local beforeWarnings = W.warnings
+    g_SoilFertilityManager:onSensorPestInput()
+    T.eq("B17 a key request is refused while the master sensor setting is off", #W.sent, 0)
+    T.eq("B18 refusal leaves the local switch off", sm:isPestEnabled(v.id), false)
+    T.ok("B19 the player gets the disabled-setting feedback", W.warnings > beforeWarnings)
+    T.eq("B20 settings-panel state requests are refused too",
+        g_SoilFertilityManager:setSmartSensorCabState(MODE.PEST, true, v), false)
+    T.eq("B21 and do not enqueue another event", #W.sent, 0)
+end)
+
 -- ══════════════════════════════════════════════════════════
 -- C. the server: authority, and the echo that reaches the origin
 -- ══════════════════════════════════════════════════════════
@@ -257,6 +275,13 @@ group("C", function()
     T.eq("C10 bypassing the cab must not arm unsupported equipment", sm4:isPestEnabled(24), false)
     T.eq("C11 refusal must not echo fictional ON", #W.broadcasts, 0)
 
+    local disabled = vehicle(25, 205)
+    local sm5 = world("host", { disabled })
+    g_SoilFertilityManager.settings.smartSensorEnabled = false
+    deliver(SoilSensorToggleEvent.new(205, MODE.PEST, true), SoilSensorToggleEvent, AT_HOST_FROM_FARM1)
+    T.eq("C12 server refuses a remote toggle while Smart Sensors are disabled",
+        sm5:isPestEnabled(disabled.id), false)
+    T.eq("C13 disabled toggle is not echoed", #W.broadcasts, 0)
     local other = vehicle(25, 205)
     local a, b = vehicle(26, 206), vehicle(27, 207)
     local entryA, entryB = { object = a }, { object = b }
@@ -1136,6 +1161,46 @@ group("I", function()
     T.eq("I10 reconciled snapshot still supplies disease", sm4:isDiseaseEnabled(94), true)
     T.eq("I11 slurry stand-down survives the snapshot wire", sm4:isSensorEnabled(94, MODE.SLURRY_SENSE), true)
     T.eq("I12 manure stand-down survives the snapshot wire", sm4:isSensorEnabled(94, MODE.MANURE_SENSE), true)
+end)
+
+-- Exercise the shipped handshake caller and the shipped manager update consumer rather
+-- than only calling the sender and pending retry helpers directly.
+group("J-real-join-and-update-wiring", function()
+    local v = vehicle(94, 904)
+    local serverSM = world("host", { v })
+    serverSM:setSensor(v.id, MODE.DISEASE, true)
+    local priorMaskFull = SoilNetworkEvents_SendScoutingMaskFull
+    SoilNetworkEvents_SendScoutingMaskFull = function() end
+    local sent = {}
+    local join = { sendEvent = function(_, event) sent[#sent + 1] = event end }
+    SoilRequestFullSyncEvent.new():run(join)
+    SoilNetworkEvents_SendScoutingMaskFull = priorMaskFull
+    local snapshot
+    for _, event in ipairs(sent) do
+        if event.entries ~= nil then snapshot = event end
+    end
+    T.ok("J1 actual full-sync request dispatches a sensor snapshot to the joining connection",
+        snapshot ~= nil)
+
+    local clientSM = world("client", {})
+    deliver(snapshot, SoilSensorSyncEvent, AT_CLIENT_FROM_SERVER)
+    T.eq("J2 actual receiver holds a late-join entry until its vehicle streams",
+        SoilNetworkEvents_PendingSensorSyncCount(), 1)
+    NetworkUtil.getObject = function(netId) if netId == 904 then return v end end
+    local manager = g_SoilFertilityManager
+    manager.settings.enabled = false
+    manager._updateRateKeyPresence = function() end
+    manager._updateDeferredInit = function() end
+    local oldContext = SoilContextInput
+    SoilContextInput = {
+        record = function() return {} end,
+        resetAdmission = function() end,
+    }
+    manager:update(SoilSensorSyncEvent.RETRY_MS)
+    SoilContextInput = oldContext
+    T.eq("J3 real SoilFertilityManager:update drains the held late-join row",
+        clientSM:isDiseaseEnabled(v.id), true)
+    T.eq("J4 manager update retires the resolved row", SoilNetworkEvents_PendingSensorSyncCount(), 0)
 end)
 
 -- ══════════════════════════════════════════════════════════

@@ -17,8 +17,12 @@ g_currentMission = {}
 g_gui = nil
 RenderText = { ALIGN_LEFT = 0, ALIGN_CENTER = 1 }
 g_i18n = {
-    hasText = function(_, key) return key == "sf_sensor_sync_pending" end,
-    getText = function(_, key) return key == "sf_sensor_sync_pending" and "Waiting for sensor state" or key end,
+    hasText = function(_, key) return key == "sf_sensor_sync_pending" or key == "sf_sensor_lowest_npk" end,
+    getText = function(_, key)
+        if key == "sf_sensor_sync_pending" then return "Waiting for sensor state" end
+        if key == "sf_sensor_lowest_npk" then return "Lowest N/P/K: %.0f" end
+        return key
+    end,
 }
 local messages, dots = {}, 0
 function setTextBold() end

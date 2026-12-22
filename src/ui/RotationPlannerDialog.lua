@@ -73,6 +73,8 @@ function RotationPlannerDialog:onGuiSetupFinished()
     self.rpFieldHeader = self:getDescendantById("rpFieldHeader")
     self.rpStanding = self:getDescendantById("rpStanding")
     self.rpHint = self:getDescendantById("rpHint")
+    self.rpPlan = self:getDescendantById("rpPlan")          -- #1197
+    self.rpPlanBtn = self:getDescendantById("rpPlanBtn")    -- #1197
     self.rpCandCrop = {
         self:getDescendantById("rpCand1Crop"),
         self:getDescendantById("rpCand2Crop"),
@@ -104,6 +106,52 @@ function RotationPlannerDialog:onOpen()
     -- never wired anything and the buttons did nothing (#744). ESC/Back comes from
     -- the XML buttonBack.
     self:_refresh()
+end
+
+--- #1197: the planned crop selector. One press moves to the next crop (none, each crop of the
+--- start list, none) for every farmland of the shown row that the player's farm owns. The
+--- server checks the sender's farm and sets each farmland; nothing is stored here.
+function RotationPlannerDialog:onClickPlan()
+    local fieldId = self._fieldIds[self._index]
+    local sfm = g_SoilFertilityManager
+    if fieldId == nil or sfm == nil or sfm.soilSystem == nil or PlannedCrop == nil then return end
+    local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+    local state = PlannedCrop.rowState(sfm.soilSystem, self._members and self._members[fieldId] or { fieldId }, farmId)
+    if not state.canSet then return end
+    PlannedCrop.request(sfm.soilSystem, state.owned, PlannedCrop.nextChoice(state.crop, PlannedCrop.options()))
+    self:_refresh()
+end
+
+--- #1197: the plan line and the selector button of the shown row.
+function RotationPlannerDialog:_refreshPlan(fieldId)
+    local sfm = g_SoilFertilityManager
+    local show, line, label = false, "", ""
+    if fieldId ~= nil and sfm ~= nil and sfm.soilSystem ~= nil and PlannedCrop ~= nil then
+        local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+        local state = PlannedCrop.rowState(sfm.soilSystem, self._members and self._members[fieldId] or { fieldId }, farmId)
+        if state.canSet then
+            show = true
+            line = PlannedCrop.describe(state, tr)
+            label = string.format(tr("sf_planned_crop_btn", "Planned crop: %s"), PlannedCrop.choiceText(state, tr))
+        end
+    end
+    self._planSig = line
+    if self.rpPlan then self.rpPlan:setText(line); self.rpPlan:setVisible(show) end
+    if self.rpPlanBtn then self.rpPlanBtn:setText(label); self.rpPlanBtn:setVisible(show) end
+end
+
+--- #1197: a plan the server changed shows without reopening the dialog.
+function RotationPlannerDialog:update(dt)
+    RotationPlannerDialog:superClass().update(self, dt)
+    self._planClock = (self._planClock or 0) + (dt or 0)
+    if self._planClock < 500 then return end
+    self._planClock = 0
+    local fieldId = self._fieldIds and self._fieldIds[self._index]
+    local sfm = g_SoilFertilityManager
+    if fieldId == nil or sfm == nil or sfm.soilSystem == nil or PlannedCrop == nil then return end
+    local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+    local state = PlannedCrop.rowState(sfm.soilSystem, self._members and self._members[fieldId] or { fieldId }, farmId)
+    if (state.canSet and PlannedCrop.describe(state, tr) or "") ~= (self._planSig or "") then self:_refreshPlan(fieldId) end
 end
 
 function RotationPlannerDialog:onClickBack()
@@ -192,6 +240,7 @@ function RotationPlannerDialog:_refresh()
     end
 
     local fieldId = ids[self._index]
+    self:_refreshPlan(fieldId)
     if fieldId == nil then
         if self.rpFieldHeader then self.rpFieldHeader:setText(tr("sf_rp_no_fields", "No fields")) end
         if self.rpStanding then self.rpStanding:setText("") end
@@ -242,7 +291,7 @@ function RotationPlannerDialog:_refresh()
             "Same candidates as the field-detail foresight. Read-only; nothing is planted."))
     end
 
-    local candidates = RotationPlannerData.pickCandidates(current, cache and cache.soil)
+    local candidates = RotationPlannerData.pickCandidates(current, cache and cache.soil, info and info.plannedCrop)
     for i = 1, 3 do
         local cand = candidates[i]
         if cand == nil then

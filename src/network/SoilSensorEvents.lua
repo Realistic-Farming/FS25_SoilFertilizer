@@ -135,8 +135,11 @@ local function sfApplyCabSensor(sm, connection, vehicle, mode, value, netId)
         or rawget(objects, netId) ~= vehicle or rawget(objectIds, vehicle) ~= netId) then return nil end
     if equipmentCurrent ~= nil and (SFSenseConfig ~= config or config.canSwitch ~= canSwitch
         or not equipmentCurrent()) then return nil end
-    if mode <= SoilSensorManager.MODE.NUTRIENT and value
-        and not SoilSensorManager.canSwitchSections(vehicle) then return nil end
+    if mode <= SoilSensorManager.MODE.NUTRIENT then
+        local settings = manager.settings
+        if settings ~= nil and settings.smartSensorEnabled == false then return nil end
+        if value and not SoilSensorManager.canSwitchSections(vehicle) then return nil end
+    end
     return sm:setSensor(vehicleId, mode, value)
 end
 

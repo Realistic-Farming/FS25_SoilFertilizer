@@ -35,6 +35,7 @@
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/SoilFertilitySystem.lua, src/PositionalPH.lua
 
 local saved = { g_server = g_server, fields = g_fieldManager and g_fieldManager.fields,
+                mapping = g_fieldManager and g_fieldManager.farmlandIdFieldMapping,
                 g_farmlandManager = g_farmlandManager, getWorldTranslation = getWorldTranslation,
                 WorkAreaType = WorkAreaType, info = SoilLogger.info }
 g_server = true
@@ -52,6 +53,14 @@ local function square(fieldId, ox, oz)
 end
 g_fieldManager = g_fieldManager or {}
 g_fieldManager.fields = { square(1, 0, 0), square(2, 100, 0), square(3, 200, 0) }
+-- After map load the engine publishes each bound Field in farmlandIdFieldMapping with the
+-- area Field:load measured from its polygon (20 m x 20 m = 0.04 ha). The pH report reads
+-- its crop area there; without the entry it correctly reports UNAVAILABLE.
+g_fieldManager.farmlandIdFieldMapping = {}
+for _, f in ipairs(g_fieldManager.fields) do
+  f.areaHa = 0.04
+  g_fieldManager.farmlandIdFieldMapping[f.farmland.id] = f
+end
 getWorldTranslation = function(id) local p = NODES[id]; if p == nil then error("no node " .. tostring(id)) end return p.x, 0, p.z end
 g_farmlandManager = { getFarmlandById = function(_s, id) return { id = id, areaInHa = 0.04 } end }
 
@@ -291,4 +300,5 @@ end
 SoilLogger.info = saved.info
 g_server = saved.g_server
 g_fieldManager.fields = saved.fields
+g_fieldManager.farmlandIdFieldMapping = saved.mapping
 g_farmlandManager, getWorldTranslation, WorkAreaType = saved.g_farmlandManager, saved.getWorldTranslation, saved.WorkAreaType

@@ -92,6 +92,7 @@ local TS_TITLE  = 0.018
 local TS_BODY   = 0.015
 local TS_SMALL  = 0.013
 local TS_TINY   = 0.011
+local ADMIN_RESULT_H = 0.034
 
 -- ── Colors ────────────────────────────────────────────────
 local C = {
@@ -952,7 +953,7 @@ function SoilSettingsPanel:_drawPageScrollBar(sbX, sbY, sbW, sbH, scrollPx, maxS
     local trackH = sbH - arrowH * 2
     if trackH > 0.010 then
         local ratio  = scrollPx / maxScroll
-        local visRatio = math.min(1, CH / (CH + maxScroll))
+        local visRatio = math.min(1, sbH / (sbH + maxScroll))
         local thumbH = math.max(0.030, trackH * visRatio)
         local thumbY = trackY + (trackH - thumbH) * (1 - ratio)
         self:drawRect(sbX, thumbY, sbW, thumbH,
@@ -1318,7 +1319,10 @@ function SoilSettingsPanel:drawAdminPage()
     local isAdmin = self:isAdmin()
 
     local totalH    = self:_adminContentHeight()
-    local maxScroll = math.max(0, totalH - CH)
+    local showResult = type(self.adminMsg) == "string" and self.adminMsg ~= "" and not self.popupVisible
+    local contentBot = CY_BOT + (showResult and (ADMIN_RESULT_H + 0.006) or 0)
+    local contentH = CY_TOP - contentBot
+    local maxScroll = math.max(0, totalH - contentH)
     if self.pageScrollPx > maxScroll then self.pageScrollPx = maxScroll end
 
     local curY = CY_TOP + self.pageScrollPx
@@ -1337,7 +1341,7 @@ function SoilSettingsPanel:drawAdminPage()
         -- Section header (red accent)
         local secY = curY - SEC_H
         curY = secY
-        if secY < CY_BOT then break end
+        if secY < contentBot then break end
 
         if secY <= CY_TOP then
             self:drawRect(CX, secY, CW, SEC_H, C.title_bg, 0.60)
@@ -1353,7 +1357,7 @@ function SoilSettingsPanel:drawAdminPage()
             
             local itemY = curY - rh
             curY = itemY
-            if itemY < CY_BOT then break end
+            if itemY < contentBot then break end
 
             rowIdx = rowIdx + 1
             if itemY <= CY_TOP then
@@ -1457,19 +1461,22 @@ function SoilSettingsPanel:drawAdminPage()
         curY = curY - 0.005
     end
 
-    -- Last result message at bottom
-    if self.adminMsg then
-        local msgY = CY_BOT + 0.004
-        if msgY <= CY_TOP then
-            self:drawText(CX + 0.006, msgY, TS_TINY,
-                "Last: " .. self.adminMsg:sub(1, 90),
-                {0.55, 0.80, 0.55, 0.85}, RenderText.ALIGN_LEFT, false)
-        end
+    -- Keep the latest action result in fixed page chrome after the popup closes.
+    -- The scroll viewport above reserves this strip so its final row and controls
+    -- remain reachable without being painted beneath the status.
+    if showResult then
+        local resultY = CY_BOT + 0.003
+        self:drawRect(CX, resultY, CW, ADMIN_RESULT_H, C.info_bg)
+        self:drawRect(CX, resultY + ADMIN_RESULT_H - 0.001, CW, 0.001, C.divider)
+        self:drawRect(CX, resultY, 0.002, ADMIN_RESULT_H, ADMIN_ACCENT)
+        self:drawText(CX + 0.008, CY_BOT + 0.014, TS_TINY,
+            "Last: " .. self.adminMsg:sub(1, 90),
+            {0.65, 0.88, 0.65, 1.0}, RenderText.ALIGN_LEFT, false, CW - 0.018)
     end
 
     -- Scrollbar in right gutter (only when content overflows)
     if maxScroll > 0 then
-        self:_drawPageScrollBar(CX + CW + 0.004, CY_BOT, 0.009, CH,
+        self:_drawPageScrollBar(CX + CW + 0.004, contentBot, 0.009, contentH,
             self.pageScrollPx, maxScroll, ADMIN_ACCENT)
     end
 
