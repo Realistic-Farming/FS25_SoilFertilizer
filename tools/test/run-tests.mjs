@@ -51,6 +51,36 @@ const MOD_ENV_SWITCH = [
   "",
 ].join("\n");
 
+// The engine loads every src file as its own chunk, so one file's top-level locals
+// never count against another's (Lua allows 200 active locals per function). The
+// bench joins the files into ONE program, so the locals of every declared file piled
+// up and a test that declares many files died with "too many local variables (limit
+// is 200)" before running. Each declared file goes into its own `do ... end` block:
+// its locals end with the block, while globals, shared module tables and the load
+// order stay exactly as they were. The block opens on the header line, so line
+// numbers in an error stay where they were. The closing line starts on a new line so
+// a trailing `--` comment in the file cannot swallow it.
+//
+// A top-level `return` is the one thing a block must not hold: inside `do ... end` it
+// is legal and would end the WHOLE joined program silently (every later file, the
+// test and T.summary() skipped). Joined bare it was a syntax error. topLevelReturn()
+// keeps it loud: the runner refuses such a file.
+const returnChecked = new Map();
+function topLevelReturn(text) {
+  let ast;
+  try {
+    ast = luaparse.parse(text, { comments: false, luaVersion: "5.1" });
+  } catch {
+    return false; // a syntax error is reported by the Lua load itself
+  }
+  return ast.body.some((n) => n.type === "ReturnStatement");
+}
+function scopeChunk(name, text) {
+  if (!returnChecked.has(name)) returnChecked.set(name, topLevelReturn(text));
+  if (returnChecked.get(name)) throw new Error(`'${name}' has a top-level return; it would end the joined program`);
+  return `do -- <<< ${name} >>>\n${text}\nend\n`;
+}
+
 // `--!text: path, path` hands a bar the TEXT of a repo file as
 // SOURCE_TEXT["path"], for source-witness rows that pin a call site's shape
 // (fengari has no io.open). The file is not executed, only quoted; a long
@@ -266,9 +296,9 @@ for (const tf of testFiles) {
       switched = true;
     }
     try {
-      parts.push(`-- <<< ${d} >>>\n` + readFileSync(join(REPO_ROOT, d), "utf8"));
-    } catch {
-      console.log(c.red(`✗ ${tf}: cannot read declared dependency '${d}'`));
+      parts.push(scopeChunk(d, readFileSync(join(REPO_ROOT, d), "utf8")));
+    } catch (e) {
+      console.log(c.red(`✗ ${tf}: ` + (e.code === "ENOENT" || e.code === "EISDIR" ? `cannot read declared dependency '${d}'` : e.message)));
       hadError = true;
     }
   }
