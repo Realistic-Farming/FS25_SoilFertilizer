@@ -1,7 +1,7 @@
 -- =========================================================
 -- FS25_MasterHUD - SoilHUDStyleRenderer
 -- =========================================================
--- Author: TisonK
+-- See modDesc.xml and LICENSE for attribution.
 -- =========================================================
 -- Draws suite overlays with the same chrome primitives used by the base-game
 -- vehicle HUD: hudExtension top/middle/bottom panels and the three-part trailer
@@ -16,8 +16,7 @@
 --   RenderText.ALIGN_LEFT / ALIGN_RIGHT ; delete(ov)
 -- =========================================================
 
--- BUILD 17:57 + ATTN 18:02 (Wizard hot-reload law, FS25-HotReload-Guide.md Part 1):
--- reuse the existing class table on Ctrl+R reload so updated methods land on the
+-- Reuse the existing class table on Ctrl+R reload so updated methods land on the
 -- table live metatables already reference, instead of orphaning it.
 SoilHUDStyleRenderer = SoilHUDStyleRenderer or {}
 local SoilHUDStyleRenderer_mt = Class(SoilHUDStyleRenderer)
@@ -290,7 +289,7 @@ function SoilHUDStyleRenderer:renderText(config, lines, stackOffset)
     local pad   = config.padding or SoilHUDStyleRenderer.STYLE.padding
     local width = config.width or 0.25
     local height = self:measure(config, #lines)
-    -- BUILD 06:43: default anchor is now the top-center glance stack (see below).
+    -- default anchor is now the top-center glance stack (see below).
     local anchor = config.anchor or "ANCHOR_TOP_CENTER"
 
     -- Panel left edge and top edge from the anchor.
@@ -306,11 +305,11 @@ function SoilHUDStyleRenderer:renderText(config, lines, stackOffset)
         left = 1 - m - width
         top  = m + stackOffset + height
     elseif anchor == "ANCHOR_TOP_CENTER" then
-        -- BUILD 06:43 (Sam DESIGN 06:42): the suite glance stack's home is top-center,
+        -- the suite glance stack's home is top-center,
         -- x centered on 0.50 with the stack drawing DOWN - clear of every vanilla
         -- corner (status top-right, minimap bottom-left, speedometer bottom-right).
         -- This is also the DEFAULT anchor; a companion that explicitly chose a corner
-        -- keeps it. BUILD 12:25 (Sam DESIGN 12:23): top edge raised to y=0.94.
+        -- keeps it.
         left = 0.5 - width * 0.5
         top  = 0.94 - stackOffset
     else -- ANCHOR_TOP_RIGHT

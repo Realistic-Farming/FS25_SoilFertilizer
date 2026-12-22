@@ -26,7 +26,7 @@
 --     and lone amber warnings - no red/green judgement is being
 --     read off any of them.
 -- =========================================================
--- Author: TisonK
+-- See modDesc.xml and LICENSE for attribution.
 -- =========================================================
 
 ---@class SoilPalette

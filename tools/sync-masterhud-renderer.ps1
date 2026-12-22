@@ -23,9 +23,13 @@ if ($tailIndex -lt 0) {
     throw 'MasterHUD hot-reload tail marker changed; review the source before synchronizing.'
 }
 
-# Soil packages this renderer under its own class name. The renderer body and
-# style schema remain byte-for-byte aligned after this single class-name change.
+# Keep the renderer code and schema intact under the local class name.
 $standalone = $source.Substring(0, $tailIndex).Replace('OverlayRenderer', 'SoilHUDStyleRenderer')
+# Keep attribution in the packaged metadata and remove internal notes from comments.
+$standalone = $standalone -creplace '(?m)^-- Author: [^\r\n]+', '-- See modDesc.xml and LICENSE for attribution.'
+$standalone = $standalone -creplace '(?m)^-- BUILD [^\r\n]+Part 1\):\r?\n-- reuse ', '-- Reuse '
+$standalone = $standalone -creplace '(?m)^([ \t]*-- )BUILD [^\r\n]*?: (the suite glance|default anchor)', '$1$2'
+$standalone = $standalone -creplace '(?m)^([ \t]*-- keeps it\.) BUILD [^\r\n]+', '$1'
 [System.IO.File]::WriteAllText($targetPath, $standalone, [System.Text.UTF8Encoding]::new($false))
 
 Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256
