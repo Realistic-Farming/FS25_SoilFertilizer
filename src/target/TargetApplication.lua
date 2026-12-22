@@ -46,9 +46,29 @@ TA.REMOVAL_TOLERANCE  = 1e-4    -- litres: a removal shorter than this is short
 TA.AI_MESSAGE_NAME    = "SOIL_TARGET_BOUNDARY"
 TA.AI_BARE_MESSAGE_NAME = "SOIL_TARGET_BARE_GROUND"
 TA.CELL_CACHE_LIMIT   = 20000   -- classified cells kept per vehicle across closures
+-- A helper stops after this much sprayer travel with AUTO paused the whole way (counted and
+-- paused cycles; only a counted refusal stops it, see updateGuard). User decision D4, 2026-12-07, spec
+-- SoilFertilizer-auto-helper-edge-stop: the logged course start reached the steady edge
+-- pass after 4.4 to 9.7 m.
+TA.HELPER_STOP_DISTANCE = 10    -- metres
 
--- Reasons that never count toward the helper's no-progress stop (section 3).
+-- Reasons that never stop the helper themselves: their cycles are "paused" (their travel
+-- counts toward the stop, see TA.guardKind).
 local NOT_COUNTED = { UNKNOWN_PRODUCT = true, FOOTPRINT_PRIMING = true }
+-- Reasons whose cycles are neutral for the helper guard: no travel counted, nothing reset.
+-- NOZZLE_PARTIAL (Soil's overlap prevention shut some nozzles, for example at a lane end) is
+-- paused and does not count toward the 10 m stop, like a cycle with no field ground under the
+-- boom (decision R-141 on #1225, 2026-12-15). A field of TA: no new file-level local.
+TA.GUARD_NEUTRAL = { NOZZLE_PARTIAL = true }
+
+-- (No new file-level locals here: the test prelude loads every source into one Lua chunk,
+-- which allows 200 locals. The guard helpers below are fields of TA.)
+
+--- The helper guard's state: the work-area key, the travel in metres over counted and paused
+--- cycles since the last reset, and the
+--- sprayer position the next cycle measures from (nil: the next cycle adds 0).
+function TA.newGuard() return { key = nil, travel = 0, lastX = nil, lastZ = nil } end
+function TA.resetGuard(g) g.travel, g.lastX, g.lastZ = 0, nil, nil end
 
 local function now()
     return (g_currentMission and g_currentMission.time) or 0
@@ -105,7 +125,7 @@ function TA:newState(vehicle)
     local st = {
         vehicle = vehicle, active = false, epoch = nil, sequence = "0",
         cycleSerial = 0, cycle = nil, hold = nil,
-        guard = { key = nil, blocked = false },
+        guard = TA.newGuard(),
         result = nil, lastSentAt = nil, pendingSend = false,
     }
     self.states[vehicle] = st
@@ -118,7 +138,7 @@ function TA:activate(st)
     st.sequence = "0"
     st.active = true
     st.hold = nil
-    st.guard = { key = nil, blocked = false }
+    st.guard = TA.newGuard()
     st.result = nil
     st.outcome, st.shownState, st.perMin, st.heldMs = nil, nil, nil, 0
 end
@@ -127,7 +147,7 @@ function TA:deactivate(st)
     st.active = false
     st.cycle = nil
     st.hold = nil
-    st.guard = { key = nil, blocked = false }
+    st.guard = TA.newGuard()
     if st.result ~= nil then
         st.result.active = false
         self:publish(st, true)
@@ -642,8 +662,10 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     local build = not verdict.accepted and TA.bareBuildEligible(verdict, profile)
     if not verdict.accepted and not build then
         local fieldId, fruitIndex, cropKey = TA.refusalIdentity(verdict)
+        -- fieldCells 0 (no field ground under the polygons) makes the cycle neutral for the
+        -- helper guard; nil (the walk did not finish) keeps it counted
         return refusedPlan(fillTypeIndex, verdict.state, verdict.reasons, { clearAnchor = true, geometry = geometry,
-            fieldId = fieldId, fruitIndex = fruitIndex, cropKey = cropKey })
+            fieldId = fieldId, fruitIndex = fruitIndex, cropKey = cropKey, fieldCells = verdict.fieldCells })
     end
     if reprime then
         return refusedPlan(fillTypeIndex, C.STATE.INACTIVE, { C.REASON.FOOTPRINT_PRIMING },
@@ -697,7 +719,14 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     -- Readings, windows and needs over the accepted footprint.
     local vm = soilSystem.valueMaps
     local grain = vm:getGrainMetres()
-    local entry = build and SoilConstants.SF73_BARE_BUILD.targets
+    -- #1197: a build with a plan aims at the planned crop's P and K (its N is never a need here)
+    local planKey = nil
+    if build and type(soilSystem._plannedCropKey) == "function" then
+        planKey = soilSystem:_plannedCropKey(fieldId)
+        if planKey ~= nil and SoilConstants.CROP_NUTRIENT_TARGETS[planKey] == nil then planKey = nil end
+    end
+    basePlan.plannedCropKey = planKey
+    local entry = build and (planKey and SoilConstants.CROP_NUTRIENT_TARGETS[planKey] or SoilConstants.SF73_BARE_BUILD.targets)
         or SoilConstants.CROP_NUTRIENT_TARGETS[verdict.cropKey]
     local wins, steps = C.cropWindows(entry, carrierBounds())
     if wins == nil or grain == nil or grain <= 0 then
@@ -1112,28 +1141,76 @@ function TA:endCycle(sprayer)
     return cycle
 end
 
---- The helper's no-progress guard: two consecutive distinct refused cycles with
---- neither nutrient nor primary progress stop the job once.
-function TA:updateGuard(st, sprayer, plan, progress)
-    local key = (plan.geometry and plan.geometry.areaKey) or "ROOT"
-    local g = st.guard
-    if g.key ~= key then g.key = key; g.blocked = false end
-    local counted = plan.refused and not plan.nativeInactive
-    if counted then
-        for _, r in ipairs(plan.reasons or {}) do
-            if NOT_COUNTED[r] then counted = false end
+--- How the helper guard takes one finished cycle (spec SoilFertilizer-auto-helper-edge-stop, C).
+---   "counted": a refusal of the ground or the machine; its travel counts, and it can stop.
+---   "paused":  no dose yet, but nothing refused the ground (priming, an unknown product, a
+---              refusal with no reason, an accepted hold); its travel counts ("AUTO paused the
+---              whole way"), but it never stops the helper itself.
+---   "neutral": no field ground under the polygons, or a partial nozzle shut-off
+---              (TA.GUARD_NEUTRAL); no travel counted, nothing reset.
+---   "reset":   progress, an accepted closure, or the machine not working (native-inactive).
+function TA.guardKind(plan, progress)
+    if progress then return "reset" end
+    if plan.refused then
+        if plan.nativeInactive then return "reset" end
+        local reasons = plan.reasons or {}
+        if #reasons == 0 then return "paused" end
+        for _, r in ipairs(reasons) do
+            if TA.GUARD_NEUTRAL[r] then return "neutral" end
         end
-        if #(plan.reasons or {}) == 0 then counted = false end
+        for _, r in ipairs(reasons) do
+            if NOT_COUNTED[r] then return "paused" end
+        end
+        -- a finished witness walk with no field ground under the polygons (nil: unfinished)
+        if plan.fieldCells == 0 then return "neutral" end
+        return "counted"
     end
-    if not counted or progress then
-        g.blocked = false
+    if plan.hold then return "paused" end
+    return "reset"
+end
+function TA.sprayerXZ(sprayer)
+    if sprayer == nil or sprayer.rootNode == nil or getWorldTranslation == nil then return nil end
+    local ok, x, _, z = pcall(getWorldTranslation, sprayer.rootNode)
+    if not ok or not C.finite(x) or not C.finite(z) then return nil end
+    return x, z
+end
+
+--- The helper's no-progress guard: the job stops once, on a counted cycle, after
+--- TA.HELPER_STOP_DISTANCE metres of the sprayer's travel over counted and paused cycles, with
+--- no reset between them. A step longer than
+--- that in one cycle is a jump (a reset vehicle, a moved helper): it starts the count again.
+function TA:updateGuard(st, sprayer, plan, progress)
+    local g = st.guard
+    -- a plan with no geometry (refused before it) names no work area, so it changes no key
+    local key = plan.geometry and (plan.geometry.areaKey or "ROOT") or nil
+    if key ~= nil and g.key ~= key then g.key = key; TA.resetGuard(g) end
+    local kind = TA.guardKind(plan, progress)
+    if kind == "reset" then
+        TA.resetGuard(g)
         return false
     end
-    if g.blocked then
-        g.blocked = false
+    local x, z = TA.sprayerXZ(sprayer)
+    if x == nil then
+        g.lastX, g.lastZ = nil, nil   -- the next readable cycle measures from itself
+        return false
+    end
+    local step = 0
+    if g.lastX ~= nil then
+        local dx, dz = x - g.lastX, z - g.lastZ
+        step = math.sqrt(dx * dx + dz * dz)
+    end
+    g.lastX, g.lastZ = x, z
+    if step > TA.HELPER_STOP_DISTANCE then
+        g.travel = 0
+        return false
+    end
+    if kind == "neutral" then return false end
+    g.travel = (g.travel or 0) + step
+    if kind == "paused" then return false end
+    if g.travel >= TA.HELPER_STOP_DISTANCE then
+        TA.resetGuard(g)
         return true
     end
-    g.blocked = true
     return false
 end
 
@@ -1210,7 +1287,7 @@ function TA:finishWithoutCredit(sprayer, cycle)
     if isAIActive(sprayer) then
         stop = self:updateGuard(st, sprayer, plan, primaryProgress(sprayer))
     else
-        st.guard.blocked = false
+        TA.resetGuard(st.guard)
     end
 
     if plan.dose == false and plan.quote == 0 and plan.pixels ~= nil then
@@ -1303,7 +1380,7 @@ end
 function TA:commitInner(sprayer, st, cycle, consequenceOk)
     local plan = cycle.committed
     local litres = cycle.physical or 0
-    if isAIActive(sprayer) then st.guard.blocked = false end
+    if isAIActive(sprayer) then TA.resetGuard(st.guard) end
 
     if cycle.short or not consequenceOk then
         self:fail(sprayer, st, plan, litres, nil, false)
@@ -1510,6 +1587,7 @@ function TA:setResult(st, plan, cls)
     }
     if cls ~= nil then
         r.cropFruitIndex, r.cropKey, r.fieldId = plan.fruitIndex, plan.cropKey, plan.fieldId
+        r.plannedCropKey = plan.plannedCropKey   -- #1197: the plan a build aimed at (nil otherwise)
         r.nutrients = cls.nutrients
         r.binding = plan.binding
         r.doseState = cls.state

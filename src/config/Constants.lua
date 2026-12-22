@@ -37,9 +37,10 @@ SoilConstants.TIMING = {
 -- application sites those counts pass through SoilDuration.seasonScaled(), which
 -- reads days-per-period from Time Guard's context and scales:
 --     effectiveDays = max(1, round(baseDays * daysPerPeriod / REFERENCE_DPP))
--- A save at REFERENCE_DPP days-per-month is unchanged; shorter saves scale down.
--- REFERENCE_DPP is the days-per-month the shipped duration constants were tuned
--- against (ruled 2026-07-23). Time Guard absent -> the absolute count.
+-- A save at REFERENCE_DPP days-per-month plays the count as written; shorter saves scale down.
+-- REFERENCE_DPP is the suite's reference month (15 days, Time Guard #11, 2026-12-10), read from
+-- Time Guard when it is present. Time Guard absent -> the count at DURATION.ABSENT_DPP days per
+-- month, which is the absolute count the mod played before the reference moved from 3 to 15.
 -- EXCLUSIONS (already season-honest, must NOT double-scale): the organic
 -- TRANSITION_YEARS (year-normalised via Time Guard at its own read site,
 -- OrganicCertification:getTransitionDays) and the fallow threshold (multiplied
@@ -49,9 +50,13 @@ SoilConstants.TIMING = {
 -- risky, and the ground-moisture below which the risky form is softened. These
 -- are honest defaults, not derived agronomy; a balance-pass number.
 SoilConstants.DRILLING = {
-    ESTABLISHMENT_HORIZON_DAYS = 7,
+    ESTABLISHMENT_HORIZON_DAYS = 35,   -- reference-month days (was 7 at the old 3-day reference; same play, see DURATION)
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
+    -- The same threshold on SCS's millimetre scale (an SCS that publishes getFieldWater:
+    -- 0 = wilting point, 0.8 = field capacity, 1 = saturation). 0.75 is the headroom
+    -- arithmetic of Soil #1249 (rule 5): about 10 mm of room below field capacity on loam.
+    WET_GROUND_MOISTURE_MM     = 0.75,
 }
 
 -- SF-75: seed-rate-by-soil-type (ships LOCKED; neutral 1.0 until the balance pass)
@@ -62,7 +67,15 @@ SoilConstants.SEED_RATE_BY_SOIL = {
 }
 
 SoilConstants.DURATION = {
-    REFERENCE_DPP = 3,   -- days-per-month the chemical durations were tuned at
+    -- The suite's reference month length (Time Guard issue #11, decided 2026-12-10). The chemical
+    -- day-counts above are written in days of a month this long. At runtime the value is read from
+    -- Time Guard (TimeGuard.REFERENCE_DAYS_PER_PERIOD) and this number is the fallback when Time
+    -- Guard is absent or gives no usable value. It was 3 (the length the counts were first tuned at);
+    -- the counts were multiplied by 5 with it, so no save plays differently.
+    REFERENCE_DPP = 15,
+    -- Time Guard absent: the calendar is unknown, so the counts play as they always did without
+    -- Time Guard (the absolute 35/14/30/7 of the 3-day tuning): round(count * 3 / REFERENCE_DPP).
+    ABSENT_DPP = 3,
 }
 
 -- ========================================
@@ -472,6 +485,9 @@ SoilConstants.RAIN = {
     -- trade-off, not a free yield lever. Neutral (no effect) when SCS is absent. Numbers
     -- are conservative + VISIBLE-first anchors; final values ride the Soil balance pass.
     IRRIGATION_LEACH_THRESHOLD = 0.55,   -- SCS moisture (0-1) above which a non-rain field leaches
+    -- With an SCS that publishes getFieldWater (millimetre scale) the no-rain leach starts at that
+    -- field's published fieldCapacity instead; this is SCS's own constant, used when the read gives nothing.
+    IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT = 0.8,
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
@@ -748,9 +764,12 @@ SoilConstants.FERTILIZER_PROFILES = {
     -- Base game (NPK balanced)
     LIQUIDFERTILIZER  = { N=79.2, P=198.0, K=44.5 },          -- 93.5 L/ha: ~20N, ~10P, ~15K ppm
     FERTILIZER        = { N=41.1, P=164.6, K=24.7 },          -- 225 kg/ha: ~25N, ~20P, ~20K ppm
-    MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.04 }, -- 14000 L/ha: ~7N, ~3.5P, ~6K pts/pass (UNL beef N:P:K ratio)
-    LIQUIDMANURE      = { N=0.50, P=0.35,  K=0.65, OM=0.03 }, -- Slurry - dairy N:P:K 1:0.70:1.33 (UNL g1335)
-    DIGESTATE         = { N=1.32, P=0.80,  K=0.80, OM=0.04 }, -- Digestate - 12,600 L/ha → ~50N/6P/40K ppm per pass (calibrated with real farmer input)
+    -- OM of the organic products (here and under "Organic / slow-release" below): the rule
+    -- and the sources are in the comment block above COMPOST. OM here is per 1,000 L: these
+    -- three are engine fill types, and massEquivalent does not convert their litres to kg.
+    MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.000809 }, -- 14000 L/ha: ~7N, ~3.5P, ~6K pts/pass (UNL beef N:P:K ratio); OM: 0.70 kg/L, 82 kg C/t, h 0.245 -> +0.011 a pass
+    LIQUIDMANURE      = { N=0.50, P=0.35,  K=0.65, OM=0.000280 }, -- Slurry - dairy N:P:K 1:0.70:1.33 (UNL g1335); OM: 0.90 kg/L, 30 kg C/t, h 0.18 -> +0.004 a pass
+    DIGESTATE         = { N=1.32, P=0.80,  K=0.80, OM=0.000285 }, -- Digestate - 14,000 L/ha (12.6 t) → ~18N, ~11P, ~11K pts/pass (N, P, K calibrated with real farmer input); OM: 0.90 kg/L, 25 kg C/t, h 0.22 -> +0.004 a pass
     LIME              = { pH=0.16 },                          -- 2500 kg/ha: +0.40 pH shift per pass (~3 passes to correct pH 5.5→6.5)
     LIQUIDLIME        = { pH=1.07 },                          -- 374  L/ha: +0.40 pH shift per pass (rate corrected from 2800→374 L/ha)
 
@@ -785,12 +804,30 @@ SoilConstants.FERTILIZER_PROFILES = {
     LIQUID_POTASH     = { N=0.00, P=0.00, K=100.0 },
 
     -- Organic / slow-release
-    -- OM gains lowered to realistic first-season humus conversion (~10-15% of applied
-    -- carbon stabilises in year one). N/P/K unchanged - only the humus build rate (#695).
-    COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.12 }, -- 5000 kg/ha
-    BIOSOLIDS         = { N=2.05, P=1.20, K=1.23, OM=0.10 }, -- 4500 kg/ha: ~+9N, +5P, +5K pts/pass
-    CHICKEN_MANURE    = { N=3.70, P=2.80, K=2.78, OM=0.10 }, -- 2000 kg/ha: ~+7N, +5P, +5K pts/pass
-    PELLETIZED_MANURE = { N=16.4, P=8.20, K=18.5, OM=0.08 }, -- 450 kg/ha:  ~+7N, +3P, +8K pts/pass
+    -- OM of every organic product (also MANURE, LIQUIDMANURE and DIGESTATE above) is the
+    -- carbon that stays in the soil for decades, on the scale the HUD shows: one OM point
+    -- is 1 % soil organic matter in the 0-23 cm plough layer (approx. 2,990 t soil/ha at
+    -- 1.3 t/m3), so 29.9 t SOM or 17.38 t C a hectare (SOM = C x 1.72).
+    --   OM points = t fresh x t C per t fresh x h / 17.38
+    -- h is the long-term humification coefficient: the part of the applied carbon that
+    -- goes to the stable pool (ICBM, Bolinder et al., SLU recalibration, Ultuna: farmyard
+    -- manure 0.245, sewage sludge 0.362). No ICBM h exists for slurry, digestate, compost
+    -- or poultry manure; their h is scaled from manure: slurry 0.18 (Berti et al. 2016,
+    -- slurry/FYM 0.54), digestate 0.22, poultry 0.14 (Dutch one-year HC, WUR WPR-873 and
+    -- WPR-OT 1044), compost 0.43 (mean of the SLU Lanna and the Dutch 10-year ratios to
+    -- manure). Carbon per tonne fresh is from the same WUR tables; for biosolids (75 kg)
+    -- and the manure pellets (300 kg) no table value was found, so those two are assumed.
+    -- Check: 15.1 t/ha of FYM a year gives +0.30 t C/ha a year by this rule; Rothamsted
+    -- Saxmundham measured +0.30 (Poulton et al. 2018). So one pass moves OM by 0.001 to
+    -- 0.011 points, and a field changes over decades, not in one season. A pass is not
+    -- visible on the one-decimal HUD.
+    -- The value is per 1,000 kg for these dry products (massEquivalent converts litres to
+    -- kg by density first). It is not a per-pass value (the #695 cut treated it as one).
+    -- N/P/K unchanged.
+    COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.00208 }, -- 5000 kg/ha; OM: 84 kg C/t, h 0.43 -> +0.010 a pass
+    BIOSOLIDS         = { N=2.05, P=1.20, K=1.23, OM=0.00156 }, -- 4500 kg/ha: ~+9N, +5P, +5K pts/pass; OM: 75 kg C/t (assumed), h 0.362 -> +0.007 a pass
+    CHICKEN_MANURE    = { N=3.70, P=2.80, K=2.78, OM=0.00145 }, -- 2000 kg/ha: ~+7N, +5P, +5K pts/pass; OM: 180 kg C/t, h 0.14 -> +0.003 a pass
+    PELLETIZED_MANURE = { N=16.4, P=8.20, K=18.5, OM=0.00242 }, -- 450 kg/ha:  ~+7N, +3P, +8K pts/pass; OM: 300 kg C/t (assumed), h 0.14 -> +0.001 a pass
 
     -- Crop protection products (Handled via effectiveness calculation)
     INSECTICIDE = { pestReduction = 1.0 },
@@ -1134,16 +1171,11 @@ SoilConstants.HUD = {
 
     -- Position presets (matched to hudPosition setting values 1-5)
     POSITIONS = {
-        -- BUILD 14:39 (Sam DESIGN 14:20, Vera SUBMIT 14:12): factory default preset
-        -- [1] moves into the mid-right lane at (0.580, 0.480), computed from the
-        -- panel's LIVE dimensions - SoilHUD.BASE_W is now 0.180 (the PANEL_WIDTH 0.15
-        -- above is a stale constant this math must not use): right edge 0.760, and
-        -- with BASE_H 0.228 the top edge is 0.708, inside Sam's <=0.760 / <=0.709
-        -- bounds and AABB-clear of Tax and World Events. y is the overlay BOTTOM.
-        -- Presets 2-5 are player choices and stay untouched.
-        -- Wizard 2026-08-22: preset [1] updated to the suite layout Wizard
-        -- arranged in-game (right column, above Tax).
-        [1] = { x = 0.798902, y = 0.534630 },  -- Suite home (factory default)
+        -- Coordinates are bottom-left. Presets 2-5 are explicit player choices.
+        -- Keep the default cab stack inside the right-hand stock instruments.
+        -- The game owns the outer right lane (fill levels and speed meter).
+        -- Custom and the other explicit presets retain their positions.
+        [1] = { x = 0.560, y = 0.534630 },  -- Inner right lane (factory default)
         [2] = { x = 0.010, y = 0.70 },  -- Top Left
         [3] = { x = 0.850, y = 0.20 },  -- Bottom Right
         [4] = { x = 0.010, y = 0.20 },  -- Bottom Left
@@ -1421,7 +1453,7 @@ SoilConstants.WEED_PRESSURE = {
     HERBICIDE_PRESSURE_REDUCTION = 100,
 
     -- Number of in-game days the HUD "herbicide active" indicator stays lit after application
-    HERBICIDE_DURATION_DAYS = 14,
+    HERBICIDE_DURATION_DAYS = 70,   -- reference-month days (was 14 at the old 3-day reference)
 
     -- Nutrient Depletion by Weeds (Issue #327)
     -- Daily nutrient drain at 100% weed pressure (scales linearly with pressure)
@@ -1502,7 +1534,7 @@ SoilConstants.PEST_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     INSECTICIDE_PRESSURE_REDUCTION = 100,
     -- Days insecticide suppresses pest growth after application
-    INSECTICIDE_DURATION_DAYS = 30,
+    INSECTICIDE_DURATION_DAYS = 150,   -- reference-month days (was 30 at the old 3-day reference)
 
     -- On harvest: pest pressure resets to this fraction of current value, one time
     -- per crop cycle (insects disperse when the host crop is removed). onHarvest runs
@@ -1599,7 +1631,7 @@ SoilConstants.DISEASE_PRESSURE = {
     -- 100 = one full pass at reference rate fully clears any pressure tier.
     FUNGICIDE_PRESSURE_REDUCTION = 100,
     -- Days fungicide suppresses disease growth after application
-    FUNGICIDE_DURATION_DAYS = 35,
+    FUNGICIDE_DURATION_DAYS = 175,   -- reference-month days (was 35 at the old 3-day reference)
 
     -- Harvest yield penalty at each pressure tier
     YIELD_PENALTY_LOW    = 0.00,  -- 0-20:  none
@@ -1696,7 +1728,7 @@ SoilConstants.SHORT_MONTH_FILL = {
 SoilConstants.DISEASE_CATEGORIES = {
     "powdery_mildew", "rust", "blotch", "septoria", "fhb", "leaf_spot",
     "frogeye", "anthracnose", "ascochyta", "white_mold", "sclerotinia",
-    "verticillium", "blight", "root_rot", "pasmo",
+    "verticillium", "blight", "root_rot", "pasmo", "ergot",
 }
 
 -- Per-disease definitions (flat id → traits). Referenced by DISEASE_REGISTRY.
@@ -1711,7 +1743,7 @@ SoilConstants.DISEASE_DEFS = {
     -- Cereals / grains
     septoria_tritici   = { cat="septoria",       sci="Zymoseptoria tritici",        cool=true,  wet=true,  season={1.5,0.8,1.2}, yMin=0.15, yMax=0.30 },
     fhb                = { cat="fhb",             sci="Fusarium graminearum",        cool=false, wet=true,  season={1.0,1.3,1.2}, yMin=0.20, yMax=0.40 },
-    ergot              = { cat="fhb",             sci="Claviceps purpurea",          cool=true,  wet=true,  season={1.4,0.6,1.1}, yMin=0.05, yMax=0.30 },
+    ergot              = { cat="ergot",           sci="Claviceps purpurea",          cool=true,  wet=true,  season={1.4,0.6,1.1}, yMin=0.05, yMax=0.30 },
     stripe_rust        = { cat="rust",            sci="Puccinia striiformis",        cool=true,  wet=true,  season={1.4,0.9,1.0}, yMin=0.10, yMax=0.25 },
     leaf_rust          = { cat="rust",            sci="Puccinia triticina",          cool=false, wet=true,  season={1.0,1.2,1.2}, yMin=0.08, yMax=0.18 },
     powdery_mildew     = { cat="powdery_mildew",  sci="Blumeria graminis",           cool=true,  wet=false, season={1.4,1.0,0.9}, yMin=0.05, yMax=0.15 },
@@ -1968,6 +2000,28 @@ SoilConstants.HYBRID_CROP_FAMILY = {
 -- Effectiveness fallback for any (chemical, category) pair not explicitly listed.
 SoilConstants.DISEASE_DEFAULT_EFFECTIVENESS = 0.25
 
+-- Per-category fallback, read BEFORE the global 0.25 above (SoilDiseaseSystem.baseRate, used
+-- by effectiveness() and recommend()). A category listed here answers 0 to every product that
+-- has no explicit entry for it. An explicit entry in a product's `eff` still beats this
+-- default, so a product that works on one of these diseases lists its own rate. Issue #1261.
+--   verticillium: PNW Plant Disease Management Handbook, "Alfalfa (Medicago sativa)-
+--     Verticillium Wilt" (pnwhandbooks.org/plantdisease/host-disease/
+--     alfalfa-medicago-sativa-verticillium-wilt): control is resistant varieties, clean seed,
+--     rotation and clean machinery; the only chemical line says seed fungicide is not
+--     effective. No foliar fungicide is listed.
+--   ergot: AHDB, "Management of ergot in cereal crops" (ahdb.org.uk/ergot): "There are no
+--     foliar fungicides authorised for use to manage ergot in the UK." One country's
+--     guidance; no US table was found.
+--   fhb: Fusarium head blight. Products with no sourced rate (sulfur, copper, metalaxyl,
+--     fosetyl, the contact products) take 0. The sourced rates are in FUNGICIDE_CATALOG.
+-- The hybrid strains (cat "resistant_complex") are not listed on purpose: the hybrid design
+-- relies on the global 0.25 (see the CD-10 comment at the resistant_complex rows).
+SoilConstants.DISEASE_CATEGORY_DEFAULT = {
+    verticillium = 0,
+    ergot        = 0,
+    fhb          = 0,
+}
+
 -- ========================================
 -- CD-10 HYBRID STRAINS
 -- ========================================
@@ -2020,23 +2074,35 @@ SoilConstants.HYBRID = {
 --   win     : { start, end } growth-stage fraction 0..1 where the product is on-window
 --   prot    : base protection days (scaled by climate fungicideMult at apply time)
 --   seedTreatment : true = applied pre-plant (knocks starting pressure, long protection)
---   eff     : category → 0..1 control rate (unlisted categories → DEFAULT_EFFECTIVENESS)
+--   eff     : category → 0..1 control rate (an unlisted category takes DISEASE_CATEGORY_DEFAULT
+--             when it has one, else DISEASE_DEFAULT_EFFECTIVENESS)
+--
+-- Issue #1261: head blight (fhb) rates are the mean percent control of the head blight index in
+-- Paul, Lipps, Hershman, McMullen, Draper and Madden (2008), Phytopathology 98(9):999-1011
+-- (abstract read): prothioconazole 48, tebuconazole 40, propiconazole 32 (so .48, .40, .32).
+-- FLUSILAZOLE takes the propiconazole rate (same triazole class, no source of its own: the
+-- maintainers' call on #1261). The strobilurins are 0: NCERA-184 (2018) rates pyraclostrobin
+-- and picoxystrobin NL (not labelled) for head scab and footnotes that strobilurins may raise
+-- DON in grain damaged by head scab; the mod has no grain DON, so 0 stands in for "not
+-- recommended". CHLOROTHALONIL has no head blight source and takes the category default (0).
+-- Verticillium and ergot have no foliar product at all (DISEASE_CATEGORY_DEFAULT).
+-- BOSCALID on late blight (.55) has no source either way and stays until one is found.
 SoilConstants.FUNGICIDE_CATALOG = {
     -- ── Triazoles (broad-spectrum systemic) ─────────────────────────────────
     PROPICONAZOLE   = { group="triazole", tier=2, costPerHa=44, win={0.30,0.75}, prot=14,
-        eff={ powdery_mildew=.90, rust=.90, blotch=.90, septoria=.90, fhb=.80, leaf_spot=.70,
-              verticillium=.85, anthracnose=.55, ascochyta=.55, white_mold=.40, sclerotinia=.40,
+        eff={ powdery_mildew=.90, rust=.90, blotch=.90, septoria=.90, fhb=.32, leaf_spot=.70,
+              anthracnose=.55, ascochyta=.55, white_mold=.40, sclerotinia=.40,
               frogeye=.55, pasmo=.70 } },
     TEBUCONAZOLE    = { group="triazole", tier=2, costPerHa=52, win={0.30,0.70}, prot=14,
-        eff={ fhb=.88, septoria=.85, blotch=.80, ascochyta=.80, leaf_spot=.78, rust=.82,
+        eff={ fhb=.40, septoria=.85, blotch=.80, ascochyta=.80, leaf_spot=.78, rust=.82,
               powdery_mildew=.80, anthracnose=.70, white_mold=.55, sclerotinia=.55, frogeye=.60,
-              verticillium=.70, pasmo=.70 } },
+              pasmo=.70 } },
     PROTHIOCONAZOLE = { group="triazole", tier=3, costPerHa=62, win={0.25,0.65}, prot=16,
-        eff={ rust=.92, septoria=.92, fhb=.92, blotch=.90, powdery_mildew=.88, leaf_spot=.85,
+        eff={ rust=.92, septoria=.92, fhb=.48, blotch=.90, powdery_mildew=.88, leaf_spot=.85,
               ascochyta=.80, anthracnose=.75, white_mold=.65, sclerotinia=.65, frogeye=.70,
-              verticillium=.80, pasmo=.80 } },
+              pasmo=.80 } },
     FLUSILAZOLE     = { group="triazole", tier=2, costPerHa=40, win={0.20,0.40}, prot=12,
-        eff={ powdery_mildew=.85, rust=.70, leaf_spot=.70, blotch=.70, septoria=.70, fhb=.55 } },
+        eff={ powdery_mildew=.85, rust=.70, leaf_spot=.70, blotch=.70, septoria=.70, fhb=.32 } },
     CYPROCONAZOLE   = { group="triazole", tier=2, costPerHa=43, win={0.20,0.50}, prot=13,
         eff={ rust=.85, powdery_mildew=.82, blotch=.75, leaf_spot=.72, ascochyta=.70, septoria=.72 } },
     DIFENOCONAZOLE  = { group="triazole", tier=2, costPerHa=46, win={0.20,0.45}, prot=13,
@@ -2045,7 +2111,7 @@ SoilConstants.FUNGICIDE_CATALOG = {
     AZOXYSTROBIN    = { group="strobilurin", tier=2, costPerHa=54, win={0.25,0.70}, prot=14,
         eff={ leaf_spot=.90, anthracnose=.88, frogeye=.88, rust=.82, blotch=.78, blight=.55,
               ascochyta=.70, white_mold=.70, sclerotinia=.60, septoria=.70, powdery_mildew=.65,
-              fhb=.60, verticillium=.70, pasmo=.75 } },
+              fhb=0, pasmo=.75 } },
     PYRACLOSTROBIN  = { group="strobilurin", tier=3, costPerHa=58, win={0.25,0.65}, prot=14,
         eff={ leaf_spot=.88, frogeye=.88, anthracnose=.85, ascochyta=.80, rust=.82, blotch=.80,
               white_mold=.68, sclerotinia=.62, blight=.50 } },
@@ -2054,14 +2120,14 @@ SoilConstants.FUNGICIDE_CATALOG = {
     -- ── SDHI (succinate dehydrogenase, longer residual, late season) ────────
     BOSCALID        = { group="sdhi", tier=3, costPerHa=62, win={0.40,0.80}, prot=18,
         eff={ white_mold=.90, sclerotinia=.90, anthracnose=.82, ascochyta=.85, leaf_spot=.80,
-              frogeye=.80, blight=.55, verticillium=.50 } },
+              frogeye=.80, blight=.55 } },
     PENTHIOPYRAD    = { group="sdhi", tier=3, costPerHa=64, win={0.40,0.70}, prot=18,
         eff={ frogeye=.85, anthracnose=.82, leaf_spot=.82, white_mold=.80, ascochyta=.78, sclerotinia=.78 } },
     -- ── Contact protectants (multi-site, budget, preventative) ──────────────
     CHLOROTHALONIL  = { group="contact", tier=1, costPerHa=30, win={0.20,0.60}, prot=10,
-        eff={ powdery_mildew=.60, rust=.60, blotch=.60, septoria=.65, fhb=.55, leaf_spot=.62,
+        eff={ powdery_mildew=.60, rust=.60, blotch=.60, septoria=.65, leaf_spot=.62,
               anthracnose=.60, ascochyta=.55, white_mold=.50, sclerotinia=.58, frogeye=.55,
-              verticillium=.45, blight=.45, pasmo=.55 } },
+              blight=.45, pasmo=.55 } },
     MANCOZEB        = { group="contact", tier=1, costPerHa=25, win={0.20,0.50}, prot=10,
         eff={ leaf_spot=.60, rust=.58, powdery_mildew=.55, anthracnose=.58, blotch=.55,
               septoria=.55, blight=.50 } },
@@ -2286,6 +2352,12 @@ SoilConstants.COMPACTION = {
         MAGNITUDE_PER_EVENT = 0.05,    -- trafficDrag accrued per wet-ground traffic event
         CAP                 = 0.3,     -- layer bound: the composed read never falls more than 30% off SF-14
         WETNESS_THRESHOLD   = 0.5,     -- blended wetness (0..1) at/above which ground reads "wet" for bruising
+        -- On SCS's millimetre scale (SCS publishes getFieldWater; 0 = wilting point, 0.8 = field capacity,
+        -- 1 = saturation) the gate is 0.65, the 90 percent of field-capacity-water point of the 85 to 95
+        -- percent trafficability limit (California time-to-trafficability study; FAO-56 Table 19 soil
+        -- midpoints; Realistic-Farming/FS25_SoilFertilizer#1249 rule 1). Loam: 0.57 to 0.72 at 85 to 95
+        -- percent, so 0.65 sits inside the range. The old scale keeps WETNESS_THRESHOLD.
+        MM_WETNESS_THRESHOLD = 0.65,
         MIN_STANDING_GROWTH_STATE = 1, -- growthState at/above which a crop is "standing" (confirm 1)
     },
 }

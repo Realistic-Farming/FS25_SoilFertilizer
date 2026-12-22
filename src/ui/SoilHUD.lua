@@ -1136,7 +1136,7 @@ function SoilHUD:buildFieldInfoLines(info)
     if weedPct    >= weedMed    then table.insert(needs, SoilL10n.tr("sf_hud_weeds", SoilL10n.tr("sf_pda_weed_label", "Weed Risk")))   end
     if pestPct    >= pestMed    then table.insert(needs, SoilL10n.tr("sf_hud_pests", SoilL10n.tr("sf_pda_pest_label", "Pests")))   end
     if diseasePct >= diseaseMed and not diseaseHidden then table.insert(needs, SoilL10n.tr("sf_hud_disease", SoilL10n.tr("sf_pda_disease_label", "Disease"))) end
-    if compPct    > 10          then table.insert(needs, SoilL10n.tr("sf_hud_compaction", SoilL10n.tr("sf_map_layer_compaction", "Compaction"))) end
+    if compPct    > 10          then table.insert(needs, SoilL10n.tr("sf_map_layer_compaction", "Compaction")) end
 
     local protected = SoilL10n.tr("sf_hud_protected", "(protected)")
     local function pressureLine(pct, active)
@@ -1390,12 +1390,43 @@ function SoilHUD:detectCurrentFieldId()
         local ok, farmland = pcall(function()
             return g_farmlandManager:getFarmlandAtWorldPosition(x, z)
         end)
-        if ok and farmland and farmland.id and farmland.id > 0 then
+        if ok and farmland and farmland.id and farmland.id > 0
+           and SoilHUD.farmlandHasField(farmland.id) then
             fieldId = farmland.id
         end
     end
 
     return fieldId, x, z
+end
+
+-- A farmland is a parcel you BUY; a field is ground you FARM, and only that has soil. Tier 2
+-- above accepted any farmland, so standing in the farmyard (or woodland, or the shop forecourt)
+-- read as "Field 1 - Fallow" with nutrient values and made a field record on demand.
+-- The set is built from g_fieldManager.fields keyed on field.farmland.id, the same source
+-- scanFields uses. It runs every frame the HUD draws, so it is cached and rebuilt when the
+-- field table is replaced or its count changes.
+local _farmlandFieldCache = { hasField = nil, count = -1, source = nil }
+function SoilHUD.farmlandHasField(farmlandId)
+    local fields = g_fieldManager and g_fieldManager.fields
+    if fields == nil then
+        -- FieldManager not up yet: claim nothing. Tier 1 resolves a real field once it is.
+        return false
+    end
+    local n = 0
+    for _ in pairs(fields) do n = n + 1 end
+    if _farmlandFieldCache.hasField == nil
+       or n ~= _farmlandFieldCache.count
+       or fields ~= _farmlandFieldCache.source then
+        _farmlandFieldCache.hasField = {}
+        _farmlandFieldCache.count = n
+        _farmlandFieldCache.source = fields
+        for _, f in pairs(fields) do
+            if type(f) == "table" and f.farmland ~= nil and f.farmland.id ~= nil then
+                _farmlandFieldCache.hasField[f.farmland.id] = true
+            end
+        end
+    end
+    return _farmlandFieldCache.hasField[farmlandId] == true
 end
 
 -- ── Toggle visibility (J key) ────────────────────────────
@@ -2692,7 +2723,7 @@ SoilHUD.TARGET_REL_COPY = {
 -- notice's join. The notice's title and a client's failure notice reuse
 -- sf_target_failed_title and sf_target_failed_body.
 SoilHUD.TARGET_KEYS = {
-    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", passBuild = "sf_tgt_d_pass_build", footprint = "sf_tgt_d_footprint",
+    title = "sf_tgt_title_last", pass = "sf_tgt_d_pass", passBuild = "sf_tgt_d_pass_build", passBuildPlan = "sf_tgt_d_pass_build_plan", footprint = "sf_tgt_d_footprint",
     nutrient = "sf_tgt_d_nutrient", binding = "sf_tgt_d_binding", litres = "sf_tgt_d_litres",
     useful = "sf_tgt_d_useful", notify = "sf_tgt_notify",
 }
@@ -2813,7 +2844,13 @@ function SoilHUD.formatTargetRows(view)
     -- row (the build has no N target, so an N window and relationship would mislead)
     local build = TargetApplication ~= nil and TargetApplication.isBuildOutcome ~= nil
         and TargetApplication.isBuildOutcome(r)
-    if build then
+    if build and type(r.plannedCropKey) == "string" and r.plannedCropKey ~= "" then
+        -- #1197: the build aimed at a planned crop
+        local planName = SoilUtils ~= nil and SoilUtils.getCropDisplayName and SoilUtils.getCropDisplayName(r.plannedCropKey)
+            or r.plannedCropKey
+        rows[#rows + 1] = { text = string.format(tgt.text(K.passBuildPlan), tgt.productTitle(r), planName,
+            tostring(r.fieldId or "?")), tone = "detail" }
+    elseif build then
         rows[#rows + 1] = { text = string.format(tgt.text(K.passBuild), tgt.productTitle(r),
             tostring(r.fieldId or "?")), tone = "detail" }
     else

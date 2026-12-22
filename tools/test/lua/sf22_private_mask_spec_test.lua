@@ -12,7 +12,7 @@
 --   5. the farm-switch transition classifier,
 --   6. the SoilScoutingMaskSyncEvent write/read wire round-trip (FULL + DELTA).
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/SpatialScouting.lua, src/integrations/SoilScoutingBridge.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/SpatialScouting.lua, src/integrations/SoilScoutingBridge.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/config/SettingsSchema.lua, src/network/NetworkEvents.lua, src/PlannedCrop.lua
 
 -- The event's farm id rides FarmManager.FARM_ID_SEND_NUM_BITS; stub the constant
 -- the base game supplies (verified 4 bits, MAX_NUM_FARMS 8).

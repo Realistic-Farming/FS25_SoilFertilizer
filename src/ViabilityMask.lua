@@ -64,6 +64,32 @@ ViabilityMask.DAILY_ACCURAL_PRIORITY = 96
 ViabilityMask.PASS_SQUARES_PER_UPDATE = 1024
 ViabilityMask.PASS_OWNERS_PER_UPDATE  = 8192
 ViabilityMask.PASS_COMMITS_PER_UPDATE = 1
+-- [perf] The live driver (stepPassTimed) budgets the pass by wall clock, not by a square
+-- count: a square costs a point-in-polygon test per polygon of its farmland, so 1024 squares
+-- cost 2 to 5 ms on a map with many polygons, and one commit up to 22 ms. The pass runs
+-- units of PASS_UNIT_SQUARES squares / PASS_UNIT_OWNERS ownership entries / PASS_UNIT_KEYS plan
+-- keys until PASS_MS_PER_UPDATE has passed.
+ViabilityMask.PASS_MS_PER_UPDATE   = 1.0
+ViabilityMask.PASS_UNIT_SQUARES    = 32
+ViabilityMask.PASS_UNIT_OWNERS     = 512
+ViabilityMask.PASS_UNIT_KEYS       = 256
+ViabilityMask.PASS_MAX_UNITS_PER_CALL = 64   -- a stopped or missing clock cannot make one call run the pass
+-- A carrier square's integer key (gx, gz are far below 2^19 on any map).
+-- (Kept as fields, not file locals: a Lua chunk holds at most 200 locals and the bench loads
+-- this file beside many others.)
+-- (gz must stay within +-524288 squares: a map 524 km wide at 1 m. The base is spelled out in
+-- squareKey, squareKeyParts and the inlined copy in _enumerateSome; change all three together.)
+function ViabilityMask.squareKey(gx, gz) return gx * 1048576 + gz end
+function ViabilityMask.squareKeyParts(k)
+    local gz = ((k + 524288) % 1048576) - 524288
+    return math.floor((k - gz) / 1048576), gz
+end
+-- Wall clock in seconds. Replaced by the bench.
+function ViabilityMask._now()
+    if type(getTimeSec) == 'function' then return getTimeSec() end
+    if g_currentMission ~= nil and type(g_currentMission.time) == 'number' then return g_currentMission.time / 1000 end
+    return 0   -- no clock: stepPassTimed's unit cap still bounds a call
+end
 
 function ViabilityMask.new(manager)
     local self = setmetatable({}, ViabilityMask_mt)
@@ -285,6 +311,13 @@ local function ownerEntryHash(key, owner)
     return hashMix(e1, e2, tonumber(farmlandId) or 0)
 end
 
+-- The same entry hash for an integer square key (the pass's owner map): the entry text is
+-- still "gx:gz", so the digest is unchanged.
+function ViabilityMask.ownerEntryHashInt(intKey, owner)
+    local gx, gz = ViabilityMask.squareKeyParts(intKey)
+    return ownerEntryHash(gx .. ':' .. gz, owner)
+end
+
 --- Carrier-ownership partition. For each physical carrier square, the farmland
 --- with the greatest positive intersection area owns consequence writes; an
 --- exact area tie selects the lowest numeric farmland id.
@@ -309,7 +342,9 @@ function ViabilityMask.carrierOwnershipHash(owners)
     -- the entry count. It used to sort and join every carrier square of the map.
     local s1, s2, n = 0, 0, 0
     for key, owner in pairs(owners or {}) do
-        local e1, e2 = ownerEntryHash(key, owner)
+        local e1, e2
+        if type(key) == 'number' then e1, e2 = ViabilityMask.ownerEntryHashInt(key, owner)   -- the pass's integer keys
+        else e1, e2 = ownerEntryHash(key, owner) end
         s1, s2, n = (s1 + e1) % HASH_P1, (s2 + e2) % HASH_P2, n + 1
     end
     return string.format('%d:', n) .. hashHex(s1, s2)
@@ -782,7 +817,7 @@ function ViabilityMask:stepPass(budget)
                 local used, done = self:_enumerateSome(st, vm, budget, pass.owners)
                 budget = budget - used
                 if done then
-                    if #st.regions > 0 then
+                    if st.n > 0 then
                         pass.perFarmland[st.farmlandId] = st
                         pass.order[#pass.order + 1] = st.farmlandId
                     end
@@ -795,7 +830,8 @@ function ViabilityMask:stepPass(budget)
 
     if pass.phase == 'OWNERS' then
         local owners, key = pass.owners, pass.ownerKey
-        local steps = unbounded and math.huge or ViabilityMask.PASS_OWNERS_PER_UPDATE
+        local steps = unbounded and math.huge
+            or (pass.timed and ViabilityMask.PASS_UNIT_OWNERS or ViabilityMask.PASS_OWNERS_PER_UPDATE)
         while steps > 0 do
             local owner
             key, owner = next(owners, key)
@@ -804,12 +840,45 @@ function ViabilityMask:stepPass(budget)
                 pass.phase, pass.commitIndex = 'COMMIT', 0
                 break
             end
-            local e1, e2 = ownerEntryHash(key, owner)
+            local e1, e2 = ViabilityMask.ownerEntryHashInt(key, owner)
             pass.s1, pass.s2, pass.n = (pass.s1 + e1) % HASH_P1, (pass.s2 + e2) % HASH_P2, pass.n + 1
             steps = steps - 1
         end
         pass.ownerKey = key
         if not unbounded then return true end
+    end
+
+    if pass.phase == 'COMMIT' and pass.timed then
+        -- [perf] One unit of the farmland's plan assembly per call (see stepPassTimed).
+        local job = pass.job
+        if job == nil then
+            pass.commitIndex = pass.commitIndex + 1
+            local farmlandId = pass.order[pass.commitIndex]
+            if farmlandId == nil then
+                self._lastPassCommitted = pass.committed
+                self._pass = nil
+                return false
+            end
+            local data = pass.perFarmland[farmlandId]
+            pass.perFarmland[farmlandId] = nil
+            job = self:_beginCommit(farmlandId, data, pass.owners, pass.generation,
+                pass.monotonicDay, pass.grain, vm, pass.ownershipDigest)
+            if job == nil then
+                self._pendingFarmlands[farmlandId] = true
+                return true
+            end
+            pass.job = job
+        end
+        if self:_stepCommit(job, ViabilityMask.PASS_UNIT_KEYS) then
+            pass.job = nil
+            if self:_finishCommit(job) then
+                pass.committed = pass.committed + 1
+                self._pendingFarmlands[job.farmlandId] = nil
+            else
+                self._pendingFarmlands[job.farmlandId] = true
+            end
+        end
+        return true
     end
 
     if pass.phase == 'COMMIT' then
@@ -839,6 +908,25 @@ function ViabilityMask:stepPass(budget)
     return true
 end
 
+--- [perf] Advance the pass for about `ms` milliseconds of wall clock, in small units, so no
+--- frame carries a 1024-square slice or a whole farmland commit. The live driver calls this
+--- every update. It reaches the same committed plans and summaries as runPass().
+---@param ms number|nil
+---@return boolean running
+function ViabilityMask:stepPassTimed(ms)
+    local pass = self._pass
+    if pass == nil then return false end
+    pass.timed = true
+    local now = ViabilityMask._now
+    local deadline = now() + (ms or ViabilityMask.PASS_MS_PER_UPDATE) / 1000
+    local running, units = true, 0
+    repeat
+        running = self:stepPass(ViabilityMask.PASS_UNIT_SQUARES)
+        units = units + 1
+    until not running or now() >= deadline or units >= ViabilityMask.PASS_MAX_UNITS_PER_CALL
+    return running
+end
+
 --- Execution grain: the loaded truth grain by default. No fixed lattice or
 --- omission ceiling (brief 3.4; invariant 4).
 function ViabilityMask:_executionGrain(vm)
@@ -864,18 +952,49 @@ end
 --- The source polygon for a carrier-square centre: the lowest-fingerprint field
 --- polygon on the farmland that contains the point, or nil when the centre is in
 --- a gap between the parcel's fields (gaps are never filled).
-function ViabilityMask:_squareSource(x, z, polygons, fingerprints)
+--- `boxes` (optional, from _beginEnumeration) holds each polygon's padded bounding box, or
+--- false for a polygon that must always be tested: a point outside a box cannot be inside.
+function ViabilityMask:_squareSource(x, z, polygons, fingerprints, boxes)
     local best
     for i, verts in ipairs(polygons) do
-        if ViabilityMask._pointInPolygon(x, z, verts) then
-            -- [#1128] The enumeration passes each polygon's fingerprint, built once;
-            -- it used to be rebuilt from every vertex for every square.
-            local fp = fingerprints ~= nil and fingerprints[i] or ViabilityMask.polygonFingerprint(verts)
-            if best == nil or fp < best then best = fp end
+        local box = boxes and boxes[i]
+        if not box or (x >= box[1] and x <= box[2] and z >= box[3] and z <= box[4]) then
+            if ViabilityMask._pointInPolygon(x, z, verts) then
+                -- [#1128] The enumeration passes each polygon's fingerprint, built once;
+                -- it used to be rebuilt from every vertex for every square.
+                local fp = fingerprints ~= nil and fingerprints[i] or ViabilityMask.polygonFingerprint(verts)
+                if best == nil or fp < best then best = fp end
+            end
         end
     end
     return best
 end
+
+-- A polygon's padded bounding box for the point-in-polygon prefilter, or false when the
+-- prefilter is not exact for it: _pointInPolygon accepts any point whose cross product with
+-- an edge is within 1e-9 and which projects onto the edge, so an edge shorter than 1 mm (a
+-- repeated vertex has length 0 and accepts EVERY point) accepts points far outside any box.
+-- Such a polygon is always tested in full, as before. For longer edges the boundary test
+-- reaches 1e-6 m beyond the box; the pad is 1e-5.
+function ViabilityMask._polygonBox(verts)
+    local n = #verts
+    if n < 3 then return false end
+    local minX, maxX, minZ, maxZ
+    for i = 1, n do
+        local a, b = verts[i], verts[i % n + 1]
+        local dx, dz = b.x - a.x, b.z - a.z
+        if dx * dx + dz * dz < 1e-6 then return false end
+        if minX == nil or a.x < minX then minX = a.x end
+        if maxX == nil or a.x > maxX then maxX = a.x end
+        if minZ == nil or a.z < minZ then minZ = a.z end
+        if maxZ == nil or a.z > maxZ then maxZ = a.z end
+    end
+    return { minX - 1e-5, maxX + 1e-5, minZ - 1e-5, maxZ + 1e-5 }
+end
+
+-- Band codes of the columnar regions: the combined band of a square.
+ViabilityMask.BAND_CODES = { unknown = 0, blocked = 1, normal = 2, excellent = 3 }
+ViabilityMask.BAND_NAME_OF_CODE = { [1] = 'blocked', [2] = 'normal', [3] = 'excellent' }
 
 --- Enumerate a farmland's parcel union at the execution grain into carrier-square
 --- region candidates. Reads the value maps inline (getCellGrowthInfo is the
@@ -886,12 +1005,24 @@ function ViabilityMask:_enumerateFarmland(farmlandId, polygons, grain, vm)
     local st = self:_beginEnumeration(farmlandId, polygons, grain)
     if st == nil then return {}, {} end
     self:_enumerateSome(st, vm, math.huge, nil)
-    return st.regions, st.candidates
+    -- The pass keeps columns; this bench entry lists the region tables the old way.
+    local regions, candidates = {}, {}
+    for i = 1, st.n do
+        local gx, gz = st.gxs[i], st.gzs[i]
+        local code = st.bands[i]
+        regions[i] = {
+            key = gx .. ':' .. gz, sourcePolygonFingerprint = st.fpList[st.polys[i]],
+            blocked = (code == 1), band = ViabilityMask.BAND_NAME_OF_CODE[code], area = st.area,
+        }
+        candidates[i] = { key = gx .. ':' .. gz, farmlandId = farmlandId, area = st.area }
+    end
+    return regions, candidates
 end
 
 --- [#1128] The enumeration state for one farmland: its bounding box on the
 --- world-origin grid, a cursor, and each polygon's fingerprint built once. nil
---- when the farmland has no vertices.
+--- when the farmland has no vertices. [perf] The regions are columns (gx, gz, source
+--- polygon index, band code), not a table per square.
 function ViabilityMask:_beginEnumeration(farmlandId, polygons, grain)
     local minX, maxX, minZ, maxZ
     for _, verts in ipairs(polygons) do
@@ -903,50 +1034,59 @@ function ViabilityMask:_beginEnumeration(farmlandId, polygons, grain)
         end
     end
     if minX == nil then return nil end
-    local fingerprints = {}
+    local fingerprints, boxes = {}, {}
+    local fpList, fpIndex = {}, {}
     for i, verts in ipairs(polygons) do
-        fingerprints[i] = ViabilityMask.polygonFingerprint(verts)
+        local fp = ViabilityMask.polygonFingerprint(verts)
+        fingerprints[i] = fp
+        boxes[i] = ViabilityMask._polygonBox(verts)
+        if fpIndex[fp] == nil then fpList[#fpList + 1] = fp; fpIndex[fp] = #fpList end
     end
     local gx0, gz0 = math.floor(minX / grain), math.floor(minZ / grain)
     return {
-        farmlandId = farmlandId, polygons = polygons, fingerprints = fingerprints,
+        farmlandId = farmlandId, polygons = polygons, fingerprints = fingerprints, boxes = boxes,
+        fpList = fpList, fpIndex = fpIndex,
         grain = grain, half = grain * 0.5, area = grain * grain,
         gx0 = gx0, gx1 = math.floor(maxX / grain), gz0 = gz0, gz1 = math.floor(maxZ / grain),
-        gx = gx0, gz = gz0, regions = {}, candidates = {},
+        gx = gx0, gz = gz0, n = 0, gxs = {}, gzs = {}, polys = {}, bands = {}, candidates = {},
     }
 end
 
 --- [#1128] Walk up to `budget` squares of `st` (gx outer, gz inner, as before).
---- With `owners` the square's owner is kept there (lowest farmland id) and no
---- candidate list is built; without it the candidates are listed for
---- assignCarrierOwners. Returns the squares walked and whether the farmland is done.
+--- With `owners` the square's owner is kept there (integer square key -> lowest farmland
+--- id) and no candidate list is built; without it the candidates are listed. Returns the
+--- squares walked and whether the farmland is done.
 function ViabilityMask:_enumerateSome(st, vm, budget, owners)
     local used = 0
-    local grain, half, area = st.grain, st.half, st.area
+    local grain, half = st.grain, st.half
+    local polygons, fingerprints, boxes, fpIndex = st.polygons, st.fingerprints, st.boxes, st.fpIndex
+    local gxs, gzs, polys, bands = st.gxs, st.gzs, st.polys, st.bands
+    local bandNitrogen, bandCompaction = ViabilityMask.bandNitrogen, ViabilityMask.bandCompaction
+    local B_BLOCKED, B_EXCELLENT = ViabilityMask.BAND_BLOCKED, ViabilityMask.BAND_EXCELLENT
+    local n = st.n
     while st.gx <= st.gx1 do
-        if used >= budget then return used, false end
+        if used >= budget then st.n = n; return used, false end
         local gx, gz = st.gx, st.gz
         local cx, cz = gx * grain + half, gz * grain + half
-        local srcFp = self:_squareSource(cx, cz, st.polygons, st.fingerprints)
+        local srcFp = self:_squareSource(cx, cz, polygons, fingerprints, boxes)
         if srcFp ~= nil then
-            local n = vm:readValueAtWorld('nitrogen', cx, cz)
-            local compaction = vm:readValueAtWorld('compaction', cx, cz)
-            local band = ViabilityMask.combine({
-                n = ViabilityMask.bandNitrogen(n),
-                compaction = ViabilityMask.bandCompaction(compaction),
-                moisture = nil,
-            })
-            local key = gx .. ':' .. gz
-            st.regions[#st.regions + 1] = {
-                key = key, sourcePolygonFingerprint = srcFp,
-                blocked = (band == ViabilityMask.BAND_BLOCKED),
-                band = band, area = area,
-            }
+            local bn = bandNitrogen(vm:readValueAtWorld('nitrogen', cx, cz))
+            local bc = bandCompaction(vm:readValueAtWorld('compaction', cx, cz))
+            -- combine({n = bn, compaction = bc, moisture = nil}) without the table.
+            local code = 0                       -- BAND_CODES: 0 unknown, 1 blocked, 2 normal, 3 excellent
+            if bn ~= nil or bc ~= nil then
+                if bn == B_BLOCKED or bc == B_BLOCKED then code = 1
+                elseif bn == B_EXCELLENT or bc == B_EXCELLENT then code = 3
+                else code = 2 end
+            end
+            n = n + 1
+            gxs[n], gzs[n], polys[n], bands[n] = gx, gz, fpIndex[srcFp], code
             if owners ~= nil then
+                local key = gx * 1048576 + gz        -- squareKey, inlined
                 local prior = owners[key]
                 if prior == nil or st.farmlandId < prior then owners[key] = st.farmlandId end
             else
-                st.candidates[#st.candidates + 1] = { key = key, farmlandId = st.farmlandId, area = area }
+                st.candidates[#st.candidates + 1] = { key = gx .. ':' .. gz, farmlandId = st.farmlandId, area = st.area }
             end
         end
         used = used + 1
@@ -957,41 +1097,181 @@ function ViabilityMask:_enumerateSome(st, vm, budget, owners)
             st.gx = gx + 1
         end
     end
+    st.n = n
     return used, true
 end
 
---- Commit one farmland's complete plan and area-weighted summary atomically,
---- pinning the farmland+unscoped revisions and polygon-union fingerprint at
---- enumeration. A same-farmland or unscoped write, or a geometry change, that
---- lands before this commit cancels it (getGrowthInputToken re-read); an
---- unrelated farmland's global advance does not. No partial fraction is exposed.
+--- Commit one farmland's complete plan and area-weighted summary atomically (the
+--- whole job at once; the live pass runs the same job in units, see _stepCommit).
 function ViabilityMask:_commitFarmland(farmlandId, data, carrierOwners, generation, monotonicDay, grain, vm, ownershipDigest)
-    local weighted = ViabilityMask.areaWeightedSummary(data.regions)
-    if weighted == nil then return false end
+    local job = self:_beginCommit(farmlandId, data, carrierOwners, generation, monotonicDay, grain, vm, ownershipDigest)
+    if job == nil then return false end
+    self:_stepCommit(job, math.huge)
+    return self:_finishCommit(job)
+end
+
+-- The farmland's area-weighted summary over its columns, summed in square order exactly as
+-- areaWeightedSummary sums region tables (same additions in the same order).
+function ViabilityMask._columnSummary(data)
+    local total, blocked, excellent, normal, unknown = 0, 0, 0, 0, 0
+    local a = data.area or 0
+    local bands = data.bands
+    for i = 1, data.n do
+        total = total + a
+        local code = bands[i]
+        if     code == 1 then blocked   = blocked   + a
+        elseif code == 3 then excellent = excellent + a
+        elseif code == 2 then normal    = normal    + a
+        else                                    unknown   = unknown   + a end
+    end
+    if total <= 0 then return nil end
+    return {
+        blockedFrac = blocked / total, excellentFrac = excellent / total,
+        normalFrac = normal / total, unknownFrac = unknown / total, eligibleArea = total,
+    }
+end
+
+--- Start committing one farmland: the same checks as the old whole commit, then a job that
+--- assembles the plan in units (see assembleGroundPlan for what it builds, the same plan to
+--- the last hash). Returns nil when the commit is cancelled. A same-farmland or unscoped
+--- write, or a geometry change, since enumeration cancels it; an unrelated farmland's
+--- global advance does not. No partial fraction is exposed.
+function ViabilityMask:_beginCommit(farmlandId, data, carrierOwners, generation, monotonicDay, grain, vm, ownershipDigest)
+    local weighted = ViabilityMask._columnSummary(data)
+    if weighted == nil then return nil end
     local token = vm:getGrowthInputToken(farmlandId)
-    if token == nil then return false end
+    if token == nil then return nil end
     -- [#1128] The pass now spans several updates, so the cancel this contract names
-    -- is checked against what enumeration saw: a same-farmland or unscoped write, or
-    -- a geometry change, since this farmland was enumerated cancels the commit.
+    -- is checked against what enumeration saw.
     if data.token ~= nil and (data.token.farmlandRevision ~= token.farmlandRevision
         or data.token.unscopedRevision ~= token.unscopedRevision) then
-        return false
+        return nil
     end
     local fingerprint = data.fingerprint or ViabilityMask.polygonUnionFingerprint(data.polygons)
     if data.fingerprint ~= nil then
         local live = self:_farmlandFingerprint(farmlandId)
-        if live ~= nil and live ~= data.fingerprint then return false end
+        if live ~= nil and live ~= data.fingerprint then return nil end
     end
+    local h1, h2 = hashString(7, 11, 'OWNERS=' .. (ownershipDigest
+        or ViabilityMask.carrierOwnershipHash(carrierOwners)))
+    return {
+        stage = 'KEYS', i = 0, farmlandId = farmlandId, data = data, owners = carrierOwners,
+        ownershipDigest = ownershipDigest, generation = generation, monotonicDay = monotonicDay,
+        grain = grain, vm = vm, weighted = weighted, token = token, fingerprint = fingerprint,
+        keys = {}, byIndex = {}, h1 = h1, h2 = h2, polygonDigests = {}, polygonIndex = {},
+        polygonFingerprints = {}, gxs = {}, gzs = {}, polys = {}, blockeds = {}, ownersCol = {}, count = 0,
+    }
+end
 
+--- Advance a commit job by `units` units (keys named, keys hashed; the sort is one unit).
+--- Returns true when the plan is assembled.
+function ViabilityMask:_stepCommit(job, units)
+    local data = job.data
+    if job.stage == 'KEYS' then
+        -- The plan lists its regions in "gx:gz" text order, as assembleGroundPlan always has.
+        local keys, byIndex, gxs, gzs = job.keys, job.byIndex, data.gxs, data.gzs
+        local i, n = job.i, data.n
+        local last = math.min(n, i + units)
+        while i < last do
+            i = i + 1
+            local key = gxs[i] .. ':' .. gzs[i]
+            keys[i] = key
+            byIndex[key] = i
+        end
+        job.i = i
+        if i < n then return false end
+        job.stage, job.i = 'SORT', 0
+        if units ~= math.huge then return false end
+    end
+    if job.stage == 'SORT' then
+        table.sort(job.keys)
+        job.stage, job.i = 'HASH', 0
+        if units ~= math.huge then return false end
+    end
+    -- HASH: the per-key digest steps of assembleGroundPlan, in the same order.
+    local keys, byIndex = job.keys, job.byIndex
+    local owners, farmlandId = job.owners, job.farmlandId
+    local fpList, bands = data.fpList, data.bands
+    local polygonDigests, polygonIndex, polygonFingerprints = job.polygonDigests, job.polygonIndex, job.polygonFingerprints
+    local gxs, gzs, polys, blockeds, ownersCol = job.gxs, job.gzs, job.polys, job.blockeds, job.ownersCol
+    local h1, h2 = job.h1, job.h2
+    local areaMilli = math.floor((data.area or 0) * 1000 + 0.5)
+    local i, n = job.i, #keys
+    local last = math.min(n, i + units)
+    local count = job.count
+    while i < last do
+        i = i + 1
+        local key = keys[i]
+        local ri = byIndex[key]
+        local gx, gz = data.gxs[ri], data.gzs[ri]
+        local owner = owners and owners[ViabilityMask.squareKey(gx, gz)]
+        local ownerFarmlandId = (type(owner) == 'table' and owner.farmlandId)
+            or (type(owner) == 'number' and owner) or farmlandId
+        local writable = (ownerFarmlandId == farmlandId)
+        local fp = tostring(fpList[data.polys[ri]])
+        local pi = polygonIndex[fp]
+        if pi == nil then
+            polygonFingerprints[#polygonFingerprints + 1] = fpList[data.polys[ri]]
+            pi = #polygonFingerprints
+            polygonIndex[fp] = pi
+        end
+        local blocked = (bands[ri] == 1)
+        count = count + 1
+        gxs[count], gzs[count], polys[count] = gx, gz, pi
+        blockeds[count], ownersCol[count] = blocked, ownerFarmlandId
+        local d = polygonDigests[fp]
+        if d == nil then
+            local d1, d2 = hashString(3, 5, fp)
+            d = { d1, d2 }
+            polygonDigests[fp] = d
+        end
+        h1, h2 = hashString(h1, h2, key)
+        h1, h2 = hashMix(h1, h2, d[1])
+        h1, h2 = hashMix(h1, h2, d[2])
+        h1, h2 = hashMix(h1, h2, blocked and 1 or 0)
+        h1, h2 = hashMix(h1, h2, areaMilli)
+        h1, h2 = hashMix(h1, h2, tonumber(ownerFarmlandId) or 0)
+        h1, h2 = hashMix(h1, h2, writable and 1 or 0)
+    end
+    job.h1, job.h2, job.i, job.count = h1, h2, i, count
+    return i >= n
+end
+
+--- Publish a finished commit job: the plan and the summary, one farmland at a time.
+function ViabilityMask:_finishCommit(job)
+    local weighted, token, vm = job.weighted, job.token, job.vm
+    -- The job ran over several updates: a write to this farmland, an unscoped write or a geometry
+    -- change since _beginCommit cancels it, as it always cancelled a commit (nothing is published).
+    local live = vm:getGrowthInputToken(job.farmlandId)
+    if live == nil or live.farmlandRevision ~= token.farmlandRevision
+        or live.unscopedRevision ~= token.unscopedRevision then
+        return false
+    end
+    if job.data.fingerprint ~= nil then
+        local liveFp = self:_farmlandFingerprint(job.farmlandId)
+        if liveFp ~= nil and liveFp ~= job.data.fingerprint then return false end
+    end
+    local generation, farmlandId, grain = job.generation, job.farmlandId, job.grain
     local resultHash = string.format('%d|%.6f|%.6f|%.6f|%.6f', generation,
         weighted.blockedFrac, weighted.excellentFrac, weighted.normalFrac, weighted.unknownFrac)
-    local plan = ViabilityMask.assembleGroundPlan(data.regions, resultHash, farmlandId, carrierOwners, ownershipDigest)
+    local plan = {
+        fieldId = farmlandId,
+        regionCount = job.count,
+        regionGX = job.gxs, regionGZ = job.gzs, regionPoly = job.polys,
+        regionBlocked = job.blockeds, regionOwner = job.ownersCol,
+        regionArea = (job.count > 0) and job.data.area or nil,
+        polygonFingerprints = job.polygonFingerprints,
+        resultHash = resultHash,
+        planContentHash = string.format('%d:', job.count) .. hashHex(job.h1, job.h2),
+        carrierOwnershipHash = job.ownershipDigest or ViabilityMask.carrierOwnershipHash(job.owners),
+        fruitIdentity = nil, fruitState = nil, periodKey = nil,
+    }
     plan.planId                = string.format('%d:%d', farmlandId, generation)
     plan.fieldId               = farmlandId
     plan.globalInputRevision   = token.globalRevision
     plan.farmlandInputRevision = token.farmlandRevision
     plan.unscopedInputRevision = token.unscopedRevision
-    plan.polygonUnionFingerprint = fingerprint
+    plan.polygonUnionFingerprint = job.fingerprint
     plan.truthGrainMetres      = vm:getGrainMetres()
     plan.executionGrainMetres  = grain
     plan.settingsFingerprint   = ''       -- SF-52 adds no setting
@@ -1004,10 +1284,10 @@ function ViabilityMask:_commitFarmland(farmlandId, data, carrierOwners, generati
         farmlandInputRevision = token.farmlandRevision,
         unscopedInputRevision = token.unscopedRevision,
         summaryGeneration     = generation,
-        polygonUnionFingerprint = fingerprint,
+        polygonUnionFingerprint = job.fingerprint,
         truthGrainMetres = vm:getGrainMetres(), executionGrainMetres = grain,
         eligibleArea = weighted.eligibleArea, visitedArea = weighted.eligibleArea,
-        coverage = 1, asOfMonotonicDay = monotonicDay, resultHash = resultHash,
+        coverage = 1, asOfMonotonicDay = job.monotonicDay, resultHash = resultHash,
     }
     return true
 end

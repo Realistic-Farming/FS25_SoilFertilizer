@@ -133,6 +133,13 @@ function SoilStateLedgerBridge.register(mgr)
     local ok, err = pcall(function()
         ledger:registerModule(SoilStateLedgerBridge.MODULE_ID, {
             serialize = function()
+                -- Preserve the primary soil history the ledger already delivered while Soil is disabled.
+                local soil = mgr.soilSystem
+                if type(soil) == "table" and soil.isInitialized == false then
+                    local kept = SoilStateLedgerBridge.pendingState
+                    if type(kept) == "table" then return kept end
+                    return nil
+                end
                 return SoilStateLedgerBridge.buildState(mgr)
             end,
             deserialize = function(data)
