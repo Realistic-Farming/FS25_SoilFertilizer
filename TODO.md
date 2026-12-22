@@ -585,6 +585,10 @@
 - [~] In game (owed): the TESTING row for this PR.
 - [ ] Known gaps, not part of this change: how much compaction and the seedbed weight matter on the mm scale (they now move the trip point by 0.0175 at most); the other readers of the moisture value with old-scale thresholds.
 
+## The StateLedger table keeps the tillage flags (2026-12-12)
+- [x] `SoilFertilitySystem:getSoilStateTable` and `applySoilStateTable` carry `tilledSinceHarvest` and `noTillActive`. Bar 18/18; development fails 12. 13 mutants killed (`tools/test/mutate_t9_ledger_tillage_flags.py`).
+- [~] In game (owed): a ploughed field reloaded with StateLedger installed shows no no-till credit.
+
 ## Neighbour crossing gate on the millimetre moisture scale (2026-12-10)
 - [x] `NeighbourCrossing:arcConducive`: `CONDUCIVE_THRESHOLD_MM = 0.7` when the manager has `getFieldWater`, else `CONDUCIVE_THRESHOLD` 0.6 (#1249, rule 4).
 - [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5), battery `mutate_sf1249_crossing.py` (14 of 14 killed).
