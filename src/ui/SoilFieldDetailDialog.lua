@@ -41,22 +41,32 @@ local RF_NEUTRAL_CANDIDATES = SoilConstants.ROTATION_CANDIDATE_POOL.NEUTRAL
 --- Curated 3-crop candidate set for the field's current crop.
 --- Returns { sameCrop, aLegume, aNeutralCereal } (entries may be nil when the
 --- pools cannot offer one distinct from the current crop).
-local function rfPickCandidates(currentCrop)
+local function rfPickCandidates(currentCrop, plannedCrop)
     local cur = currentCrop and string.lower(currentCrop) or ""
 
     -- A legume different from the current crop (demonstrates the Bonus outcome).
     local legume
     for _, c in ipairs(RF_LEGUME_CANDIDATES) do
-        if c ~= cur then legume = c break end
+        if c ~= cur and c ~= plannedCrop then legume = c break end
     end
 
     -- A neutral cereal different from both the current crop and the legume
     -- (demonstrates a plain OK rotation).
     local neutral
     for _, c in ipairs(RF_NEUTRAL_CANDIDATES) do
-        if c ~= cur and c ~= legume then neutral = c break end
+        if c ~= cur and c ~= legume and c ~= plannedCrop then neutral = c break end
     end
 
+    -- #1197: the planned crop leads the rows
+    if type(plannedCrop) == "string" and plannedCrop ~= "" then
+        local out = { plannedCrop }
+        local rest = { cur ~= "" and cur or nil, legume, neutral }
+        for i = 1, 3 do   -- not ipairs: an entry may be nil
+            local c = rest[i]
+            if c ~= nil and #out < 3 and c ~= plannedCrop then out[#out + 1] = c end
+        end
+        return out
+    end
     return { cur, legume, neutral }
 end
 
@@ -188,6 +198,8 @@ function SoilFieldDetailDialog:onGuiSetupFinished()
     self.detailYieldEff         = self:getDescendantById("detailYieldEff")
     self.detailYieldEffStatus   = self:getDescendantById("detailYieldEffStatus")
     self.detailNoData           = self:getDescendantById("detailNoData")
+    self.detailPlanned          = self:getDescendantById("detailPlanned")   -- #1197
+    self.detailPlanBtn          = self:getDescendantById("detailPlanBtn")   -- #1197
 
     -- Rotation Foresight rows (crop / status / effect, x3)
     self.detailRfIntro  = self:getDescendantById("detailRfIntro")
@@ -222,6 +234,55 @@ function SoilFieldDetailDialog:onClose()
 end
 
 -- ── Button callbacks ──────────────────────────────────────
+
+--- #1197: the planned crop selector. One press moves to the next crop (none, each crop of the
+--- start list, none) for every farmland of this field's Soil list row that the player's farm
+--- owns. The server checks the sender's farm and sets each farmland; nothing is stored here.
+function SoilFieldDetailDialog:onClickPlan()
+    local sfm = g_SoilFertilityManager
+    if self._fieldId == nil or sfm == nil or sfm.soilSystem == nil or PlannedCrop == nil then return end
+    local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+    PlannedCrop.press(sfm.soilSystem, self._fieldId, farmId)
+    self:_refreshPlan()
+end
+
+--- #1197: draw the plan line and the selector button for this field's row.
+function SoilFieldDetailDialog:_refreshPlan()
+    local sfm = g_SoilFertilityManager
+    local show, line, label = false, "", ""
+    if self._fieldId ~= nil and sfm ~= nil and sfm.soilSystem ~= nil and PlannedCrop ~= nil then
+        local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+        local state = PlannedCrop.rowState(sfm.soilSystem, PlannedCrop.members(sfm.soilSystem, self._fieldId), farmId)
+        if state.canSet then
+            show = true
+            line = PlannedCrop.describe(state, tr)
+            label = string.format(tr("sf_planned_crop_btn", "Planned crop: %s"), PlannedCrop.choiceText(state, tr))
+            self._planSig = line
+        end
+    end
+    if self.detailPlanned then
+        self.detailPlanned:setText(line)
+        self.detailPlanned:setVisible(show)
+    end
+    if self.detailPlanBtn then
+        self.detailPlanBtn:setText(label)
+        self.detailPlanBtn:setVisible(show)
+    end
+end
+
+--- #1197: a plan that the server changed (a client's request answered, another member's change)
+--- shows without reopening the dialog.
+function SoilFieldDetailDialog:update(dt)
+    SoilFieldDetailDialog:superClass().update(self, dt)
+    self._planClock = (self._planClock or 0) + (dt or 0)
+    if self._planClock < 500 or self._fieldId == nil then return end
+    self._planClock = 0
+    local sfm = g_SoilFertilityManager
+    if sfm == nil or sfm.soilSystem == nil or PlannedCrop == nil then return end
+    local farmId = OrganicCertification ~= nil and OrganicCertification.localActingFarmId() or nil
+    local state = PlannedCrop.rowState(sfm.soilSystem, PlannedCrop.members(sfm.soilSystem, self._fieldId), farmId)
+    if (state.canSet and PlannedCrop.describe(state, tr) or "") ~= (self._planSig or "") then self:_refreshPlan() end
+end
 
 -- ⚠ Must NOT be named onClose - that conflicts with GUI lifecycle
 function SoilFieldDetailDialog:onClickClose()
@@ -434,6 +495,7 @@ function SoilFieldDetailDialog:_populateData()
     -- Rotation Foresight: read-only preview of what each candidate crop would do
     -- to this field if planted next. Writes no soil state.
     self:_populateRotationForesight(info)
+    self:_refreshPlan()
 end
 
 --- Compose the plain-language effect summary for a projectRotation() result.
@@ -493,7 +555,7 @@ function SoilFieldDetailDialog:_populateRotationForesight(info)
     if self.detailRfHint  then self.detailRfHint:setVisible(false)  end
     showRows(true)
 
-    local candidates = rfPickCandidates(currentCrop)
+    local candidates = rfPickCandidates(currentCrop, info and info.plannedCrop)
 
     for i = 1, 3 do
         local candidate = candidates[i]
@@ -633,6 +695,8 @@ end
 
 function SoilFieldDetailDialog:_showNoData()
     if self.detailNoData then self.detailNoData:setVisible(true) end
+    if self.detailPlanned then self.detailPlanned:setVisible(false) end   -- #1197
+    if self.detailPlanBtn then self.detailPlanBtn:setVisible(false) end
     if self.detailFieldId then
         self.detailFieldId:setText(tr("sf_detail_no_field", "No data available."))
     end

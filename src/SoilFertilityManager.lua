@@ -602,6 +602,7 @@ function SoilFertilityManager:activateSoilSystem()
             self.topography:initialize()
             if g_server ~= nil then
                 if self.topography:build() then
+                    if SoilTopographyBridge then SoilTopographyBridge.applyPending(self.topography) end
                     self.topography:installTerrainListener()
                 end
             end
@@ -1134,7 +1135,11 @@ function SoilFertilityManager:onScoutInput()
     end
 
     local msg
-    if rep.diseaseId and rep.recommend then
+    if rep.diseaseId and rep.recommend and rep.recommend.noControl then
+        -- #1261: no product controls this disease; say so instead of naming one.
+        msg = string.format(g_i18n:getText("sf_scout_found_no_control"),
+            fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5))
+    elseif rep.diseaseId and rep.recommend then
         msg = string.format(g_i18n:getText("sf_scout_found"),
             fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5), chemName(rep.recommend.best))
     elseif rep.pressure and rep.pressure >= (SoilConstants.DISEASE_PRESSURE.LOW or 20) then
@@ -1418,6 +1423,13 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     if self.soilSystem.isInitialized ~= true then
         SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")
         self:_carryForwardSoilFiles(savegamePath)
+        -- MaterialDown can already have an authenticated pending generation in the elected
+        -- StateLedger even though this Soil session never initialized. Preserve its matching
+        -- career marker before the native save replaces careerSavegame.xml; saveStore itself
+        -- refuses incomplete, foreign or mismatched pending envelopes.
+        if SoilMaterialDownBridge and self.soilSystem.materialDown then
+            SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
+        end
         return
     end
 
@@ -1587,6 +1599,43 @@ function SoilFertilityManager:_readSoilXMLSchemaMarker()
     return marked
 end
 
+--- #1275 (R-149): a field whose packed zone cells could not be read from the ledger block gets its
+--- cells from the soilData.xml safety copy, not from field averages. Runs only when
+--- applySoilStateTable marked at least one field, so a normal load never opens the file for this.
+--- A field missing from the file, or a missing file, keeps empty cells, which the load-time
+--- pre-population then fills from the field averages as it does for any field without cells.
+function SoilFertilityManager:_restoreZoneCellsFromXML()
+    local sys = self.soilSystem
+    local marks = sys ~= nil and sys._zoneXmlFallback or nil
+    if type(marks) ~= "table" or next(marks) == nil then return end
+    sys._zoneXmlFallback = nil
+
+    local savegamePath = g_currentMission and g_currentMission.missionInfo
+        and g_currentMission.missionInfo.savegameDirectory
+    local xmlPath = savegamePath ~= nil and (savegamePath .. "/soilData.xml") or nil
+    local restored, wanted = 0, 0
+    for _ in pairs(marks) do wanted = wanted + 1 end
+
+    if xmlPath ~= nil and fileExists(xmlPath) then
+        local xmlFile = loadXMLFile("soilDataZoneFallback", xmlPath)
+        if xmlFile ~= nil and xmlFile ~= 0 then
+            local index = 0
+            while true do
+                local fieldKey = string.format("soilData.field(%d)", index)
+                local fieldId = getXMLInt(xmlFile, fieldKey .. "#id")
+                if not fieldId then break end
+                local f = marks[fieldId] ~= nil and sys.fieldData[fieldId] or nil
+                if f ~= nil and sys:_readZoneCellsXML(xmlFile, fieldKey, f.zoneData) > 0 then
+                    restored = restored + 1
+                end
+                index = index + 1
+            end
+            delete(xmlFile)
+        end
+    end
+    SoilLogger.warning("Soil zone cells: %d of %d unreadable field(s) restored from soilData.xml", restored, wanted)
+end
+
 --- Load soil data from XML file
 --- Reads from {savegame}/soilData.xml if exists
 --- Falls back to defaults if file not found
@@ -1609,6 +1658,7 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
         -- marker from the soilData.xml safety copy travels with it (see
         -- _readSoilXMLSchemaMarker and applySoilStateTable).
         SoilStateLedgerBridge.applyState(self, self:_readSoilXMLSchemaMarker())
+        self:_restoreZoneCellsFromXML()
         local fieldCount = 0
         if self.soilSystem.fieldData then
             for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
@@ -1875,8 +1925,8 @@ function SoilFertilityManager:update(dt)
 
     -- [#1128] ViabilityMask's daily pass runs a slice per update; Time Guard's
     -- midnight settle only starts it.
-    if self.viability and type(self.viability.stepPass) == 'function' then
-        self.viability:stepPass(ViabilityMask.PASS_SQUARES_PER_UPDATE)
+    if self.viability and type(self.viability.stepPassTimed) == 'function' then
+        self.viability:stepPassTimed(ViabilityMask.PASS_MS_PER_UPDATE)
     end
 
     -- Always update soil system (server side)
@@ -2129,6 +2179,20 @@ function SoilFertilityManager:_blendedWetness01(x, z, fieldId)
     return TrafficDrag.blendWetness(ok and scsMoisture or nil, rainScalar)
 end
 
+--- The bruise gate for the blended wetness. SCS's manager publishing getFieldWater means its moisture
+--- is on the millimetre scale (0.8 = field capacity), where the gate is MM_WETNESS_THRESHOLD; any other
+--- SCS, or none, keeps WETNESS_THRESHOLD (the old scale). Only the presence of the function is read:
+--- it is not called, so it cannot raise here. The compaction multiplier does not use this.
+function SoilFertilityManager:_trafficWetnessThreshold(td)
+    local base = td.WETNESS_THRESHOLD or 0.5
+    local ok, mm = pcall(function()
+        local csm = (g_currentMission ~= nil and g_currentMission.cropStressManager) or g_cropStressManager
+        return type(csm) == "table" and type(csm.getFieldWater) == "function"
+    end)
+    if ok and mm then return td.MM_WETNESS_THRESHOLD or 0.65 end
+    return base
+end
+
 --- SF-55 crop drag: when the stepped position reads wet above the threshold AND a
 --- standing crop occupies it, accrue MAGNITUDE_PER_EVENT on the trafficDrag layer,
 --- once per cell per day (dedupe keyed on TimeGuard monotonicDay, never
@@ -2141,7 +2205,7 @@ function SoilFertilityManager:_maybeWriteTrafficDrag(px, pz, wet)
     if not td then return end
     if TrafficDrag == nil then return end
     if not (self.soilSystem and self.soilSystem:vmAvailable()) then return end
-    if wet < (td.WETNESS_THRESHOLD or 0.5) then return end
+    if wet < self:_trafficWetnessThreshold(td) then return end
 
     local day = TrafficDrag.getMonotonicDay()
     if day == nil then return end
@@ -2876,6 +2940,148 @@ function SoilFertilityManager:getFieldGrowthSummaryStatus(fieldId)
     local ok, status = pcall(function() return v:getFieldGrowthSummaryStatus(fieldId) end)
     if not ok then return 'UNAVAILABLE' end
     return status
+end
+
+-- ============================================================
+-- MACHINE VIEWS (cross-mod read surface, #1285)
+--
+-- Two read-only getters for a companion mod that shows the state of the machine
+-- the local player drives. Each returns a NEW plain table, or nil when there is
+-- no such machine (no player, not in a vehicle, no HUD, a dedicated server).
+-- Each calls the functions Soil's own HUD and panels call, so the values equal
+-- the ones on Soil's own screens. No state change, no event, no network traffic.
+-- They report the machine of the local player only and read no field values
+-- except the harvest panel's own yield estimate; soil values stay behind
+-- getFieldInfo and its land rules.
+-- ============================================================
+
+-- (module functions on the class, not file locals: the main chunk is near Lua's 200-local limit)
+function SoilFertilityManager._copyPlain(v, depth, seen)
+    local t = type(v)
+    if t == "function" or t == "userdata" or t == "thread" then return nil end
+    if t ~= "table" then return v end
+    seen = seen or {}
+    if seen[v] ~= nil then return seen[v] end
+    -- Only plain data goes out: an object with a metatable (a vehicle, an engine table) or
+    -- anything deeper than the limit is left out, never handed over by reference.
+    if getmetatable(v) ~= nil or depth > 6 then return nil end
+    local out = {}
+    seen[v] = out
+    for k, x in pairs(v) do
+        local kt = type(k)
+        if kt == "string" or kt == "number" then out[k] = SoilFertilityManager._copyPlain(x, depth + 1, seen) end
+    end
+    return out
+end
+-- A view that throws gives nil, the same as no machine, so the first failure of each getter
+-- is logged once: a broken view must not look like a player on foot.
+function SoilFertilityManager._viewFailed(name, err)
+    SoilFertilityManager._viewFailedLogged = SoilFertilityManager._viewFailedLogged or {}
+    if SoilFertilityManager._viewFailedLogged[name] then return end
+    SoilFertilityManager._viewFailedLogged[name] = true
+    SoilLogger.warning("%s failed, returning nil: %s", name, tostring(err))
+end
+
+function SoilFertilityManager._buildSprayerView(self)
+    local hud = self.soilHUD
+    if hud == nil or type(hud.getCurrentSprayer) ~= "function" then return nil end
+    local sprayer = hud:getCurrentSprayer()
+    if sprayer == nil then return nil end
+
+    -- The rate key is the root vehicle when a tanker and a boom are separate (#754),
+    -- the same id the HUD uses for SprayerRateManager.
+    local root = sprayer.rootVehicle
+    local rateVehicleId = (((root and root ~= sprayer) and (root.id or 0)) or sprayer.id) or 0
+
+    local view = { vehicle = sprayer, rateVehicleId = rateVehicleId, nutrientRows = {} }
+
+    local fillType = hud:getSprayerFillType(sprayer)
+    if fillType ~= nil then
+        view.fillTypeName  = fillType.name
+        view.fillTypeIndex = fillType.index
+        local profile = SoilConstants and SoilConstants.FERTILIZER_PROFILES
+            and SoilConstants.FERTILIZER_PROFILES[fillType.name]
+        if SoilSprayerInfoPanel ~= nil and type(SoilSprayerInfoPanel.activeNutrientRows) == "function" then
+            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile, fillType.name)) do
+                view.nutrientRows[#view.nutrientRows + 1] = nd.label
+            end
+        end
+    end
+
+    local rm = self.sprayerRateManager
+    if rm ~= nil then
+        view.rateIndex      = rm:getIndex(rateVehicleId)
+        view.rateMultiplier = rm:getMultiplier(rateVehicleId)
+        view.autoMode       = rm:getAutoMode(rateVehicleId)
+    end
+
+    local base = hud:getRateConfig(fillType, sprayer)
+    if base ~= nil then view.baseRate = { value = base.value, unit = base.unit } end
+
+    -- The AUTO target view the HUD built for this applicator on its last frame. The HUD
+    -- builds it with side effects (a notice), so it is copied, never rebuilt here.
+    if hud._cachedTargetView ~= nil and hud._cachedSprayer == sprayer then
+        view.targetView = SoilFertilityManager._copyPlain(hud._cachedTargetView, 0)
+    end
+    return view
+end
+
+--- The applicator that the local player drives, as the Soil rate keys see it, or nil.
+--- { vehicle, rateVehicleId, fillTypeName, fillTypeIndex, rateIndex, rateMultiplier,
+---   autoMode, baseRate = { value, unit } or nil, nutrientRows = { "N", "P", ... },
+---   targetView = <copy of the AUTO target view> or nil }
+--- targetView is the HUD's last built view for this applicator (up to a frame old, absent while
+--- the HUD does not update); the other fields are read live. getCurrentSprayer's own debug-log
+--- state is the only thing the call touches.
+--- @return table|nil
+function SoilFertilityManager:getSprayerView()
+    local ok, view = pcall(SoilFertilityManager._buildSprayerView, self)
+    if not ok then
+        SoilFertilityManager._viewFailed("getSprayerView", view)
+        return nil
+    end
+    return view
+end
+
+function SoilFertilityManager._buildHarvestView(self)
+    local panel = self.harvesterPanel
+    if panel == nil or type(panel.getActiveCombine) ~= "function" then return nil end
+    local combine = panel:getActiveCombine()
+    if combine == nil then return nil end
+
+    local view = { vehicle = combine }
+    local tank = panel:getGrainTank(combine)
+    local crop = panel:getCropFillType(combine, tank)
+    if crop ~= nil then
+        view.cropFillTypeName  = crop.name
+        view.cropFillTypeIndex = crop.index
+        -- The panel's own field info for the field under the combine (a getFieldInfo result).
+        -- Only when the panel's last scan was of this combine, never a field left from another.
+        local info = (panel._cachedCombine == combine) and panel._fieldInfo or nil
+        view.yieldEstimate = panel:computeYieldEstimate(crop, info)
+    end
+    -- The panel keeps its session counter after the player leaves a combine, so it is
+    -- reported only for a combine the panel has scanned: never a past harvest's litres.
+    if panel._cachedCombine == combine then
+        view.sessionGrainLitres = panel._sessGrainL
+        view.sessionFieldId     = panel._lastHarvFId
+    end
+    return view
+end
+
+--- The combine that the local player drives, or nil.
+--- { vehicle, cropFillTypeName, cropFillTypeIndex, yieldEstimate = <t/ha> or nil,
+---   sessionGrainLitres, sessionFieldId }
+--- yieldEstimate, sessionGrainLitres and sessionFieldId come from the harvester panel's own scan
+--- (every 0.5 s): nil for the first half second in a combine, and while the panel is off.
+--- @return table|nil
+function SoilFertilityManager:getHarvestView()
+    local ok, view = pcall(SoilFertilityManager._buildHarvestView, self)
+    if not ok then
+        SoilFertilityManager._viewFailed("getHarvestView", view)
+        return nil
+    end
+    return view
 end
 
 --- One immutable complete ground-only region plan for a farmland (the SF-54

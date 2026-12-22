@@ -14,7 +14,7 @@
 -- given, the one thing the production painter reads.
 --
 --!env: modenv
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/utils/SoilUtils.lua, src/network/NetworkEvents.lua, src/integrations/SoilNetworkSyncBridge.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/OrganicCertification.lua, src/ResistanceBands.lua, src/utils/SoilUtils.lua, src/network/NetworkEvents.lua, src/integrations/SoilNetworkSyncBridge.lua, src/PlannedCrop.lua
 
 SoilLogger.info = function() end
 SoilLogger.debug = function() end

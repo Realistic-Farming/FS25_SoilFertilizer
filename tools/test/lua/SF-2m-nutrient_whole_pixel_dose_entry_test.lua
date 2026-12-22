@@ -61,6 +61,14 @@ FillType = FillType or { UNKNOWN = 0 }
 -- products; a flat 0.001 t/L = 1 kg/L density, same stub convention SF-1098 uses
 -- for LIME). Both carry N, P, K and organic matter (Constants.lua:621/622).
 -- LIME is kept only for the E group's pH-regression probe.
+--
+-- Organic matter dose (SF-A6). The shipped COMPOST OM is 0.00208 per 1,000 kg, so a
+-- 5,000 kg/ha pass is 0.010 OM, below half a raw OM step (10 / 254 / 2 = 0.0197): the
+-- rounding writes 0 for it. That precision is its own item (the OM map precision). This
+-- bench tests the strip geometry for all four keys, so it doses OM at the coefficients
+-- that applied before SF-A6 (COMPOST 0.12, BIOSOLIDS 0.10), which are several steps a pass.
+SoilConstants.FERTILIZER_PROFILES.COMPOST.OM   = 0.12
+SoilConstants.FERTILIZER_PROFILES.BIOSOLIDS.OM = 0.10
 local FT = {
   COMPOST   = { name = "COMPOST",   index = 5, massPerLiter = 0.001 },
   BIOSOLIDS = { name = "BIOSOLIDS", index = 6, massPerLiter = 0.001 },
@@ -585,19 +593,21 @@ end)
 -- applyFertilizer (the 5 m square, boomRecent check) writes nothing after the
 -- first tick: paintBoomStrip sets field._vmBoomPaintTime every tick now, so
 -- boomRecent is true from the second tick on. The dot fires once per key on
--- that first tick (COMPOST carries all four), so one tick of dot writes is
--- FOUR calls (N, P, K, OM), confirmed by probing a single-tick pass (ticks = 0)
--- separately: still exactly 4, all on that one tick.
+-- that first tick (COMPOST carries all four). Each key's dose of that tick is below
+-- one raw step, and every key goes through a field bank (OM map precision for OM,
+-- the N/P/K dot bank for N, P and K), so the pass writes no dot at all and each bank
+-- holds the dose of that one tick.
 group("DOT narrow-tool dot", function()
   local s = newSys("centre")
   local o = { x0 = 500.0, z0 = 500.0, step = 0.02, ticks = 120, litres = LITRES * 0.02 / 0.046 }
   runPass(s, o)
   local dots = callsNear(s.valueMaps, 5.0, 1e-6)
-  T.ok("DOT0 [reached: " .. dots .. " narrow-tool dot writes over 121 ticks]", dots > 0)
-  -- OM map precision: the OM dot is banked on the field (a tick's dose is below one raw
-  -- step), so it writes only when the bank holds a whole step: N, P, K = 3 calls here.
-  T.eq("DOT1 NAMED: the narrow-tool dot writes only on the first tick, once per key "
-       .. "(N, P, K = 3 calls; OM waits in the bank), nothing for the other 120 ticks", dots, 3)
+  local f = s.fieldData[FID]
+  T.ok("DOT0 [reached: the dot ran on the first tick; banks N " .. tostring(f._nMapBank) .. ", P "
+       .. tostring(f._pMapBank) .. ", K " .. tostring(f._kMapBank) .. ", OM " .. tostring(f._omMapBank) .. "]",
+       (f._nMapBank or 0) > 0 and (f._pMapBank or 0) > 0 and (f._kMapBank or 0) > 0 and (f._omMapBank or 0) > 0)
+  T.eq("DOT1 NAMED: the narrow-tool dot of N, P, K and OM all wait in their banks: no dot write "
+       .. "over the 121 ticks (the dose of one tick is below one raw step)", dots, 0)
 end)
 
 -- F: with PositionalPH = nil, the old strip path still writes N (fallback
