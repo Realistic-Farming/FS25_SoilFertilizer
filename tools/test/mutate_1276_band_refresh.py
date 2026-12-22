@@ -25,16 +25,16 @@ MUTATIONS = [
  ("S1-helper-server-guard-dropped", SYS, [(HELPER_GUARD, "    if SpatialNutrients and SpatialNutrients.ENABLED\n       and self.activeFieldIds", 1)], "a client refreshes bands"),
  ("S2-active-check-dropped", SYS, [("\n       and self.activeFieldIds and self.activeFieldIds[fieldId] then", " then", 1)], "a field sold mid-batch is refreshed again from the stale list"),
  ("B1-buy-refresh-dropped", SYS, [("        self:_refreshFieldBandsForBatch(fieldId, field)\n        SoilLogger.debug(\"[PERF-P1] Field %d acquired", "        SoilLogger.debug(\"[PERF-P1] Field %d acquired", 1)], "a bought field waits for the next batch"),
- ("B2-sale-clear-dropped", SYS, [("            SpatialNutrients:clearFieldBands(self.fieldData[fieldId])\n", "", 1)], "a sold field keeps its old bands"),
+ ("B2-sale-clear-dropped", SYS, [("            SpatialNutrients:clearFieldBands(self, self.fieldData[fieldId])\n", "", 1)], "a sold field keeps its old bands"),
  ("B3-sale-clear-no-server-guard", SYS, [("        if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then\n            SpatialNutrients:clearFieldBands", "        if SpatialNutrients and SpatialNutrients.ENABLED then\n            SpatialNutrients:clearFieldBands", 1)], "a client clears bands on a sale"),
- ("B4-npc-field-cleared", SYS, [("        if NpcSoilBridge and NpcSoilBridge:isNPCManaged(fieldId) == true then\n            SoilLogger.debug(\"[PERF-P1] Field %d released by farm but NPC-managed", "        if g_server ~= nil then SpatialNutrients:clearFieldBands(self.fieldData[fieldId]) end\n        if NpcSoilBridge and NpcSoilBridge:isNPCManaged(fieldId) == true then\n            SoilLogger.debug(\"[PERF-P1] Field %d released by farm but NPC-managed", 1)], "an NPC-managed field released by its farm loses its bands while still active"),
+ ("B4-npc-field-cleared", SYS, [("        if NpcSoilBridge and NpcSoilBridge:isNPCManaged(fieldId) == true then\n            SoilLogger.debug(\"[PERF-P1] Field %d released by farm but NPC-managed", "        if g_server ~= nil then SpatialNutrients:clearFieldBands(self, self.fieldData[fieldId]) end\n        if NpcSoilBridge and NpcSoilBridge:isNPCManaged(fieldId) == true then\n            SoilLogger.debug(\"[PERF-P1] Field %d released by farm but NPC-managed", 1)], "an NPC-managed field released by its farm loses its bands while still active"),
  ("C1-cap-off", SN, [("        if cap and cap >= 1 then\n", "        if false then\n", 1)], "no cap: a large field takes the whole 10 m grid"),
  ("C2-cap-doubled", SN, [("* (math.floor(h / step) + 1) > cap and guard < 400 do", "* (math.floor(h / step) + 1) > cap * 2 and guard < 400 do", 1)], "the grid holds twice the stated cap"),
  ("C3-height-ignored", SN, [("(math.floor(h / step) + 1) > cap and guard < 400 do", "1 > cap and guard < 400 do", 1)], "only the width is capped, so a square field takes the full grid in the other axis"),
  ("C5-cap-under-one-accepted", SN, [("        if cap and cap >= 1 then\n", "        if cap and cap > 0 then\n", 1)], "a cap under 1 widens the step to nothing instead of being ignored"),
  ("C4-step-floor-changed", SN, [("SpatialNutrients.SAMPLE_STEP_M   = 10 ", "SpatialNutrients.SAMPLE_STEP_M   = 20 ", 1)], "a small field is sampled coarser than today"),
  ("F1-bands-not-stored", SN, [("    field._snBands = self:refreshBands(fieldId, field, poly)\n", "    self:refreshBands(fieldId, field, poly)\n", 1)], "the refresh computes bands and throws them away"),
- ("F2-clear-keeps-bands", SN, [("    if field then field._snBands = nil end\n", "    if field then field._snBands = field._snBands end\n", 1)], "clearFieldBands does nothing"),
+ ("F2-clear-keeps-bands", SN, [("    field._snBands = nil\n", "", 1)], "clearFieldBands does nothing"),
 ]
 
 def sha(b): return hashlib.sha256(b).hexdigest()

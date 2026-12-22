@@ -930,6 +930,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
 
+## 2026-12-21: the cached band shapes follow the bands (#1346 item 1)
+
+- [x] The hull of a moisture band was built the first time its key was used and never again, so after a daily refresh the rain leach and the harvest removal of a band were still written on the first day's ground. A refresh, a purchase and a sale now drop the cached hulls, and each is built again from the current band.
+- [x] An amount waiting under a band key (less than one map step) stays under that key while the key exists. When the key goes (fewer bands, one band, or a sold field) it moves to the uniform field queue.
+- [~] Later, as their own changes (#1346 items 2 and 3): the spread refresh after a load, a time budget for the batch.
+
 ## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
 
 - [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
