@@ -912,6 +912,11 @@
 - [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
 - [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
 
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] `GroundNativeObserver.lua`: `typesPresent` (one read per other type over the probe rectangle), `readCell` takes the present set, `prepare` and `complete` skip empty cells after a pickup.
+- [ ] Owed: multiplayer, other mower and baler models; a second run per side for the windrower.
+
 ## 2026-12-19: the moisture band refresh runs per field inside the daily batch (perf, #1276)
 
 - [x] `SpatialNutrients:refreshAllBands` (every field, in the day-rollover frame) is replaced by `refreshFieldBands(sys, fieldId, field)`, called from the daily batch and `_drainDailyBatchSync` once per field, outside the repeat loop. Active set only. `onFieldOwnershipChanged` refreshes a bought field at once and `clearFieldBands` drops a sold field's bands (server only; an NPC-managed field stays active and keeps them).
