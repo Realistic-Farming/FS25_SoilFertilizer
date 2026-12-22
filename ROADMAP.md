@@ -935,6 +935,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The hull of a moisture band was built the first time its key was used and never again, so after a daily refresh the rain leach and the harvest removal of a band were still written on the first day's ground. A refresh, a purchase and a sale now drop the cached hulls, and each is built again from the current band.
 - [x] An amount waiting under a band key (less than one map step) stays under that key while the key exists. When the key goes (fewer bands, one band, or a sold field) it moves to the uniform field queue.
 - [~] Later, as their own changes (#1346 items 2 and 3): the spread refresh after a load, a time budget for the batch.
+
 ## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
 
 - [x] After #1342, a pickup over real material still read every type on every cell, before and after: up to six density reads a cell. The observer now reads once per other windrow type over the same probe rectangle. A type that is absent there is zero on every cell and is not read. A pickup skips the after-read of a cell that was empty before. A drop reads the types present plus the dropped type after.
