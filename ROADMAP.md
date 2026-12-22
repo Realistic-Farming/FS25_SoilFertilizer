@@ -938,6 +938,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
 
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] After #1342, a pickup over real material still read every type on every cell, before and after: up to six density reads a cell. The observer now reads once per other windrow type over the same probe rectangle. A type that is absent there is zero on every cell and is not read. A pickup skips the after-read of a cell that was empty before. A drop reads the types present plus the dropped type after.
+- [x] Bar `SF-1322-windrow_reads_spec_test.lua`: 20 rows, fails on the #1342 head (reads over a windrow, reads per pass, the type probe). Random-scene rows prove every cell's recorded before and after levels equal the full read. Mutation battery `mutate_sf1322_windrow_reads.py`: 15 mutants.
+- [~] Not proved: multiplayer, other mower and baler models, the windrower is near the 0.5 ms bar (single runs).
+
 ## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
 
 - [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
