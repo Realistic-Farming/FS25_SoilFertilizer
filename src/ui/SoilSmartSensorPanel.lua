@@ -153,6 +153,22 @@ local function getActionKey(actionName, fallback)
     return fallback
 end
 
+-- getFieldInfo exposes nutrient records as {value, exact, status}; older callers
+-- may still provide scalars. Keep unavailable distinct from a measured numeric zero.
+local function sensorNutrientValue(value)
+    if type(value) == "table" then
+        local exact = value.exact
+        if type(exact) == "number"
+           and exact == exact and exact ~= math.huge and exact ~= -math.huge then
+            return exact
+        end
+        value = value.value
+    end
+    if type(value) ~= "number" then return nil end
+    if value ~= value or value == math.huge or value == -math.huge then return nil end
+    return value
+end
+
 -- ── Main draw ────────────────────────────────────────────
 
 function SoilSmartSensorPanel:draw()
@@ -345,7 +361,7 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     local _, fd = self:getFieldData(sprayer)
 
     -- The THREE SMART SENSOR switch states, per vehicle, read from the manager that
-    -- owns them and that HookManager:1981-1990 gates the nozzle shutoff on.
+    -- owns them and that HookManager:installSectionControlHook gates the nozzle shutoff on.
     --
     -- This panel used to read sfSpec.seeSprayPest / .seeSprayDisease / .seeSprayWeed,
     -- which is See and Spray PURCHASE state from the SFNozzleEffects spec, and its third
@@ -358,7 +374,7 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     local diseaseOn = sensorMgr ~= nil and sensorMgr:isDiseaseEnabled(vehId)  or false
     local nutrOn    = sensorMgr ~= nil and sensorMgr:isNutrientEnabled(vehId) or false
 
-    -- ELIGIBILITY. Gate 3 at HookManager:1925-1926 returns unless the implement has
+    -- ELIGIBILITY. Gate 3 of that hook returns unless the implement has
     -- variable-work-width sections, so without them no sensor can ever switch a nozzle.
     -- The switch states above stay truthful, because the switch really is on or off; what
     -- changes is that the value column says the sensor cannot act instead of printing a
@@ -366,20 +382,21 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     local vww       = sprayer.spec_variableWorkWidth
     local canAct    = vww ~= nil and vww.sections ~= nil and #vww.sections > 0
 
-    -- The reading beside each switch is the one that decides THAT sensor's need, so a
-    -- player can see why a section would shut. Nutrient is the LOWEST of N, P and K,
-    -- because HookManager:1984-1990 suppresses only when all three are at or above
-    -- SoilSensorManager.NUTRIENT_TARGET, which makes the lowest the deciding figure.
+    -- The three product-specific section gates read different carrier nutrients. The
+    -- panel's single nutrient summary therefore shows and labels the lowest N/P/K value;
+    -- it is a compact field summary, not a claim about the active fill's decision.
     local pestVal, diseaseVal, nutrVal = "", "", ""
     if fd then
         local pest = fd.pestPressure    or 0
         local dis  = fd.diseasePressure or 0
         pestVal    = pest > 0 and string.format("%.0f%%", pest) or ""
         diseaseVal = dis  > 0 and string.format("%.0f%%", dis)  or ""
-        local n, p, k = fd.nitrogen, fd.phosphorus, fd.potassium
+        local n = sensorNutrientValue(fd.nitrogen)
+        local p = sensorNutrientValue(fd.phosphorus)
+        local k = sensorNutrientValue(fd.potassium)
         if n ~= nil and p ~= nil and k ~= nil then
             local lowest = math.min(n, p, k)
-            nutrVal = string.format("%.0f", lowest)
+            nutrVal = string.format(g_i18n:getText("sf_sensor_lowest_npk"), lowest)
         end
     end
 

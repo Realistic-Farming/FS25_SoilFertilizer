@@ -186,7 +186,9 @@ local function sprayTick(product, liters)
   print = saved.print
   local dot, strip
   for _, r in ipairs(reqs) do
-    if r.scope == PositionalPH.SCOPE_POINT then dot = r end
+    -- The narrow-tool dot writes at field scope (it carries the field-average dose); the
+    -- pass writer below uses CELLS, so the two cannot be confused.
+    if r.scope == PositionalPH.SCOPE_FIELD and r.source == 'application' then dot = r end
     if r.scope == PositionalPH.SCOPE_CELLS then strip = r end   -- the boom write (SF-1098)
   end
   return { ok = ok, err = err, dot = dot, strip = strip, reqs = reqs, lines = lines, sys = s }

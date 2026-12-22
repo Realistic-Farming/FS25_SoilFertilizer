@@ -841,6 +841,9 @@ local function sfWriteSessionTail(streamId, field)
     streamWriteString(streamId, field.sessionLastProduct or "")
     streamWriteBool(streamId, field._geometricCoverageOwner == true)
     streamWriteString(streamId, field.sownCrop or "")
+    -- #1197: the planned crop and the farm that made it. Every peer reads the plan from here;
+    -- the reader refuses it unless that farm still owns the farmland (PlannedCrop.read).
+    PlannedCrop.writeStream(streamId, field)
 end
 
 local function sfReadSessionTail(streamId)
@@ -848,8 +851,11 @@ local function sfReadSessionTail(streamId)
     local product = streamReadString(streamId)
     local owner   = streamReadBool(streamId)
     local sown    = streamReadString(streamId)
+    local plannedCrop, plannedBy = PlannedCrop.readStream(streamId)
     if frac ~= frac then frac = 0 end   -- NaN falls to 0, not into the HUD
     return {
+        plannedCrop             = plannedCrop,
+        plannedByFarmId         = plannedBy,
         sessionCoverageFraction = math.max(0, math.min(1, frac)),
         sessionLastProduct      = product ~= "" and product or nil,
         _geometricCoverageOwner = owner == true or nil,
@@ -1616,6 +1622,61 @@ function SoilOrganicOptEvent:run(connection)
 end
 
 -- ==========================================================================
+-- SoilPlannedCropSetEvent (client -> server): a client asks the server to set or remove the
+-- planned crop of one or more farmlands (one Soil list row, #1197). The server decides: the
+-- acting farm is the sender's own (the server's player record for the connection, never the
+-- wire) and must own each farmland; a farmland it does not own is refused and the rest are
+-- set. The server broadcasts each changed field, so every peer converges.
+-- ==========================================================================
+SoilPlannedCropSetEvent = SoilPlannedCropSetEvent or {}
+SoilPlannedCropSetEvent_mt = Class(SoilPlannedCropSetEvent, Event)
+
+InitEventClass(SoilPlannedCropSetEvent, "SoilPlannedCropSetEvent")
+
+function SoilPlannedCropSetEvent.emptyNew()
+    return Event.new(SoilPlannedCropSetEvent_mt)
+end
+
+function SoilPlannedCropSetEvent.new(farmlandIds, cropKey)
+    local self = SoilPlannedCropSetEvent.emptyNew()
+    self.farmlandIds = farmlandIds or {}
+    self.cropKey = cropKey or ""
+    return self
+end
+
+function SoilPlannedCropSetEvent:readStream(streamId, connection)
+    local count = streamReadUInt8(streamId)
+    if not sfCountWithinBound(count, PlannedCrop.MAX_ROW) then self.refused = "COUNT" return end
+    self.farmlandIds = {}
+    for i = 1, count do
+        local id = streamReadInt32(streamId)
+        if id == nil then self.refused = "SHORT" return end
+        self.farmlandIds[i] = id
+    end
+    local crop = streamReadString(streamId)
+    if type(crop) ~= "string" or #crop > PlannedCrop.MAX_NAME then self.refused = "NAME" return end
+    self.cropKey = crop
+    self:run(connection)
+end
+
+function SoilPlannedCropSetEvent:writeStream(streamId, connection)
+    local ids = self.farmlandIds or {}
+    local count = math.min(#ids, PlannedCrop.MAX_ROW)
+    streamWriteUInt8(streamId, count)
+    for i = 1, count do streamWriteInt32(streamId, ids[i]) end
+    streamWriteString(streamId, self.cropKey or "")
+end
+
+function SoilPlannedCropSetEvent:run(connection)
+    -- SERVER ONLY. The acting farm is the sender's own; nil (no player record) is refused.
+    if self.refused ~= nil or g_server == nil then return end
+    local sfm = g_SoilFertilityManager
+    if sfm == nil or sfm.soilSystem == nil or sfm.settings == nil or sfm.settings.enabled ~= true then return end
+    local farmId = SoilNetworkEvents_ActingFarmId(connection)
+    PlannedCrop.apply(sfm.soilSystem, self.farmlandIds, self.cropKey, farmId)
+end
+
+-- ==========================================================================
 -- SoilScoutFieldEvent (client -> server): a client scouted a field. The server
 -- marks the disease discovered (authoritative, farm-wide) and re-broadcasts the
 -- field so every client's discovery gate opens. Discovery is monotonic, so no
@@ -1939,14 +2000,14 @@ end
 --- exactly how that crash became reachable.
 ---@param netId number|nil
 ---@return table|nil vehicle
-local function sfResolveSensorVehicle(netId)
+SoilSensorToggleEvent = SoilSensorToggleEvent or {}
+SoilSensorToggleEvent.resolveVehicle = function(netId)
     if netId == nil then return nil end
     local vehicle = NetworkUtil.getObject(netId)
     if vehicle == nil or vehicle.id == nil then return nil end
     return vehicle
 end
 
-SoilSensorToggleEvent = SoilSensorToggleEvent or {}
 SoilSensorToggleEvent_mt = Class(SoilSensorToggleEvent, Event)
 
 InitEventClass(SoilSensorToggleEvent, "SoilSensorToggleEvent")
@@ -1980,7 +2041,7 @@ function SoilSensorToggleEvent:writeStream(streamId, connection)
     streamWriteBool(streamId, self.value == true)
 end
 
-local function sfFromSensorServer(connection)
+SoilSensorToggleEvent.fromServer = function(connection)
     return g_server == nil and connection ~= nil and g_client ~= nil
         and type(g_client.getServerConnection) == "function"
         and g_client:getServerConnection() == connection
@@ -1989,11 +2050,11 @@ end
 function SoilSensorToggleEvent:run(connection)
     local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
     if sm == nil then return end
-    if g_server == nil and not sfFromSensorServer(connection) then return end
+    if g_server == nil and not SoilSensorToggleEvent.fromServer(connection) then return end
     if type(self.value) ~= "boolean" then return end
 
-    -- The SAME gate the snapshot uses, object and id both: see sfResolveSensorVehicle.
-    local vehicle = sfResolveSensorVehicle(self.vehicleNetId)
+    -- The SAME gate the snapshot uses, object and id both: resolveVehicle below.
+    local vehicle = SoilSensorToggleEvent.resolveVehicle(self.vehicleNetId)
     if vehicle == nil then
         -- The vehicle has not streamed in here yet, or its id is not ready. Holding the
         -- value SUPERSEDES any
@@ -2009,6 +2070,8 @@ function SoilSensorToggleEvent:run(connection)
     -- A client changes only its own farm's vehicle, as the rate event does. The host's
     -- local delivery and a client applying the server's rebroadcast are unaffected.
     if g_server ~= nil then
+        local settings = g_SoilFertilityManager and g_SoilFertilityManager.settings
+        if settings ~= nil and settings.smartSensorEnabled == false then return end
         if not SoilNetworkEvents_ConnectionMayControlVehicle(connection, vehicle) then return end
         if self.value and not SoilSensorManager.canSwitchSections(vehicle) then return end
     end
@@ -2072,7 +2135,7 @@ function SoilSensorSyncEvent:readStream(streamId, connection)
     -- server-to-client broadcast of server-owned state: without this guard a CLIENT
     -- could send the same event class TO the server and set arbitrary flags there,
     -- bypassing the farm and vehicle authority that SoilSensorToggleEvent enforces.
-    if not sfFromSensorServer(connection) then self.refused = "WRONG_SIDE" return end
+    if not SoilSensorToggleEvent.fromServer(connection) then self.refused = "WRONG_SIDE" return end
     local count = streamReadUInt8(streamId)
     self.entries = {}
     for _ = 1, count do
@@ -2117,14 +2180,14 @@ end
 -- would make the sync a no-op exactly when it matters. Held here and retried on a
 -- bounded interval instead, because the alternative is assuming an engine callback order
 -- that has not been proven on this machine.
-local sfPendingSensorSync = {}
+SoilSensorSyncEvent.pending = {}
 SoilSensorSyncEvent.RETRY_MS = 500      -- one resolve attempt per entry per half second
 SoilSensorSyncEvent.RETRY_LIMIT = 24    -- so twelve seconds, then give up and SAY so
-local sfPendingSensorTimer = 0
+SoilSensorSyncEvent.pendingTimer = 0
 
 --- Apply one snapshot entry, or hold it for retry. Returns true when it applied.
-local function sfApplySensorEntry(sm, e)
-    local vehicle = sfResolveSensorVehicle(e.netId)
+SoilSensorSyncEvent.applyEntry = function(sm, e)
+    local vehicle = SoilSensorToggleEvent.resolveVehicle(e.netId)
     if vehicle == nil then return false end
     sm:setSensor(vehicle.id, SoilSensorManager.MODE.PEST,     e.pest)
     sm:setSensor(vehicle.id, SoilSensorManager.MODE.DISEASE,  e.disease)
@@ -2141,10 +2204,10 @@ end
 function SoilNetworkEvents_HoldPendingSensorToggle(netId, mode, value)
     local field = SoilSensorManager.MODE_FIELD[mode]
     if netId == nil or field == nil then return end
-    local e = sfPendingSensorSync[netId]
+    local e = SoilSensorSyncEvent.pending[netId]
     if e == nil then
         e = { netId = netId, pest = false, disease = false, nutrient = false, tries = 0 }
-        sfPendingSensorSync[netId] = e
+        SoilSensorSyncEvent.pending[netId] = e
     end
     e[field] = (value == true)
     -- Record that THIS MODE came from a toggle. A toggle is an explicit authoritative
@@ -2160,23 +2223,23 @@ end
 --- WITHOUT claiming the sync completed.
 ---@param dt number
 function SoilNetworkEvents_UpdatePendingSensorSync(dt)
-    if next(sfPendingSensorSync) == nil then return end
+    if next(SoilSensorSyncEvent.pending) == nil then return end
     local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
     if sm == nil then return end
 
-    sfPendingSensorTimer = sfPendingSensorTimer + (dt or 0)
-    if sfPendingSensorTimer < SoilSensorSyncEvent.RETRY_MS then return end
-    sfPendingSensorTimer = 0
+    SoilSensorSyncEvent.pendingTimer = SoilSensorSyncEvent.pendingTimer + (dt or 0)
+    if SoilSensorSyncEvent.pendingTimer < SoilSensorSyncEvent.RETRY_MS then return end
+    SoilSensorSyncEvent.pendingTimer = 0
 
     local resolved, expired = 0, 0
-    for netId, e in pairs(sfPendingSensorSync) do
-        if sfApplySensorEntry(sm, e) then
-            sfPendingSensorSync[netId] = nil
+    for netId, e in pairs(SoilSensorSyncEvent.pending) do
+        if SoilSensorSyncEvent.applyEntry(sm, e) then
+            SoilSensorSyncEvent.pending[netId] = nil
             resolved = resolved + 1
         else
             e.tries = (e.tries or 0) + 1
             if e.tries >= SoilSensorSyncEvent.RETRY_LIMIT then
-                sfPendingSensorSync[netId] = nil
+                SoilSensorSyncEvent.pending[netId] = nil
                 expired = expired + 1
             end
         end
@@ -2197,32 +2260,32 @@ end
 ---@return number
 function SoilNetworkEvents_PendingSensorSyncCount()
     local n = 0
-    for _ in pairs(sfPendingSensorSync) do n = n + 1 end
+    for _ in pairs(SoilSensorSyncEvent.pending) do n = n + 1 end
     return n
 end
 
 function SoilNetworkEvents_ClearPendingSensorSync()
-    sfPendingSensorSync = {}
-    sfPendingSensorTimer = 0
+    SoilSensorSyncEvent.pending = {}
+    SoilSensorSyncEvent.pendingTimer = 0
 end
 
 function SoilSensorSyncEvent:run(connection)
-    if self.refused ~= nil or not sfFromSensorServer(connection) then return end
+    if self.refused ~= nil or not SoilSensorToggleEvent.fromServer(connection) then return end
     local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
     if sm == nil then return end
     local applied, held = 0, 0
     for _, e in ipairs(self.entries) do
-        if sfApplySensorEntry(sm, e) then
+        if SoilSensorSyncEvent.applyEntry(sm, e) then
             applied = applied + 1
         else
             -- HELD, not skipped: the vehicle may simply not have streamed in yet.
             -- MERGED PER MODE, never assigned wholesale: a toggle for this vehicle may
             -- already be held, and it is the newer authoritative word on the modes it
             -- names. Assigning the snapshot over it let a stale ON beat a newer OFF.
-            local cur = sfPendingSensorSync[e.netId]
+            local cur = SoilSensorSyncEvent.pending[e.netId]
             if cur == nil then
                 e.tries = 0
-                sfPendingSensorSync[e.netId] = e
+                SoilSensorSyncEvent.pending[e.netId] = e
             else
                 cur.tries = 0
                 for _, field in pairs(SoilSensorManager.MODE_FIELD) do
@@ -2302,6 +2365,8 @@ function SoilNetworkEvents_SendSensorToggle(vehicle, mode, value)
             SoilSensorToggleEvent.new(vehicleNetId, mode, value)
         )
     else
+        local settings = g_SoilFertilityManager and g_SoilFertilityManager.settings
+        if settings ~= nil and settings.smartSensorEnabled == false then return false end
         local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
         if sm == nil then return false end
         local stored = sm:setSensor(vehicle.id, mode, value)
@@ -2400,7 +2465,7 @@ SoilApplicationTargetResultEvent_mt = Class(SoilApplicationTargetResultEvent, Ev
 
 InitEventClass(SoilApplicationTargetResultEvent, "SoilApplicationTargetResultEvent")
 
-SoilApplicationTargetResultEvent.SCHEMA = 1
+SoilApplicationTargetResultEvent.SCHEMA = 2   -- 2: plannedCropKey appended (#1197)
 local SF73_MAX_REASONS = 32   -- the writer's own cap: the 15 reason codes (REASON_ORDER) plus the shortfall states
 
 function SoilApplicationTargetResultEvent.emptyNew()
@@ -2485,6 +2550,7 @@ function SoilApplicationTargetResultEvent:writeStream(streamId, connection)
     sf73WriteOptFloat(streamId, r.physicalLitres)
     sf73WriteOptFloat(streamId, r.agronomicLitres)
     sf73WriteOptFloat(streamId, r.continuationLitres)
+    sf73WriteOptString(streamId, r.plannedCropKey)
 end
 
 function SoilApplicationTargetResultEvent:readStream(streamId, connection)
@@ -2527,6 +2593,7 @@ function SoilApplicationTargetResultEvent:readStream(streamId, connection)
     r.physicalLitres = sf73ReadOptFloat(streamId)
     r.agronomicLitres = sf73ReadOptFloat(streamId)
     r.continuationLitres = sf73ReadOptFloat(streamId)
+    r.plannedCropKey = sf73ReadOptString(streamId)
     self.result = r
     self:run(connection)
 end

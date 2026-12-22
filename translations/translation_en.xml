@@ -556,6 +556,7 @@
     <e k="sf_treat_action_weed" v="Apply HERBICIDE immediately." eh="625551c5" />
     <e k="sf_treat_action_pest" v="Apply INSECTICIDE immediately." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Apply FUNGICIDE immediately." eh="9228323a" />
+    <e k="sf_treat_action_disease_unknown" v="Disease unknown - scout the field before any fungicide advice." eh="11d14cf4" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="Yield eff." eh="2aa6bf08" />
     <e k="sf_detail_yield_optimal" v="Optimal" eh="cb61fef1" />
@@ -1103,6 +1104,8 @@
     <e k="sf_scout_healthy" v="Field %d: no disease detected." eh="98e53fbf" />
     <e k="sf_scout_clean" v="healthy" eh="741839f3" />
     <e k="sf_treat_best" v="best" eh="db82206b" />
+    <e k="sf_scout_no_control" v="No product controls this: rotate" eh="d8b0ae6b" />
+    <e k="sf_scout_found_no_control" v="Field %d: %s detected (%d%% pressure). No product controls this: rotate" eh="b7efd4e5" />
     <e k="sf_disease_difficulty_short" v="Disease Difficulty" eh="882ec867" />
     <e k="sf_disease_difficulty_long" v="How aggressively named crop diseases build up and how well fungicides work." eh="9027ce0f" />
     <e k="sf_desc_diseaseDifficulty" v="Easy/Normal/Hard: named-disease pressure and fungicide efficacy." eh="83eb161e" />
@@ -1621,5 +1624,13 @@
     <e k="sf_treat_n_not_needed" v="N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="   Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="Smart Sensors are disabled" />
+    <e k="sf_planned_crop_btn" v="Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_line" v="Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_sets" v="(sets farmlands %s)" eh="97b08dc1" />
+    <e k="sf_planned_crop_none" v="none" eh="7f9000cf" />
+    <e k="sf_planned_crop_mixed" v="mixed" eh="e919ff23" />
+    <e k="sf_tgt_d_pass_build_plan" v="%s, pre-plant for %s, field %s" eh="167cda31" />
 </elements>
 </l10n>

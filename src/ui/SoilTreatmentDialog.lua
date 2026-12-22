@@ -323,7 +323,12 @@ function SoilTreatmentDialog.buildPrescription(fieldId)
         rx.pest = _action(tr("sf_treat_action_ok", "OK"), COLOR_GOOD)
     end
 
-    if (info.diseasePressure or 0) >= pThresh then
+    -- Disease is scouting-gated: shownDiseasePressure is nil until the field is scouted. Reading the raw
+    -- value here would give the answer away, and "OK" would be the opposite lie, so say it is unknown.
+    if info.shownDiseasePressure == nil then
+        rx.disease = _action(tr("sf_treat_action_disease_unknown",
+            "Disease unknown - scout the field before any fungicide advice."), COLOR_DIM)
+    elseif info.shownDiseasePressure >= pThresh then
         rx.disease = _action(tr("sf_treat_action_disease", "Apply FUNGICIDE immediately."), COLOR_POOR)
     else
         rx.disease = _action(tr("sf_treat_action_ok", "OK"), COLOR_GOOD)
