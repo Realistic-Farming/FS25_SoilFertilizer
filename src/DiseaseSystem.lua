@@ -54,6 +54,21 @@ function SoilDiseaseSystem.chemical(id)
     return id and SoilConstants.FUNGICIDE_CATALOG[id] or nil
 end
 
+--- Base rate of one catalog product against one disease CATEGORY: the product's own entry,
+--- else the category default (DISEASE_CATEGORY_DEFAULT: verticillium, ergot and head blight
+--- answer 0), else the global default. The one place the fallback lives: effectiveness()
+--- and recommend() both read it, so the advice cannot disagree with the spray.
+---@param chem table  a FUNGICIDE_CATALOG entry
+---@param cat string|nil
+---@return number
+function SoilDiseaseSystem.baseRate(chem, cat)
+    local rate = chem.eff and chem.eff[cat]
+    if rate ~= nil then return rate end
+    local catDefault = SoilConstants.DISEASE_CATEGORY_DEFAULT and SoilConstants.DISEASE_CATEGORY_DEFAULT[cat]
+    if catDefault ~= nil then return catDefault end
+    return SoilConstants.DISEASE_DEFAULT_EFFECTIVENESS
+end
+
 --- Base control rate of a chemical against a disease (0..1), before timing/stage/weather.
 ---@param chemId string
 ---@param diseaseId string
@@ -62,15 +77,16 @@ function SoilDiseaseSystem.effectiveness(chemId, diseaseId)
     local chem = SoilConstants.FUNGICIDE_CATALOG[chemId]
     local def  = SoilConstants.DISEASE_DEFS[diseaseId]
     if not chem or not def then return 0 end
-    local rate = chem.eff and chem.eff[def.cat]
-    if rate == nil then return SoilConstants.DISEASE_DEFAULT_EFFECTIVENESS end
-    return rate
+    return SoilDiseaseSystem.baseRate(chem, def.cat)
 end
 
 --- Best / second / budget foliar chemical recommendations for a disease.
 --- Seed treatments are excluded (they are pre-plant, not in-season curatives).
 ---@param diseaseId string
----@return table {best, second, budget} of chemical ids (or nil entries)
+---@return table {best, second, budget, noControl}  chemical ids (or nil entries); noControl is true
+---        when even the best product is below MIN_EFFECTIVE (rotate, no product controls this).
+---        `best` is still returned so every reader that shows it keeps working. A hybrid strain
+---        (requiresModes) is never flagged: its designed answer is a blend of two fresh modes.
 function SoilDiseaseSystem.recommend(diseaseId)
     local def = SoilConstants.DISEASE_DEFS[diseaseId]
     if not def then return { best=nil, second=nil, budget=nil } end
@@ -79,7 +95,7 @@ function SoilDiseaseSystem.recommend(diseaseId)
     for _, chemId in ipairs(SoilConstants.FUNGICIDE_ORDER) do
         local chem = SoilConstants.FUNGICIDE_CATALOG[chemId]
         if chem and not chem.seedTreatment then
-            local rate = (chem.eff and chem.eff[def.cat]) or SoilConstants.DISEASE_DEFAULT_EFFECTIVENESS
+            local rate = SoilDiseaseSystem.baseRate(chem, def.cat)
             ranked[#ranked + 1] = { id = chemId, rate = rate, cost = chem.costPerHa or 9999 }
         end
     end
@@ -100,10 +116,14 @@ function SoilDiseaseSystem.recommend(diseaseId)
         end
     end
 
+    local noControl = nil
+    if def.requiresModes == nil and ranked[1] and ranked[1].rate < minEff then noControl = true end
+
     return {
         best   = ranked[1] and ranked[1].id or nil,
         second = ranked[2] and ranked[2].id or nil,
         budget = budget,
+        noControl = noControl,
     }
 end
 

@@ -284,7 +284,7 @@ if #p1 == 4 then
 end
 
 -- ── GROUP K: the new keys ship in every language file ─────────────────────────
-local NEW = { TITLE_HUD, TEXT_HUD, TITLE_TOG, TEXT_TOG, TITLE_REP, TEXT_REP, TITLE_OPN, TEXT_OPN }
+local NEW = { "sf_guide_mh_toggle", "sf_guide_mh_keys", "sf_guide_mh_layout", "sf_guide_mh_faq", TITLE_HUD, TEXT_HUD, TITLE_TOG, TEXT_TOG, TITLE_REP, TEXT_REP, TITLE_OPN, TEXT_OPN }
 for _, row in ipairs(ROWS) do if row.k:find("_v2$") then NEW[#NEW + 1] = row.k end end
 T.ok("PARTC-5 K0 [reached: " .. tostring(#NEW) .. " new keys, 27 language files]", #NEW >= 17 and #LANGS == 27)
 for _, lang in ipairs(LANGS) do
@@ -293,4 +293,45 @@ for _, lang in ipairs(LANGS) do
     for _, key in ipairs(NEW) do if e[key] == nil or e[key] == "" then missing[#missing + 1] = key end end
     T.ok("PARTC-5 K1: " .. lang .. " carries all new keys" .. (#missing > 0 and (" (missing " .. table.concat(missing, ", ") .. ")") or ""),
         #missing == 0)
+end
+
+-- Registration retires both Soil HUD keys under Master HUD, even if their
+-- bindings still have labels. Drive the real page builder with both owners.
+local dialogChunk = assert(load(GUIDE, "SoilGuideDialog"))
+dialogChunk()
+local function rendered(host, strings)
+    g_currentMission = {masterHUD=host}
+    g_gui = {getProfile=function() return {} end}
+    g_i18n = {
+        hasText=function(_, k) return strings[k] ~= nil end,
+        getText=function(_, k) return assert(strings[k]) end
+    }
+    local lines = {}
+    TextElement = {new=function()
+        return {loadProfile=function() end, onGuiSetupFinished=function() end,
+            setText=function(_, s) lines[#lines+1]=s end}
+    end}
+    local box = {addElement=function() end, invalidateLayout=function() end}
+    local dialog = {_contentLineEls={}, _elCol1=box, _elCol2=box}
+    for _, page in ipairs({1,2,5}) do SoilGuideDialog._buildContent(dialog, page) end
+    return table.concat(lines, "\n")
+end
+setDefaults()
+CHORDS.SF_TOGGLE_HUD, CHORDS.SF_HUD_DRAG = "Ctrl+F7", "Alt+F8"
+CHORDS.SF_VARIABLE_RATE = "Ctrl+F6"
+for _, strings in ipairs({EN, entries("de"), {}}) do
+    local standalone = rendered(nil, strings)
+    T.ok("Standalone toggle follows live binding", standalone:find("Ctrl+F7", 1, true))
+    T.ok("Standalone panel move follows live binding", standalone:find("Alt+F8", 1, true))
+    local shared = rendered({}, strings)
+    T.eq("Hosted guide omits inert toggle", shared:find("Ctrl+F7", 1, true), nil)
+    T.eq("Hosted guide omits inert drag across pages", shared:find("Alt+F8", 1, true), nil)
+    T.ok("Hosted guide identifies the shared owner", shared:find("Master HUD", 1, true))
+    T.ok("Hosted guide preserves variable rate", shared:find("Ctrl+F6", 1, true))
+end
+g_masterHUD = {}
+T.eq("Global Master HUD also owns toggle", rendered(nil, EN):find("Ctrl+F7", 1, true), nil)
+g_masterHUD = nil
+for _, key in ipairs({TEXT_HUD,TEXT_TOG}) do
+    T.ok("Static help explains who owns the toggle", EN[key]:find("Master HUD",1,true))
 end

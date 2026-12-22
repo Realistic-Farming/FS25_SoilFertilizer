@@ -93,6 +93,10 @@
       <Text profile="sfDetail_note" id="detailRfHint" text="$l10n_sf_rf_hint"
             position="0px -578px" size="640px 40px" wrapText="true" autoFitHeight="true" visible="false"/>
 
+      <!-- #1197: the planned crop of this field (and the farmlands of its Soil list row) -->
+      <Text profile="sfDetail_note" id="detailPlanned" text="" position="0px -676px"
+            size="660px 22px" visible="false"/>
+
       <!-- No data fallback -->
       <Text profile="sfDetail_noData" id="detailNoData"
             text="$l10n_sf_detail_no_field"
@@ -102,6 +106,7 @@
     </GuiElement>
 
     <BoxLayout profile="fs25_dialogButtonBox">
+      <Button profile="buttonOK" id="detailPlanBtn" text="" onClick="onClickPlan" visible="false"/>
       <Button profile="buttonBack" id="detailCloseBtn"
               text="$l10n_sf_detail_close" onClick="onClickClose"/>
     </BoxLayout>

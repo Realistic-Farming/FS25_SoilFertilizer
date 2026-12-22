@@ -126,6 +126,23 @@ function SoilVersionDialog:onGuiSetupFinished()
     self._elFooter2         = self:getDescendantById("sfVer_footer2")
     self._elFooter3         = self:getDescendantById("sfVer_footer3")
     self._elFooter4         = self:getDescendantById("sfVer_footer4")
+    self._elReadDirt        = self:getDescendantById("sfVer_exReadDirt")
+end
+
+-- The Explore line for Read the Dirt names the live chord of SF_HANDFUL, never a
+-- factory key. With no chord to quote it falls back to words that name no key.
+function SoilVersionDialog.readTheDirtLine()
+    local chord, kind = nil, "absent"
+    if SoilLiveHint ~= nil and SoilLiveHint.chordKind ~= nil then
+        chord, kind = SoilLiveHint.chordKind("SF_HANDFUL")
+    end
+    if kind == "live" then
+        return "Kneel and press " .. tostring(chord) .. " to read a spot"
+    end
+    if kind == "unassigned" then
+        return "Kneel and use the Read the Dirt key (assign it in Controls)"
+    end
+    return "Kneel and use the Read the Dirt key to read a spot"
 end
 
 function SoilVersionDialog:onOpen()
@@ -139,6 +156,10 @@ function SoilVersionDialog:onOpen()
     -- "What's new" header
     if self._elChangelogHeader then
         self._elChangelogHeader:setText(tr("sf_startup_dialog_version", "What's new in this version:"))
+    end
+
+    if self._elReadDirt then
+        self._elReadDirt:setText(SoilVersionDialog.readTheDirtLine())
     end
 
     -- Build changelog lines dynamically

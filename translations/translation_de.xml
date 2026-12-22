@@ -255,9 +255,9 @@
 
     <e k="helpLine_sf_gs_p1_title" v="Was mache ich zuerst?" eh="bdd0e0a7" />
     <e k="helpLine_sf_gs_p1_hud_title" v="HUD Öffnen" eh="e1bdea72" />
-    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (Right Ctrl+Z)" eh="a8a0d059" />
+    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (standalone Right Ctrl+Z)" eh="f242bb51" />
     <e k="helpLine_sf_gs_p1_hud_text" v="Drücke die Taste J, um eine Auswertung in Echtzeit über den Boden deines Feldes zu erhalten. Du siehst die Verfügbarkeit von N, P, K, pH und organischer Substanz (OS) für das jeweilige Feld, auf dem du stehst. Es werden Bewertungen wie Gut, Mittel oder Schlecht vergeben. Damit siehst du auf einen Blick worauf du deine Aufmerksamkeit als erste legen solltest." eh="53cef520" />
-    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] Press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="37301104" />
+    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="d8a22e38" />
     <e k="helpLine_sf_gs_p1_report_title" v="Bodenbericht Öffnen" eh="e71446cd" />
     <e k="helpLine_sf_gs_p1_report2_title" v="[EN] Open the Soil Report (ESC menu)" eh="fad65ee1" />
     <e k="helpLine_sf_gs_p1_report_text" v="Drücke die Taste K, um eine vollständige Analyse des Bodens deines Hofes zu öffnen. Jedes Feld ist mit einem Nährstoffstatus aufgelistet, farblich markiert und nach Handlungsbedarf sortiert. Klicke auf den Pfeil in einer Zeile um eine Detailansicht mit Empfehlungen zu öffnen." eh="9a0d32a6" />
@@ -313,9 +313,9 @@
 
     <e k="helpLine_sf_hu_p1_title" v="Das Boden-HUD" eh="6522879b" />
     <e k="helpLine_sf_hu_p1_toggle_title" v="HUD umschalten" eh="402283ba" />
-    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (Right Ctrl+Z)" eh="c2bd7a36" />
+    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (standalone Right Ctrl+Z)" eh="1f83d1be" />
     <e k="helpLine_sf_hu_p1_toggle_text" v="Drücke J, um die Live-Bodenanzeige ein- oder auszublenden. Das HUD erkennt automatisch das Feld, auf dem du dich befindest, und zeigt die aktuellen Werte für N, P, K, pH-Wert und organische Substanz (OS) an. Sind Unkraut-, Schädlings- oder Krankheitssysteme aktiviert, werden diese Informationen zusätzlich am unteren Rand angezeigt." eh="3dcb9bfe" />
-    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] Press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="99409c87" />
+    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="86ae9843" />
     <e k="helpLine_sf_hu_p1_status_title" v="Statuswerte verstehen" eh="291c3aac" />
     <e k="helpLine_sf_hu_p1_status_text" v="Jeder Wert wird mit Gut (keine Maßnahme erforderlich), Mittel (Überprüfung oder Behandlung empfohlen) oder Schlecht (Handlungsbedarf - Ertrag kann beeinträchtigt werden) bewertet. Die Anzeige in der Titelleiste orientiert sich am schlechtesten Wert aller erfassten Bereiche, einschließlich Nährstoffen, Unkraut, Schädlingen und Krankheiten." eh="3b8c2c6e" />
 
@@ -561,6 +561,7 @@
     <e k="sf_treat_action_weed" v="Herbizidbehandlung empfohlen." eh="625551c5" />
     <e k="sf_treat_action_pest" v="Insektizidbehandlung empfohlen." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Fungizidbehandlung empfohlen." eh="9228323a" />
+    <e k="sf_treat_action_disease_unknown" v="[EN] Disease unknown - scout the field before any fungicide advice." eh="11d14cf4" />
     <e k="sf_detail_rotation_ok" v="Perfekt" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="Effizienz" eh="2aa6bf08" />
     <e k="sf_detail_yield_optimal" v="Optimal" eh="cb61fef1" />
@@ -847,6 +848,7 @@
     <e k="sf_guide_p1_26" v="HUD-Balken    Bodenwerte für Ihr aktuelles Feld." eh="4d0661d7" />
     <e k="sf_guide_p1_27" v="[EN]   Key: Toggle Soil HUD (ships unbound)." eh="4e3fc48e" />
     <e k="sf_guide_p1_27_v2" v="[EN]   Key: Toggle Soil HUD (Right Ctrl+Z)." eh="175bc9b1" />
+    <e k="sf_guide_mh_toggle" v="[EN]   Master HUD shows or hides all HUDs." eh="1a42f24b" />
     <e k="sf_guide_p1_28" v="PDA-Bildschirm  Vollständige Hofübersicht + Behandlungsplan." eh="a6cc969d" />
     <e k="sf_guide_p1_29" v="[EN]   Open the ESC menu, Soil &amp; Fertilizer tab." eh="3096c5f3" />
     <e k="sf_guide_p1_30" v="Bodenkarte    Nährstoff-Overlay pro Zelle." eh="1ade7e4f" />
@@ -865,6 +867,7 @@
     <e k="sf_guide_p1_41_v2" v="[EN] Most SF keys have a default. The main ones:" eh="8f9901af" />
     <e k="sf_guide_p1_42" v="[EN] HUD Drag = Shift+H, Variable Rate = Alt+7," eh="4dde87a3" />
     <e k="sf_guide_p1_42_v2" v="[EN] HUD Drag = Shift+H, Variable Rate = Alt+7," eh="4dde87a3" />
+    <e k="sf_guide_mh_keys" v="[EN] Edit in Master HUD, Variable Rate Alt+7," eh="2ed6d11b" />
     <e k="sf_guide_p1_43" v="[EN] Scout = Shift+K, Treatment = Shift+T." eh="74a97e3a" />
     <e k="sf_guide_p1_43_v2" v="[EN] Scout = Shift+K, Treatment = Shift+T." eh="74a97e3a" />
     <e k="sf_guide_p1_44" v="[EN] Rebind any of them in Options &gt; Controls &gt; Mods." eh="a800a99e" />
@@ -913,6 +916,7 @@
     <e k="sf_guide_p2_42" v="Aktivierung jeweils über Admin &gt; Smart-Systeme in den Einstellungen." eh="1148de7e" />
     <e k="sf_guide_p2_43" v="FREIES PANEL-LAYOUT" eh="49225d9e" />
     <e k="sf_guide_p2_44" v="In Einstellungen &gt; Anzeige aktivieren. Mit Shift+H ziehen." eh="d0d2147c" />
+    <e k="sf_guide_mh_layout" v="[EN] Use Master HUD edit mode to move panels." eh="ed378d4e" />
     <e k="sf_guide_p2_45" v="Mit [-] in der Titelleiste ein Panel einklappen." eh="44f81359" />
     <e k="sf_guide_p3_01" v="DER LANDWIRTSCHAFTLICHE KREISLAUF" eh="168fa544" />
     <e k="sf_guide_p3_02" v="Nährstoffentzug  Ernte entzieht dem Boden N/P/K." eh="cc585bcd" />
@@ -1016,6 +1020,7 @@
     <e k="sf_guide_p5_08_v2" v="[EN] Most SF_ keys have a default. The main ones:" eh="249f1c6c" />
     <e k="sf_guide_p5_09" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
     <e k="sf_guide_p5_09_v2" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
+    <e k="sf_guide_mh_faq" v="[EN] Master HUD edit, Variable Rate Alt+7, Scout" eh="fbe032aa" />
     <e k="sf_guide_p5_10" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
     <e k="sf_guide_p5_10_v2" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
     <e k="sf_guide_p5_11" v="WARUM IST MEIN STICKSTOFF NACH REGEN GESUNKEN?" eh="114dc15a" />
@@ -1077,6 +1082,8 @@
     <e k="sf_scout_healthy" v="Auf dem Feld %d: wurde keine Erkrankung festgestellt." eh="98e53fbf" />
     <e k="sf_scout_clean" v="gesund" eh="741839f3" />
     <e k="sf_treat_best" v="Größter Behandlungserfolg" eh="db82206b" />
+    <e k="sf_scout_no_control" v="[EN] No product controls this: rotate" eh="d8b0ae6b" />
+    <e k="sf_scout_found_no_control" v="[EN] Field %d: %s detected (%d%% pressure). No product controls this: rotate" eh="b7efd4e5" />
     <e k="sf_disease_difficulty_short" v="Krankheitsdruck" eh="882ec867" />
     <e k="sf_disease_difficulty_long" v="Beeinflusst die Entwicklungsgeschwindigkeit von Pflanzenkrankheiten und die Wirksamkeit von Fungiziden." eh="9027ce0f" />
     <e k="sf_desc_diseaseDifficulty" v="Anpassung des Krankheitsdrucks und der Fungizidwirkung." eh="83eb161e" />
@@ -1591,6 +1598,14 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="[EN] Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="[EN] Smart Sensors are disabled" />
+    <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />
+    <e k="sf_planned_crop_none" v="[EN] none" eh="7f9000cf" />
+    <e k="sf_planned_crop_mixed" v="[EN] mixed" eh="e919ff23" />
+    <e k="sf_tgt_d_pass_build_plan" v="[EN] %s, pre-plant for %s, field %s" eh="167cda31" />
 </elements>
 
 

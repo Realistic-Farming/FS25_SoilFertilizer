@@ -241,9 +241,9 @@
 
     <e k="helpLine_sf_gs_p1_title" v="Tus Primeros Pasos" eh="bdd0e0a7" />
     <e k="helpLine_sf_gs_p1_hud_title" v="Abrir el HUD (Tecla J)" eh="e1bdea72" />
-    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (Right Ctrl+Z)" eh="a8a0d059" />
+    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (standalone Right Ctrl+Z)" eh="f242bb51" />
     <e k="helpLine_sf_gs_p1_hud_text" v="Pulsa J para mostrar el monitor en vivo. Muestra N, P, K, pH y OM del campo actual. Los estados Buena/Regular/Pobre te indican qué necesita atención." eh="53cef520" />
-    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] Press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="37301104" />
+    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="d8a22e38" />
     <e k="helpLine_sf_gs_p1_report_title" v="Informe de Suelo (Tecla K)" eh="e71446cd" />
     <e k="helpLine_sf_gs_p1_report2_title" v="[EN] Open the Soil Report (ESC menu)" eh="fad65ee1" />
     <e k="helpLine_sf_gs_p1_report_text" v="Pulsa K para el informe completo de la granja. Listado por urgencia con códigos de colores. Haz clic en la flecha para ver recomendaciones detalladas." eh="9a0d32a6" />
@@ -299,9 +299,9 @@
 
     <e k="helpLine_sf_hu_p1_title" v="El HUD de Suelo" eh="6522879b" />
     <e k="helpLine_sf_hu_p1_toggle_title" v="Alternar HUD (Tecla J)" eh="402283ba" />
-    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (Right Ctrl+Z)" eh="c2bd7a36" />
+    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (standalone Right Ctrl+Z)" eh="1f83d1be" />
     <e k="helpLine_sf_hu_p1_toggle_text" v="Pulsa J para mostrar u ocultar. Detecta el campo y muestra N, P, K, pH y OM. Si están activadas las plagas o malezas, aparecerán filas extra abajo." eh="3dcb9bfe" />
-    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] Press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="99409c87" />
+    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="86ae9843" />
     <e k="helpLine_sf_hu_p1_status_title" v="Leer el Estado" eh="291c3aac" />
     <e k="helpLine_sf_hu_p1_status_text" v="Cada nutriente muestra Bueno (sin acción), Regular (tratar pronto) o Pobre (acción necesaria). La medalla general refleja el peor valor detectado." eh="3b8c2c6e" />
 
@@ -544,6 +544,7 @@
     <e k="sf_treat_action_weed" v="Aplica HERBICIDA de inmediato." eh="625551c5" />
     <e k="sf_treat_action_pest" v="Aplica INSECTICIDA de inmediato." eh="f4db9a03" />
     <e k="sf_treat_action_disease" v="Aplica FUNGICIDA de inmediato." eh="9228323a" />
+    <e k="sf_treat_action_disease_unknown" v="[EN] Disease unknown - scout the field before any fungicide advice." eh="11d14cf4" />
     <e k="sf_detail_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_detail_yield_eff_label" v="[EN] Yield eff." eh="2aa6bf08" />
     <e k="sf_detail_yield_optimal" v="[EN] Optimal" eh="cb61fef1" />
@@ -829,6 +830,7 @@
     <e k="sf_guide_p1_26" v="[EN] HUD Bars     Soil levels for your current field." eh="4d0661d7" />
     <e k="sf_guide_p1_27" v="[EN]   Key: Toggle Soil HUD (ships unbound)." eh="4e3fc48e" />
     <e k="sf_guide_p1_27_v2" v="[EN]   Key: Toggle Soil HUD (Right Ctrl+Z)." eh="175bc9b1" />
+    <e k="sf_guide_mh_toggle" v="[EN]   Master HUD shows or hides all HUDs." eh="1a42f24b" />
     <e k="sf_guide_p1_28" v="[EN] PDA Screen   Full farm overview + treatment plan." eh="a6cc969d" />
     <e k="sf_guide_p1_29" v="[EN]   Open the ESC menu, Soil &amp; Fertilizer tab." eh="3096c5f3" />
     <e k="sf_guide_p1_30" v="[EN] Soil Map     Per-cell nutrient colour overlay." eh="1ade7e4f" />
@@ -847,6 +849,7 @@
     <e k="sf_guide_p1_41_v2" v="[EN] Most SF keys have a default. The main ones:" eh="8f9901af" />
     <e k="sf_guide_p1_42" v="[EN] Go to: Options &gt; Controls &gt; Mods" eh="e4e8a969" />
     <e k="sf_guide_p1_42_v2" v="[EN] HUD Drag = Shift+H, Variable Rate = Alt+7," eh="4dde87a3" />
+    <e k="sf_guide_mh_keys" v="[EN] Edit in Master HUD, Variable Rate Alt+7," eh="2ed6d11b" />
     <e k="sf_guide_p1_43" v="[EN] Look for actions starting with SF_" eh="48d5d3e4" />
     <e k="sf_guide_p1_43_v2" v="[EN] Scout = Shift+K, Treatment = Shift+T." eh="74a97e3a" />
     <e k="sf_guide_p1_44" v="[EN] Assign keys that don't clash with other mods." eh="8c2e27c5" />
@@ -895,6 +898,7 @@
     <e k="sf_guide_p2_42" v="[EN] Enable each via Admin &gt; Smart Systems in Settings." eh="1148de7e" />
     <e k="sf_guide_p2_43" v="[EN] FREE PANEL LAYOUT" eh="49225d9e" />
     <e k="sf_guide_p2_44" v="[EN] Enable in Settings &gt; Display. Use Shift+H to drag." eh="d0d2147c" />
+    <e k="sf_guide_mh_layout" v="[EN] Use Master HUD edit mode to move panels." eh="ed378d4e" />
     <e k="sf_guide_p2_45" v="[EN] Press [-] in any title bar to collapse a panel." eh="44f81359" />
     <e k="sf_guide_p3_01" v="[EN] THE FARMING CYCLE" eh="168fa544" />
     <e k="sf_guide_p3_02" v="[EN] DEPLETE  Harvest removes N/P/K from soil." eh="cc585bcd" />
@@ -998,6 +1002,7 @@
     <e k="sf_guide_p5_08_v2" v="[EN] Most SF_ keys have a default. The main ones:" eh="249f1c6c" />
     <e k="sf_guide_p5_09" v="[EN] with other mods. Find the SF_ actions and" eh="6bf65ffa" />
     <e k="sf_guide_p5_09_v2" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
+    <e k="sf_guide_mh_faq" v="[EN] Master HUD edit, Variable Rate Alt+7, Scout" eh="fbe032aa" />
     <e k="sf_guide_p5_10" v="[EN] assign keys that work for your setup." eh="66e0458d" />
     <e k="sf_guide_p5_10_v2" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
     <e k="sf_guide_p5_11" v="[EN] WHY DID MY NITROGEN DROP AFTER RAIN?" eh="114dc15a" />
@@ -1059,6 +1064,8 @@
     <e k="sf_scout_healthy" v="[EN] Field %d: no disease detected." eh="98e53fbf" />
     <e k="sf_scout_clean" v="[EN] healthy" eh="741839f3" />
     <e k="sf_treat_best" v="[EN] best" eh="db82206b" />
+    <e k="sf_scout_no_control" v="[EN] No product controls this: rotate" eh="d8b0ae6b" />
+    <e k="sf_scout_found_no_control" v="[EN] Field %d: %s detected (%d%% pressure). No product controls this: rotate" eh="b7efd4e5" />
     <e k="sf_disease_difficulty_short" v="[EN] Disease Difficulty" eh="882ec867" />
     <e k="sf_disease_difficulty_long" v="[EN] How aggressively named crop diseases build up and how well fungicides work." eh="9027ce0f" />
     <e k="sf_desc_diseaseDifficulty" v="[EN] Easy/Normal/Hard: named-disease pressure and fungicide efficacy." eh="83eb161e" />
@@ -1573,6 +1580,14 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="[EN] Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="[EN] Smart Sensors are disabled" />
+    <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
+    <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />
+    <e k="sf_planned_crop_none" v="[EN] none" eh="7f9000cf" />
+    <e k="sf_planned_crop_mixed" v="[EN] mixed" eh="e919ff23" />
+    <e k="sf_tgt_d_pass_build_plan" v="[EN] %s, pre-plant for %s, field %s" eh="167cda31" />
 </elements>
 
 

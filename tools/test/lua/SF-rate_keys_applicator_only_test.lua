@@ -45,8 +45,10 @@ local function group(name, fn)
 end
 
 local ACTIONS = { "SF_TOGGLE_HUD", "SF_CYCLE_MAP_LAYER", "SF_OPEN_SETTINGS", "SF_HUD_DRAG", "SF_MINIMAP_ZOOM",
-    "SF_SCOUT", "SF_TREATMENT", "SF_HANDFUL", "SF_RATE_UP", "SF_RATE_DOWN", "SF_TOGGLE_AUTO", "SF_VARIABLE_RATE" }
+    "SF_SCOUT", "SF_TREATMENT", "SF_HANDFUL", "SF_RATE_UP", "SF_RATE_DOWN", "SF_TOGGLE_AUTO", "SF_VARIABLE_RATE",
+    "SF_SENSOR_PEST", "SF_SENSOR_DISEASE", "SF_SENSOR_NUTRIENT" }
 local RATE = { "SF_RATE_UP", "SF_RATE_DOWN", "SF_TOGGLE_AUTO", "SF_VARIABLE_RATE" }
+local SENSORS = { "SF_SENSOR_PEST", "SF_SENSOR_DISEASE", "SF_SENSOR_NUTRIENT" }
 local b = F201Model.installEngine(ACTIONS)
 
 local mission = { getIsClient = function() return true end, getIsServer = function() return true end }
@@ -86,6 +88,11 @@ local function rateCount()
   for _, a in ipairs(RATE) do n = n + b:count("VEHICLE", a) end
   return n
 end
+local function sensorCount()
+  local n = 0
+  for _, a in ipairs(SENSORS) do n = n + b:count("VEHICLE", a) end
+  return n
+end
 
 sfm:installContextInput(mission)
 
@@ -93,18 +100,22 @@ group("N", function()
   enter(tractor)
   T.eq("N1 [reached] tractor alone: the rest of the cab set registers (5)", b:totalIn("VEHICLE"), 5)
   T.eq("N2 tractor alone: no rate key", rateCount(), 0)
+  T.eq("N2b tractor alone: no Smart Sensor key row", sensorCount(), 0)
   T.eq("N3 tractor alone: no rate-up handle", sfm.rateUpEventId, nil)
   enter(combine)
   T.eq("N4 combine: no rate key", rateCount(), 0)
+  T.eq("N4b combine: no Smart Sensor key row", sensorCount(), 0)
   tractor.spec_attacherJoints.attachedImplements = { { object = plough } }
   enter(tractor)
   T.eq("N5 tractor with a plough: no rate key", rateCount(), 0)
+  T.eq("N5b tractor with a plough: no Smart Sensor key row", sensorCount(), 0)
   tractor.spec_attacherJoints.attachedImplements = {}
 end)
 
 group("S", function()
   enter(selfSprayer)
-  T.eq("S1 self-propelled sprayer: the full cab set (9)", b:totalIn("VEHICLE"), 9)
+  T.eq("S1 self-propelled sprayer: the full cab set including three sensor actions (12)", b:totalIn("VEHICLE"), 12)
+  T.eq("S1b only a sprayer exposes the three Smart Sensor actions", sensorCount(), 3)
   for i, a in ipairs(RATE) do
     T.eq("S" .. (i + 1) .. " sprayer: " .. a .. " registered once", b:count("VEHICLE", a), 1)
   end
@@ -117,11 +128,13 @@ group("T", function()
   tractor.spec_attacherJoints.attachedImplements = { { object = spreader } }
   enter(tractor)
   T.eq("T1 tractor towing a spreader: all four rate keys", rateCount(), 4)
+  T.eq("T1b a supported sprayer exposes its sensor actions when towed", sensorCount(), 3)
   -- Two levels deep: tractor, then a plough-like carrier that tows the spreader.
   local carrier = { id = 15, spec_attacherJoints = { attachedImplements = { { object = spreader } } } }
   tractor.spec_attacherJoints.attachedImplements = { { object = carrier } }
   enter(tractor)
   T.eq("T2 spreader two joints down: rate up, rate down and auto rate", rateCount(), 3)
+  T.eq("T2b a two-joint implement is outside the sensor handler's lookup and has no sensor rows", sensorCount(), 0)
   T.eq("T3 spreader two joints down: no variable rate row (its handler looks one joint down)", b:count("VEHICLE", "SF_VARIABLE_RATE"), 0)
   -- A manure spreader is an applicator with no sprayer spec: the variable rate handler cannot use it.
   local manure = { id = 16, spec_manureSpreader = {} }

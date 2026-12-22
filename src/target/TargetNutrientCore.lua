@@ -12,7 +12,7 @@
 TargetNutrientCore = TargetNutrientCore or {}
 local C = TargetNutrientCore
 
-C.SCHEMA = 1
+C.SCHEMA = 2   -- 2: the result may carry plannedCropKey (#1197)
 
 C.NUTRIENTS = { "N", "P", "K" }
 C.LAYER_KEY = { N = "nitrogen", P = "phosphorus", K = "potassium" }

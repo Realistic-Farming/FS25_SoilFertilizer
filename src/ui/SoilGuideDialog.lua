@@ -430,7 +430,16 @@ end
 
 -- ── Content builder ───────────────────────────────────────
 
+-- Match the HUD key ownership check used by SoilFertilityManager.
+local masterHudRows = {
+    sf_guide_p1_27_v2 = { k="sf_guide_mh_toggle", v="  Master HUD shows or hides all HUDs." },
+    sf_guide_p1_42_v2 = { k="sf_guide_mh_keys", v="Edit in Master HUD, Variable Rate Alt+7," },
+    sf_guide_p2_44 = { k="sf_guide_mh_layout", v="Use Master HUD edit mode to move panels." },
+    sf_guide_p5_09_v2 = { k="sf_guide_mh_faq", v="Master HUD edit, Variable Rate Alt+7, Scout" },
+}
+
 function SoilGuideDialog:_buildContent(pageNum)
+    local shared = ((g_currentMission and g_currentMission.masterHUD) or g_masterHUD) ~= nil
     local profileH = g_gui:getProfile("sfGuide_colHeader")
     local profileB = g_gui:getProfile("sfGuide_colBody")
     local profileS = g_gui:getProfile("sfGuide_colSpacer")
@@ -461,7 +470,8 @@ function SoilGuideDialog:_buildContent(pageNum)
                 -- (HUD drag, variable rate, scout, treatment, auto rate, map
                 -- layer, settings). Rewrite the resolved text, so a rebound
                 -- player reads their own keys on every page and locale.
-                local rowText = row.k and tr(row.k, row.v or "") or (row.v or "")
+                local line = shared and masterHudRows[row.k] or row
+                local rowText = line.k and tr(line.k, line.v or "") or (line.v or "")
                 if SoilLiveHint ~= nil and SoilLiveHint.rewrite ~= nil then
                     rowText = SoilLiveHint.rewrite(rowText)
                 end
