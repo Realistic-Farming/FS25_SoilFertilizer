@@ -597,6 +597,12 @@
 - [~] Owed: the helper stop and a contract field in game. The helper in the test was stopped at the field edge by the existing boundary stop on both builds, before it reached the crop; the save generated no fertilizing mission.
 - [ ] Open, out of this change: Smart Sensor, variable rate, See and Spray and the FarmTablet follow in their own changes. `TargetApplication.lua` (1689 lines) and `SoilHUD.lua` (3271 lines) were over the 1500-line rule before this change; this change adds about 80 and 30 lines to them.
 
+## Manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219) (2026-12-07)
+
+- [x] `FERTILIZER_PROFILES`: new OM for MANURE, LIQUIDMANURE, DIGESTATE (per 1,000 L), COMPOST, BIOSOLIDS, CHICKEN_MANURE, PELLETIZED_MANURE (per 1,000 kg), each with its source. `SoilSprayerInfoPanel.activeNutrientRows(profile, fillTypeName)` keeps the OM row for `OM_PRIMARY_PRODUCTS`. Bar 76/76, mutants 11/11.
+- [~] In game (owed): one manure, slurry and compost pass (field value and OM map) and one 4.0x pass, development against the branch.
+- [ ] Open, own items: the OM map rounds a dose below 0.0197 to 0 (`_nutrientPassStrip`); the organic AUTO rate and See and Spray hold on the OM target 5.0; `CompostManager.FEEDSTOCK_YIELD` gives slurry and digestate 0.45 L/L; three help and big-bag strings give the old OM numbers in 27 languages; gypsum OM 0.03 is now more than a compost pass.
+
 ## The StateLedger table keeps the tillage flags (2026-12-12)
 - [x] `SoilFertilitySystem:getSoilStateTable` and `applySoilStateTable` carry `tilledSinceHarvest` and `noTillActive`. Bar 18/18; development fails 12. 13 mutants killed (`tools/test/mutate_t9_ledger_tillage_flags.py`).
 - [~] In game (owed): a ploughed field reloaded with StateLedger installed shows no no-till credit.
@@ -923,6 +929,11 @@
 - [x] `GroundNativeObserver.lua` `prepare`: a pickup first calls `pickupFindsNothing`, one read of its type over `pickupProbeArea` (the oriented rectangle that holds every cell `envelopeCells` names). An empty answer, for an envelope the full path would read, gives a record with no cells. `envelopeCells` takes a `countOnly` flag so that check builds no tables.
 - [ ] Owed: the same shortcut for the other machines that ask for a pickup every frame (windrower, mower) was not measured; the observer is shared, so they take it too, but only the tedder was driven in game.
 - [ ] Known gap: with material in reach the full read still costs about 4 ms per frame on the tedder (development: 11 ms). Reading only the cells that hold the picked-up type is not built.
+
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] `GroundNativeObserver.lua`: `typesPresent` (one read per other type over the probe rectangle), `readCell` takes the present set, `prepare` and `complete` skip empty cells after a pickup.
+- [ ] Owed: multiplayer, other mower and baler models; a second run per side for the windrower.
 
 ## 2026-12-19: the moisture band refresh runs per field inside the daily batch (perf, #1276)
 

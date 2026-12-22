@@ -204,7 +204,10 @@ end)
 -- D2: 40 calls of 0.3 of a step reach every pixel under the square; the banks stay below one step.
 group("D2 forty sub-step dots reach the map", function()
   if LITRES == nil then T.ok("D2 [reached] no litre figure", false); return end
-  PROFILE.N, PROFILE.P, PROFILE.K, PROFILE.OM = SAVED.N, SAVED.P, KTEST, SAVED.OM
+  -- OM is set to 0.12 (the COMPOST value this bar was written against): the shipped OM is now
+  -- per organic product on the real humus scale (SF-A6), about 60 times smaller, and 40 sub-step
+  -- dots do not move it a whole step. This row proves that OM banks, not the size of the COMPOST OM.
+  PROFILE.N, PROFILE.P, PROFILE.K, PROFILE.OM = SAVED.N, SAVED.P, KTEST, 0.12
   local s = newSys()
   dotCalls(s, LITRES, 40)
   local f = s.fieldData[FID]

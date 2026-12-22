@@ -583,6 +583,14 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] In game, single player, automated, build `c1b48c59` against `development` `c03fc5eb` (2026-12-07): urea over soybean at state 4 and at state 2 and over pea at state 3 pauses with the new line and note, tank, N map and spray level unchanged (development doses N on all three); liquid MAP doses to P with the N it carries (N/P delta 0.02697), the marker and no N row; soybean at state 1 and wheat dose N as before. The new line and notes fit the HUD panel at all three font sizes with no shrink.
 - [~] Not proved: multiplayer between two machines; the helper stop in game (the test's helper was stopped at the field edge by the existing boundary stop on both builds before it reached the crop); a contract field in game (the save generated no fertilizing mission).
 
+## 2026-12-07: manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219)
+
+- [x] Each organic product adds OM by one rule: tonnes x carbon a tonne x the long-term humification coefficient / 17.38 t C an OM point (1 % SOM in 0-23 cm). One pass at 1.0x now adds 0.001 to 0.011 OM, not 0.04 to 0.60. A manure pass was 49 times the rule, digestate 141 times; #695 had cut compost per 1,000 kg, so a compost pass still gave 0.60.
+- [x] The sprayer info panel always shows the OM row for an organic product.
+- [x] Bar: `SF-A6-organic_om_scale_spec_test.lua` (76 assertions; development fails 23 and then stops on the missing panel function). `mutate_sf_a6_organic_om.py` killed 11 of 11 mutants. Full suite 11,307 passed.
+- [~] Not proved: the game itself (an A/B run is queued), multiplayer, contract fields, modded spreaders.
+- [ ] Waits on: the OM map precision (a pass is now below half a map step, so the map does not show it), the AUTO rate for organics, the compost heap yield for slurry and digestate, and the help texts with the old numbers. Each is its own item in #1219.
+
 ## 2026-12-12: the StateLedger table keeps the tillage flags (no-till OM credit after a reload)
 - [x] `getSoilStateTable` now writes `tilledSinceHarvest` and `noTillActive`, and `applySoilStateTable` reads them back, as the XML save and load already do. Before, a ploughed field loaded from the ledger came back with no flags, so a later no-till crop could be read as no-till and earn the daily OM credit.
 - [x] An old ledger block without the keys loads as before (both flags stay nil, which reads as false). A non-boolean value is ignored.
@@ -939,6 +947,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A pickup now reads once whether any of its type lies in reach. Only a non-empty answer takes the full per-cell read, so a windrow under the tedder is handled as before. An envelope over the read cap or off the map keeps its old answer.
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
+
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] After #1342, a pickup over real material still read every type on every cell, before and after: up to six density reads a cell. The observer now reads once per other windrow type over the same probe rectangle. A type that is absent there is zero on every cell and is not read. A pickup skips the after-read of a cell that was empty before. A drop reads the types present plus the dropped type after.
+- [x] Bar `SF-1322-windrow_reads_spec_test.lua`: 20 rows, fails on the #1342 head (reads over a windrow, reads per pass, the type probe). Random-scene rows prove every cell's recorded before and after levels equal the full read. Mutation battery `mutate_sf1322_windrow_reads.py`: 15 mutants.
+- [~] Not proved: multiplayer, other mower and baler models, the windrower is near the 0.5 ms bar (single runs).
 
 ## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
 

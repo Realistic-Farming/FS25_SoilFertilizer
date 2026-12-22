@@ -272,16 +272,23 @@ end
 --- Native occupancy of one Soil cell per type, plus the whole-cell sum over the
 --- windrow types. A read that fails makes that cell's occupancy unknown (nil),
 --- which the handler must never treat as bare ground.
-local function readCell(cell, typeIndices, windrowSet)
+---@param present table|nil  [SF #1322] a set of the types the ground holds anywhere in reach of this
+---       pickup: a type outside it is zero on every cell without being read (see O.typesPresent).
+---       nil reads every type, as before.
+local function readCell(cell, typeIndices, windrowSet, present)
     local read = type(DensityMapHeightUtil) == "table" and DensityMapHeightUtil.getFillLevelAtArea or nil
     if type(read) ~= "function" then return nil, nil end
     local levels, whole = {}, 0
     for _, ft in ipairs(typeIndices) do
-        O.stats.occupancyReads = O.stats.occupancyReads + 1
-        local ok, litres = pcall(read, ft, cell.x0, cell.z0, cell.x1, cell.z1, cell.x2, cell.z2)
-        if not ok or not finite(litres) or litres < 0 then return nil, nil end
-        levels[ft] = litres
-        if windrowSet[ft] then whole = whole + litres end
+        if present ~= nil and not present[ft] then
+            levels[ft] = 0
+        else
+            O.stats.occupancyReads = O.stats.occupancyReads + 1
+            local ok, litres = pcall(read, ft, cell.x0, cell.z0, cell.x1, cell.z1, cell.x2, cell.z2)
+            if not ok or not finite(litres) or litres < 0 then return nil, nil end
+            levels[ft] = litres
+            if windrowSet[ft] then whole = whole + litres end
+        end
     end
     return levels, whole
 end
@@ -300,7 +307,7 @@ function O.pickupProbeArea(grain, sx, sz, ex, ez, reach)
     if not (finite(grain) and finite(sx) and finite(sz) and finite(ex) and finite(ez) and finite(reach)) or reach < 0 then
         return nil
     end
-    local ext = reach + grain * 1.4144
+    local ext = reach + grain * 2.4144    -- the cell's far corner (1.4143 grains) plus one grain of margin
     local dx, dz = ex - sx, ez - sz
     local len = math.sqrt(dx * dx + dz * dz)
     local ux, uz = 1, 0
@@ -334,6 +341,32 @@ function O.pickupFindsNothing(geometry, fillTypeIndex, sx, sz, ex, ez, reach)
     return ok and finite(litres) and litres == 0
 end
 
+--- [SF #1322] Which of `typeIndices` the ground holds anywhere in reach of a PICKUP along this line:
+--- one read per type over the same oriented rectangle the empty probe uses (it holds every cell the
+--- envelope enumerates), so a type that reads zero there is zero on every cell and need not be read
+--- per cell, before or after the call. A pickup only takes material away, so a type absent before
+--- is absent after. `knownPresent` is a type the empty probe already found material of: it is not
+--- read again. Returns the set { [fillTypeIndex] = true }, or nil when any read fails or is not a
+--- number (the caller then reads every type on every cell, as before).
+function O.typesPresent(geometry, typeIndices, knownPresent, sx, sz, ex, ez, reach)
+    local read = type(DensityMapHeightUtil) == "table" and DensityMapHeightUtil.getFillLevelAtArea or nil
+    if type(read) ~= "function" or type(geometry) ~= "table" or type(typeIndices) ~= "table" then return nil end
+    local x0, z0, x1, z1, x2, z2 = O.pickupProbeArea(geometry.grainMetres, sx, sz, ex, ez, reach)
+    if x0 == nil then return nil end
+    local present = {}
+    for _, ft in ipairs(typeIndices) do
+        if ft == knownPresent then
+            present[ft] = true
+        else
+            O.stats.probeReads = (O.stats.probeReads or 0) + 1
+            local ok, litres = pcall(read, ft, x0, z0, x1, z1, x2, z2)
+            if not ok or not finite(litres) or litres < 0 then return nil end
+            if litres > 0 then present[ft] = true end
+        end
+    end
+    return present
+end
+
 --- Everything the primitive needs recorded BEFORE the native call. Returns nil when
 --- this primitive cannot be observed; the native call then runs with no record.
 local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius, radius)
@@ -352,8 +385,11 @@ local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius,
     -- Only where the full path would READ these cells (a known envelope of at most MAX_CELLS cells).
     -- A line off the map or an envelope over the cap keeps its old record, which the carrier answers
     -- by marking every cell it covers unavailable.
-    if rec.pickup and O.pickupFindsNothing(frame.geometry, fillTypeIndex, sx, sz, ex, ez, reach)
-       and type(O.envelopeCells(frame.geometry, sx, sz, ex, ez, reach, O.MAX_CELLS, true)) == "number" then
+    local probedEmpty = rec.pickup and O.pickupFindsNothing(frame.geometry, fillTypeIndex, sx, sz, ex, ez, reach)
+    -- The probe read the ground and found the type: the other types are probed once below
+    -- (an unreadable probe answers false too: the picked type is then taken as present, so it is only over-read).
+    local probedNonEmpty = rec.pickup and not probedEmpty
+    if probedEmpty and type(O.envelopeCells(frame.geometry, sx, sz, ex, ez, reach, O.MAX_CELLS, true)) == "number" then
         -- Nothing of this type lies where the pickup can reach: a record with no cells, which the
         -- handlers read as "no cell changed" (litres the native call took anyway still count as
         -- unexplained, as before).
@@ -376,8 +412,28 @@ local function prepare(frame, delta, fillTypeIndex, sx, sz, ex, ez, innerRadius,
     end
     local typeIndices, windrowSet = O.occupancySets(fillTypeIndex)
     rec.typeIndices, rec.windrowSet = typeIndices, windrowSet
+    -- [SF #1322] Which types the ground holds in reach of this call at all, so a type that is not there
+    -- is not read on every cell. A pickup that found material of its own type (the empty probe above)
+    -- skips that type's probe; a drop probes every type. After a drop the dropped type is there too.
+    if probedNonEmpty or not rec.pickup then
+        rec.present = O.typesPresent(frame.geometry, typeIndices, rec.pickup and fillTypeIndex or nil, sx, sz, ex, ez, reach)
+        if rec.present ~= nil then
+            rec.presentAfter = rec.present
+            if not rec.pickup then
+                rec.presentAfter = {}
+                for ft in pairs(rec.present) do rec.presentAfter[ft] = true end
+                if type(fillTypeIndex) == "number" then rec.presentAfter[fillTypeIndex] = true end
+            end
+        end
+    end
+    local present = rec.present
     for _, cell in ipairs(cells) do
-        cell.before, cell.beforeWhole = readCell(cell, typeIndices, windrowSet)
+        cell.before, cell.beforeWhole = readCell(cell, typeIndices, windrowSet, present)
+        if present ~= nil and cell.before ~= nil then
+            local any = false
+            for _, litres in pairs(cell.before) do if litres > 0 then any = true; break end end
+            cell.beforeAny = any
+        end
     end
     rec.cells = cells
     O.stats.cellsRead = O.stats.cellsRead + #cells
@@ -387,8 +443,17 @@ end
 local function complete(frame, rec, litres, lineOffset)
     rec.litres, rec.lineOffset = litres, lineOffset
     if rec.cells ~= nil and not rec.unobservable then
+        local present = rec.presentAfter
         for _, cell in ipairs(rec.cells) do
-            cell.after, cell.afterWhole = readCell(cell, rec.typeIndices, rec.windrowSet)
+            if rec.pickup and present ~= nil and cell.before ~= nil and cell.beforeAny == false then
+                -- [SF #1322] A pickup took nothing from a cell that held nothing of any type read: the
+                -- cell is still empty, with the same record the reads would have produced.
+                local levels = {}
+                for _, ft in ipairs(rec.typeIndices) do levels[ft] = 0 end
+                cell.after, cell.afterWhole = levels, 0
+            else
+                cell.after, cell.afterWhole = readCell(cell, rec.typeIndices, rec.windrowSet, present)
+            end
         end
     end
     O.stats.primitives = O.stats.primitives + 1
