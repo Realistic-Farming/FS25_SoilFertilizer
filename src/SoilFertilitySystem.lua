@@ -1202,7 +1202,7 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         -- #1276: nothing refreshes a field outside the active set, so drop its bands; a harvest
         -- on it (contract work, unowned) takes the uniform removal.
         if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
-            SpatialNutrients:clearFieldBands(self.fieldData[fieldId])
+            SpatialNutrients:clearFieldBands(self, self.fieldData[fieldId])
         end
         -- Clear GRLE so unmasked DMV no longer colours this unowned field.
         if self.layerSystem and self.layerSystem.available then

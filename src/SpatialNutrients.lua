@@ -384,14 +384,40 @@ function SpatialNutrients:refreshFieldBands(selfSoilSystem, fieldId, field)
     if not selfSoilSystem or not field then return end
     local poly = selfSoilSystem:_getFieldPolyVerts(fieldId, field)
     field._snBands = self:refreshBands(fieldId, field, poly)
+    self:_retireBandCache(selfSoilSystem, field)
 end
 
 --- Drop a field's cached bands (#1276): a sold field is outside the active set, so nothing
 --- refreshes it, and a stale band set must not keep steering the removal on it. A harvest on a
 --- field with no bands takes the uniform (one band) removal.
+---@param selfSoilSystem table the SoilFertilitySystem
 ---@param field table fieldData entry
-function SpatialNutrients:clearFieldBands(field)
-    if field then field._snBands = nil end
+function SpatialNutrients:clearFieldBands(selfSoilSystem, field)
+    if not field then return end
+    field._snBands = nil
+    self:_retireBandCache(selfSoilSystem, field)
+end
+
+--- Retire the per-band caches after a field's bands were replaced or dropped (#1346). Every cached
+--- hull goes; queueBandedDelta builds it again from the current band's points. A pending amount
+--- stays under its band key only while the field still has a banded split with that key.
+--- Otherwise it moves to the uniform queue, as flushBands does for a band with no hull.
+---@param selfSoilSystem table the SoilFertilitySystem
+---@param field table fieldData entry
+function SpatialNutrients:_retireBandCache(selfSoilSystem, field)
+    field._snBandHull = nil
+    local pend = field._snPend
+    if not pend then return end
+    local live = {}   -- the one-band fallback has key 0, which queueBandedDelta never queues
+    for _, band in ipairs(field._snBands or {}) do live[band.key] = true end
+    for bandKey, keys in pairs(pend) do
+        if not live[bandKey] then
+            for mapKey, amount in pairs(keys) do
+                selfSoilSystem:_vmQueueFieldDelta(field, mapKey, amount)
+            end
+            pend[bandKey] = nil
+        end
+    end
 end
 
 -- =========================================================
