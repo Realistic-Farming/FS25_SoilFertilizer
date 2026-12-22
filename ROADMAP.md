@@ -607,6 +607,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A helper stops only after about 10 m of the sprayer's travel with every cycle refused. A cycle with no field ground under the boom is paused and not counted. Another farm's field or ground, unowned field ground and a contract field without mission access still refuse and stop the helper after about 10 m. Before, the helper stopped after two refused cycles.
 - [x] Bars: `SF-auto_helper_edge_stop_test.lua` (new), and the changed rows of `SF-73-target_entry_point_test.lua`, `SF-73-width_witness_spec_test.lua` (W5b) and `SF-1182-bare_ground_witness_test.lua`. Development fails 33 rows and the new bench does not load. Battery `mutate_sf_auto_helper_edge_stop.py`, 35 mutants.
 - [~] Not proved: a corner or an angled field end on a normal field (the base AI may keep the boom down past 10 m with more than 10 percent off field), and multiplayer.
+## 2026-12-10: traffic bruise gate 0.65 on the millimetre moisture scale (#1249)
+
+- [x] With Seasonal Crop Stress water part A (it publishes `getFieldWater`) the bruise gate on a standing crop is a blended wetness of 0.65 instead of 0.5, the 90 percent of field capacity water point of the sourced trafficability limit. With an older Seasonal Crop Stress, or none, it stays 0.5. The compaction multiplier is unchanged.
+- [x] Bar: `SF-1249-traffic_gate_mm_scale_test.lua` (24 assertions through `_checkVehicleCompaction`; development fails 6). Battery `mutate_sf1249.py`: 15 mutants, all killed.
+- [~] Not proved: in game, multiplayer, soils other than loam. Design origin: none (proposal #1249, draft until its decisions are made).
 ## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
 
 - [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
