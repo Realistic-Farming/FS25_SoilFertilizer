@@ -101,7 +101,7 @@ end
 --   organicState, organicStartDay, organicCertifiedDay, organicBreaches,
 --   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
 --   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210)
---   legumeCreditHa
+--   legumeCreditHa, plannedCrop, plannedByFarmId (#1197)
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
     local n = 0
@@ -167,6 +167,9 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
         arr[#arr + 1] = field.diseaseCarryClass or ""
         -- Legume N balance: the owed legume area, so a client reads the server's status.
         arr[#arr + 1] = field.legumeCreditHa or 0
+        -- #1197: the planned crop and the farm that made it
+        arr[#arr + 1] = field.plannedCrop or ""
+        arr[#arr + 1] = field.plannedByFarmId or 0
     end
     arr[1] = n
     return arr
@@ -258,6 +261,8 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
             i = i + 3
         end
         field.legumeCreditHa = clamp(arr[i], 0, nil); i = i + 1
+        if PlannedCrop ~= nil then PlannedCrop.applyToField(field, arr[i], tonumber(arr[i + 1])) end
+        i = i + 2
 
         out[fieldId] = field
     end

@@ -140,6 +140,13 @@ function FrozenGround:closeDay()
     end
 end
 
+--- True when the latest hourly read had a temperature. Without one the tracker cannot
+--- say "not frozen", only "unknown" (isFrozen() is false then).
+---@return boolean
+function FrozenGround:hasReading()
+    return self._lastReadOk == true
+end
+
 --- True while the ground is frozen AND the latest hourly read had a temperature.
 ---@return boolean
 function FrozenGround:isFrozen()

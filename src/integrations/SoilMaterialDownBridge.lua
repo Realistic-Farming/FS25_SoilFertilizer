@@ -21,6 +21,17 @@ SoilMaterialDownBridge = SoilMaterialDownBridge or {}
 -- Time Guard
 -- =========================================================
 
+-- Every accrual in this file declares flowClass "simulation": age, maintenance, condition,
+-- the hay member and the yard ladder move no money (no addMoney is reachable from any of
+-- their settle bodies), they are the ageing of material in the field. A Time Guard that
+-- gives up a period it was switched off for gives up only the money classes (calendar,
+-- usage, event), so the material keeps ageing while Time Guard is off. A Time Guard that
+-- does not know the class files the accrual as calendar, which is the old behaviour. There
+-- is deliberately no version guard here (ViabilityMask and GrowthCredit have one, because
+-- they would run on a clock they were never designed for): these accruals have always run
+-- on an old Time Guard, and a guard would stop them there. The no-money claim: the files that
+-- hold the five settle bodies contain no addMoney, and the only addMoney calls in src are
+-- the fungicide purchase, the fill-billing hook and the settings panel refund.
 SoilMaterialDownBridge.ACCRUAL_AGE         = "SoilFertilizer_MaterialDown_age"
 SoilMaterialDownBridge.ACCRUAL_MAINTENANCE = "SoilFertilizer_MaterialDown_maintenance"
 
@@ -84,14 +95,14 @@ function SoilMaterialDownBridge.registerAccruals(materialDown)
     local ok, err = pcall(function()
         okAge = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_AGE, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.AGE_TICK,
             onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialDown:onAgeTick(ctx) end end,
         })
         okMaint = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_MAINTENANCE, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
             onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialDown:onMaintenanceTick(ctx) end end,
@@ -139,7 +150,7 @@ function SoilMaterialDownBridge.registerConditionAccrual(materialWetness)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_CONDITION, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.CONDITION_ACCRUAL,
             onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then materialWetness:onConditionAccrual(ctx) end end,
@@ -197,7 +208,7 @@ function SoilMaterialDownBridge.registerHayMember(hayBet)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_HAY_MEMBER, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.MEMBER_RESOLUTION,
             onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then hayBet:onSettle(ctx) end end,
@@ -242,7 +253,7 @@ function SoilMaterialDownBridge.registerLadderPass(yardLadder)
     local ok, err = pcall(function()
         okReg = tg:registerAccrual(SoilMaterialDownBridge.ACCRUAL_LADDER, {
             cadence           = "day",
-            flowClass         = "calendar",
+            flowClass         = "simulation",
             firstPeriodPolicy = "skip",
             priority          = SoilMaterialDownBridge.PRIORITY.PUBLICATION,
             onSettle          = function(ctx) if not SoilMaterialDownBridge.modSwitchedOff() then yardLadder:onLadderPass(ctx) end end,
@@ -530,13 +541,19 @@ end
 
 --- Save the store: marker UNAVAILABLE, freeze the one envelope, write the own file on
 --- that backend, then EXPECTED only for a complete snapshot that reached its backend.
---- Runs only while the family is armed and its load was decided; a save from a session
---- where the family is off writes nothing, and the next live load treats the world as
---- legacy rather than trusting stale files.
+--- Runs for an armed, decided store, or for a pending load only when its marker-selected
+--- generation and metadata validate. A disabled session without that proof writes nothing.
 function SoilMaterialDownBridge.saveStore(materialDown, missionInfo)
     if materialDown == nil or g_server == nil then return end
-    if type(materialDown.isArmed) ~= "function" or not materialDown:isArmed() then return end
-    if materialDown.loadState == nil or materialDown.loadState == MaterialDown.LOAD.PENDING then return end
+    -- The Ledger can save a delivered generation before this family is armed.
+    -- Carry its matching marker too, so a cold load can still authenticate it.
+    local pending = materialDown.loadState == MaterialDown.LOAD.PENDING
+    if pending then
+        if materialDown:pendingSaveEnvelope() == nil then return end
+    elseif type(materialDown.isArmed) ~= "function" or not materialDown:isArmed() then
+        return
+    end
+    if materialDown.loadState == nil then return end
     missionInfo = missionInfo or (g_currentMission ~= nil and g_currentMission.missionInfo or nil)
     local careerXml = missionInfo ~= nil and missionInfo.xmlFile or nil
     local backend = SoilMaterialDownBridge.ledgerActive and MaterialDown.BACKEND.STATELEDGER or MaterialDown.BACKEND.OWN_FILE

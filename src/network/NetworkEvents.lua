@@ -834,6 +834,9 @@ local function sfWriteSessionTail(streamId, field)
     streamWriteString(streamId, field.sessionLastProduct or "")
     streamWriteBool(streamId, field._geometricCoverageOwner == true)
     streamWriteString(streamId, field.sownCrop or "")
+    -- #1197: the planned crop and the farm that made it. Every peer reads the plan from here;
+    -- the reader refuses it unless that farm still owns the farmland (PlannedCrop.read).
+    PlannedCrop.writeStream(streamId, field)
 end
 
 local function sfReadSessionTail(streamId)
@@ -841,8 +844,11 @@ local function sfReadSessionTail(streamId)
     local product = streamReadString(streamId)
     local owner   = streamReadBool(streamId)
     local sown    = streamReadString(streamId)
+    local plannedCrop, plannedBy = PlannedCrop.readStream(streamId)
     if frac ~= frac then frac = 0 end   -- NaN falls to 0, not into the HUD
     return {
+        plannedCrop             = plannedCrop,
+        plannedByFarmId         = plannedBy,
         sessionCoverageFraction = math.max(0, math.min(1, frac)),
         sessionLastProduct      = product ~= "" and product or nil,
         _geometricCoverageOwner = owner == true or nil,
@@ -1609,6 +1615,61 @@ function SoilOrganicOptEvent:run(connection)
 end
 
 -- ==========================================================================
+-- SoilPlannedCropSetEvent (client -> server): a client asks the server to set or remove the
+-- planned crop of one or more farmlands (one Soil list row, #1197). The server decides: the
+-- acting farm is the sender's own (the server's player record for the connection, never the
+-- wire) and must own each farmland; a farmland it does not own is refused and the rest are
+-- set. The server broadcasts each changed field, so every peer converges.
+-- ==========================================================================
+SoilPlannedCropSetEvent = SoilPlannedCropSetEvent or {}
+SoilPlannedCropSetEvent_mt = Class(SoilPlannedCropSetEvent, Event)
+
+InitEventClass(SoilPlannedCropSetEvent, "SoilPlannedCropSetEvent")
+
+function SoilPlannedCropSetEvent.emptyNew()
+    return Event.new(SoilPlannedCropSetEvent_mt)
+end
+
+function SoilPlannedCropSetEvent.new(farmlandIds, cropKey)
+    local self = SoilPlannedCropSetEvent.emptyNew()
+    self.farmlandIds = farmlandIds or {}
+    self.cropKey = cropKey or ""
+    return self
+end
+
+function SoilPlannedCropSetEvent:readStream(streamId, connection)
+    local count = streamReadUInt8(streamId)
+    if not sfCountWithinBound(count, PlannedCrop.MAX_ROW) then self.refused = "COUNT" return end
+    self.farmlandIds = {}
+    for i = 1, count do
+        local id = streamReadInt32(streamId)
+        if id == nil then self.refused = "SHORT" return end
+        self.farmlandIds[i] = id
+    end
+    local crop = streamReadString(streamId)
+    if type(crop) ~= "string" or #crop > PlannedCrop.MAX_NAME then self.refused = "NAME" return end
+    self.cropKey = crop
+    self:run(connection)
+end
+
+function SoilPlannedCropSetEvent:writeStream(streamId, connection)
+    local ids = self.farmlandIds or {}
+    local count = math.min(#ids, PlannedCrop.MAX_ROW)
+    streamWriteUInt8(streamId, count)
+    for i = 1, count do streamWriteInt32(streamId, ids[i]) end
+    streamWriteString(streamId, self.cropKey or "")
+end
+
+function SoilPlannedCropSetEvent:run(connection)
+    -- SERVER ONLY. The acting farm is the sender's own; nil (no player record) is refused.
+    if self.refused ~= nil or g_server == nil then return end
+    local sfm = g_SoilFertilityManager
+    if sfm == nil or sfm.soilSystem == nil or sfm.settings == nil or sfm.settings.enabled ~= true then return end
+    local farmId = SoilNetworkEvents_ActingFarmId(connection)
+    PlannedCrop.apply(sfm.soilSystem, self.farmlandIds, self.cropKey, farmId)
+end
+
+-- ==========================================================================
 -- SoilScoutFieldEvent (client -> server): a client scouted a field. The server
 -- marks the disease discovered (authoritative, farm-wide) and re-broadcasts the
 -- field so every client's discovery gate opens. Discovery is monotonic, so no
@@ -1998,7 +2059,7 @@ SoilApplicationTargetResultEvent_mt = Class(SoilApplicationTargetResultEvent, Ev
 
 InitEventClass(SoilApplicationTargetResultEvent, "SoilApplicationTargetResultEvent")
 
-SoilApplicationTargetResultEvent.SCHEMA = 1
+SoilApplicationTargetResultEvent.SCHEMA = 2   -- 2: plannedCropKey appended (#1197)
 local SF73_MAX_REASONS = 32   -- the writer's own cap: the 15 reason codes (REASON_ORDER) plus the shortfall states
 
 function SoilApplicationTargetResultEvent.emptyNew()
@@ -2083,6 +2144,7 @@ function SoilApplicationTargetResultEvent:writeStream(streamId, connection)
     sf73WriteOptFloat(streamId, r.physicalLitres)
     sf73WriteOptFloat(streamId, r.agronomicLitres)
     sf73WriteOptFloat(streamId, r.continuationLitres)
+    sf73WriteOptString(streamId, r.plannedCropKey)
 end
 
 function SoilApplicationTargetResultEvent:readStream(streamId, connection)
@@ -2125,6 +2187,7 @@ function SoilApplicationTargetResultEvent:readStream(streamId, connection)
     r.physicalLitres = sf73ReadOptFloat(streamId)
     r.agronomicLitres = sf73ReadOptFloat(streamId)
     r.continuationLitres = sf73ReadOptFloat(streamId)
+    r.plannedCropKey = sf73ReadOptString(streamId)
     self.result = r
     self:run(connection)
 end

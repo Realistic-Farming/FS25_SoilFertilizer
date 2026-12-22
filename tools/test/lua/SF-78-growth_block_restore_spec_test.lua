@@ -15,6 +15,9 @@
 -- All fields, keys, states and populations are synthetic branch probes.
 --!load: src/utils/Logger.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/GrowthBlock.lua
 
+-- SF #1198 (R-153): the hold ships off; this bar tests the machinery for the day it is kept.
+GrowthBlock.WRITES_ENABLED = true
+
 local GB = GrowthBlock
 
 -- ============================================================

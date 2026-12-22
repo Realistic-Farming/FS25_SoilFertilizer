@@ -15,6 +15,9 @@
 -- The 4096-square count is the current carrier cap, not a production claim.
 --!load: src/utils/Logger.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/GrowthCredit.lua
 
+-- SF #1198 (R-153): the credit ships off; this bar tests the machinery for the day it is kept.
+GrowthCredit.WRITES_ENABLED = true
+
 -- ============================================================
 -- GROUP A: SHIPPED ONE GROUND SURFACES (Stage 6A re-point).
 -- ============================================================

@@ -968,13 +968,21 @@ function HookManager:installAIFruitRequirementGuard()
 end
 
 function HookManager:uninstallAll()
-    if not self.installed then return end
+    -- No early return on `installed`: it turns true only when installAll finishes, but
+    -- hooks register earlier (installFillUnitHookEarly, installSiloFillTypeHook, and every
+    -- installer before an installAll that stopped midway). Those rows must still unwind.
+    if not self.installed and #self.hooks == 0 and self._clientJoinListener == nil then return end
 
     for i = #self.hooks, 1, -1 do
         local hook = self.hooks[i]
         if hook.cleanup then
-            hook.cleanup()
-            SoilLogger.debug("Cleaned up: %s", hook.name or "?")
+            -- One failing cleanup must not leave the rows below it wrapped.
+            local okC, errC = pcall(hook.cleanup)
+            if okC then
+                SoilLogger.debug("Cleaned up: %s", hook.name or "?")
+            else
+                SoilLogger.warning("Cleanup failed for %s: %s", tostring(hook.name or "?"), tostring(errC))
+            end
         elseif hook.target and hook.key and hook.original then
             hook.target[hook.key] = hook.original
             SoilLogger.debug("Restored original: %s", hook.name or hook.key)
@@ -1514,9 +1522,47 @@ function HookManager:installSprayTypeEffectsHook()
     --   Pass 2 - remove those same names from any slot that does NOT have LIQUIDFERTILIZER
     --            or FERTILIZER as its base. This leaves only the full-boom slot as a
     --            valid match, so getActiveSprayType finds the correct slot first.
+    -- Fill types the game's FERTILIZER / LIQUIDFERTILIZER categories list right now, as
+    -- upper-case names. The name lists above are only the floor: a fill type that another
+    -- mod (or fillTypes.xml) puts in a category, and that no list names, still needs a
+    -- spray type, or getActiveSprayType() returns nil for it and nothing is applied.
+    -- Resolved on every call, so a type registered late is seen. MANURE, LIQUIDMANURE,
+    -- DIGESTATE and LIME keep their own spreaders and spray types and are never injected.
+    local neverInject = { MANURE = true, LIQUIDMANURE = true, DIGESTATE = true, LIME = true }
+    local function categoryNames(categoryName)
+        local out = {}
+        local fm = g_fillTypeManager
+        if not fm then return out end
+        local ok, names = pcall(fm.getFillTypeNamesByCategoryNamesList, fm, { categoryName })
+        if not ok or type(names) ~= "table" then return out end
+        for _, name in ipairs(names) do
+            local upper = string.upper(tostring(name))
+            if not neverInject[upper] then out[#out + 1] = upper end
+        end
+        return out
+    end
+
     local function patchVehicleSprayTypes(vehicle)
         local spec = vehicle.spec_sprayer
         if not spec or not spec.sprayTypes then return end
+        local catSolid  = categoryNames("FERTILIZER")
+        local catLiquid = categoryNames("LIQUIDFERTILIZER")
+        -- A category type this vehicle lists in a slot of its own (no FERTILIZER or
+        -- LIQUIDFERTILIZER base) keeps that slot: injecting it into the boom slot as well
+        -- would let slot order pick the nozzle layout (the Pass 2 problem).
+        local ownSlot = {}
+        for _, st in ipairs(spec.sprayTypes) do
+            if st.fillTypes then
+                local base = false
+                for _, name in ipairs(st.fillTypes) do
+                    local upper = string.upper(name)
+                    if upper == "FERTILIZER" or upper == "LIQUIDFERTILIZER" then base = true end
+                end
+                if not base then
+                    for _, name in ipairs(st.fillTypes) do ownSlot[string.upper(name)] = true end
+                end
+            end
+        end
 
         -- Pass 1: inject our custom names into the base fertilizer slots
         for _, st in ipairs(spec.sprayTypes) do
@@ -1536,19 +1582,23 @@ function HookManager:installSprayTypeEffectsHook()
                 end
 
                 if hasFert then
-                    for _, name in ipairs(solidNames) do
-                        if not existing[name] then
-                            table.insert(st.fillTypes, name)
-                            existing[name] = true
+                    for _, list in ipairs({ solidNames, catSolid }) do
+                        for _, name in ipairs(list) do
+                            if not existing[name] and not (list == catSolid and ownSlot[name]) then
+                                table.insert(st.fillTypes, name)
+                                existing[name] = true
+                            end
                         end
                     end
                 end
 
                 if hasLiqFert then
-                    for _, name in ipairs(liquidNames) do
-                        if not existing[name] then
-                            table.insert(st.fillTypes, name)
-                            existing[name] = true
+                    for _, list in ipairs({ liquidNames, catLiquid }) do
+                        for _, name in ipairs(list) do
+                            if not existing[name] and not (list == catLiquid and ownSlot[name]) then
+                                table.insert(st.fillTypes, name)
+                                existing[name] = true
+                            end
                         end
                     end
                 end
@@ -1582,13 +1632,37 @@ function HookManager:installSprayTypeEffectsHook()
     end
 
     -- Part 1: retroactively patch all vehicles already in memory
-    local vehicleSystem = g_currentMission and g_currentMission.vehicleSystem
-    local patched = 0
-    if vehicleSystem and vehicleSystem.vehicles then
-        for _, vehicle in pairs(vehicleSystem.vehicles) do
-            patchVehicleSprayTypes(vehicle)
-            patched = patched + 1
+    local function patchLoadedVehicles()
+        local vehicleSystem = g_currentMission and g_currentMission.vehicleSystem
+        local count = 0
+        if vehicleSystem and vehicleSystem.vehicles then
+            for _, vehicle in pairs(vehicleSystem.vehicles) do
+                patchVehicleSprayTypes(vehicle)
+                count = count + 1
+            end
         end
+        return count
+    end
+    local patched = patchLoadedVehicles()
+
+    -- Part 1b: a fill type put into the FERTILIZER or LIQUIDFERTILIZER category after this
+    -- hook ran (a late-loading mod) reaches the vehicles already loaded.
+    if FillTypeManager and type(FillTypeManager.addFillTypeToCategory) == "function" then
+        local origAdd = FillTypeManager.addFillTypeToCategory
+        -- Not Utils.appendedFunction: the engine reads the return value (FillTypeManager.lua:158,
+        -- `if self:addFillTypeToCategory(...) then`), so it must come through.
+        FillTypeManager.addFillTypeToCategory = function(fmSelf, fillTypeIndex, categoryIndex, ...)
+            local result = origAdd(fmSelf, fillTypeIndex, categoryIndex, ...)
+            local cat = fmSelf and fmSelf.categories and fmSelf.categories[categoryIndex]
+            if result and (cat == "FERTILIZER" or cat == "LIQUIDFERTILIZER") then
+                local ok, err = pcall(patchLoadedVehicles)
+                if not ok then
+                    SoilLogger.warning("SprayTypeEffects: late category patch failed: %s", tostring(err))
+                end
+            end
+            return result
+        end
+        self:register(FillTypeManager, "addFillTypeToCategory", origAdd, "FillTypeManager.addFillTypeToCategory (sprayType effects)")
     end
 
     -- Part 2: hook Sprayer.onLoad so future vehicles get the same treatment.
@@ -5914,6 +5988,7 @@ function HookManager:installBaleBirthHook()
         return unpack(results)
     end
 
+    self:register(Bale, "register", origRegister, "Bale.register (yard ladder birth)")
     SoilLogger.info("[OK] Bale birth hook installed (Bale.register)")
     return true
 end
@@ -6167,6 +6242,7 @@ function HookManager:installBaleDeleteHook()
         return origDelete(baleSelf, ...)
     end
 
+    self:register(Bale, "delete", origDelete, "Bale.delete (yard ladder death)")
     SoilLogger.info("[OK] Bale delete hook installed (Bale.delete)")
     return true
 end
@@ -6197,6 +6273,7 @@ function HookManager:installBaleStorageFrame()
         if not packed[1] then error(packed[2], 0) end
         return unpack(packed, 2)
     end
+    self:register(cls, "addToStorage", original, "AbstractBaleObject.addToStorage (yard ladder storage frame)")
     SoilLogger.info("[OK] Bale storage frame installed (the object storage's bale class)")
     return true
 end
@@ -6859,7 +6936,7 @@ function HookManager:installSprayerAreaHook()
                         sfCreditedLiters = sfCreditedLiters + sectionLiters
                     end
                     if herbOnlyDirect and soilSys.onHerbicideAppliedDirect then
-                        soilSys:onHerbicideAppliedDirect(fId, herbEffectiveness, sectionLiters * herbAreaFraction)
+                        soilSys:onHerbicideAppliedDirect(fId, herbEffectiveness, sectionLiters * herbAreaFraction, fillType.name)
                     end
                     if pestOnlyDirect and soilSys.onInsecticideAppliedDirect then
                         soilSys:onInsecticideAppliedDirect(fId, pestEffectiveness, sectionLiters, fillType.name)
@@ -7021,8 +7098,14 @@ function HookManager:installSprayerAreaHook()
                             -- Identity only: one physical unit is counted once. Two distinct
                             -- tanks holding the same product remain the open question the brief
                             -- names, and the name dedup below is unchanged.
+                            -- Native external fill sets sprayVehicle to nil. The primary path
+                            -- already credits that bought pass product, so a same-product local
+                            -- secondary is not replayed. Other products remain independent
+                            -- secondaries. The native no-fill processing path returns before it
+                            -- marks a work area active, and this hook also requires positive fill.
                             local wapU5b   = spraySpec.workAreaParameters
                             local excluded = {}
+                            local boughtProduct = wapU5b ~= nil and wapU5b.sprayVehicle == nil
                             if wapU5b and wapU5b.sprayVehicle == self then
                                 if wapU5b.sprayVehicleFillUnitIndex ~= nil then
                                     excluded[wapU5b.sprayVehicleFillUnitIndex] = true
@@ -7055,6 +7138,7 @@ function HookManager:installSprayerAreaHook()
                                 -- costs only that unit. No drain, no credit, no coverage for
                                 -- it; every other unit, the driving one included, is unaffected.
                                 if not excluded[fuIdx] and fu.fillLevel > 0 and fu.fillType and fu.fillType > 0
+                                        and not (boughtProduct and fu.fillType == fillTypeIndex)
                                         and not hookMgrRef:isRefusedProduct(fu.fillType) then
                                     local ft = g_fillTypeManager:getFillTypeByIndex(fu.fillType)
                                     local ftName = ft and ft.name or nil
@@ -7104,7 +7188,7 @@ function HookManager:installSprayerAreaHook()
                                                         end
                                                     end
                                                     if herbOnly2 and soilSys.onHerbicideAppliedDirect then
-                                                        soilSys:onHerbicideAppliedDirect(fId2, herbE, sLiters2 * herbAreaFraction)
+                                                        soilSys:onHerbicideAppliedDirect(fId2, herbE, sLiters2 * herbAreaFraction, ftName)
                                                     end
                                                     if pestOnly2 and soilSys.onInsecticideAppliedDirect then
                                                         soilSys:onInsecticideAppliedDirect(fId2, pestE, sLiters2, ftName)

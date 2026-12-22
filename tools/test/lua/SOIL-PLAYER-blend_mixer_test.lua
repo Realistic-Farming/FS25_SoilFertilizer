@@ -457,7 +457,11 @@ T.eq("both physical inlet receivers allow the mixer to arm", portSpec.held, fals
 T.eq("left collision remains mapped to input A", fill.exactFillRootNodeToFillUnit[41], ports.units[1])
 T.eq("new collision maps to input B", fill.exactFillRootNodeToFillUnit[42], ports.units[2])
 T.eq("only the additional node was registered", registeredNode, 42)
-T.ok("the inlet nodes occupy opposite sides of the chassis", livePositions[41] > 0 and livePositions[42] < 0)
+T.eq("input A receiver is 3 m outboard on mixer right", livePositions[41], 3.00)
+T.eq("input B receiver is 3 m outboard on mixer left", livePositions[42], -3.00)
+T.ok("both receiver centres clear declared widths with at least 0.75 m nominal margin",
+    math.abs(livePositions[41]) - (2.05 + 2.40) * 0.5 >= 0.75
+        and math.abs(livePositions[42]) - (2.05 + 2.40) * 0.5 >= 0.75)
 fill.fillTrigger = { isFilling = true }
 local _, whileLoading = SFBlendMixer.sfRunBlendMix(ports.mixer, ports.connection)
 T.eq("mixing does not compete with an active native filling cycle", whileLoading, "MIXER_FILL_ACTIVE")

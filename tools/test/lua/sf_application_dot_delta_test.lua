@@ -13,6 +13,11 @@
 -- pH dot and is a MAINTENANCE item), or seeding (none, like the strip: the birth
 -- seeder covers the field polygon and the primitive skips unrecorded pixels).
 --
+-- The stand-in has no getLayerEntry, so the N/P/K dot reaches addPaintStrip through
+-- _addStripBanked's fallback with the dose unchanged, which is what the dose rows below
+-- check. The production path, where a dose below one raw step waits in the field's bank,
+-- is covered by SF-MAINT71-npk_dot_bank_test.lua.
+--
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
 
 local PROFILES = SoilConstants.FERTILIZER_PROFILES
@@ -171,7 +176,10 @@ do
 end
 
 -- =====================================================================
--- GROUP F: the deferral gate is unchanged. The flag is the PREVIOUS tick's.
+-- GROUP F: the deferral gate. The flag is the PREVIOUS tick's. The dot defers for as long
+-- as a boom pass stays open, which is PositionalPH.PASS_GAP_MS (1000 ms), inclusive, the
+-- comparison the pass writers use to end a pass. This test does not load PositionalPH, so
+-- rows F1 to F6 run on the 500 ms fallback; rows F7 to F9 give the gate the real gap.
 -- =====================================================================
 local function tickWithFlag(flag)
   local s = newSys(); local f = newField(s, 1, 4.0)
@@ -182,10 +190,21 @@ local function tickWithFlag(flag)
 end
 T.eq("DOT F1: a boom paint 100 ms ago defers the dot",              #tickWithFlag(4900)._strips, 0)
 T.eq("DOT F2: a boom paint 499 ms ago still defers",                #tickWithFlag(4501)._strips, 0)
-T.eq("DOT F3: a boom paint 500 ms ago no longer defers",            #tickWithFlag(4500)._strips, 3)
+T.eq("DOT F3: a boom paint exactly 500 ms ago still defers (inclusive)", #tickWithFlag(4500)._strips, 0)
+T.eq("DOT F3b: a boom paint 501 ms ago no longer defers (fallback gap)", #tickWithFlag(4499)._strips, 3)
 T.eq("DOT F4: no boom paint yet (a tool's first tick) reaches the dot", #tickWithFlag(nil)._strips, 3)
 T.eq("DOT F5: a flag from the future (clock reset) does not defer", #tickWithFlag(5050)._strips, 3)
 T.eq("DOT F6: a deferred tick stamps nothing either",               #tickWithFlag(4900)._stamps, 0)
+do
+  -- With the real pass gap the gate holds for 1000 ms and not a millisecond longer.
+  local savedPH = PositionalPH
+  PositionalPH = { PASS_GAP_MS = 1000 }
+  local d700, d1000, p1001 = #tickWithFlag(4300)._strips, #tickWithFlag(4000)._strips, #tickWithFlag(3999)._strips
+  PositionalPH = savedPH
+  T.eq("DOT F7: a boom paint 700 ms ago defers while the pass is open", d700, 0)
+  T.eq("DOT F8: a boom paint exactly 1000 ms ago still defers (the pass ends only past the gap)", d1000, 0)
+  T.eq("DOT F9: a boom paint 1001 ms ago no longer defers (the pass is over)", p1001, 3)
+end
 
 -- =====================================================================
 -- GROUP G: no position, or no value maps: nothing painted, scalar still moves.
@@ -226,17 +245,22 @@ do
   local s = newSys(); newField(s, 1, 4.0)
   s._lastSprayX, s._lastSprayZ = 10, 10; at(5000)
   local savedPH = PositionalPH
-  PositionalPH = PositionalPH or { OP_DELTA = "delta", SCOPE_POINT = "point" }
-  local OPD, SCP = PositionalPH.OP_DELTA, PositionalPH.SCOPE_POINT
+  PositionalPH = PositionalPH or { OP_DELTA = "delta", SCOPE_FIELD = "field" }
+  local OPD = PositionalPH.OP_DELTA
   local calls = {}
-  s._applyPHFootprint = function(_self, fid, req) calls[#calls + 1] = req; return {} end
-  s._phRefreshScalar  = function() end
+  -- The pH dot carries the field-average dose, so it goes through the field-scope writer
+  -- (which banks a sub-step remainder and applies the rest across the parcel), not a point write.
+  s._phApplyField = function(_self, fid, op, value, lo, hi, source, trueLime)
+    calls[#calls + 1] = { fid = fid, op = op, value = value, lo = lo, hi = hi, source = source, trueLime = trueLime }
+    return {}
+  end
   s:applyFertilizer(1, FT_LIME, 2.0, nil)
   PositionalPH = savedPH
-  T.eq("DOT H5: with the positional writer present the pH dot goes through it", #calls, 1)
-  T.eq("DOT H6: as a point delta at the sprayer position",
-       calls[1].operation == OPD and calls[1].scope == SCP and calls[1].x == 10 and calls[1].z == 10, true)
-  T.near("DOT H7: carrying the same expression", calls[1].value, PROFILES.LIME.pH * factorFor(2.0, 4.0), 1e-9)
+  T.eq("DOT H5: with the positional writer present the pH dot goes through the field-scope writer", #calls, 1)
+  T.eq("DOT H6: as a whole-field delta for this field, source 'application', no target band",
+       calls[1].fid == 1 and calls[1].op == OPD and calls[1].source == 'application'
+         and calls[1].lo == nil and calls[1].hi == nil, true)
+  T.near("DOT H7: carrying the same field-average expression", calls[1].value, PROFILES.LIME.pH * factorFor(2.0, 4.0), 1e-9)
   T.eq("DOT H8: and the pH strip primitive is not also written", #strips(s, "pH"), 0)
   T.eq("DOT H9: no stamp", #s._stamps, 0)
 end

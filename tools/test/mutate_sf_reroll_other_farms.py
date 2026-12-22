@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """SoilRerollUnownedFields keeps every farm's soil: does the bar catch the wrong fixes?
 
-Nine mutants, each a plausible way to get the ownership rule wrong, and each must send
+Nine mutants (M1 to M3 are re-anchored on FarmOfRecord), each a plausible way to get the ownership rule wrong, and each must send
 SF-reroll_other_farms_spec_test.lua RED:
 
   M1  the old rule: keep only the caller's farm     farms 2..n are re-rolled again.
@@ -41,12 +41,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 SFS = os.path.join(ROOT, "src", "SoilFertilitySystem.lua")
 GUI = os.path.join(ROOT, "src", "settings", "SoilSettingsGUI.lua")
+FOR = os.path.join(ROOT, "src", "FarmOfRecord.lua")
 BAR = "SF-reroll_other_farms_spec_test.lua"
 SELECT = ["--loads", "src/settings/SoilSettingsGUI.lua"]
 BAR_RE = re.compile(re.escape(BAR) + r"[^\n(]*\((\d+) passed, (\d+) failed")
 
-KEEP = "            if not ok or owner ~= noOwner then\n"
-PCALL = "            local ok, owner = pcall(fm.getFarmlandOwner, fm, fieldId)\n"
+KEEP = "            if reason ~= FarmOfRecord.NONE and reason ~= FarmOfRecord.OFFERED then\n"
+PCALL = "    local ok, owner = pcall(fm.getFarmlandOwner, fm, farmlandId)\n"
 GUARD = ("    if fm == nil or type(fm.getFarmlandOwner) ~= \"function\" then\n"
          "        SoilLogger.warning(\"rerollUnownedFields: farmland manager unavailable - aborting to protect owned fields\")\n"
          "        return nil, \"the farmland manager is not available\"\n"
@@ -54,11 +55,11 @@ GUARD = ("    if fm == nil or type(fm.getFarmlandOwner) ~= \"function\" then\n"
 
 MUTATIONS = [
     ("M1 keep only the caller's farm", SFS,
-     [(KEEP, "            if ok and owner == (g_currentMission and g_currentMission:getFarmId()) then\n", 1)]),
-    ("M2 owner > 0 (nil fails open)", SFS,
-     [(KEEP, "            if ok and type(owner) == \"number\" and owner > 0 then\n", 1)]),
-    ("M3 the pcall dropped", SFS,
-     [(PCALL, "            local ok, owner = true, fm:getFarmlandOwner(fieldId)\n", 1)]),
+     [(KEEP, "            if (FarmOfRecord.forFarmland(fieldId)) == (g_currentMission and g_currentMission:getFarmId()) then\n", 1)]),
+    ("M2 only an owned field is kept (unreadable fails open)", SFS,
+     [(KEEP, "            if reason == FarmOfRecord.OWNED then\n", 1)]),
+    ("M3 the pcall dropped", FOR,
+     [(PCALL, "    local ok, owner = true, fm:getFarmlandOwner(farmlandId)\n", 1)]),
     ("M4 the missing-manager abort dropped", SFS, [(GUARD, "", 1)]),
     ("M5 the NPC skip dropped", SFS,
      [("            elseif self:_rerollKeepsNpcGround(fieldId) then\n", "            elseif false then\n", 1)]),
@@ -111,7 +112,7 @@ def apply(src, edits):
 
 
 def main():
-    files = [SFS, GUI]
+    files = [SFS, GUI, FOR]
     stale = [f + ".bak" for f in files if os.path.exists(f + ".bak")]
     if stale:
         print("ABORT: a stale backup exists (an earlier run was killed mid-mutant): %s\n"

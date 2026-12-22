@@ -554,6 +554,7 @@ local function addInteraction(vehicle, spec)
     local system = g_currentMission.activatableObjectsSystem
     if system == nil then return end
     local interaction = {
+        activateText = SoilL10n.tr("sf_blend_mixer_mix", "Mix fungicide"),
         getIsActivatable = function(self)
             local player = g_localPlayer
             if spec.held == nil or player == nil or player:getIsInVehicle()
@@ -609,8 +610,15 @@ local function installInlets(vehicle)
     local px, py, pz = getTranslation(template)
     local sx, sy, sz = getScale(template)
     link(getParent(template), receiver)
-    setTranslation(template, px + 0.65, py, pz)
-    setTranslation(receiver, px - 0.65, py, pz)
+    -- Keep each native hit target outside the mixer footprint. The mixer XML
+    -- declares a 2.05 m width and the tested Hardi MEGA declares 2.40 m, so a
+    -- 3.00 m centre offset leaves about 0.775 m nominal clearance when the
+    -- sprayer's discharge node is centred. The targets stay on opposite sides
+    -- and retain their original fill-unit mapping; native placement still
+    -- needs confirmation against the actual implement collision shapes.
+    local sideOffset = 3.00
+    setTranslation(template, px + sideOffset, py, pz)
+    setTranslation(receiver, px - sideOffset, py, pz)
     setScale(template, sx * 0.38, sy, sz)
     setScale(receiver, sx * 0.38, sy, sz)
     right.exactFillRootNode = receiver
