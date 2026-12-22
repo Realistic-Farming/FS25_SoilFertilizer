@@ -1649,7 +1649,8 @@ function SoilMapOverlay:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeig
         if ct and ct[targKey] then
                 local target = ct[targKey].opt * ppmMul
                 local gap    = val - target
-                local crop   = cropTitle(info.lastCrop) or tr("sf_hud_fallow", "Crop")
+                -- #1197: while the plan sets the targets, name the planned crop
+                local crop   = cropTitle(info.plannedActive and info.plannedCrop or info.lastCrop) or tr("sf_hud_fallow", "Crop")
                 if layerIdx == 1 and info.nitrogenExempt then
                     -- [#1192] soybean or pea standing: no N target and no gap, one neutral row
                     addRow(gapLabel, tr("sf_n_fixed_by_crop", "Fixed"), NEU[1], NEU[2], NEU[3])

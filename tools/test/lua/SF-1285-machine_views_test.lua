@@ -421,6 +421,6 @@ group("W", function()
       n, from = n + 1, k + 1
     end
   end
-  T.eq("W1 draw takes its rows from activeNutrientRows", count("local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile)"), 1)
+  T.eq("W1 draw takes its rows from activeNutrientRows", count("local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)"), 1)
   T.eq("W2 the 8 % filter is written once, in that function", count("* 0.08"), 1)
 end)

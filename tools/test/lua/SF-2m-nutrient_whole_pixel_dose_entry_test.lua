@@ -61,6 +61,14 @@ FillType = FillType or { UNKNOWN = 0 }
 -- products; a flat 0.001 t/L = 1 kg/L density, same stub convention SF-1098 uses
 -- for LIME). Both carry N, P, K and organic matter (Constants.lua:621/622).
 -- LIME is kept only for the E group's pH-regression probe.
+--
+-- Organic matter dose (SF-A6). The shipped COMPOST OM is 0.00208 per 1,000 kg, so a
+-- 5,000 kg/ha pass is 0.010 OM, below half a raw OM step (10 / 254 / 2 = 0.0197): the
+-- rounding writes 0 for it. That precision is its own item (the OM map precision). This
+-- bench tests the strip geometry for all four keys, so it doses OM at the coefficients
+-- that applied before SF-A6 (COMPOST 0.12, BIOSOLIDS 0.10), which are several steps a pass.
+SoilConstants.FERTILIZER_PROFILES.COMPOST.OM   = 0.12
+SoilConstants.FERTILIZER_PROFILES.BIOSOLIDS.OM = 0.10
 local FT = {
   COMPOST   = { name = "COMPOST",   index = 5, massPerLiter = 0.001 },
   BIOSOLIDS = { name = "BIOSOLIDS", index = 6, massPerLiter = 0.001 },

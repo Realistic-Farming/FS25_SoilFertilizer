@@ -149,7 +149,7 @@
 - [x] F111, the shipped MP defect, folds in and is closed: the driving compaction pass now enumerates EVERY server-side vehicle (`TrafficDrag.resolveVehicleList`, the codebase's vehicleSystem.vehicles / mission.vehicles shape) at the existing CHECK_INTERVAL_MS cadence, with a wheel-on-ground gate and per-vehicle segment continuity, replacing the single `getPlayerVehicle()` sample that was nil on dedicated servers and host-only on a listen server. Compaction now lays a trail for every actor.
 - [x] Wetness-input substitution at both compaction call sites: the driving pass and the harvest pass now feed `SoilCompactionModel.pointsForVehicle` a positional blend of SCS's field-level `getMoisture(fieldId)` (verified CropStressManager.lua:760) and the rain-scalar fallback, per Engineering confirm 2 (max rule, rain as the calibrated floor; nil SCS or untracked field degrades to the rain scalar exactly as today). `SoilCompactionModel` scoring math untouched.
 - [x] The `trafficDrag` layer: a new SoilValueMaps-registered, server-only, persisted layer (`sfSoilMap_TD.grle`, bounded 0.0-0.3 at the write), written on the driving pass's half-cell-stepped segment walk when blended wetness is above the threshold AND a standing crop occupies the cell, deduped once per cell per day on TimeGuard's `monotonicDay` (never `environment.currentDay`), accrued +0.05 per event (dial), cap bound at write time. Second-writer fence holds: SF-55 never writes `yieldEfficiency`; composition (`effective = capturedEfficiency * (1 - trafficDrag)`) is a documented addendum owed on SF-14's staged brief, not wired here.
-- [x] `TrafficDrag.lua` is the pure arithmetic module (blend, bounded accrual, cell key, monotonicDay read, standing-crop test, dedupe helpers, enumeration shape, compose-read contract). `traffic_drag_test.lua` at 43 assertions: cap, blend, enumeration shape, dedupe, day source, standing-crop test, composition, layer registration. Suite 2962/0 assertions across 73 files (the om_213 file needs the sibling MarketDynamics repo, absent in the temp clone). Bumped to 2.5.0.76.
+- [x] `TrafficDrag.lua` is the pure arithmetic module (blend, bounded accrual, cell key, monotonicDay read, standing-crop test, dedupe helpers, enumeration shape, compose-read contract). `traffic_drag_test.lua` at 46 assertions: cap, blend, enumeration shape, dedupe, day source, standing-crop test, composition, layer registration. Suite 2962/0 assertions across 73 files (the om_213 file needs the sibling MarketDynamics repo, absent in the temp clone). Bumped to 2.5.0.76.
 - [~] In-game (owed): a wet, heavily-travelled field shows quietly worse harvest where the wheels bruise; MP join confirms every actor compacts; SCS present vs absent parity.
 - [~] Open Engineering confirms decided with documented defaults: (1) standing-crop test = `FSDensityMapUtil.getFruitTypeIndexAtWorldPos` (growthState >= 1, a strict subset of the engine's destruction gate; RW-clean); (2) blend rule = max; (3) wetness threshold neutral default 0.5; (4) SF-52 mask interaction deferred. RealisticWeather check done: the standing-crop read sits outside RW's twelve named overwrites, and the wheel-contact read is RW-safe (RW overwrites updateFriction only).
 
@@ -480,14 +480,14 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] With See & Spray bought, the per-nozzle herbicide decision used only Soil's own weed pressure. A new field starts at 0 and only the daily batch fills it from the game's weed map, so with real weeds on a field whose pressure was still 0 every nozzle closed as "no target" (shown by the bar, not yet in game): the boom areas did not run, the usage was scaled to zero and the game's spray map did not change. `SFNozzleEffects:sfUpdateNozzleEffectState` now reads the game's weed state at the nozzle's probe point the way the sprayer credit hook does (0, or 7 and up, is no target; anything else is a target) and uses Soil's pressure only when the map cannot be read.
 - [x] A map with no weed layer answers 0 everywhere, so `getMapHasWeed()` is checked first. Such a map falls back to Soil's pressure instead of closing every nozzle for good.
 - [x] When See & Spray closes the whole boom, `log.txt` now gets one line per closing, at most one every 30 s: the reason (`notarget` or `full`) and whether the weed reading came from the game's map or from Soil's pressure. Before this the decision appeared nowhere in the log.
-- [x] Bar: `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (33 assertions, from the real `onUpdate` through `getIsWorkAreaActive` and `getSprayerUsage`), red on development before the change. `mutate_maint343.py` kills 13 of 13 mutants.
+- [x] Bar: `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (33 assertions, from the real `onUpdate` through `getIsWorkAreaActive` and `getSprayerUsage`), red on development before the change. `mutate_maint343.py` kills 14 of 14 mutants.
 - [~] Not proved: the game's own `processSprayerArea` and tank drain, a real map's weed layer returning the state the bar returns, and anything on the installed game. The field-level check for a sprayer with no nozzle nodes (`sfCheckFieldSeeSpraysTarget`) still reads Soil's pressure only.
 - The in-game check is the TESTING row for this PR. Design origin: none.
 
 ## 2026-11-27: one shared weed-state boundary for See & Spray herbicide (MAINTENANCE row 346)
 
 - [x] The first native weed state that means "weeds gone" (0, or 7 and up; `maps_weed.xml`: a herbicide turns states 1 to 6 into 0 or 7 to 9) was a literal in the sprayer credit hook and a separate copy in the per-nozzle decision. It is now one constant, `SoilConstants.SEE_AND_SPRAY.WEED_STATE_WITHERED_FROM`, read by both, so they cannot disagree about which weed states are a target. No behaviour change.
-- [x] Bars: `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions, from the real credit-hook chain) and group W8 of `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (the nozzle side), three assertions red on development before the change. `mutate_maint346.py` kills 5 of 5 mutants; `mutate_maint343.py` follows the constant and still kills 13 of 13.
+- [x] Bars: `MAINT-346-weed_state_boundary_hook_spec_test.lua` (5 assertions, from the real credit-hook chain) and group W8 of `MAINT-343-see_spray_herbicide_engine_weed_spec_test.lua` (the nozzle side), three assertions red on development before the change. `mutate_maint346.py` kills 5 of 5 mutants; `mutate_maint343.py` follows the constant and still kills 14 of 14.
 - [~] Not proved: a map whose weed table differs from the base-game one would still be read by both with the same boundary. Deriving it from the map's own herbicide table is not part of this change.
 - The in-game check is the TESTING row for this PR (none needed). Design origin: none.
 
@@ -524,7 +524,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 ## 2026-12-02: the named disease comes from the crop in the field (#1186)
 
 - [x] The disease pick, the scout report, the hybrid pre-pass and the admin Set Disease list use the sown crop, and fall back to the last crop when nothing is sown. Before, wheat after soybean got a soybean disease.
-- [x] Bars: `SF-disease_sown_crop_test.lua` (43 assertions) and `SF-disease_sown_crop_panel_test.lua` (5). `mutate_sf_disease_sown_crop.py` kills 21 of 21 mutants.
+- [x] Bars: `SF-disease_sown_crop_test.lua` (46 assertions) and `SF-disease_sown_crop_panel_test.lua` (5). `mutate_sf_disease_sown_crop.py` kills 21 of 21 mutants.
 - [~] Not proved: any in-game run. Multiplayer clients do not receive the sown crop, so a client's label can differ from the server's pick.
 
 ## 2026-12-02: a harvest past midnight shifts the crop history one time (#1188)
@@ -573,6 +573,20 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-07: manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219)
+
+- [x] Each organic product adds OM by one rule: tonnes x carbon a tonne x the long-term humification coefficient / 17.38 t C an OM point (1 % SOM in 0-23 cm). One pass at 1.0x now adds 0.001 to 0.011 OM, not 0.04 to 0.60. A manure pass was 49 times the rule, digestate 141 times; #695 had cut compost per 1,000 kg, so a compost pass still gave 0.60.
+- [x] The sprayer info panel always shows the OM row for an organic product.
+- [x] Bar: `SF-A6-organic_om_scale_spec_test.lua` (76 assertions; development fails 23 and then stops on the missing panel function). `mutate_sf_a6_organic_om.py` killed 11 of 11 mutants. Full suite 11,307 passed.
+- [~] Not proved: the game itself (an A/B run is queued), multiplayer, contract fields, modded spreaders.
+- [ ] Waits on: the OM map precision (a pass is now below half a map step, so the map does not show it), the AUTO rate for organics, the compost heap yield for slurry and digestate, and the help texts with the old numbers. Each is its own item in #1219.
+
+## 2026-12-12: the StateLedger table keeps the tillage flags (no-till OM credit after a reload)
+- [x] `getSoilStateTable` now writes `tilledSinceHarvest` and `noTillActive`, and `applySoilStateTable` reads them back, as the XML save and load already do. Before, a ploughed field loaded from the ledger came back with no flags, so a later no-till crop could be read as no-till and earn the daily OM credit.
+- [x] An old ledger block without the keys loads as before (both flags stay nil, which reads as false). A non-boolean value is ignored.
+- [x] Bar: `SF-T9-ledger_tillage_flags_test.lua` (18 assertions, through the table save, the table load and the real daily entry); development fails 12 of them. 13 hand mutants, all killed.
+- [~] Not proved: a reload with StateLedger installed in game, and multiplayer.
+
 ## 2026-12-10: neighbour crossing gate 0.7 on the millimetre moisture scale (#1249)
 - [x] On an SCS that publishes `getFieldWater`, disease crosses a field boundary from moisture 0.7 instead of 0.6. The old scale keeps 0.6; no moisture read means no crossing.
 - [x] Bar `SF-1249-crossing_mm_scale_test.lua` (19 rows; development fails 5) and 14 mutants, all killed. Full suite 11250 assertions, 0 failed.
@@ -582,6 +596,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Material age, maintenance, condition, hay member, yard ladder (`SoilMaterialDownBridge.lua`) and scouting age (`SoilScoutingBridge.lua`) were declared `calendar`. They move no money, so they are now `simulation`. A Time Guard that gives up a period it was switched off for (Time Guard #15, proposal #14) gives up money classes only, so material and walked cells keep ageing while Time Guard is off. Harmless before #15: Time Guard on development stores the class and never reads it, and a Time Guard without the class files it as `calendar`, as today.
 - [x] Bar `SF-accrual-classes-simulation_entry_test.lua` (39 assertions; development fails 10) and a battery of 14 hand mutants, all killed (`mutate_sf_accrual_classes.py`).
 - [~] Not proved: multiplayer.
+## 2026-12-19: a planned crop for the pre-plant build, P and K (#1197, part 1)
+- [~] Draft. A farm can plan one crop per farmland from the Rotation Planner and the Esc Soil page (the start list: the plannable crops with a target row). AUTO's pre-plant build on bare ground then aims at that crop's P and K row instead of the default 40/40. The plan clears when a crop with a target row is sown, when the land changes owner, and when the map no longer has the crop. Set by any member of the owning farm; the server checks the sender's farm per farmland, and one selection on a Soil list row sets every farmland of the row it owns, saved per farmland. Saved in soilData.xml and the state ledger; carried on the field wire, the join batch and the target result.
+- [x] Bars: `SF-1197-planned_crop_dose_test.lua`, `SF-1197-planned_crop_store_screens_test.lua`, `SF-1197-planned_crop_hud_l10n_test.lua`, group PC of `MAINT-85-event_authorization_spec_test.lua`, `networksync_roundtrip_test.lua`, R9 rows of `SF-73-mode_and_result_events_spec_test.lua`. Battery `mutate_1197_planned_crop.py`, 25 mutants.
+- [~] Not proved: the screens in game, multiplayer on a real server. Not built: nitrogen (part 2), the legume screens, FarmTablet.
 ## 2026-12-10: one farm-of-record helper (proposal #1246)
 - [~] Draft. `FarmOfRecord` answers which farm is responsible for a parcel: the owner, or the operator of a contract on unowned land. First consumer: the reroll console command (T18). Other mods move to it one PR at a time.
 ## 2026-12-10: AUTO works a field edge, and a helper stops only after 10 m of refused travel (#1225)
@@ -589,6 +607,11 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A helper stops only after about 10 m of the sprayer's travel with every cycle refused. A cycle with no field ground under the boom is paused and not counted. Another farm's field or ground, unowned field ground and a contract field without mission access still refuse and stop the helper after about 10 m. Before, the helper stopped after two refused cycles.
 - [x] Bars: `SF-auto_helper_edge_stop_test.lua` (new), and the changed rows of `SF-73-target_entry_point_test.lua`, `SF-73-width_witness_spec_test.lua` (W5b) and `SF-1182-bare_ground_witness_test.lua`. Development fails 33 rows and the new bench does not load. Battery `mutate_sf_auto_helper_edge_stop.py`, 35 mutants.
 - [~] Not proved: a corner or an angled field end on a normal field (the base AI may keep the boom down past 10 m with more than 10 percent off field), and multiplayer.
+## 2026-12-10: traffic bruise gate 0.65 on the millimetre moisture scale (#1249)
+
+- [x] With Seasonal Crop Stress water part A (it publishes `getFieldWater`) the bruise gate on a standing crop is a blended wetness of 0.65 instead of 0.5, the 90 percent of field capacity water point of the sourced trafficability limit. With an older Seasonal Crop Stress, or none, it stays 0.5. The compaction multiplier is unchanged.
+- [x] Bar: `SF-1249-traffic_gate_mm_scale_test.lua` (24 assertions through `_checkVehicleCompaction`; development fails 6). Battery `mutate_sf1249.py`: 15 mutants, all killed.
+- [~] Not proved: in game, multiplayer, soils other than loam. Design origin: none (proposal #1249, draft until its decisions are made).
 ## 2026-12-06: yield follows each crop's own N, P and K targets (#1196, yield rule)
 
 - [x] The nutrient yield penalty starts at the lower edge of the window AUTO fills into (the crop's `opt` less two map steps), not at 50 for every crop. Ground that AUTO filled to the crop's target loses no yield. PEA reads the peas row, GREENBEAN the beans row, a crop with no row the default row. The mower forage path keeps 50.
@@ -773,6 +796,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] When Seasonal Crop Stress publishes `getFieldWater`, the pass starts at that field's published `fieldCapacity` (decision D1 of #1244): drive = (moisture - fieldCapacity) / (1 - fieldCapacity) x 0.40, so it is 0 at field capacity and 0.40 at saturation. A `getFieldWater` that raises or answers nothing usable reads as Seasonal Crop Stress's own 0.8 (`IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT`). A Seasonal Crop Stress without `getFieldWater` keeps 0.55 (D2). The rain-day amplifier, the 0.40 scale, the factors, the frozen pause and the filled-day irrigation-rate path are unchanged (D3).
 - [x] Bar: `SF-1244-leach_field_capacity_entry_test.lua` (through `onEnvironmentUpdate` with no rain); development fails 20 of its 41 rows. Sixteen hand mutants in `mutate_sf1244_leach_field_capacity.py`, all killed.
 - [~] Not proved: multiplayer, the rain-day amplifier `1 + moisture x 0.5 x omBuffer` (kept by decision D3, but it reads the millimetre moisture, 1.2 to 1.4 in winter), the time basis (#1201 and #1202 stay separate, D4), the filled-day path's reference after part A, and the other moisture readers (one PR each, D5).
+## 2026-12-12: the bale hooks and every early hook are undone when the mod unloads
+
+- [x] The bale birth, bale delete and bale storage hooks are now registered for cleanup. Before, each load of the mod in one game session put another wrapper on `Bale.register`, `Bale.delete` and the object storage's `addToStorage`.
+- [x] `uninstallAll` no longer returns while `installed` is false. `installed` turns true only at the end of `installAll`, so the hooks installed before it (the two early installers, and any installer ahead of one that stopped `installAll`) were never restored.
+- [x] Bar: `SF-T7-hook_cleanup_spec_test.lua` (46 assertions, through the installers and `SoilFertilitySystem.delete`). `mutate_sf_t7_hook_cleanup.py` killed 14 of 14 mutants.
+- [~] Not proved: any in-game run, and the other hooks that replace an engine function outside `HookManager`.
 
 ## 2026-12-06: soybean and pea lose no yield to low soil N, and the Soil screens stop asking for N (#1192)
 
@@ -914,6 +943,18 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-1322-tedder_bare_pickup_spec_test.lua`: 28 rows, 9 fail on development and 3 do not run there (reads per pickup over bare ground, the cell counter, the pass after the grass is gone, the probe geometry, the envelope count). Fifteen mutants, all killed.
 - [~] Not proved: multiplayer, a GPU-bound machine, the SAMASZ tedder, and projection of the moved condition in game (the test save's settlement barrier was incomplete in every pass, on development and on the fix alike).
 
+## 2026-12-21: the cached band shapes follow the bands (#1346 item 1)
+
+- [x] The hull of a moisture band was built the first time its key was used and never again, so after a daily refresh the rain leach and the harvest removal of a band were still written on the first day's ground. A refresh, a purchase and a sale now drop the cached hulls, and each is built again from the current band.
+- [x] An amount waiting under a band key (less than one map step) stays under that key while the key exists. When the key goes (fewer bands, one band, or a sold field) it moves to the uniform field queue.
+- [~] Later, as their own changes (#1346 items 2 and 3): the spread refresh after a load, a time budget for the batch.
+
+## 2026-12-20: windrower, mower and baler over a windrow read fewer cells (#1322)
+
+- [x] After #1342, a pickup over real material still read every type on every cell, before and after: up to six density reads a cell. The observer now reads once per other windrow type over the same probe rectangle. A type that is absent there is zero on every cell and is not read. A pickup skips the after-read of a cell that was empty before. A drop reads the types present plus the dropped type after.
+- [x] Bar `SF-1322-windrow_reads_spec_test.lua`: 20 rows, fails on the #1342 head (reads over a windrow, reads per pass, the type probe). Random-scene rows prove every cell's recorded before and after levels equal the full read. Mutation battery `mutate_sf1322_windrow_reads.py`: 15 mutants.
+- [~] Not proved: multiplayer, other mower and baler models, the windrower is near the 0.5 ms bar (single runs).
+
 ## 2026-12-19: the midnight moisture band refresh no longer runs in one frame (perf, #1276)
 
 - [x] The refresh read every field in the day-rollover frame, owned or not (240.8 ms on the USMB map, measured in the proposal). It now runs for each active field just before that field's daily pass, and a bought field is refreshed at once. One field takes at most 100 grid points, so one field costs a bounded number of moisture reads.
@@ -933,3 +974,10 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] Bar `SF-perf-zy_capture_slices_test.lua` fails on development's source (rows, and the groups that need the new entry raise); mutation battery `mutate_zy_capture_slices.py`, 27 mutants killed. The receipts, the captured generation and the captured layer equal development's by digest in the bar (five scenarios, four slice sizes) and in game (four growth steps, 35 receipts, 237,912 cells).
 - [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
 - [~] Not proved: multiplayer, a 16x map.
+
+## 2026-12-19: the fungicide catalog says what real products do (#1261)
+
+- [x] Lucerne verticillium wilt and ergot take control 0 from every foliar product (ergot has its own category, it shared the head blight one). Head blight takes the sourced rates only: prothioconazole .48, tebuconazole .40, propiconazole and flusilazole .32, strobilurins and every unsourced product 0. `DISEASE_CATEGORY_DEFAULT` is read before the global 0.25 by `effectiveness()` and `recommend()`.
+- [x] `recommend()` keeps `best` and gains `noControl` when the best rate is under `MIN_EFFECTIVE`; the scout dialog, the scout report, the `SoilFungicides` command and the scout hotkey message say "No product controls this: rotate". A hybrid strain is never flagged.
+- [x] A pass at control 0 grants no protection window, on the menu path and on the spray path (a tank mix at 0 too).
+- [~] Not changed, by decision: plain FUNGICIDE stays an abstraction; boscalid on late blight stays (no source); Pro Staff still reads `best` (own issue); the spray-path window is still a flat length for a product with control (only the zero case changed).

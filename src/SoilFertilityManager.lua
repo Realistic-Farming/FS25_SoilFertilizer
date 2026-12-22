@@ -1328,7 +1328,11 @@ function SoilFertilityManager:onScoutInput()
     end
 
     local msg
-    if rep.diseaseId and rep.recommend then
+    if rep.diseaseId and rep.recommend and rep.recommend.noControl then
+        -- #1261: no product controls this disease; say so instead of naming one.
+        msg = string.format(g_i18n:getText("sf_scout_found_no_control"),
+            fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5))
+    elseif rep.diseaseId and rep.recommend then
         msg = string.format(g_i18n:getText("sf_scout_found"),
             fieldId, disName(rep.diseaseId), math.floor(rep.pressure + 0.5), chemName(rep.recommend.best))
     elseif rep.pressure and rep.pressure >= (SoilConstants.DISEASE_PRESSURE.LOW or 20) then
@@ -2052,6 +2056,12 @@ function SoilFertilityManager:saveSoilData(missionInfo)
         for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
     end
 
+    -- A daily field pass updates both the scalar row and its map layers.
+    -- Settle the admitted save before the first layer is persisted.
+    if self.soilSystem._pendingDailyUpdate or self.soilSystem._dailyDeferred ~= nil then
+        self.soilSystem:_flushDailyBacklog()
+    end
+
     -- [MAINTENANCE row 137] The value maps first: the ground index's stamp goes into
     -- soilData.xml only after the membership, age and wetness layers all saved.
     local savedByKey = nil
@@ -2269,6 +2279,12 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     local fieldCount = 0
     if self.soilSystem.fieldData then
         for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
+    end
+
+    -- A daily field pass updates both the scalar row and its map layers.
+    -- Settle the admitted save before the first layer is persisted.
+    if self.soilSystem._pendingDailyUpdate or self.soilSystem._dailyDeferred ~= nil then
+        self.soilSystem:_flushDailyBacklog()
     end
 
     -- [MAINTENANCE row 137] The value maps first: the ground index's stamp goes into
@@ -4274,6 +4290,20 @@ function SoilFertilityManager:_blendedWetness01(x, z, fieldId)
     return TrafficDrag.blendWetness(ok and scsMoisture or nil, rainScalar)
 end
 
+--- The bruise gate for the blended wetness. SCS's manager publishing getFieldWater means its moisture
+--- is on the millimetre scale (0.8 = field capacity), where the gate is MM_WETNESS_THRESHOLD; any other
+--- SCS, or none, keeps WETNESS_THRESHOLD (the old scale). Only the presence of the function is read:
+--- it is not called, so it cannot raise here. The compaction multiplier does not use this.
+function SoilFertilityManager:_trafficWetnessThreshold(td)
+    local base = td.WETNESS_THRESHOLD or 0.5
+    local ok, mm = pcall(function()
+        local csm = (g_currentMission ~= nil and g_currentMission.cropStressManager) or g_cropStressManager
+        return type(csm) == "table" and type(csm.getFieldWater) == "function"
+    end)
+    if ok and mm then return td.MM_WETNESS_THRESHOLD or 0.65 end
+    return base
+end
+
 --- SF-55 crop drag: when the stepped position reads wet above the threshold AND a
 --- standing crop occupies it, accrue MAGNITUDE_PER_EVENT on the trafficDrag layer,
 --- once per cell per day (dedupe keyed on TimeGuard monotonicDay, never
@@ -4286,7 +4316,7 @@ function SoilFertilityManager:_maybeWriteTrafficDrag(px, pz, wet)
     if not td then return end
     if TrafficDrag == nil then return end
     if not (self.soilSystem and self.soilSystem:vmAvailable()) then return end
-    if wet < (td.WETNESS_THRESHOLD or 0.5) then return end
+    if wet < self:_trafficWetnessThreshold(td) then return end
 
     local day = TrafficDrag.getMonotonicDay()
     if day == nil then return end
@@ -4985,7 +5015,7 @@ function SoilFertilityManager._buildSprayerView(self)
         local profile = SoilConstants and SoilConstants.FERTILIZER_PROFILES
             and SoilConstants.FERTILIZER_PROFILES[fillType.name]
         if SoilSprayerInfoPanel ~= nil and type(SoilSprayerInfoPanel.activeNutrientRows) == "function" then
-            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile)) do
+            for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(profile, fillType.name)) do
                 view.nutrientRows[#view.nutrientRows + 1] = nd.label
             end
         end

@@ -719,7 +719,14 @@ function TA:buildPlan(st, cycle, sprayer, fillTypeIndex, dt, predecessor)
     -- Readings, windows and needs over the accepted footprint.
     local vm = soilSystem.valueMaps
     local grain = vm:getGrainMetres()
-    local entry = build and SoilConstants.SF73_BARE_BUILD.targets
+    -- #1197: a build with a plan aims at the planned crop's P and K (its N is never a need here)
+    local planKey = nil
+    if build and type(soilSystem._plannedCropKey) == "function" then
+        planKey = soilSystem:_plannedCropKey(fieldId)
+        if planKey ~= nil and SoilConstants.CROP_NUTRIENT_TARGETS[planKey] == nil then planKey = nil end
+    end
+    basePlan.plannedCropKey = planKey
+    local entry = build and (planKey and SoilConstants.CROP_NUTRIENT_TARGETS[planKey] or SoilConstants.SF73_BARE_BUILD.targets)
         or SoilConstants.CROP_NUTRIENT_TARGETS[verdict.cropKey]
     local wins, steps = C.cropWindows(entry, carrierBounds())
     if wins == nil or grain == nil or grain <= 0 then
@@ -1580,6 +1587,7 @@ function TA:setResult(st, plan, cls)
     }
     if cls ~= nil then
         r.cropFruitIndex, r.cropKey, r.fieldId = plan.fruitIndex, plan.cropKey, plan.fieldId
+        r.plannedCropKey = plan.plannedCropKey   -- #1197: the plan a build aimed at (nil otherwise)
         r.nutrients = cls.nutrients
         r.binding = plan.binding
         r.doseState = cls.state

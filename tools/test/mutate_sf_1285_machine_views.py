@@ -67,7 +67,7 @@ MUTATIONS = [
     ('M16', 'the crop is read without the tank', 'FM',
      [('local crop = panel:getCropFillType(combine, tank)', 'local crop = panel:getCropFillType(combine, nil)', 1)]),
     ('M17', 'the panel draws with its own inline filter again', 'SP',
-     [('local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile)', 'local activeRows = {}', 1)]),
+     [('local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)', 'local activeRows = {}', 1)]),
     ('M18', 'the session field id is left out', 'FM',
      [('view.sessionFieldId     = panel._lastHarvFId\n', '', 1)]),
     ('M19', "a past harvest's session litres are reported for any combine", 'FM',

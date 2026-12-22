@@ -508,22 +508,27 @@ end
 
 --- The nutrient rows the panel shows for a fertilizer profile: every nutrient the product
 --- carries, minus trace amounts (< 8% of the primary one). This keeps e.g. MAP (N=11, P=411)
---- from showing an N bar beside the P bar. The panel's draw() and the manager's
---- getSprayerView() both call this, so they cannot disagree.
+--- from showing an N bar beside the P bar. The OM row of an organic product (OM_PRIMARY_PRODUCTS,
+--- given by `fillTypeName`) always shows: OM is per 1,000 L or kg and is much smaller than N, P
+--- and K, so the 8 % rule would hide it, and OM is the reason a player picks the product.
+--- The panel's draw() and the manager's getSprayerView() both come here, so they cannot disagree.
 ---@param profile table|nil SoilConstants.FERTILIZER_PROFILES entry
+---@param fillTypeName string|nil
 ---@return table rows list of NUTRIENT_ROWS entries (empty when no profile)
-function SoilSprayerInfoPanel.activeNutrientRows(profile)
+function SoilSprayerInfoPanel.activeNutrientRows(profile, fillTypeName)
     local activeRows = {}
-    if not profile then return activeRows end
+    if type(profile) ~= "table" then return activeRows end
     local maxProfileVal = 0
     for _, nd in ipairs(NUTRIENT_ROWS) do
         local v = profile[nd.profileKey] or 0
         if v > maxProfileVal then maxProfileVal = v end
     end
     local threshold = maxProfileVal * 0.08
+    local omPrimary = SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
+    local isOrganic = fillTypeName ~= nil and omPrimary ~= nil and omPrimary[fillTypeName] == true
     for _, nd in ipairs(NUTRIENT_ROWS) do
         local v = profile[nd.profileKey] or 0
-        if v > 0 and v >= threshold then
+        if v > 0 and (v >= threshold or (isOrganic and nd.profileKey == "OM")) then
             table.insert(activeRows, nd)
         end
     end
@@ -555,7 +560,7 @@ function SoilSprayerInfoPanel:draw()
     local fillType = sprayer and self:getSprayerFillType(sprayer)
     local profile  = fillType and SoilConstants.FERTILIZER_PROFILES and SoilConstants.FERTILIZER_PROFILES[fillType.name]
 
-    local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile)
+    local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)
 
     local isActive = sprayer ~= nil and profile ~= nil and #activeRows > 0
 

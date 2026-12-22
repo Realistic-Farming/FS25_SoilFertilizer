@@ -164,7 +164,7 @@ group("G", function()
     local geometry = W.sys.groundConditionCells:getConditionGeometry()
     local seed = 12345
     local function rnd() seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 end
-    local lines, cellsChecked, outside = 0, 0, 0
+    local lines, cellsChecked, outside, tight = 0, 0, 0, 0
     for _ = 1, 300 do
         local sx, sz = (rnd() - 0.5) * 40, (rnd() - 0.5) * 40
         local angle, len = rnd() * 2 * math.pi, rnd() * 20
@@ -186,10 +186,14 @@ group("G", function()
                     local a = (dx * vz - dz * vx) / det
                     local b = (ux * dz - uz * dx) / det
                     if a < -1e-9 or a > 1 + 1e-9 or b < -1e-9 or b > 1 + 1e-9 then outside = outside + 1 end
+                    -- and with at least one grain to spare on every side (a pixel on the edge of a cell must not be missed)
+                    local ma, mb = geometry.grainMetres / math.sqrt(ux * ux + uz * uz), geometry.grainMetres / math.sqrt(vx * vx + vz * vz)
+                    if a < ma or a > 1 - ma or b < mb or b > 1 - mb then tight = tight + 1 end
                 end
             end
         end
     end
+    T.eq("G3 every corner has a full grain to spare inside the rectangle, on rotated lines too", tight, 0)
     T.ok("G0 [reached] lines were enumerated", lines > 200 and cellsChecked > 1000)
     T.eq("G1 every corner of every enumerated cell lies inside the probe rectangle", outside, 0)
     T.ok("G2 a non-finite argument gives no rectangle", O.pickupProbeArea(2, 0, 0, 0 / 0, 1, 1) == nil and O.pickupProbeArea(2, 0, 0, 1, 1, -1) == nil)
