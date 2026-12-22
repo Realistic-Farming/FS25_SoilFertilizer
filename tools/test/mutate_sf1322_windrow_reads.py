@@ -87,12 +87,15 @@ for mid, rel, edits, why in MUTATIONS:
         continue
     path = p(rel)
     original = open(path, "rb").read()
+    # The anchors are written with LF; a CRLF checkout needs the same bytes it holds.
+    crlf = b"\r\n" in original
+    enc = lambda s: (s.replace("\n", "\r\n") if crlf else s).encode("utf-8")
     ok, mutated = True, original
     for old, new, want in edits:
-        n = mutated.count(old.encode())
+        n = mutated.count(enc(old))
         if n != want:
             badedit.append((mid, "anchor matched %dx, expected %d" % (n, want))); print("  !! %s: ANCHOR MISMATCH (%d != %d)" % (mid, n, want)); ok = False; break
-        mutated = mutated.replace(old.encode(), new.encode(), want)
+        mutated = mutated.replace(enc(old), enc(new), want)
     if not ok: continue
     open(path, "wb").write(mutated)
     if open(path, "rb").read() != mutated or mutated == original:
