@@ -206,8 +206,6 @@
         <textAlignment value="left"/>
         <textVerticalAlignment value="top"/>
         <textMaxNumLines value="2"/>
-        <textLayoutMode value="resize"/>
-        <textMinSize value="14px"/>
     </Profile>
 
     <Profile name="RF_BigStat" extends="fs25_textDefault" with="anchorTopLeft">
@@ -452,9 +450,6 @@
     </Profile>
     <Profile name="RF_ProductCellDense" extends="RF_ProductCell">
         <textSize value="14px"/>
-        <textMaxNumLines value="1"/>
-        <textLayoutMode value="resize"/>
-        <textMinSize value="10px"/>
     </Profile>
     <Profile name="RF_ProductCellDenseRight" extends="RF_ProductCellRight">
         <textSize value="14px"/>

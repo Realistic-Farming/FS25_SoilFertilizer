@@ -283,7 +283,7 @@
                             <Text profile="RF_ProductColHeaderDense" position="440px -106px" size="110px 16px"
                                   textAlignment="right" text="TOTAL"/>
                             <Text profile="RF_ProductOk" id="treatPlanLines" position="10px -124px" size="600px 22px"
-                                  textMaxNumLines="1" textLayoutMode="resize" textMinSize="12px" visible="false"/>
+                                  visible="false"/>
                             <!-- Clip sized to exactly the eight densified rows (8 x 15 = 120), so the
                                  card bottom keeps air instead of cutting row 8 mid-glyph. -->
                             <GuiElement profile="RF_ProductsRowsClip" id="treatProdRowsClip" position="10px -124px" size="600px 120px">

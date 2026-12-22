@@ -51,6 +51,11 @@ SpatialNutrients.ENABLED = true
 SpatialNutrients.BAND_COUNT_MIN = 3        -- fewest moisture bands per field
 SpatialNutrients.BAND_COUNT_MAX = 5        -- most moisture bands per field
 SpatialNutrients.SAMPLE_STEP_M   = 10      -- field grid sample step for banding (m)
+-- #1276: most grid points one field may take in a refresh. A large field widens its step so the
+-- cost of one field is bounded whatever its area. The split into 3-5 bands needs only 8 samples
+-- a band (refreshBands), so 100 points still feed 5 bands. No measured source for the 100: it is
+-- the maintainers' example number, to be tuned from an in-game frame time.
+SpatialNutrients.MAX_SAMPLE_POINTS = 100
 SpatialNutrients.TEXTURE_SANDY   = 1.1     -- coarse soil leaches faster
 SpatialNutrients.TEXTURE_LOAMY   = 1.0     -- reference
 SpatialNutrients.TEXTURE_CLAY    = 0.85    -- heavy soil holds more
@@ -153,20 +158,35 @@ function SpatialNutrients:refreshBands(fieldId, field, poly)
             if v.z < minZ then minZ = v.z end
             if v.z > maxZ then maxZ = v.z end
         end
+        -- #1276: widen the step until the grid over the bounding box holds at most
+        -- MAX_SAMPLE_POINTS points, so no field costs more than that many reads. The grid is
+        -- walked by index, so the count below is the count walked. The loop is bounded: a cap
+        -- under 1 or a polygon that is not finite cannot hang the server tick.
+        local w, h = maxX - minX, maxZ - minZ
+        local cap = SpatialNutrients.MAX_SAMPLE_POINTS
+        if cap and cap >= 1 then
+            local guard = 0
+            while (math.floor(w / step) + 1) * (math.floor(h / step) + 1) > cap and guard < 400 do
+                step = step * 1.05
+                guard = guard + 1
+            end
+        end
+        local nx, nz = 0, -1                       -- not finite: no grid
+        if w >= 0 and h >= 0 and w < math.huge and h < math.huge then
+            nx, nz = math.floor(w / step), math.floor(h / step)
+        end
         -- Sample the AABB on a grid, keep points inside the polygon (ray cast).
-        local z = minZ
-        while z <= maxZ do
-            local x = minX
-            while x <= maxX do
+        for iz = 0, nz do
+            local z = minZ + iz * step
+            for ix = 0, nx do
+                local x = minX + ix * step
                 if self:_pointInPoly(x, z, poly) then
                     local ok, m = pcall(csMgr.getMoisture, csMgr, fieldId, x, z)
                     if ok and type(m) == "number" then
                         samples[#samples + 1] = { x = x, z = z, moisture = m }
                     end
                 end
-                x = x + step
             end
-            z = z + step
         end
     end
 
@@ -353,17 +373,25 @@ end
 -- Day-cadence refresh (called from the daily pass / Time Guard registrant)
 -- =========================================================
 
---- Refresh every active field's cached bands. Called once per day, server-side,
---- never in the per-frame leach path. Bands that cannot be derived collapse to
---- the one-band uniform fallback.
+--- Refresh ONE field's cached bands (#1276). The daily batch calls this for each active field
+--- just before that field's daily pass, once per field per batch whatever the repeat count, and
+--- the ownership handler calls it when a field is bought. Server-side only, never in the
+--- per-frame leach path. Bands that cannot be derived collapse to the one-band uniform fallback.
 ---@param selfSoilSystem table the SoilFertilitySystem
-function SpatialNutrients:refreshAllBands(selfSoilSystem)
-    local fields = selfSoilSystem and selfSoilSystem.fieldData
-    if not fields then return end
-    for fieldId, field in pairs(fields) do
-        local poly = selfSoilSystem:_getFieldPolyVerts(fieldId, field)
-        field._snBands = self:refreshBands(fieldId, field, poly)
-    end
+---@param fieldId number
+---@param field table fieldData entry
+function SpatialNutrients:refreshFieldBands(selfSoilSystem, fieldId, field)
+    if not selfSoilSystem or not field then return end
+    local poly = selfSoilSystem:_getFieldPolyVerts(fieldId, field)
+    field._snBands = self:refreshBands(fieldId, field, poly)
+end
+
+--- Drop a field's cached bands (#1276): a sold field is outside the active set, so nothing
+--- refreshes it, and a stale band set must not keep steering the removal on it. A harvest on a
+--- field with no bands takes the uniform (one band) removal.
+---@param field table fieldData entry
+function SpatialNutrients:clearFieldBands(field)
+    if field then field._snBands = nil end
 end
 
 -- =========================================================

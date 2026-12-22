@@ -53,6 +53,10 @@ SoilConstants.DRILLING = {
     ESTABLISHMENT_HORIZON_DAYS = 35,   -- reference-month days (was 7 at the old 3-day reference; same play, see DURATION)
     RISKY_LIKELIHOOD           = 0.4,
     WET_GROUND_MOISTURE        = 0.5,
+    -- The same threshold on SCS's millimetre scale (an SCS that publishes getFieldWater:
+    -- 0 = wilting point, 0.8 = field capacity, 1 = saturation). 0.75 is the headroom
+    -- arithmetic of Soil #1249 (rule 5): about 10 mm of room below field capacity on loam.
+    WET_GROUND_MOISTURE_MM     = 0.75,
 }
 
 -- SF-75: seed-rate-by-soil-type (ships LOCKED; neutral 1.0 until the balance pass)
@@ -481,6 +485,9 @@ SoilConstants.RAIN = {
     -- trade-off, not a free yield lever. Neutral (no effect) when SCS is absent. Numbers
     -- are conservative + VISIBLE-first anchors; final values ride the Soil balance pass.
     IRRIGATION_LEACH_THRESHOLD = 0.55,   -- SCS moisture (0-1) above which a non-rain field leaches
+    -- With an SCS that publishes getFieldWater (millimetre scale) the no-rain leach starts at that
+    -- field's published fieldCapacity instead; this is SCS's own constant, used when the read gives nothing.
+    IRRIGATION_LEACH_FIELD_CAPACITY_DEFAULT = 0.8,
     IRRIGATION_LEACH_SCALE     = 0.40,   -- how hard saturated irrigation drives leaching vs rain (<1 = gentler)
     MOISTURE_LEACH_GAIN        = 0.50,   -- extra leaching from sustained moisture (amplifies the rain factor)
     OM_LEACH_DAMPEN            = 0.50,   -- high organic matter (0-10) softens the moisture add (buffer)
@@ -1143,16 +1150,11 @@ SoilConstants.HUD = {
 
     -- Position presets (matched to hudPosition setting values 1-5)
     POSITIONS = {
-        -- BUILD 14:39 (Sam DESIGN 14:20, Vera SUBMIT 14:12): factory default preset
-        -- [1] moves into the mid-right lane at (0.580, 0.480), computed from the
-        -- panel's LIVE dimensions - SoilHUD.BASE_W is now 0.180 (the PANEL_WIDTH 0.15
-        -- above is a stale constant this math must not use): right edge 0.760, and
-        -- with BASE_H 0.228 the top edge is 0.708, inside Sam's <=0.760 / <=0.709
-        -- bounds and AABB-clear of Tax and World Events. y is the overlay BOTTOM.
-        -- Presets 2-5 are player choices and stay untouched.
-        -- Wizard 2026-08-22: preset [1] updated to the suite layout Wizard
-        -- arranged in-game (right column, above Tax).
-        [1] = { x = 0.798902, y = 0.534630 },  -- Suite home (factory default)
+        -- Coordinates are bottom-left. Presets 2-5 are explicit player choices.
+        -- Keep the default cab stack inside the right-hand stock instruments.
+        -- The game owns the outer right lane (fill levels and speed meter).
+        -- Custom and the other explicit presets retain their positions.
+        [1] = { x = 0.560, y = 0.534630 },  -- Inner right lane (factory default)
         [2] = { x = 0.010, y = 0.70 },  -- Top Left
         [3] = { x = 0.850, y = 0.20 },  -- Bottom Right
         [4] = { x = 0.010, y = 0.20 },  -- Bottom Left
@@ -1705,7 +1707,7 @@ SoilConstants.SHORT_MONTH_FILL = {
 SoilConstants.DISEASE_CATEGORIES = {
     "powdery_mildew", "rust", "blotch", "septoria", "fhb", "leaf_spot",
     "frogeye", "anthracnose", "ascochyta", "white_mold", "sclerotinia",
-    "verticillium", "blight", "root_rot", "pasmo",
+    "verticillium", "blight", "root_rot", "pasmo", "ergot",
 }
 
 -- Per-disease definitions (flat id → traits). Referenced by DISEASE_REGISTRY.
@@ -1720,7 +1722,7 @@ SoilConstants.DISEASE_DEFS = {
     -- Cereals / grains
     septoria_tritici   = { cat="septoria",       sci="Zymoseptoria tritici",        cool=true,  wet=true,  season={1.5,0.8,1.2}, yMin=0.15, yMax=0.30 },
     fhb                = { cat="fhb",             sci="Fusarium graminearum",        cool=false, wet=true,  season={1.0,1.3,1.2}, yMin=0.20, yMax=0.40 },
-    ergot              = { cat="fhb",             sci="Claviceps purpurea",          cool=true,  wet=true,  season={1.4,0.6,1.1}, yMin=0.05, yMax=0.30 },
+    ergot              = { cat="ergot",           sci="Claviceps purpurea",          cool=true,  wet=true,  season={1.4,0.6,1.1}, yMin=0.05, yMax=0.30 },
     stripe_rust        = { cat="rust",            sci="Puccinia striiformis",        cool=true,  wet=true,  season={1.4,0.9,1.0}, yMin=0.10, yMax=0.25 },
     leaf_rust          = { cat="rust",            sci="Puccinia triticina",          cool=false, wet=true,  season={1.0,1.2,1.2}, yMin=0.08, yMax=0.18 },
     powdery_mildew     = { cat="powdery_mildew",  sci="Blumeria graminis",           cool=true,  wet=false, season={1.4,1.0,0.9}, yMin=0.05, yMax=0.15 },
@@ -1977,6 +1979,28 @@ SoilConstants.HYBRID_CROP_FAMILY = {
 -- Effectiveness fallback for any (chemical, category) pair not explicitly listed.
 SoilConstants.DISEASE_DEFAULT_EFFECTIVENESS = 0.25
 
+-- Per-category fallback, read BEFORE the global 0.25 above (SoilDiseaseSystem.baseRate, used
+-- by effectiveness() and recommend()). A category listed here answers 0 to every product that
+-- has no explicit entry for it. An explicit entry in a product's `eff` still beats this
+-- default, so a product that works on one of these diseases lists its own rate. Issue #1261.
+--   verticillium: PNW Plant Disease Management Handbook, "Alfalfa (Medicago sativa)-
+--     Verticillium Wilt" (pnwhandbooks.org/plantdisease/host-disease/
+--     alfalfa-medicago-sativa-verticillium-wilt): control is resistant varieties, clean seed,
+--     rotation and clean machinery; the only chemical line says seed fungicide is not
+--     effective. No foliar fungicide is listed.
+--   ergot: AHDB, "Management of ergot in cereal crops" (ahdb.org.uk/ergot): "There are no
+--     foliar fungicides authorised for use to manage ergot in the UK." One country's
+--     guidance; no US table was found.
+--   fhb: Fusarium head blight. Products with no sourced rate (sulfur, copper, metalaxyl,
+--     fosetyl, the contact products) take 0. The sourced rates are in FUNGICIDE_CATALOG.
+-- The hybrid strains (cat "resistant_complex") are not listed on purpose: the hybrid design
+-- relies on the global 0.25 (see the CD-10 comment at the resistant_complex rows).
+SoilConstants.DISEASE_CATEGORY_DEFAULT = {
+    verticillium = 0,
+    ergot        = 0,
+    fhb          = 0,
+}
+
 -- ========================================
 -- CD-10 HYBRID STRAINS
 -- ========================================
@@ -2029,23 +2053,35 @@ SoilConstants.HYBRID = {
 --   win     : { start, end } growth-stage fraction 0..1 where the product is on-window
 --   prot    : base protection days (scaled by climate fungicideMult at apply time)
 --   seedTreatment : true = applied pre-plant (knocks starting pressure, long protection)
---   eff     : category → 0..1 control rate (unlisted categories → DEFAULT_EFFECTIVENESS)
+--   eff     : category → 0..1 control rate (an unlisted category takes DISEASE_CATEGORY_DEFAULT
+--             when it has one, else DISEASE_DEFAULT_EFFECTIVENESS)
+--
+-- Issue #1261: head blight (fhb) rates are the mean percent control of the head blight index in
+-- Paul, Lipps, Hershman, McMullen, Draper and Madden (2008), Phytopathology 98(9):999-1011
+-- (abstract read): prothioconazole 48, tebuconazole 40, propiconazole 32 (so .48, .40, .32).
+-- FLUSILAZOLE takes the propiconazole rate (same triazole class, no source of its own: the
+-- maintainers' call on #1261). The strobilurins are 0: NCERA-184 (2018) rates pyraclostrobin
+-- and picoxystrobin NL (not labelled) for head scab and footnotes that strobilurins may raise
+-- DON in grain damaged by head scab; the mod has no grain DON, so 0 stands in for "not
+-- recommended". CHLOROTHALONIL has no head blight source and takes the category default (0).
+-- Verticillium and ergot have no foliar product at all (DISEASE_CATEGORY_DEFAULT).
+-- BOSCALID on late blight (.55) has no source either way and stays until one is found.
 SoilConstants.FUNGICIDE_CATALOG = {
     -- ── Triazoles (broad-spectrum systemic) ─────────────────────────────────
     PROPICONAZOLE   = { group="triazole", tier=2, costPerHa=44, win={0.30,0.75}, prot=14,
-        eff={ powdery_mildew=.90, rust=.90, blotch=.90, septoria=.90, fhb=.80, leaf_spot=.70,
-              verticillium=.85, anthracnose=.55, ascochyta=.55, white_mold=.40, sclerotinia=.40,
+        eff={ powdery_mildew=.90, rust=.90, blotch=.90, septoria=.90, fhb=.32, leaf_spot=.70,
+              anthracnose=.55, ascochyta=.55, white_mold=.40, sclerotinia=.40,
               frogeye=.55, pasmo=.70 } },
     TEBUCONAZOLE    = { group="triazole", tier=2, costPerHa=52, win={0.30,0.70}, prot=14,
-        eff={ fhb=.88, septoria=.85, blotch=.80, ascochyta=.80, leaf_spot=.78, rust=.82,
+        eff={ fhb=.40, septoria=.85, blotch=.80, ascochyta=.80, leaf_spot=.78, rust=.82,
               powdery_mildew=.80, anthracnose=.70, white_mold=.55, sclerotinia=.55, frogeye=.60,
-              verticillium=.70, pasmo=.70 } },
+              pasmo=.70 } },
     PROTHIOCONAZOLE = { group="triazole", tier=3, costPerHa=62, win={0.25,0.65}, prot=16,
-        eff={ rust=.92, septoria=.92, fhb=.92, blotch=.90, powdery_mildew=.88, leaf_spot=.85,
+        eff={ rust=.92, septoria=.92, fhb=.48, blotch=.90, powdery_mildew=.88, leaf_spot=.85,
               ascochyta=.80, anthracnose=.75, white_mold=.65, sclerotinia=.65, frogeye=.70,
-              verticillium=.80, pasmo=.80 } },
+              pasmo=.80 } },
     FLUSILAZOLE     = { group="triazole", tier=2, costPerHa=40, win={0.20,0.40}, prot=12,
-        eff={ powdery_mildew=.85, rust=.70, leaf_spot=.70, blotch=.70, septoria=.70, fhb=.55 } },
+        eff={ powdery_mildew=.85, rust=.70, leaf_spot=.70, blotch=.70, septoria=.70, fhb=.32 } },
     CYPROCONAZOLE   = { group="triazole", tier=2, costPerHa=43, win={0.20,0.50}, prot=13,
         eff={ rust=.85, powdery_mildew=.82, blotch=.75, leaf_spot=.72, ascochyta=.70, septoria=.72 } },
     DIFENOCONAZOLE  = { group="triazole", tier=2, costPerHa=46, win={0.20,0.45}, prot=13,
@@ -2054,7 +2090,7 @@ SoilConstants.FUNGICIDE_CATALOG = {
     AZOXYSTROBIN    = { group="strobilurin", tier=2, costPerHa=54, win={0.25,0.70}, prot=14,
         eff={ leaf_spot=.90, anthracnose=.88, frogeye=.88, rust=.82, blotch=.78, blight=.55,
               ascochyta=.70, white_mold=.70, sclerotinia=.60, septoria=.70, powdery_mildew=.65,
-              fhb=.60, verticillium=.70, pasmo=.75 } },
+              fhb=0, pasmo=.75 } },
     PYRACLOSTROBIN  = { group="strobilurin", tier=3, costPerHa=58, win={0.25,0.65}, prot=14,
         eff={ leaf_spot=.88, frogeye=.88, anthracnose=.85, ascochyta=.80, rust=.82, blotch=.80,
               white_mold=.68, sclerotinia=.62, blight=.50 } },
@@ -2063,14 +2099,14 @@ SoilConstants.FUNGICIDE_CATALOG = {
     -- ── SDHI (succinate dehydrogenase, longer residual, late season) ────────
     BOSCALID        = { group="sdhi", tier=3, costPerHa=62, win={0.40,0.80}, prot=18,
         eff={ white_mold=.90, sclerotinia=.90, anthracnose=.82, ascochyta=.85, leaf_spot=.80,
-              frogeye=.80, blight=.55, verticillium=.50 } },
+              frogeye=.80, blight=.55 } },
     PENTHIOPYRAD    = { group="sdhi", tier=3, costPerHa=64, win={0.40,0.70}, prot=18,
         eff={ frogeye=.85, anthracnose=.82, leaf_spot=.82, white_mold=.80, ascochyta=.78, sclerotinia=.78 } },
     -- ── Contact protectants (multi-site, budget, preventative) ──────────────
     CHLOROTHALONIL  = { group="contact", tier=1, costPerHa=30, win={0.20,0.60}, prot=10,
-        eff={ powdery_mildew=.60, rust=.60, blotch=.60, septoria=.65, fhb=.55, leaf_spot=.62,
+        eff={ powdery_mildew=.60, rust=.60, blotch=.60, septoria=.65, leaf_spot=.62,
               anthracnose=.60, ascochyta=.55, white_mold=.50, sclerotinia=.58, frogeye=.55,
-              verticillium=.45, blight=.45, pasmo=.55 } },
+              blight=.45, pasmo=.55 } },
     MANCOZEB        = { group="contact", tier=1, costPerHa=25, win={0.20,0.50}, prot=10,
         eff={ leaf_spot=.60, rust=.58, powdery_mildew=.55, anthracnose=.58, blotch=.55,
               septoria=.55, blight=.50 } },

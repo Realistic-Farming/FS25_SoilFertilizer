@@ -318,10 +318,37 @@ end
 -- ── Delete ────────────────────────────────────────────────
 
 function SoilMapOverlay:delete()
-    self.samplePoints      = {}
-    self._pdaOverlays      = {nil, nil}
+    -- Cancel the in-flight build FIRST. _pdaBuildHandle aliases one of the
+    -- overlays freed below, and nothing may look at it after the native object
+    -- is gone.
     self._pdaBuildInFlight = false
     self._pdaBuildHandle   = nil
+
+    -- RESET, THEN DELETE, which is the order the base game's own
+    -- MapOverlayGenerator:delete uses (MapOverlayGenerator.lua:33-38). Reset
+    -- detaches the density maps the overlay still references; dropping the Lua
+    -- reference alone (which is what stood here) left the native object alive
+    -- and still pointing at soilSystem.valueMaps, so when SoilFertilityManager
+    -- went on to delete soilSystem the engine found the dangling reference and
+    -- warned. Deleting without resetting would leave the same window open.
+    local overlays = self._pdaOverlays
+    if overlays ~= nil then
+        for i = 1, 2 do
+            local ov = overlays[i]
+            if ov ~= nil and ov ~= 0 then
+                if resetDensityMapVisualizationOverlay ~= nil then
+                    resetDensityMapVisualizationOverlay(ov)
+                end
+                if delete ~= nil then delete(ov) end
+            end
+        end
+    end
+
+    -- Emptied rather than left holding freed handles, so a second delete is a
+    -- no-op and a fresh initialize starts clean.
+    self._pdaOverlays      = {}
+    self._pdaDMVAvailable  = false
+    self.samplePoints      = {}
     SoilLogger.info("SoilMapOverlay: deleted")
 end
 
@@ -378,8 +405,12 @@ function SoilMapOverlay:setLayer(layerIdx)
 end
 
 function SoilMapOverlay:cycleLayer()
+    -- 0 is the off state and the cycle must reach it: (active % LAYER_COUNT) + 1 can only
+    -- produce 1..LAYER_COUNT, so once a player pressed the key they could never turn the
+    -- overlay off again (R7, 2026-11-18 shoot, SHOT LOG row R7). Lap 0,1,...,COUNT,0.
     local active = self.settings.activeMapLayer or 0
-    local next = (active % SoilMapOverlay.LAYER_COUNT) + 1
+    local next = active + 1
+    if active < 0 or next > SoilMapOverlay.LAYER_COUNT then next = 0 end
     self:setLayer(next)
 end
 

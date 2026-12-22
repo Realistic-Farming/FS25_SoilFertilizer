@@ -17,7 +17,7 @@
 -- Rows keep profileKey as the RAW key on purpose (the dry/liquid lookup and the Next tip read
 -- it); only the text a player reads is resolved.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/utils/SoilUtils.lua, src/config/Constants.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/utils/SoilUtils.lua, src/config/Constants.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/ui/RfPdaSoilPanel.lua
 --!text: src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/utils/SoilUtils.lua, xml/gui/rfEscProfiles.xml, xml/gui/RfPdaMenuPage.xml, xml/gui/SoilTreatmentDialog.xml
 
 local TITLES = {
@@ -273,19 +273,64 @@ local function profileBlock(xml, profileName)
     local endAt = xml:find("</Profile>", startAt, true)
     return endAt and xml:sub(startAt, endAt + #"</Profile>" - 1) or ""
 end
-local cellProfile = profileBlock(PROFILES, "RF_ProductCellDense")
-local nextProfile = profileBlock(PROFILES, "RF_TreatNext")
 local actionProfile = profileBlock(DIALOG_XML, "sfTreat_action")
-T.ok("PARTC-11 D5 dense product cells resize within one line with a readable 10px floor",
-    has(cellProfile, '<textMaxNumLines value="1"/>')
-    and has(cellProfile, '<textLayoutMode value="resize"/>')
-    and has(cellProfile, '<textMinSize value="10px"/>'))
-T.ok("PARTC-11 D6 Next uses the engine resize layout within its three-line box",
-    has(nextProfile, '<textLayoutMode value="resize"/>')
-    and has(nextProfile, '<textMinSize value="14px"/>')
-    and PDA_XML:find('id="treatNextLabel"', 1, true) ~= nil
-    and PDA_XML:find('textMaxNumLines="3"', PDA_XML:find('id="treatNextLabel"', 1, true), true) ~= nil)
 T.ok("PARTC-11 D7 dialog action rows resize long localized products in one line",
     has(actionProfile, '<textMaxNumLines value="1"/>')
     and has(actionProfile, '<textLayoutMode value="resize"/>')
     and has(actionProfile, '<textMinSize value="10px"/>'))
+
+-- The sibling-owned page is reached via the mission bridge. Its elements use
+-- the same default profiles as development and start in truncate mode.
+local savedGui, savedText = GuiUtils, TextElement
+GuiUtils = { getNormalizedYValue = function(px) return tonumber(px:match("%d+")) / 1080 end }
+TextElement = { LAYOUT_MODE = { RESIZE = 27 } }
+local function cell()
+    return { textLayoutMode = 0, setText = function(self, text)
+        self.value, self.modeAtBind, self.linesAtBind, self.minAtBind =
+            text, self.textLayoutMode, self.textMaxNumLines, self.textMinSize
+    end, setTextColor = function() end }
+end
+local hu = { UREA = "Karbamid 46-0-0 (N)", UAN32 = shippedTitles.UAN32,
+    MAP = "MAP műtrágya 11-52-0 (P)", DAP = "DAP műtrágya 18-46-0 (P)" }
+g_fillTypeManager = { getFillTypeByName = function(_, key)
+    return hu[key] and { title = hu[key] } or nil
+end }
+setInfo({ nitrogen = { value = 10 }, phosphorus = { value = 20 } })
+info.weedPressure, info.pestPressure = 0, 0
+g_SoilFertilityManager.settings.colorblindMode = false
+local expectedRows = SoilTreatmentRates.buildPlanTableRows(1)
+for _, owner in ipairs({ "Soil", "sibling" }) do
+    local page = { fieldData = { { fieldId = 1, info = info } }, selectedFieldId = 1,
+        treatNextLabel = cell(), treatPlanLines = cell(), treatProdRows = {} }
+    for i = 1, 8 do
+        page.treatProdRows[i] = {row = {}, name = cell(), rate = cell(), total = cell()}
+    end
+    local panel = owner == "Soil" and RfPdaSoilPanel or g_currentMission.rfPdaSoilPanel
+    panel.refreshTreatmentPlan(page)
+    local seen = {}
+    for i, row in ipairs(expectedRows) do
+        local slot = page.treatProdRows[i]
+        if hu[row.profileKey] then
+            seen[row.profileKey] = true
+            T.ok(owner .. " " .. row.profileKey .. " complete name and resizing at bind",
+                has(slot.name.value, hu[row.profileKey]) and slot.name.modeAtBind == 27
+                and slot.name.linesAtBind == 1 and slot.name.minAtBind == 10/1080)
+            T.ok(owner .. " " .. row.profileKey .. " separate rate and total",
+                slot.rate.value == row.rate and slot.total.value == row.total
+                and slot.rate.modeAtBind == 0 and slot.total.modeAtBind == 0)
+        end
+    end
+    T.ok(owner .. " dry and liquid choices", seen.UREA and seen.UAN32 and seen.MAP and seen.DAP)
+    T.ok(owner .. " next step preserved with three lines", has(page.treatNextLabel.value, SoilTreatmentRates.buildNextStepLine(1))
+        and page.treatNextLabel.modeAtBind == 27 and page.treatNextLabel.linesAtBind == 3
+        and page.treatNextLabel.minAtBind == 14/1080)
+    page.fieldData = {}
+    panel.refreshTreatmentPlan(page)
+    T.ok(owner .. " status uses one resizing line", page.treatPlanLines.modeAtBind == 27
+        and page.treatPlanLines.linesAtBind == 1 and page.treatPlanLines.minAtBind == 12/1080)
+end
+local action = cell()
+local huRx = SoilTreatmentDialog.buildPrescription(1)
+SoilTreatmentDialog:_setAction(action, huRx.n.text, huRx.n.color)
+T.ok("standalone action keeps the full pair", has(action.value, hu.UREA) and has(action.value, hu.UAN32))
+GuiUtils, TextElement = savedGui, savedText
