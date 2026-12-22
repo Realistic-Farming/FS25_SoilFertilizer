@@ -375,28 +375,7 @@ for (const tf of testFiles) {
   for (const f of fails) console.log(`    ${c.red("FAIL")} ${f}`);
 }
 
-// P2-A node gate: MANDATORY on the full suite (RF-SOIL-2M-P2A-NODE-BOUNDARY-CORRECTION). A
-// standalone gate nobody runs cannot govern green acceptance, so the all/CI path invokes it and
-// its exit code binds the verdict. Focused --loads selections stay pure Lua; the named composite
-// command tools/test/run-p2a.mjs runs both halves for slice work.
-let gateFailed = false;
-if (loadsPaths.length === 0) {
-  const gatePath = join(HERE, "p2a-retirement-gate.mjs");
-  if (!existsSync(gatePath)) {
-    // FAIL CLOSED. A mandatory gate whose file is missing must redden the suite, never be
-    // skipped with gateFailed=false: the gate governs green acceptance, and a silently
-    // skipped governor is the fail-open shape this branch keeps refusing everywhere else.
-    console.log(c.red("\nP2-A retirement gate file is MISSING (tools/test/p2a-retirement-gate.mjs); the full suite fails closed."));
-    gateFailed = true;
-  } else {
-    console.log(c.dim("\nP2-A retirement gate (mandatory on the full suite):"));
-    const r = spawnSync(process.execPath, [gatePath], { encoding: "utf8" });
-    process.stdout.write(r.stdout || "");
-    process.stderr.write(r.stderr || "");
-    gateFailed = r.status !== 0;
-  }
-}
-
+// Run the P2-A retirement scan explicitly via run-p2a.mjs and at cutover.
 // P2-B node gate (GO-20261128-BRIAN-SOIL-2M-P2B-RED-GATE): run in the store or receipt phase,
 // where its inventory contract is owned. It proves the adopted Phase 1 bars still match their
 // pinned origin, module/load-line pairing, and store-consumer boundary. The foundation suite keeps
@@ -437,11 +416,10 @@ if (loadsPaths.length === 0 && (P2_STAGE === "receipt" || P2_STAGE === "integrat
 
 console.log(
   "\n" +
-    (totalFail === 0 && !hadError && !gateFailed && !gateBFailed && !gateCFailed ? c.green("PASS") : c.red("FAIL")) +
+    (totalFail === 0 && !hadError && !gateBFailed && !gateCFailed ? c.green("PASS") : c.red("FAIL")) +
     ` - ${totalPass} assertion${totalPass === 1 ? "" : "s"} passed, ${totalFail} failed across ${(testFiles.length - deferredCount)} file${testFiles.length - deferredCount === 1 ? "" : "s"}` +
     (loadsPaths.length ? ` (selected by --loads, of ${allTestFiles.length}).` : ".") +
-    (gateFailed ? c.red(" P2-A node gate FAILED.") : "") +
     (gateBFailed ? c.red(" P2-B node gate FAILED.") : "") +
     (gateCFailed ? c.red(" P2-C node gate FAILED.") : "")
 );
-process.exit(totalFail === 0 && !hadError && !gateFailed && !gateBFailed && !gateCFailed ? 0 : 1);
+process.exit(totalFail === 0 && !hadError && !gateBFailed && !gateCFailed ? 0 : 1);

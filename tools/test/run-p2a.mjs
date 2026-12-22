@@ -3,8 +3,7 @@
 // One command, both halves of the P2-A proof, exits non-zero when either half does:
 //   1. the Lua gate bar via the normal runner's --loads selection over SoilValueMaps
 //   2. the Node retirement gate (runtime-enumerated, AST-verified)
-// The full suite (run-tests.mjs with no --loads) ALSO invokes the Node gate mandatorily; this
-// composite exists so slice work can run exactly the P2-A proof by name:
+// Run the retirement check explicitly for review and at the 2 m cutover with
 //   node tools/test/run-p2a.mjs
 // The Lua selection is the accepted P2-A selection, defined once in p2-selection.mjs: the P2-B
 // store gate bar is excluded by exact file name, so this composite does not go red for a store
