@@ -833,6 +833,7 @@
 - [x] The eight mineral P coefficients (MAP, LIQUID_MAP, DAP, LIQUID_DAP, POLIFOSKA, FERTILIZER, LIQUIDFERTILIZER, STARTER) are 0.27 of the old value. One 1.0x MAP pass adds 25 points = 15 ppm, was 92.6 = 55.6. Real pass about 5.9 ppm (Iowa State PM 1688, Ohio State BMP fact sheet: 20 kg P2O5 per ppm), so the game pass is 2.6 times real on purpose.
 - [x] N and K of every product, organic P, harvest removal, rates and prices are unchanged. The AUTO weights move (P is a smaller share of FERTILIZER and POLIFOSKA); the target dose for MAP is 270 kg/ha per 30 point P need.
 - [x] Bars: `SF-1263-phosphorus_scale_spec_test.lua`, `SF-1263-phosphorus_auto_rate_spec_test.lua`; `mutate_sf1263_phosphorus_scale.py`.
+- [x] The cab panel's trace-nutrient rule is 20 % of the largest (was 8 %), so MAP, DAP and POLIFOSKA show the same rows as before; their N is now 10 to 18 % of P.
 - [~] Not fixed here: potassium has the same problem (own proposal); organic P has no source.
 
 ## 2026-12-13: every spray route reports its input to organic certification

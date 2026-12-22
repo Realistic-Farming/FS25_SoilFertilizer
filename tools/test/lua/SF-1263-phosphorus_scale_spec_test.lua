@@ -17,12 +17,14 @@
 --   B  the pass in ppm against the real pass (grade x rate / 20 kg P2O5 per ppm)
 --   C  nothing else moved: every N and K coefficient, every organic and other profile, the
 --      harvest removal
+--   E  the cab panel's nutrient rows are the ones shown before #1263 (the trace N of MAP, DAP
+--      and POLIFOSKA stays hidden although it is a larger share of P now)
 --   D  the target dose (TargetNutrientCore): MAP for a 30 point P need is 270 kg/ha; with a
 --      small N need N binds and P falls short (the N to P ratio of MAP is 0.10 now, 0.027 before)
 --
 -- NOT PROVED here: a loaded save, a real sprayer, the shop and HUD text, multiplayer.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/target/TargetNutrientCore.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/utils/DurationScaling.lua, src/config/SettingsSchema.lua, src/settings/Settings.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilTreatmentRates.lua, src/ui/SoilTreatmentDialog.lua, src/target/TargetNutrientCore.lua, src/ui/SoilSprayerInfoPanel.lua, tools/test/lua/MAINT-166-protection_sprayer_world.lua
 --!text: fillTypes.xml, src/config/Constants.lua, README.md
 
 SoilLogger.debug = function() end
@@ -176,4 +178,17 @@ do
   T.near("D4 the dose is the N one, 180 kg/ha", ln, 2 * 1000 / 11.1, 0.5)
   T.near("D5 and it delivers only 20 of the 30 P points: the rest is the SHORT_BINDING case", ln * map.P / 1000, 20.0, 0.1)
   T.near("D6 the P-only dose for the same field is 270 kg/ha", per.P, 270.27, 0.5)
+end
+
+-- =====================================================================
+-- E. the panel's nutrient rows
+-- =====================================================================
+do
+  local WANT = { MAP = "P", LIQUID_MAP = "P", DAP = "P", LIQUID_DAP = "P", POLIFOSKA = "P,K",
+                 FERTILIZER = "N,P,K", LIQUIDFERTILIZER = "N,P,K", STARTER = "N,P" }
+  for _, r in ipairs(ROWS) do
+    local keys = {}
+    for _, nd in ipairs(SoilSprayerInfoPanel.activeNutrientRows(PF[r[1]], r[1])) do keys[#keys + 1] = nd.profileKey end
+    T.eq("E " .. r[1] .. ": the panel rows are as before", table.concat(keys, ","), WANT[r[1]])
+  end
 end

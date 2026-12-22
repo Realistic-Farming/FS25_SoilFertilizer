@@ -215,7 +215,7 @@ for _, r in ipairs(ROWS) do
        rowKeys(r[1], PF[r[1]]):find("OM", 1, true) ~= nil)
 end
 T.eq("H2 MANURE: N, P, K and OM rows", rowKeys("MANURE", PF.MANURE), "N,P,K,OM")
-T.eq("H3 MAP: the 8 % rule still hides its trace N", rowKeys("MAP", PF.MAP), "P")
+T.eq("H3 MAP: the trace rule still hides its N", rowKeys("MAP", PF.MAP), "P")
 T.eq("H4 a non-organic product with a trace OM does not get the OM row",
      rowKeys("UREA", { N = 100, OM = 0.001 }), "N")
 T.eq("H5 an organic with OM 0 gets no OM row", rowKeys("MANURE", { N = 1, P = 1, K = 1, OM = 0 }), "N,P,K")

@@ -43,12 +43,14 @@ m("M10-map-slightly-high", "MAP               = { N=11.1, P=111.0, K=0.00 }", "M
 m("M11-map-n-scaled", "MAP               = { N=11.1, P=111.0, K=0.00 }", "MAP               = { N=3.0, P=111.0, K=0.00 }", "N of MAP scaled with P")
 m("M12-polifoska-k-scaled", "POLIFOSKA         = { N=5.4, P=38.6,  K=50.0 }", "POLIFOSKA         = { N=5.4, P=38.6,  K=13.5 }", "K of POLIFOSKA scaled with P")
 m("M13-fertilizer-k-scaled", "FERTILIZER        = { N=41.1, P=44.4,  K=24.7 }", "FERTILIZER        = { N=41.1, P=44.4,  K=6.7 }", "K of FERTILIZER scaled with P")
-m("M14-manure-p-scaled", "MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.04 }", "MANURE            = { N=0.53, P=0.07,  K=0.45, OM=0.04 }", "organic P scaled too")
-m("M15-compost-p-scaled", "COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.12 }", "COMPOST           = { N=0.74, P=0.15, K=0.55, OM=0.12 }", "organic P scaled too (compost)")
+m("M14-manure-p-scaled", "MANURE            = { N=0.53, P=0.25,  K=0.45, OM=0.000809 }", "MANURE            = { N=0.53, P=0.07,  K=0.45, OM=0.000809 }", "organic P scaled too")
+m("M15-compost-p-scaled", "COMPOST           = { N=0.74, P=0.55, K=0.55, OM=0.00208 }", "COMPOST           = { N=0.74, P=0.15, K=0.55, OM=0.00208 }", "organic P scaled too (compost)")
 m("M16-wheat-removal-scaled", "wheat      = { N=2.00, P=0.80, K=1.50 }", "wheat      = { N=2.00, P=0.22, K=1.50 }", "harvest removal scaled with the fertilizer")
 m("M17-potash-k-scaled", "POTASH            = { N=0.00, P=0.00, K=100.0 }", "POTASH            = { N=0.00, P=0.00, K=27.0 }", "potassium scaled (its own proposal)")
 m("M18-starter-n-scaled", "STARTER           = { N=63.5, P=161.0, K=0.00 }", "STARTER           = { N=17.1, P=161.0, K=0.00 }", "N of STARTER scaled with P")
 m("M19-fertilizer-p-zero", "FERTILIZER        = { N=41.1, P=44.4,  K=24.7 }", "FERTILIZER        = { N=41.1, P=0.0,  K=24.7 }", "FERTILIZER carries no P")
+M.append(("M20-panel-trace-8pct", "src/ui/SoilSprayerInfoPanel.lua", [("maxProfileVal * 0.2", "maxProfileVal * 0.08", 1)],
+          "the panel keeps the 8 % trace rule: MAP, DAP and POLIFOSKA gain an N row"))
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def read(rel):
