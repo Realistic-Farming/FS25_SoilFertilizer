@@ -260,7 +260,7 @@ group("S", function()
     installAll()
     T.eq("S1 [world] eight members in three runs; the late record is not one", runs() .. "/" .. tostring(coord():isMember(9, 9)), "4:4-5 4:12-15 6:6-7/false")
     settleDay(101)
-    -- Drivers: sky 65% humidity at 15 C gives an EMC of 14.6% (raw 38); the neutral
+    -- Drivers: sky 65% humidity at 15 C gives an EMC of 19.0% (raw 49); the neutral
     -- loamy 1.0 and the mid weather multiplier 1.0 everywhere on this dry day: rapid
     -- 25 points (raw 64), transitional 18 (46), bound 6 (15); the sequential phases
     -- cascade as the layer passes do. 204 -> 140 -> 94 -> 79. 140 -> 94 -> 79.
@@ -292,8 +292,8 @@ group("S", function()
     installAll()
     settleDay(101)
     -- sandy 1.4: rapid 35 points (89), transitional 25.2 (64), bound 8.4 (21):
-    -- 204 -> 115 -> 51 -> 30, floored at 38. Neutral: 204 -> 79.
-    T.eq("S8 a member in a sandy field dries by the field's own modifiers, to the EMC floor", wet(4, 4), 38)
+    -- 204 -> 115 -> 51 -> 30, floored at 49. Neutral: 204 -> 79.
+    T.eq("S8 a member in a sandy field dries by the field's own modifiers, to the ruled EMC floor", wet(4, 4), 49)
     T.eq("S9 a member outside any field dries by the neutral defaults, not by an invented field", wet(14, 4), 79)
 
     -- A held day: no sky and no climate, the cursor stays and nothing is written.

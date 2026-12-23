@@ -104,10 +104,10 @@ group("T", function()
     put(WET, 11, 24, emcRaw + 5)
     put(WET, 12, 24, emcRaw - 10)
     local okH = hb:applyTedderDelta(humid)
-    T.eq("T2 under a humid, cold sky (EMC raw 62) the tedder parks a pixel at 67 at the EMC, not a step below it, and dries the wet one by its step to 180",
-        tostring(okH) .. "/" .. emcRaw .. "/" .. at(WET, 10, 24) .. "/" .. at(WET, 11, 24), "true/62/180/62")
-    T.eq("T3 a pixel already drier than the EMC (52 under an EMC of 62) is neither raised to the EMC nor dried further",
-        tostring(at(WET, 12, 24)), "52")
+    T.eq("T2 under a humid, cold sky (EMC raw 100, the ruled 70 F row at 90% RH) the tedder parks a pixel at the EMC rather than a step below it, and dries the wet one by its probe-derived step",
+        tostring(okH) .. "/" .. emcRaw .. "/" .. at(WET, 10, 24) .. "/" .. at(WET, 11, 24), "true/100/179/100")
+    T.eq("T3 a pixel already drier than the EMC (90 under an EMC of 100) is neither raised to the EMC nor dried further",
+        tostring(at(WET, 12, 24)), "90")
     SKY = dry
 
     -- No WeatherGuard: no sky, so no EMC to read.
