@@ -63,6 +63,7 @@
 - [~] Two-machine MP sync test of the bridges: the LIVE two-machine test is out of scope (no dedicated-server budget). Substituted by the network round-trip harness (serialization desync coverage for all events) + single-host smoke. Ledger 2026-07-15.
 
 ## Docs / localization
+- [x] PR #1296: Check the Treatment recommendations in English and Hungarian in FS25 on the isolated Riverbend career. The native dialog and PDA showed readable product, rate and total at 1920 x 1080.
 - [ ] Keep all 26 languages in step for any new setting or fill type.
 - [ ] Update SoilVersionDialog CHANGELOG + README version on every release.
 - [x] `sf_hud_pass_noproduct` (SoilHUD.lua:687) was defined in no language file at all, English included, so the HUD rendered the raw key name whenever a session pass had no known product. Added to all 27 files, each derived from that language's `sf_hud_pass_coverage` sibling minus the product parenthetical, so every file keeps its existing translated or `[EN]` state instead of gaining invented text. 2026-08-06.

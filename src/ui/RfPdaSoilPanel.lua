@@ -1025,10 +1025,22 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
         end
     end
 
+    -- The first mod to open the shared menu supplies the XML. Configure only
+    -- Soil's controls before setText measures and fits the translated title.
+    local function setTreatmentText(element, text, lines, minimum)
+        local mode = TextElement and TextElement.LAYOUT_MODE
+        if mode and mode.RESIZE and GuiUtils and GuiUtils.getNormalizedYValue then
+            element.textLayoutMode = mode.RESIZE
+            element.textMaxNumLines = lines
+            element.textMinSize = GuiUtils.getNormalizedYValue(minimum, element.textMinSize)
+        end
+        element:setText(text)
+    end
+
     local function setProductOk(text, color)
         clearProductRows()
         if page.treatPlanLines then
-            page.treatPlanLines:setText(text or "")
+            setTreatmentText(page.treatPlanLines, text or "", 1, "12px")
             if page.treatPlanLines.setVisible then
                 page.treatPlanLines:setVisible(text ~= nil and text ~= "")
             end
@@ -1050,7 +1062,7 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
             if slot and slot.row then
                 if slot.row.setVisible then slot.row:setVisible(true) end
                 if slot.nut then slot.nut:setText(tostring(row.nutrient or "")) end
-                if slot.name then slot.name:setText(tostring(row.product or "")) end
+                if slot.name then setTreatmentText(slot.name, tostring(row.product or ""), 1, "10px") end
                 if slot.rate then slot.rate:setText(tostring(row.rate or "")) end
                 if slot.total then slot.total:setText(tostring(row.total or "")) end
                 local col = colorForKey(row.colorKey)
@@ -1110,7 +1122,7 @@ function RfPdaSoilPanel.refreshTreatmentPlan(page)
                 local tpl = tr("rf_pda_treatment_next", "Next: %s")
                 local okFmt, formatted = pcall(string.format, tpl, nextTip)
                 local text = okFmt and formatted or ("Next: " .. tostring(nextTip))
-                page.treatNextLabel:setText(text)
+                setTreatmentText(page.treatNextLabel, text, 3, "14px")
                 if page.treatNextLabel.setVisible then
                     page.treatNextLabel:setVisible(true)
                 end

@@ -24,6 +24,11 @@ local function fmt(key, fallback, ...)
     return tpl
 end
 
+-- What the player reads for a FERTILIZER_PROFILES key; the raw key stays the lookup key.
+local function productName(profileKey)
+    return SoilUtils.getProductDisplayName(profileKey) or profileKey
+end
+
 --- Application class hint from BASE_RATES.unit only (not a store tool).
 ---@param profileKey string
 ---@return string|nil "spreader" | "sprayer/tank" | nil
@@ -45,9 +50,9 @@ end
 local function productWithHow(profileKey, howHint)
     local how = howHint or SoilTreatmentRates.methodClassHint(profileKey)
     if how == nil or how == "" then
-        return profileKey
+        return productName(profileKey)
     end
-    return fmt("rf_pda_treat_prod_with_how", "%s · %s", profileKey, how)
+    return fmt("rf_pda_treat_prod_with_how", "%s · %s", productName(profileKey), how)
 end
 
 --- Returns "PRODUCTNAME 220 kg/ha (1056 kg)" or nil if profile missing / no deficit.
@@ -89,7 +94,7 @@ function SoilTreatmentRates.rateString(profileKey, nutrientKey, deficit, rrMult,
         unit, totalUnit = isDry and "kg/ha" or "L/ha", isDry and "kg" or "L"
     end
 
-    return string.format("%s %d %s (%d %s)", profileKey, displayRate, unit, displayTotal, totalUnit)
+    return string.format("%s %d %s (%d %s)", productName(profileKey), displayRate, unit, displayTotal, totalUnit)
 end
 
 --- Structured rate parts for RF PDA PRODUCTS table (F7).
@@ -128,6 +133,7 @@ function SoilTreatmentRates.rateParts(profileKey, nutrientKey, deficit, rrMult, 
 
     return {
         product = profileKey,
+        label = productName(profileKey),
         rate = string.format("%d %s", displayRate, unit),
         total = string.format("%d %s", displayTotal, totalUnit),
         method = SoilTreatmentRates.methodClassHint(profileKey),
@@ -174,9 +180,9 @@ local function appendNutrientRows(rows, nutrient, currentVal, targetVal, rrMult,
         local parts = SoilTreatmentRates.rateParts(prod[1], prod[2], deficit, rrMult, fieldArea)
         if parts then
             local isAlt = idx > 1
-            local name = parts.product
+            local name = parts.label
             if isAlt then
-                name = fmt("rf_pda_treat_or", "or %s", parts.product)
+                name = fmt("rf_pda_treat_or", "or %s", parts.label)
             end
             if parts.method and parts.method ~= "" then
                 name = fmt("rf_pda_treat_prod_with_how", "%s · %s", name, parts.method)
@@ -436,10 +442,10 @@ function SoilTreatmentRates.buildNextStepLine(fieldId)
         tip = rows[1]
     end
 
-    local productLabel = tip.profileKey or tip.product or ""
+    local productLabel = tip.product or ""
     -- Strip "or " / how suffix for clean Next product name when profileKey present.
     if tip.profileKey then
-        productLabel = tip.profileKey
+        productLabel = productName(tip.profileKey)
     end
 
     local how = tip.nextHow or tip.method or ""

@@ -187,7 +187,8 @@ local function _rateString(profileKey, nutrientKey, deficit, rrMult, fieldArea)
         unit, totalUnit = isDry and "kg/ha" or "L/ha", isDry and "kg" or "L"
     end
 
-    return string.format("%s %d %s (%d %s)", profileKey, displayRate, unit, displayTotal, totalUnit)
+    return string.format("%s %d %s (%d %s)", SoilUtils.getProductDisplayName(profileKey) or profileKey,
+        displayRate, unit, displayTotal, totalUnit)
 end
 
 -- Builds a two-product action string for a nutrient, e.g.:
