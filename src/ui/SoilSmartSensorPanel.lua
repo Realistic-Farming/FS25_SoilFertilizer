@@ -90,22 +90,7 @@ end
 
 -- Returns the current sprayer vehicle, or nil if not in one.
 function SoilSmartSensorPanel:getActiveSprayer()
-    local player = g_localPlayer
-    if not player then return nil end
-    if type(player.getIsInVehicle) ~= "function" then return nil end
-    if not player:getIsInVehicle() then return nil end
-    local vehicle = player:getCurrentVehicle()
-    if not vehicle then return nil end
-    if vehicle.spec_sprayer then return vehicle end
-    local impl = vehicle.spec_attacherJoints and vehicle.spec_attacherJoints.attachedImplements
-    if impl then
-        for _, att in ipairs(impl) do
-            if att.object and att.object.spec_sprayer then
-                return att.object
-            end
-        end
-    end
-    return nil
+    return SoilSensorManager.resolvePlayerVehicle(g_localPlayer)
 end
 
 -- Returns the field ID and field info for the vehicle's current position.
@@ -151,6 +136,22 @@ local function getActionKey(actionName, fallback)
         end
     end
     return fallback
+end
+
+-- getFieldInfo exposes nutrient records as {value, exact, status}; older callers
+-- may still provide scalars. Keep unavailable distinct from a measured numeric zero.
+local function sensorNutrientValue(value)
+    if type(value) == "table" then
+        local exact = value.exact
+        if type(exact) == "number"
+           and exact == exact and exact ~= math.huge and exact ~= -math.huge then
+            return exact
+        end
+        value = value.value
+    end
+    if type(value) ~= "number" then return nil end
+    if value ~= value or value == math.huge or value == -math.huge then return nil end
+    return value
 end
 
 -- ── Main draw ────────────────────────────────────────────
@@ -344,27 +345,63 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
     -- Field data for status readout
     local _, fd = self:getFieldData(sprayer)
 
-    -- See & Spray purchase state from SFNozzleEffects vehicle spec
-    local sfSpec    = SFNozzleEffects and sprayer[SFNozzleEffects.SPEC_TABLE_NAME]
-    local pestOn    = sfSpec and sfSpec.seeSprayPest    or false
-    local diseaseOn = sfSpec and sfSpec.seeSprayDisease or false
-    local weedOn    = sfSpec and sfSpec.seeSprayWeed    or false
+    -- The THREE SMART SENSOR switch states, per vehicle, read from the manager that
+    -- owns them and that HookManager:installSectionControlHook gates the nozzle shutoff on.
+    --
+    -- This panel used to read sfSpec.seeSprayPest / .seeSprayDisease / .seeSprayWeed,
+    -- which is See and Spray PURCHASE state from the SFNozzleEffects spec, and its third
+    -- row was weed. That displayed a different triple from a different system than the
+    -- one deciding whether a nozzle shuts. See and Spray keeps its own machinery and its
+    -- operation is unchanged; it is simply no longer shown here as a sensor switch.
+    local sensorMgr = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+    local vehId     = sprayer.id
+    local pestOn    = sensorMgr ~= nil and sensorMgr:isPestEnabled(vehId)     or false
+    local diseaseOn = sensorMgr ~= nil and sensorMgr:isDiseaseEnabled(vehId)  or false
+    local nutrOn    = sensorMgr ~= nil and sensorMgr:isNutrientEnabled(vehId) or false
 
-    -- Pressure readings (shown whenever pressure > 0, regardless of purchased state)
-    local pestVal, diseaseVal, weedVal = "", "", ""
+    -- ELIGIBILITY. Gate 3 of that hook returns unless the implement has
+    -- variable-work-width sections, so without them no sensor can ever switch a nozzle.
+    -- The switch states above stay truthful, because the switch really is on or off; what
+    -- changes is that the value column says the sensor cannot act instead of printing a
+    -- reading that implies it will.
+    local vww       = sprayer.spec_variableWorkWidth
+    local canAct    = vww ~= nil and vww.sections ~= nil and #vww.sections > 0
+
+    -- The three product-specific section gates read different carrier nutrients. The
+    -- panel's single nutrient summary therefore shows and labels the lowest N/P/K value;
+    -- it is a compact field summary, not a claim about the active fill's decision.
+    local pestVal, diseaseVal, nutrVal = "", "", ""
     if fd then
         local pest = fd.pestPressure    or 0
         local dis  = fd.diseasePressure or 0
-        local weed = fd.weedPressure    or 0
         pestVal    = pest > 0 and string.format("%.0f%%", pest) or ""
         diseaseVal = dis  > 0 and string.format("%.0f%%", dis)  or ""
-        weedVal    = weed > 0 and string.format("%.0f%%", weed) or ""
+        local n = sensorNutrientValue(fd.nitrogen)
+        local p = sensorNutrientValue(fd.phosphorus)
+        local k = sensorNutrientValue(fd.potassium)
+        if n ~= nil and p ~= nil and k ~= nil then
+            local lowest = math.min(n, p, k)
+            nutrVal = string.format(g_i18n:getText("sf_sensor_lowest_npk"), lowest)
+        end
+    end
+
+    -- One implement-wide truth replaces every reading when the sensors cannot act at all.
+    local waiting = canAct and type(SoilNetworkEvents_IsCabSensorStateReady) == "function"
+        and not SoilNetworkEvents_IsCabSensorStateReady(sprayer)
+    if waiting then
+        local note = SoilL10n.tr("sf_sensor_sync_pending", "Waiting for sensor state")
+        pestVal, diseaseVal, nutrVal = note, note, note
+    elseif not canAct then
+        local note = SoilL10n ~= nil
+            and SoilL10n.tr("sf_sensor_no_sections", "No section control")
+            or "No section control"
+        pestVal, diseaseVal, nutrVal = note, note, note
     end
 
     local rows = {
-        { label = g_i18n:getText("sf_sensor_pest"),    on = pestOn,    val = pestVal    },
-        { label = g_i18n:getText("sf_sensor_disease"), on = diseaseOn, val = diseaseVal },
-        { label = g_i18n:getText("sf_pda_weed_label"), on = weedOn,    val = weedVal    },
+        { label = g_i18n:getText("sf_sensor_pest"),     on = pestOn,    val = pestVal    },
+        { label = g_i18n:getText("sf_sensor_disease"),  on = diseaseOn, val = diseaseVal },
+        { label = g_i18n:getText("sf_sensor_nutrient"), on = nutrOn,    val = nutrVal    },
     }
 
     local fs     = 0.0075 * s
@@ -388,8 +425,10 @@ function SoilSmartSensorPanel:drawPanel(sprayer, sfm)
         end
 
         -- Status dot
-        local dotC = row.on and SoilSmartSensorPanel.C_ON or SoilSmartSensorPanel.C_OFF
-        self:drawRect(tx, midY - 0.004*s, 0.007*s, 0.007*s, dotC)
+        if not waiting then
+            local dotC = row.on and SoilSmartSensorPanel.C_ON or SoilSmartSensorPanel.C_OFF
+            self:drawRect(tx, midY - 0.004*s, 0.007*s, 0.007*s, dotC)
+        end
 
         -- Label
         local labelC = row.on and SoilSmartSensorPanel.C_VALUE or SoilSmartSensorPanel.C_DIM

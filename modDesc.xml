@@ -92,6 +92,9 @@
         <action name="SF_OPEN_SETTINGS"     category="ONFOOT VEHICLE" />
         <action name="SF_HUD_DRAG" category="ONFOOT VEHICLE" />
         <action name="SF_VARIABLE_RATE"     category="VEHICLE" />
+        <action name="SF_SENSOR_PEST"       category="VEHICLE" />
+        <action name="SF_SENSOR_DISEASE"    category="VEHICLE" />
+        <action name="SF_SENSOR_NUTRIENT"   category="VEHICLE" />
         <action name="SF_MINIMAP_ZOOM"      category="ONFOOT" />
         <action name="SF_SCOUT"             category="ONFOOT" />
         <action name="SF_TREATMENT"         category="ONFOOT" />

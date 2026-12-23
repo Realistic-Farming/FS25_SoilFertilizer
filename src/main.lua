@@ -154,6 +154,7 @@ source(modDirectory .. "src/maps/SoilBundledMaps.lua")
 source(modDirectory .. "src/maps/SoilValueMaps.lua")
 source(modDirectory .. "src/SprayerRateManager.lua")
 source(modDirectory .. "src/SoilSensorManager.lua")
+source(modDirectory .. "src/specializations/SFSenseConfig.lua")
 -- FieldSentry backend gate (#651): must load before SoilFertilitySystem so its
 -- daily loop can consult FieldSentry_API. Backend only - no UI, no equation changes.
 source(modDirectory .. "src/FieldSentry.lua")
@@ -353,6 +354,7 @@ source(modDirectory .. "src/SoilFertilityManager.lua")
 
 -- 5. Network
 source(modDirectory .. "src/network/NetworkEvents.lua")
+source(modDirectory .. "src/network/SoilSensorEvents.lua")
 
 -- 6. Integrations
 source(modDirectory .. "src/integrations/SectionControlIntegration.lua")

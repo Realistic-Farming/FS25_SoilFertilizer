@@ -736,6 +736,7 @@
     <e k="sf_sensor_disease"     v="Disease Sensor" />
     <e k="sf_sensor_nutrient"    v="Nutrient Sensor" />
     <e k="sf_sensor_state_on"    v="ON" />
+    <e k="sf_sensor_no_sections" v="Ingen sektionsstyrning" />
     <e k="sf_sensor_state_off"   v="OFF" />
     <e k="action_SF_SENSOR_PEST"     v="SF: Toggle Pest Sensor" />
     <e k="action_SF_SENSOR_DISEASE"  v="SF: Toggle Disease Sensor" />
@@ -1558,6 +1559,9 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="[EN] Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="[EN] Smart Sensors are disabled" />
+    <e k="sf_sensor_sync_pending" v="Väntar på sensorstatus" />
     <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />

@@ -372,6 +372,13 @@ function SoilRequestFullSyncEvent:run(connection)
     -- empty-map join still delivers the mask. No-op for a non-ordinary farm.
     SoilNetworkEvents_SendScoutingMaskFull(connection)
 
+    -- 2058 slice 2: and the server-owned Smart Sensor switch states, so a late joiner
+    -- does not compute section suppression from an empty table while every earlier peer
+    -- computes it from a switch that is on.
+    if type(SoilNetworkEvents_SendSensorStatesFull) == "function" then
+        SoilNetworkEvents_SendSensorStatesFull(connection)
+    end
+
     -- Step 2: nothing to batch - we're done.
     if fieldCount == 0 then return end
 
