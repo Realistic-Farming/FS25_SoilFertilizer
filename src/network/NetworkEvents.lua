@@ -372,6 +372,13 @@ function SoilRequestFullSyncEvent:run(connection)
     -- empty-map join still delivers the mask. No-op for a non-ordinary farm.
     SoilNetworkEvents_SendScoutingMaskFull(connection)
 
+    -- 2058 slice 2: and the server-owned Smart Sensor switch states, so a late joiner
+    -- does not compute section suppression from an empty table while every earlier peer
+    -- computes it from a switch that is on.
+    if type(SoilNetworkEvents_SendSensorStatesFull) == "function" then
+        SoilNetworkEvents_SendSensorStatesFull(connection)
+    end
+
     -- Step 2: nothing to batch - we're done.
     if fieldCount == 0 then return end
 
@@ -1971,6 +1978,405 @@ function SoilSprayerRateEvent:run(connection)
             connection
         )
     end
+end
+
+-- ========================================
+-- SMART SENSOR SWITCHES (2058 slice 2)
+-- ========================================
+--
+-- The three switches are per-vehicle state the SERVER owns. The suppression decision
+-- itself is computed on every peer inside Sprayer.onStartWorkAreaProcessing, so the only
+-- way every peer can reach the same decision is for every peer to hold the same switch
+-- state. Hence replication rather than an authority check at the read.
+--
+-- Structure copied from SoilSprayerRateEvent above, including the network object id on
+-- the wire and the own-farm rule, because both were learned there and neither is
+-- obvious: vehicle.id is local, and without the farm check a client could switch another
+-- farm's nozzles off.
+--- THE ONE resolution gate for sensor state, used by the snapshot AND the toggle.
+--- Both the object and its id are required: SoilSensorManager:getSensors ASSIGNS
+--- self.vehicleSensors[vehicleId], so a nil id is not a degraded read, it raises
+--- "table index is nil". The two paths disagreeing about what "unresolved" means is
+--- exactly how that crash became reachable.
+---@param netId number|nil
+---@return table|nil vehicle
+SoilSensorToggleEvent = SoilSensorToggleEvent or {}
+SoilSensorToggleEvent.resolveVehicle = function(netId)
+    if netId == nil then return nil end
+    local vehicle = NetworkUtil.getObject(netId)
+    if vehicle == nil or vehicle.id == nil then return nil end
+    return vehicle
+end
+
+SoilSensorToggleEvent_mt = Class(SoilSensorToggleEvent, Event)
+
+InitEventClass(SoilSensorToggleEvent, "SoilSensorToggleEvent")
+
+function SoilSensorToggleEvent.emptyNew()
+    return Event.new(SoilSensorToggleEvent_mt)
+end
+
+--- @param vehicleNetId number  from NetworkUtil.getObjectId, never vehicle.id
+--- @param mode number          SoilSensorManager.MODE value
+--- @param value boolean        the requested state, not a toggle, so a lost event
+---                             cannot leave two peers in opposite states
+function SoilSensorToggleEvent.new(vehicleNetId, mode, value)
+    local self = SoilSensorToggleEvent.emptyNew()
+    self.vehicleNetId = vehicleNetId
+    self.mode  = mode
+    self.value = value
+    return self
+end
+
+function SoilSensorToggleEvent:readStream(streamId, connection)
+    self.vehicleNetId = streamReadInt32(streamId)
+    self.mode  = streamReadUInt8(streamId)
+    self.value = streamReadBool(streamId)
+    self:run(connection)
+end
+
+function SoilSensorToggleEvent:writeStream(streamId, connection)
+    streamWriteInt32(streamId, self.vehicleNetId or 0)
+    streamWriteUInt8(streamId, self.mode or 0)
+    streamWriteBool(streamId, self.value == true)
+end
+
+SoilSensorToggleEvent.fromServer = function(connection)
+    return g_server == nil and connection ~= nil and g_client ~= nil
+        and type(g_client.getServerConnection) == "function"
+        and g_client:getServerConnection() == connection
+end
+
+function SoilSensorToggleEvent:run(connection)
+    local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+    if sm == nil then return end
+    if g_server == nil and not SoilSensorToggleEvent.fromServer(connection) then return end
+    if type(self.value) ~= "boolean" then return end
+
+    -- The SAME gate the snapshot uses, object and id both: resolveVehicle below.
+    local vehicle = SoilSensorToggleEvent.resolveVehicle(self.vehicleNetId)
+    if vehicle == nil then
+        -- The vehicle has not streamed in here yet, or its id is not ready. Holding the
+        -- value SUPERSEDES any
+        -- snapshot entry for it, so a stale ON cannot be applied later after the server
+        -- has broadcast OFF, and the toggle itself is not lost. Clients only: a server
+        -- that cannot resolve its own vehicle has nothing to hold.
+        if g_server == nil then
+            SoilNetworkEvents_HoldPendingSensorToggle(self.vehicleNetId, self.mode, self.value)
+        end
+        return
+    end
+
+    -- A client changes only its own farm's vehicle, as the rate event does. The host's
+    -- local delivery and a client applying the server's rebroadcast are unaffected.
+    if g_server ~= nil then
+        local settings = g_SoilFertilityManager and g_SoilFertilityManager.settings
+        if settings ~= nil and settings.smartSensorEnabled == false then return end
+        if not SoilNetworkEvents_ConnectionMayControlVehicle(connection, vehicle) then return end
+        if self.value and not SoilSensorManager.canSwitchSections(vehicle) then return end
+    end
+
+    -- setSensor refuses a mode outside the three, so a malformed event applies nothing.
+    local stored = sm:setSensor(vehicle.id, self.mode, self.value)
+    if stored == nil then
+        SoilLogger.warning("Rejected sensor toggle for unknown mode %s", tostring(self.mode))
+        return
+    end
+
+    -- Feedback is raised HERE, where the state actually changed on this peer, so a
+    -- client is never told ON for a change the server refused.
+    local fm = g_SoilFertilityManager
+    if fm ~= nil and type(fm.onSensorStateApplied) == "function" then
+        fm:onSensorStateApplied(vehicle, self.mode, stored)
+    end
+
+    if g_server ~= nil then
+        -- EVERY client, INCLUDING the one that asked. Server:broadcastEvent's third
+        -- argument is ignoreConnection and its loop at Server.lua:487 skips exactly
+        -- that connection, so passing the sender here would leave the requesting client
+        -- as the only peer never told its change was accepted, still OFF in its own
+        -- manager and deciding differently from everyone else. SoilSprayerRateEvent can
+        -- exclude its origin because its caller applies locally first; this path
+        -- deliberately does not, which is what stops a client showing ON for a change
+        -- the server refused, so the echo must carry the state back.
+        --
+        -- No loop: a client running this has g_server nil and never rebroadcasts.
+        g_server:broadcastEvent(
+            SoilSensorToggleEvent.new(self.vehicleNetId, self.mode, stored)
+        )
+    end
+end
+
+-- ── Join sync: a late client must not start from an empty table ──────────
+--
+-- A client joining after a switch went ON missed the broadcast, so without this it
+-- computes section suppression OFF while the server and the earlier peers compute ON.
+-- Modelled on SoilNetworkEvents_SendScoutingMaskFull: server side, per connection, sent
+-- during the join handshake.
+SoilSensorSyncEvent = SoilSensorSyncEvent or {}
+SoilSensorSyncEvent_mt = Class(SoilSensorSyncEvent, Event)
+
+InitEventClass(SoilSensorSyncEvent, "SoilSensorSyncEvent")
+
+function SoilSensorSyncEvent.emptyNew()
+    return Event.new(SoilSensorSyncEvent_mt)
+end
+
+--- @param entries table  array of { netId = number, pest = bool, disease = bool,
+---                       nutrient = bool }, netId from NetworkUtil.getObjectId
+function SoilSensorSyncEvent.new(entries)
+    local self = SoilSensorSyncEvent.emptyNew()
+    self.entries = entries or {}
+    return self
+end
+
+function SoilSensorSyncEvent:readStream(streamId, connection)
+    -- RECEIVER SIDE CHECK FIRST, as SoilSettingSyncEvent does at :258. This is a
+    -- server-to-client broadcast of server-owned state: without this guard a CLIENT
+    -- could send the same event class TO the server and set arbitrary flags there,
+    -- bypassing the farm and vehicle authority that SoilSensorToggleEvent enforces.
+    if not SoilSensorToggleEvent.fromServer(connection) then self.refused = "WRONG_SIDE" return end
+    local count = streamReadUInt8(streamId)
+    self.entries = {}
+    for _ = 1, count do
+        local netId    = streamReadInt32(streamId)
+        local pest     = streamReadBool(streamId)
+        local disease  = streamReadBool(streamId)
+        local nutrient = streamReadBool(streamId)
+        self.entries[#self.entries + 1] = {
+            netId = netId, pest = pest, disease = disease, nutrient = nutrient,
+        }
+    end
+    self:run(connection)
+end
+
+-- One place for the snapshot limits, so the writer, the sender and the tests agree.
+-- 255 is the uint8 ceiling on the count byte, not a product choice.
+SoilSensorSyncEvent.MAX_ENTRIES = 255
+
+function SoilSensorSyncEvent:writeStream(streamId, connection)
+    local n = #self.entries
+    -- NO SILENT TRIM. The old code clamped to 255 and dropped switched-on vehicles past
+    -- that without a word. The sender batches, so arriving here over the limit is a
+    -- caller bug and is logged and sent as empty rather than sent as a half truth.
+    if n > SoilSensorSyncEvent.MAX_ENTRIES then
+        SoilLogger.warning("Sensor sync refused: %d entries exceeds the %d the count byte"
+            .. " can carry; the sender must batch", n, SoilSensorSyncEvent.MAX_ENTRIES)
+        streamWriteUInt8(streamId, 0)
+        return
+    end
+    streamWriteUInt8(streamId, n)
+    for i = 1, n do
+        local e = self.entries[i]
+        streamWriteInt32(streamId, e.netId or 0)
+        streamWriteBool(streamId, e.pest == true)
+        streamWriteBool(streamId, e.disease == true)
+        streamWriteBool(streamId, e.nutrient == true)
+    end
+end
+
+-- PENDING SNAPSHOT ENTRIES, keyed by network id. A joining client can receive the
+-- snapshot before the vehicles themselves have streamed in, and dropping those entries
+-- would make the sync a no-op exactly when it matters. Held here and retried on a
+-- bounded interval instead, because the alternative is assuming an engine callback order
+-- that has not been proven on this machine.
+SoilSensorSyncEvent.pending = {}
+SoilSensorSyncEvent.RETRY_MS = 500      -- one resolve attempt per entry per half second
+SoilSensorSyncEvent.RETRY_LIMIT = 24    -- so twelve seconds, then give up and SAY so
+SoilSensorSyncEvent.pendingTimer = 0
+
+--- Apply one snapshot entry, or hold it for retry. Returns true when it applied.
+SoilSensorSyncEvent.applyEntry = function(sm, e)
+    local vehicle = SoilSensorToggleEvent.resolveVehicle(e.netId)
+    if vehicle == nil then return false end
+    sm:setSensor(vehicle.id, SoilSensorManager.MODE.PEST,     e.pest)
+    sm:setSensor(vehicle.id, SoilSensorManager.MODE.DISEASE,  e.disease)
+    sm:setSensor(vehicle.id, SoilSensorManager.MODE.NUTRIENT, e.nutrient)
+    return true
+end
+
+--- A toggle that arrives for a vehicle this peer cannot resolve yet must not be lost,
+--- and must SUPERSEDE whatever the snapshot said: otherwise an old ON reappears when the
+--- snapshot is finally applied, after the server has broadcast OFF.
+---@param netId number
+---@param mode number
+---@param value boolean
+function SoilNetworkEvents_HoldPendingSensorToggle(netId, mode, value)
+    local field = SoilSensorManager.MODE_FIELD[mode]
+    if netId == nil or field == nil then return end
+    local e = SoilSensorSyncEvent.pending[netId]
+    if e == nil then
+        e = { netId = netId, pest = false, disease = false, nutrient = false, tries = 0 }
+        SoilSensorSyncEvent.pending[netId] = e
+    end
+    e[field] = (value == true)
+    -- Record that THIS MODE came from a toggle. A toggle is an explicit authoritative
+    -- statement; the join snapshot is a bulk picture taken at handshake time. If the
+    -- snapshot lands afterwards it must not undo the toggle, and before this the whole
+    -- entry was replaced wholesale, so a stale ON could beat a newer OFF.
+    e.fromToggle = e.fromToggle or {}
+    e.fromToggle[field] = true
+end
+
+--- Drained from SoilFertilityManager:update. Retries each held entry until its vehicle
+--- resolves or the attempt limit is reached, and reports the final unresolved count
+--- WITHOUT claiming the sync completed.
+---@param dt number
+function SoilNetworkEvents_UpdatePendingSensorSync(dt)
+    if next(SoilSensorSyncEvent.pending) == nil then return end
+    local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+    if sm == nil then return end
+
+    SoilSensorSyncEvent.pendingTimer = SoilSensorSyncEvent.pendingTimer + (dt or 0)
+    if SoilSensorSyncEvent.pendingTimer < SoilSensorSyncEvent.RETRY_MS then return end
+    SoilSensorSyncEvent.pendingTimer = 0
+
+    local resolved, expired = 0, 0
+    for netId, e in pairs(SoilSensorSyncEvent.pending) do
+        if SoilSensorSyncEvent.applyEntry(sm, e) then
+            SoilSensorSyncEvent.pending[netId] = nil
+            resolved = resolved + 1
+        else
+            e.tries = (e.tries or 0) + 1
+            if e.tries >= SoilSensorSyncEvent.RETRY_LIMIT then
+                SoilSensorSyncEvent.pending[netId] = nil
+                expired = expired + 1
+            end
+        end
+    end
+
+    if resolved > 0 then
+        SoilLogger.info("Sensor join sync: %d held vehicle(s) resolved on retry", resolved)
+    end
+    if expired > 0 then
+        -- Deliberately not phrased as a completed sync.
+        SoilLogger.warning("Sensor join sync INCOMPLETE: %d vehicle(s) never resolved"
+            .. " within %d attempts; their switches stay at this peer's default",
+            expired, SoilSensorSyncEvent.RETRY_LIMIT)
+    end
+end
+
+--- Test and shutdown seam: how many entries are still held.
+---@return number
+function SoilNetworkEvents_PendingSensorSyncCount()
+    local n = 0
+    for _ in pairs(SoilSensorSyncEvent.pending) do n = n + 1 end
+    return n
+end
+
+function SoilNetworkEvents_ClearPendingSensorSync()
+    SoilSensorSyncEvent.pending = {}
+    SoilSensorSyncEvent.pendingTimer = 0
+end
+
+function SoilSensorSyncEvent:run(connection)
+    if self.refused ~= nil or not SoilSensorToggleEvent.fromServer(connection) then return end
+    local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+    if sm == nil then return end
+    local applied, held = 0, 0
+    for _, e in ipairs(self.entries) do
+        if SoilSensorSyncEvent.applyEntry(sm, e) then
+            applied = applied + 1
+        else
+            -- HELD, not skipped: the vehicle may simply not have streamed in yet.
+            -- MERGED PER MODE, never assigned wholesale: a toggle for this vehicle may
+            -- already be held, and it is the newer authoritative word on the modes it
+            -- names. Assigning the snapshot over it let a stale ON beat a newer OFF.
+            local cur = SoilSensorSyncEvent.pending[e.netId]
+            if cur == nil then
+                e.tries = 0
+                SoilSensorSyncEvent.pending[e.netId] = e
+            else
+                cur.tries = 0
+                for _, field in pairs(SoilSensorManager.MODE_FIELD) do
+                    if not (cur.fromToggle ~= nil and cur.fromToggle[field]) then
+                        cur[field] = (e[field] == true)
+                    end
+                end
+            end
+            held = held + 1
+        end
+    end
+    SoilLogger.info("Sensor join sync: applied %d vehicle(s), holding %d for retry",
+        applied, held)
+end
+
+--- Send every vehicle's current switch state to ONE joining connection. Server only.
+--- Vehicles with all three switches off are omitted, because a joining client already
+--- defaults to off and the empty case is the common one.
+---@param connection table
+function SoilNetworkEvents_SendSensorStatesFull(connection)
+    if g_server == nil or connection == nil then return end
+    local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+    if sm == nil then return end
+    local vehicleSystem = g_currentMission and g_currentMission.vehicleSystem
+    if vehicleSystem == nil or vehicleSystem.vehicles == nil then return end
+
+    local entries = {}
+    for _, vehicle in pairs(vehicleSystem.vehicles) do
+        if vehicle ~= nil and vehicle.id ~= nil then
+            local pest     = sm:isSensorEnabled(vehicle.id, SoilSensorManager.MODE.PEST)
+            local disease  = sm:isSensorEnabled(vehicle.id, SoilSensorManager.MODE.DISEASE)
+            local nutrient = sm:isSensorEnabled(vehicle.id, SoilSensorManager.MODE.NUTRIENT)
+            if pest or disease or nutrient then
+                local netId = NetworkUtil.getObjectId(vehicle)
+                if netId then
+                    entries[#entries + 1] = {
+                        netId = netId, pest = pest, disease = disease, nutrient = nutrient,
+                    }
+                end
+            end
+        end
+    end
+
+    -- BATCHED, because the count byte carries at most MAX_ENTRIES and silently dropping
+    -- the rest is how a late joiner would end up half synced with no warning. The
+    -- drip-send machinery above exists for a bigger payload; this one is small enough to
+    -- send its batches immediately.
+    local limit = SoilSensorSyncEvent.MAX_ENTRIES
+    local total = #entries
+    local sent = 0
+    while sent < total do
+        local batch = {}
+        for i = sent + 1, math.min(sent + limit, total) do
+            batch[#batch + 1] = entries[i]
+        end
+        connection:sendEvent(SoilSensorSyncEvent.new(batch))
+        sent = sent + #batch
+    end
+    if total > limit then
+        SoilLogger.info("Sensor join sync: %d vehicle(s) sent in %d batches",
+            total, math.ceil(total / limit))
+    end
+end
+
+--- Request a sensor switch state. Works in SP, on an MP client and on the host.
+--- Sends the REQUESTED VALUE rather than a toggle, so a dropped or reordered event
+--- cannot leave peers disagreeing.
+---@param vehicle table  the vehicle object, not vehicle.id
+---@param mode number    SoilSensorManager.MODE value
+---@param value boolean
+function SoilNetworkEvents_SendSensorToggle(vehicle, mode, value)
+    if g_client then
+        local vehicleNetId = NetworkUtil.getObjectId(vehicle)
+        local connection = g_client:getServerConnection()
+        if not vehicleNetId or connection == nil then return false end
+        connection:sendEvent(
+            SoilSensorToggleEvent.new(vehicleNetId, mode, value)
+        )
+    else
+        local settings = g_SoilFertilityManager and g_SoilFertilityManager.settings
+        if settings ~= nil and settings.smartSensorEnabled == false then return false end
+        local sm = g_SoilFertilityManager and g_SoilFertilityManager.sensorManager
+        if sm == nil then return false end
+        local stored = sm:setSensor(vehicle.id, mode, value)
+        if stored == nil then return false end
+        local fm = g_SoilFertilityManager
+        if fm ~= nil and type(fm.onSensorStateApplied) == "function" then
+            fm:onSensorStateApplied(vehicle, mode, stored)
+        end
+    end
+    return true
 end
 
 --- Send a sprayer rate change. Works in SP, MP client, and MP server.

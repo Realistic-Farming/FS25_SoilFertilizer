@@ -1474,6 +1474,7 @@ SoilLiveHint.QUALIFIER_WORDS = {
 }
 
 SoilLiveHint.ACTION_KEYS = {
+    SF_TOGGLE_HUD      = "Z",
     SF_HUD_DRAG        = "H",
     SF_VARIABLE_RATE   = "7",
     SF_SCOUT           = "K",

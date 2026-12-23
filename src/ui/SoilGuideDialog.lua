@@ -65,11 +65,11 @@ SoilGuideDialog.PAGE1 = {
     { t="S", v=" " },
     { t="H", k="sf_guide_p1_25", v="TOOLS AT A GLANCE" },
     { t="B", k="sf_guide_p1_26", v="HUD Bars     Soil levels for your current field." },
-    { t="B", k="sf_guide_p1_27", v="  Key: Toggle Soil HUD (ships unbound)." },
+    { t="B", k="sf_guide_p1_27_v2", v="  Key: Toggle Soil HUD (Right Ctrl+Z)." },
     { t="B", k="sf_guide_p1_28", v="PDA Screen   Full farm overview + treatment plan." },
     { t="B", k="sf_guide_p1_29", v="  Open the ESC menu, Soil & Fertilizer tab." },
     { t="B", k="sf_guide_p1_30", v="Soil Map     Per-cell nutrient colour overlay." },
-    { t="B", k="sf_guide_p1_31", v="  Key: Cycle Soil Map Layer (ships unbound)." },
+    { t="B", k="sf_guide_p1_31_v2", v="  Key: Cycle Soil Map Layer (Right Shift+M)." },
     { t="B", k="sf_guide_p1_32", v="Field Detail Per-field breakdown popup." },
     { t="B", k="sf_guide_p1_33", v="  Click any row in Farm Overview to open it." },
     { t="B", k="sf_guide_p1_34", v="Smart Sensor  Blocks sections with no active need." },
@@ -80,10 +80,10 @@ SoilGuideDialog.PAGE1 = {
     { t="B", k="sf_guide_p1_39", v="  Key: Toggle Variable Rate (Alt+7). Admin on." },
     { t="S", v=" " },
     { t="H", k="sf_guide_p1_40", v="KEYBINDINGS" },
-    { t="B", k="sf_guide_p1_41", v="Most keys ship unbound. Four have defaults:" },
-    { t="B", k="sf_guide_p1_42", v="HUD Drag = Shift+H, Variable Rate = Alt+7," },
-    { t="B", k="sf_guide_p1_43", v="Scout = Shift+K, Treatment = Shift+T." },
-    { t="B", k="sf_guide_p1_44", v="Rebind any of them in Options > Controls > Mods." },
+    { t="B", k="sf_guide_p1_41_v2", v="Most SF keys have a default. The main ones:" },
+    { t="B", k="sf_guide_p1_42_v2", v="HUD Drag = Shift+H, Variable Rate = Alt+7," },
+    { t="B", k="sf_guide_p1_43_v2", v="Scout = Shift+K, Treatment = Shift+T." },
+    { t="B", k="sf_guide_p1_44_v2", v="Rebind any of them in Options > Controls > Mods." },
 }
 
 SoilGuideDialog.PAGE2 = {
@@ -272,9 +272,9 @@ SoilGuideDialog.PAGE5 = {
     { t="S", v=" " },
     { t="H", k="sf_guide_p5_06", v="WHERE DO I ASSIGN KEYBOARD SHORTCUTS?" },
     { t="B", k="sf_guide_p5_07", v="Options > Controls > Mods" },
-    { t="B", k="sf_guide_p5_08", v="Most SF_ keys ship unbound. Four have defaults:" },
-    { t="B", k="sf_guide_p5_09", v="HUD Drag Shift+H, Variable Rate Alt+7, Scout" },
-    { t="B", k="sf_guide_p5_10", v="Shift+K, Treatment Shift+T. Rebind them in Mods." },
+    { t="B", k="sf_guide_p5_08_v2", v="Most SF_ keys have a default. The main ones:" },
+    { t="B", k="sf_guide_p5_09_v2", v="HUD Drag Shift+H, Variable Rate Alt+7, Scout" },
+    { t="B", k="sf_guide_p5_10_v2", v="Shift+K, Treatment Shift+T. Rebind them in Mods." },
     { t="S", v=" " },
     { t="H", k="sf_guide_p5_11", v="WHY DID MY NITROGEN DROP AFTER RAIN?" },
     { t="B", k="sf_guide_p5_12", v="Heavy rain leaches nitrogen from soil." },
@@ -430,7 +430,16 @@ end
 
 -- ── Content builder ───────────────────────────────────────
 
+-- Match the HUD key ownership check used by SoilFertilityManager.
+local masterHudRows = {
+    sf_guide_p1_27_v2 = { k="sf_guide_mh_toggle", v="  Master HUD shows or hides all HUDs." },
+    sf_guide_p1_42_v2 = { k="sf_guide_mh_keys", v="Edit in Master HUD, Variable Rate Alt+7," },
+    sf_guide_p2_44 = { k="sf_guide_mh_layout", v="Use Master HUD edit mode to move panels." },
+    sf_guide_p5_09_v2 = { k="sf_guide_mh_faq", v="Master HUD edit, Variable Rate Alt+7, Scout" },
+}
+
 function SoilGuideDialog:_buildContent(pageNum)
+    local shared = ((g_currentMission and g_currentMission.masterHUD) or g_masterHUD) ~= nil
     local profileH = g_gui:getProfile("sfGuide_colHeader")
     local profileB = g_gui:getProfile("sfGuide_colBody")
     local profileS = g_gui:getProfile("sfGuide_colSpacer")
@@ -461,7 +470,8 @@ function SoilGuideDialog:_buildContent(pageNum)
                 -- (HUD drag, variable rate, scout, treatment, auto rate, map
                 -- layer, settings). Rewrite the resolved text, so a rebound
                 -- player reads their own keys on every page and locale.
-                local rowText = row.k and tr(row.k, row.v or "") or (row.v or "")
+                local line = shared and masterHudRows[row.k] or row
+                local rowText = line.k and tr(line.k, line.v or "") or (line.v or "")
                 if SoilLiveHint ~= nil and SoilLiveHint.rewrite ~= nil then
                     rowText = SoilLiveHint.rewrite(rowText)
                 end

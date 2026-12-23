@@ -248,9 +248,13 @@
     <!-- Category 2: Getting Started -->
     <e k="helpLine_sf_gs_p1_title" v="Vaše první kroky" eh="bdd0e0a7" />
     <e k="helpLine_sf_gs_p1_hud_title" v="Otevřete HUD (Klávesa J)" eh="e1bdea72" />
+    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (standalone Right Ctrl+Z)" eh="f242bb51" />
     <e k="helpLine_sf_gs_p1_hud_text" v="Stisknutím J přepnete živé překrytí půdy. Zobrazuje N, P, K, pH a OM pro pole, na kterém stojíte. Stavové štítky Dobrý / Ušatý / Špatný vám na první pohled řeknou, co vyžaduje pozornost." eh="53cef520" />
+    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="d8a22e38" />
     <e k="helpLine_sf_gs_p1_report_title" v="Otevřete Půdní zprávu (Klávesa K)" eh="e71446cd" />
+    <e k="helpLine_sf_gs_p1_report2_title" v="[EN] Open the Soil Report (ESC menu)" eh="fad65ee1" />
     <e k="helpLine_sf_gs_p1_report_text" v="Stisknutím K otevřete kompletní půdní zprávu farmy. Každé pole je vypsáno s barevně rozlišeným stavem živin, seřazené podle naléhavosti. Kliknutím na šipku u libovolného řádku zobrazíte detailní pohled s doporučeními." eh="9a0d32a6" />
+    <e k="helpLine_sf_gs_p1_report2_text" v="[EN] Open the ESC menu and choose the Soil &amp; Fertilizer tab for the full farm soil report. Every field is listed with color-coded nutrient status, sorted by urgency. Click the arrow on any row for a detailed view with recommendations." eh="4d8e2fbf" />
 
     <e k="helpLine_sf_gs_p2_title" v="Hnojení a sklizeň" eh="1a52ac04" />
     <e k="helpLine_sf_gs_p2_fert_title" v="Hnojení polí" eh="ea52ec26" />
@@ -305,7 +309,9 @@
     <!-- Category 5: HUD and Soil Report -->
     <e k="helpLine_sf_hu_p1_title" v="Půdní HUD" eh="6522879b" />
     <e k="helpLine_sf_hu_p1_toggle_title" v="Přepínání HUD (Klávesa J)" eh="402283ba" />
+    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (standalone Right Ctrl+Z)" eh="1f83d1be" />
     <e k="helpLine_sf_hu_p1_toggle_text" v="Stisknutím J zobrazíte nebo skryjete živé překrytí půdy. Detekuje pole, na kterém se nacházíte, a zobrazuje N, P, K, pH a OM. Pokud je v nastavení povolena plevel, škůdci nebo choroby, tyto řádky se zobrazí ve spodní části panelu." eh="3dcb9bfe" />
+    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="86ae9843" />
     <e k="helpLine_sf_hu_p1_status_title" v="Čtení stavu" eh="291c3aac" />
     <e k="helpLine_sf_hu_p1_status_text" v="Každá živina zobrazuje stav Dobrý (není vyžadována žádná akce), Ušatý (zvažte brzkou úpravu) nebo Špatný (vyžaduje akci - ovlivňuje výnos). Celkový odznak v záhlaví odráží nejhorší hodnotu napříč všemi sledovanými parametry včetně plevele, škůdců a chorob." eh="3b8c2c6e" />
 
@@ -317,7 +323,9 @@
 
     <e k="helpLine_sf_hu_p3_title" v="Půdní zpráva" eh="35fcce6c" />
     <e k="helpLine_sf_hu_p3_open_title" v="Otevření zprávy (Klávesa K)" eh="62e3f629" />
+    <e k="helpLine_sf_hu_p3_open2_title" v="[EN] Opening the Report (ESC menu)" eh="26b74cd1" />
     <e k="helpLine_sf_hu_p3_open_text" v="Stisknutím K otevřete kompletní půdní zprávu farmy. Souhrnný lišta zobrazuje celkový počet sledovaných polí, kolik z nich potřebuje hnojivo, a vážené procento Zdraví farmy. Pole jsou seřazena podle naléhavosti - nejhorší stav jako první." eh="38a5bd2e" />
+    <e k="helpLine_sf_hu_p3_open2_text" v="[EN] Open the ESC menu and choose the Soil &amp; Fertilizer tab for the full farm soil report. The summary bar shows total fields tracked, how many need fertilizer, and a weighted Farm Health percentage. Fields are sorted by urgency - worst condition first." eh="af5e2652" />
     <e k="helpLine_sf_hu_p3_detail_title" v="Detail pole a doporučení" eh="c99d2b89" />
     <e k="helpLine_sf_hu_p3_detail_text" v="Kliknutím na šipku u libovolného řádku otevřete detailní pohled na dané pole: hodnoty živin, úrovně rizika, předpověď ztráty výnosu a odrážkový seznam doporučení, který vám přesně řekne, co aplikovat. Stisknutím Zpět nebo Escape se vrátíte do tabulky." eh="38dd2c6d" />
 
@@ -820,6 +828,7 @@
     <e k="sf_sensor_disease"     v="Senzor chorob" />
     <e k="sf_sensor_nutrient"    v="Senzor živin" />
     <e k="sf_sensor_state_on"    v="ZAP" />
+    <e k="sf_sensor_no_sections" v="Bez řízení sekcí" />
     <e k="sf_sensor_state_off"   v="VYP" />
 
     <!-- ======================================================
@@ -880,10 +889,13 @@
     <e k="sf_guide_p1_25" v="NÁSTROJE V PŘEHLEDU" eh="103ce1b5" />
     <e k="sf_guide_p1_26" v="HUD bary       Půdní úrovně pro vaše aktuální pole." eh="4d0661d7" />
     <e k="sf_guide_p1_27" v="  Klávesa: Přepnout půdní HUD (ve výchozím stavu nepřiřazeno)." eh="4e3fc48e" />
+    <e k="sf_guide_p1_27_v2" v="[EN]   Key: Toggle Soil HUD (Right Ctrl+Z)." eh="175bc9b1" />
+    <e k="sf_guide_mh_toggle" v="[EN]   Master HUD shows or hides all HUDs." eh="1a42f24b" />
     <e k="sf_guide_p1_28" v="Obrazovka PDA Kompletní přehled farmy + plán ošetření." eh="a6cc969d" />
     <e k="sf_guide_p1_29" v="  Otevřete menu ESC, karta Půda &amp; Hnojivo." eh="3096c5f3" />
     <e k="sf_guide_p1_30" v="Půdní mapa     Překryvná barevná mapa živin pro buňky." eh="1ade7e4f" />
     <e k="sf_guide_p1_31" v="  Klávesa: Cyklovat vrstvu půdní mapy (ve výchozím stavu nepřiřazeno)." eh="80ee4072" />
+    <e k="sf_guide_p1_31_v2" v="[EN]   Key: Cycle Soil Map Layer (Right Shift+M)." eh="c9aed1e5" />
     <e k="sf_guide_p1_32" v="Detail pole    Vyskakovací okno s podrobnostmi pro jedno pole." eh="b48eb562" />
     <e k="sf_guide_p1_33" v="  Klikněte na libovolný řádek v přehledu farmy." eh="56cbdc85" />
     <e k="sf_guide_p1_34" v="Chytrý senzor  Blokuje sekce bez aktivní potřeby." eh="dd267572" />
@@ -894,9 +906,14 @@
     <e k="sf_guide_p1_39" v="  Klávesa: Přepnout proměnlivé dávkování (Alt+7). Správce zapnut." eh="3a71a237" />
     <e k="sf_guide_p1_40" v="KLÁVESOVÉ ZKRATKY" eh="07a9ae0d" />
     <e k="sf_guide_p1_41" v="Většina kláves není ve výchozím stavu přiřazena. Čtyři mají výchozí hodnoty:" eh="d2a44aaa" />
+    <e k="sf_guide_p1_41_v2" v="[EN] Most SF keys have a default. The main ones:" eh="8f9901af" />
     <e k="sf_guide_p1_42" v="Přesun HUD = Shift+H, Proměnlivé dávkování = Alt+7," eh="4dde87a3" />
+    <e k="sf_guide_p1_42_v2" v="[EN] HUD Drag = Shift+H, Variable Rate = Alt+7," eh="4dde87a3" />
+    <e k="sf_guide_mh_keys" v="[EN] Edit in Master HUD, Variable Rate Alt+7," eh="2ed6d11b" />
     <e k="sf_guide_p1_43" v="Průzkum = Shift+K, Ošetření = Shift+T." eh="74a97e3a" />
+    <e k="sf_guide_p1_43_v2" v="[EN] Scout = Shift+K, Treatment = Shift+T." eh="74a97e3a" />
     <e k="sf_guide_p1_44" v="Kteroukoliv z nich můžete přemapovat v Možnosti > Ovládání > Módy." eh="a800a99e" />
+    <e k="sf_guide_p1_44_v2" v="[EN] Rebind any of them in Options &gt; Controls &gt; Mods." eh="a800a99e" />
     <e k="sf_guide_p2_01" v="BARY ŽIVIN" eh="ad76f0e9" />
     <e k="sf_guide_p2_02" v="HUD zobrazuje jeden bar pro každou živinu: N P K OM pH." eh="b84d3955" />
     <e k="sf_guide_p2_03" v="Bar se plní zleva (0) doprava (100 = maximum)." eh="fb617f3c" />
@@ -941,6 +958,7 @@
     <e k="sf_guide_p2_42" v="Každý povolte přes Správce > Chytré systémy v nastavení." eh="1148de7e" />
     <e k="sf_guide_p2_43" v="VOLNÉ ROZVRŽENÍ PANELŮ" eh="49225d9e" />
     <e k="sf_guide_p2_44" v="Aktivujte v Nastavení &gt; Zobrazení. Použijte Shift+H pro tažení." eh="d0d2147c" />
+    <e k="sf_guide_mh_layout" v="[EN] Use Master HUD edit mode to move panels." eh="ed378d4e" />
     <e k="sf_guide_p2_45" v="Stisknutím [-] v záhlaví panelu ho sbalte." eh="44f81359" />
     <e k="sf_guide_p3_01" v="ZEMĚDĚLSKÝ CYKLUS" eh="168fa544" />
     <e k="sf_guide_p3_02" v="VYČERPÁNÍ  Sklizeň odstraňuje N/P/K z půdy." eh="cc585bcd" />
@@ -1041,8 +1059,12 @@
     <e k="sf_guide_p5_06" v="KDE PŘIŘADÍM KLÁVESOVÉ ZKRATKY?" eh="0717d029" />
     <e k="sf_guide_p5_07" v="Možnosti &gt; Ovládání &gt; Mody" eh="7cf00a23" />
     <e k="sf_guide_p5_08" v="[EN] Most SF_ keys ship unbound. Four have defaults:" eh="aa3dd3e1" />
+    <e k="sf_guide_p5_08_v2" v="[EN] Most SF_ keys have a default. The main ones:" eh="249f1c6c" />
     <e k="sf_guide_p5_09" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
+    <e k="sf_guide_p5_09_v2" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
+    <e k="sf_guide_mh_faq" v="[EN] Master HUD edit, Variable Rate Alt+7, Scout" eh="fbe032aa" />
     <e k="sf_guide_p5_10" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
+    <e k="sf_guide_p5_10_v2" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
     <e k="sf_guide_p5_11" v="PROČ MÁ DUSÍK POKLESL PO DEŠTI?" eh="114dc15a" />
     <e k="sf_guide_p5_12" v="Vydatný déšť vymývá dusík z půdy." eh="e8e84bec" />
     <e k="sf_guide_p5_13" v="Je to záměrné a realistické." eh="e3636ff4" />
@@ -1617,6 +1639,8 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="[EN] Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="[EN] Smart Sensors are disabled" />
     <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />

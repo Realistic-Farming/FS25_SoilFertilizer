@@ -240,9 +240,13 @@
     <!-- Catégorie 2 : Prise en main -->
     <e k="helpLine_sf_gs_p1_title" v="Premiers pas" eh="bdd0e0a7" />
     <e k="helpLine_sf_gs_p1_hud_title" v="Ouvrir le HUD (touche J)" eh="e1bdea72" />
+    <e k="helpLine_sf_gs_p1_hud2_title" v="[EN] Open the HUD (standalone Right Ctrl+Z)" eh="f242bb51" />
     <e k="helpLine_sf_gs_p1_hud_text" v="Appuyez sur J pour afficher ou masquer le HUD du sol en temps réel. Il affiche les niveaux d'azote (N), de phosphore (P), de potassium (K), de pH et de matière organique (MO) du champ où vous vous trouvez. Les états Bon / Moyen / Mauvais permettent d'évaluer rapidement la situation." eh="53cef520" />
+    <e k="helpLine_sf_gs_p1_hud2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to toggle the live soil overlay. It shows N, P, K, pH, and OM for the field you are standing in. Good / Fair / Poor status labels tell you what needs attention at a glance." eh="d8a22e38" />
     <e k="helpLine_sf_gs_p1_report_title" v="Ouvrir le rapport du sol (touche K)" eh="e71446cd" />
+    <e k="helpLine_sf_gs_p1_report2_title" v="[EN] Open the Soil Report (ESC menu)" eh="fad65ee1" />
     <e k="helpLine_sf_gs_p1_report_text" v="Appuyez sur K pour ouvrir le rapport complet des sols de l'exploitation. Tous les champs y sont listés avec un code couleur indiquant leur état nutritif et classés par ordre de priorité. Cliquez sur la flèche d'une ligne pour afficher une vue détaillée avec des recommandations." eh="9a0d32a6" />
+    <e k="helpLine_sf_gs_p1_report2_text" v="[EN] Open the ESC menu and choose the Soil &amp; Fertilizer tab for the full farm soil report. Every field is listed with color-coded nutrient status, sorted by urgency. Click the arrow on any row for a detailed view with recommendations." eh="4d8e2fbf" />
     <e k="helpLine_sf_gs_p2_title" v="Fertilisation et récolte" eh="1a52ac04" />
     <e k="helpLine_sf_gs_p2_fert_title" v="Fertiliser les champs" eh="ea52ec26" />
     <e k="helpLine_sf_gs_p2_fert_text" v="Appliquez de l'engrais avec n'importe quel pulvérisateur ou épandeur standard. Le mod reconnaît tous les types du jeu de base ainsi que 9 types personnalisés (UAN-32, MAP, Potasse, etc.). Chaque produit restaure des nutriments différents. Consultez la catégorie « Engrais » pour obtenir les caractéristiques détaillées." eh="fe906e29" />
@@ -291,7 +295,9 @@
     <!-- Catégorie 5 : HUD et rapport de sol -->
     <e k="helpLine_sf_hu_p1_title" v="HUD du sol" eh="6522879b" />
     <e k="helpLine_sf_hu_p1_toggle_title" v="Activation du HUD (touche J)" eh="402283ba" />
+    <e k="helpLine_sf_hu_p1_toggle2_title" v="[EN] Toggling the HUD (standalone Right Ctrl+Z)" eh="1f83d1be" />
     <e k="helpLine_sf_hu_p1_toggle_text" v="Appuyez sur J pour afficher ou masquer l’superposition du sol en temps réel. Il détecte le champ sur lequel vous vous trouvez et affiche N, P, K, pH et MO. Lorsque les options mauvaises herbes, ravageurs ou maladies sont activées, ces lignes apparaissent en bas du panneau." eh="3dcb9bfe" />
+    <e k="helpLine_sf_hu_p1_toggle2_text" v="[EN] With Master HUD, use its show/hide control for all HUDs. With Soil alone, press Right Ctrl+Z (or the key you set for Toggle Soil HUD in Options &gt; Controls &gt; Mods) to show or hide the live soil overlay. It detects the field you are on and shows N, P, K, pH, and OM. When Weed, Pest, or Disease settings are enabled, those rows appear at the bottom of the panel." eh="86ae9843" />
     <e k="helpLine_sf_hu_p1_status_title" v="Lecture du statut" eh="291c3aac" />
     <e k="helpLine_sf_hu_p1_status_text" v="Chaque nutriment affiche Bon (aucune action requise), Moyen (traitement conseillé prochainement) ou Mauvais (action nécessaire - impact sur le rendement). Le badge global dans la barre de titre reflète la pire valeur parmi toutes les dimensions suivies, y compris mauvaises herbes, ravageurs et maladies." eh="3b8c2c6e" />
     <e k="helpLine_sf_hu_p2_title" v="Pressions sur la santé des champs" eh="b4d35b30" />
@@ -301,7 +307,9 @@
     <e k="helpLine_sf_hu_p2_treat_text" v="Les herbicides réduisent les mauvaises herbes - tout travail du sol les remet également à zéro. Les insecticides réduisent les ravageurs de 25 points et bloquent leur réapparition pendant 10 jours. Les fongicides réduisent les maladies de 20 points et les bloquent pendant 12 jours. Chaque système peut être désactivé dans les paramètres." eh="4d65bdec" />
     <e k="helpLine_sf_hu_p3_title" v="Le rapport des sols" eh="35fcce6c" />
     <e k="helpLine_sf_hu_p3_open_title" v="Ouverture du rapport (touche K)" eh="62e3f629" />
+    <e k="helpLine_sf_hu_p3_open2_title" v="[EN] Opening the Report (ESC menu)" eh="26b74cd1" />
     <e k="helpLine_sf_hu_p3_open_text" v="Appuyez sur K pour ouvrir le rapport complet de la ferme. La barre de résumé affiche le nombre total de champs suivis, ceux nécessitant de l’engrais et un pourcentage global de santé de la ferme. Les champs sont classés par urgence - les pires en premier." eh="38a5bd2e" />
+    <e k="helpLine_sf_hu_p3_open2_text" v="[EN] Open the ESC menu and choose the Soil &amp; Fertilizer tab for the full farm soil report. The summary bar shows total fields tracked, how many need fertilizer, and a weighted Farm Health percentage. Fields are sorted by urgency - worst condition first." eh="af5e2652" />
     <e k="helpLine_sf_hu_p3_detail_title" v="Détail des champs et recommandations" eh="c99d2b89" />
     <e k="helpLine_sf_hu_p3_detail_text" v="Cliquez sur la flèche d’une ligne pour ouvrir le détail du champ : valeurs nutritives, niveaux de pression, prévision de perte de rendement et liste de recommandations indiquant exactement quoi appliquer. Appuyez sur Retour ou Échap pour revenir au tableau." eh="38dd2c6d" />
 
@@ -823,10 +831,13 @@
     <e k="sf_guide_p1_25" v="OUTILS DISPONIBLES" eh="103ce1b5" />
     <e k="sf_guide_p1_26" v="Barres HUD     Niveaux du sol du champ actuel." eh="4d0661d7" />
     <e k="sf_guide_p1_27" v="Touche : Afficher le HUD du sol (non assignée par défaut)." eh="4e3fc48e" />
+    <e k="sf_guide_p1_27_v2" v="[EN]   Key: Toggle Soil HUD (Right Ctrl+Z)." eh="175bc9b1" />
+    <e k="sf_guide_mh_toggle" v="[EN]   Master HUD shows or hides all HUDs." eh="1a42f24b" />
     <e k="sf_guide_p1_28" v="PDA            Vue d'ensemble de l'exploitation + plan de traitement." eh="a6cc969d" />
     <e k="sf_guide_p1_29" v="Ouvrez le menu Échap, onglet Sol &amp; Fertilisation." eh="3096c5f3" />
     <e k="sf_guide_p1_30" v="Carte des sols Affichage des nutriments par cellule." eh="1ade7e4f" />
     <e k="sf_guide_p1_31" v="Touche : Changer la couche de la carte des sols (non assignée)." eh="80ee4072" />
+    <e k="sf_guide_p1_31_v2" v="[EN]   Key: Cycle Soil Map Layer (Right Shift+M)." eh="c9aed1e5" />
     <e k="sf_guide_p1_32" v="Rapport du champ Analyse détaillée d'un champ." eh="b48eb562" />
     <e k="sf_guide_p1_33" v="Cliquez sur une ligne de la vue d'ensemble pour l'ouvrir." eh="56cbdc85" />
     <e k="sf_guide_p1_34" v="Capteur intelligent Désactive les sections inutiles automatiquement." eh="dd267572" />
@@ -837,9 +848,14 @@
     <e k="sf_guide_p1_39" v="Touche : Activer le débit variable (Alt+7). Droits administrateur requis." eh="3a71a237" />
     <e k="sf_guide_p1_40" v="RACCOURCIS CLAVIER" eh="07a9ae0d" />
     <e k="sf_guide_p1_41" v="Aucune touche n'est attribuée par défaut afin d'éviter les conflits." eh="d2a44aaa" />
+    <e k="sf_guide_p1_41_v2" v="[EN] Most SF keys have a default. The main ones:" eh="8f9901af" />
     <e k="sf_guide_p1_42" v="Allez dans : Options &gt; Commandes &gt; Mods" eh="4dde87a3" />
+    <e k="sf_guide_p1_42_v2" v="[EN] HUD Drag = Shift+H, Variable Rate = Alt+7," eh="4dde87a3" />
+    <e k="sf_guide_mh_keys" v="[EN] Edit in Master HUD, Variable Rate Alt+7," eh="2ed6d11b" />
     <e k="sf_guide_p1_43" v="Recherchez les actions commençant par SF_" eh="74a97e3a" />
+    <e k="sf_guide_p1_43_v2" v="[EN] Scout = Shift+K, Treatment = Shift+T." eh="74a97e3a" />
     <e k="sf_guide_p1_44" v="Attribuez des touches qui ne sont pas utilisées par d'autres mods." eh="a800a99e" />
+    <e k="sf_guide_p1_44_v2" v="[EN] Rebind any of them in Options &gt; Controls &gt; Mods." eh="a800a99e" />
 	<e k="sf_guide_p2_01" v="LES BARRES DE NUTRIMENTS" eh="ad76f0e9" />
 	<e k="sf_guide_p2_02" v="Le HUD affiche une barre pour chaque nutriment : N P K MO pH." eh="b84d3955" />
 	<e k="sf_guide_p2_03" v="La barre se remplit de gauche (0) à droite (100 = maximum)." eh="fb617f3c" />
@@ -884,6 +900,7 @@
 	<e k="sf_guide_p2_42" v="Activez-les via Administration &gt; Systèmes intelligents dans les paramètres." eh="1148de7e" />
 	<e k="sf_guide_p2_43" v="DISPOSITION LIBRE DES PANNEAUX" eh="49225d9e" />
 	<e k="sf_guide_p2_44" v="Activez-la dans Paramètres &gt; Affichage. Utilisez Maj+H pour déplacer." eh="d0d2147c" />
+    <e k="sf_guide_mh_layout" v="[EN] Use Master HUD edit mode to move panels." eh="ed378d4e" />
 	<e k="sf_guide_p2_45" v="Appuyez sur [-] dans une barre de titre pour réduire un panneau." eh="44f81359" />
     <e k="sf_guide_p3_01" v="LE CYCLE AGRICOLE" eh="168fa544" />
     <e k="sf_guide_p3_02" v="ÉPUISEMENT : la récolte retire l'azote (N), le phosphore (P) et le potassium (K) du sol." eh="cc585bcd" />
@@ -984,8 +1001,12 @@
     <e k="sf_guide_p5_06" v="OÙ ATTRIBUER LES RACCOURCIS CLAVIER ?" eh="0717d029" />
     <e k="sf_guide_p5_07" v="Options &gt; Commandes &gt; Mods" eh="7cf00a23" />
     <e k="sf_guide_p5_08" v="Toutes les actions SF_ sont livrées sans touche assignée" eh="aa3dd3e1" />
+    <e k="sf_guide_p5_08_v2" v="[EN] Most SF_ keys have a default. The main ones:" eh="249f1c6c" />
     <e k="sf_guide_p5_09" v="afin d'éviter les conflits avec d'autres mods." eh="3f2f823e" />
+    <e k="sf_guide_p5_09_v2" v="[EN] HUD Drag Shift+H, Variable Rate Alt+7, Scout" eh="3f2f823e" />
+    <e k="sf_guide_mh_faq" v="[EN] Master HUD edit, Variable Rate Alt+7, Scout" eh="fbe032aa" />
     <e k="sf_guide_p5_10" v="Attribuez les touches qui vous conviennent." eh="28bfb301" />
+    <e k="sf_guide_p5_10_v2" v="[EN] Shift+K, Treatment Shift+T. Rebind them in Mods." eh="28bfb301" />
     <e k="sf_guide_p5_11" v="POURQUOI L'AZOTE BAISSE-T-IL APRÈS LA PLUIE ?" eh="114dc15a" />
     <e k="sf_guide_p5_12" v="Les fortes pluies lessivent l'azote du sol." eh="e8e84bec" />
     <e k="sf_guide_p5_13" v="Ce comportement est volontaire et réaliste." eh="e3636ff4" />
@@ -1479,6 +1500,8 @@
     <e k="sf_report_rotation_ok" v="OK" eh="e0aa021e" />
     <e k="sf_sensor_disease" v="Capteur de maladies" eh="37955f80" />
     <e k="sf_sensor_pest" v="Capteur de ravageurs" eh="81192ad7" />
+    <e k="sf_sensor_no_sections" v="Pas de commande des sections" />
+    <e k="sf_sensor_nutrient" v="Capteur de nutriments" />
     <e k="sf_sensor_state_off" v="ARRÊT" eh="88559a0c" />
     <e k="sf_sensor_state_on" v="MARCHE" eh="90651ebe" />
     <e k="sf_var_rate_label" v="Taux var." eh="fa034ad0" />
@@ -1571,6 +1594,8 @@
     <e k="sf_treat_n_not_needed" v="[EN] N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="[EN] N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="[EN]    Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_sensor_lowest_npk" v="[EN] Lowest N/P/K: %.0f" />
+    <e k="sf_sensor_system_disabled" v="[EN] Smart Sensors are disabled" />
     <e k="sf_planned_crop_btn" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_line" v="[EN] Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_sets" v="[EN] (sets farmlands %s)" eh="97b08dc1" />
