@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8" standalone="no" ?>
+<vehicle type="sfBlendMixerTrailer">
+    <storeData>
+        <name>$l10n_sf_blend_mixer_name</name>
+        <functions>
+            <function>$l10n_sf_blend_mixer_function</function>
+        </functions>
+        <image>$data/vehicles/abi/waterTrailer550/store_waterTrailer550.dds</image>
+        <price>6200</price>
+        <lifetime>600</lifetime>
+        <brand>LIZARD</brand>
+        <category>barrels</category>
+        <shopTranslationOffset>0 0.212 0</shopTranslationOffset>
+        <shopRotationOffset>0.99 0 0</shopRotationOffset>
+        <vertexBufferMemoryUsage>699904</vertexBufferMemoryUsage>
+        <indexBufferMemoryUsage>213760</indexBufferMemoryUsage>
+        <textureMemoryUsage>458752</textureMemoryUsage>
+        <instanceVertexBufferMemoryUsage>0</instanceVertexBufferMemoryUsage>
+        <instanceIndexBufferMemoryUsage>0</instanceIndexBufferMemoryUsage>
+        <audioMemoryUsage>0</audioMemoryUsage>
+    </storeData>
+
+    <base>
+        <typeDesc>$l10n_sf_blend_mixer_name</typeDesc>
+        <filename>$data/vehicles/abi/waterTrailer550/waterTrailer550.i3d</filename>
+        <size width="2.05" length="3.85" height="1.78" lengthOffset="0.38" />
+        <components maxMass="2700">
+            <component centerOfMass="0 0.45 -0.3" solverIterationCount="10" mass="374" />
+        </components>
+        <schemaOverlay attacherJointPosition="0 0" name="IMPLEMENT" />
+        <mapHotspot type="TOOL_TRAILED" />
+    </base>
+
+    <wheels>
+        <wheelConfigurations>
+            <wheelConfiguration name="$l10n_configuration_valueDefault" price="0" brand="CONTINENTAL" saveId="CONTINENTAL_DEFAULT">
+                <wheels>
+                    <wheel filename="$data/shared/wheels/tires/continental/terrainContactHT/275_65R18.xml" isLeft="true" hasTireTracks="true" hasParticles="true" configId="rimsPickup06">
+                        <physics rotSpeed="0" restLoad="0.2" repr="wheelLeft" forcePointRatio="0.15" initialCompression="5" suspTravel="0.05" spring="60" damper="20" />
+                    </wheel>
+                    <wheel filename="$data/shared/wheels/tires/continental/terrainContactHT/275_65R18.xml" isLeft="false" hasTireTracks="true" hasParticles="true" configId="rimsPickup06">
+                        <physics rotSpeed="0" restLoad="0.2" repr="wheelRight" forcePointRatio="0.15" initialCompression="5" suspTravel="0.05" spring="60" damper="20" />
+                    </wheel>
+                </wheels>
+            </wheelConfiguration>
+        </wheelConfigurations>
+    </wheels>
+
+    <attachable>
+        <inputAttacherJoints>
+            <inputAttacherJoint node="attacherJoint" jointType="trailerLow" attacherHeight="0.45" />
+            <inputAttacherJoint node="attacherJoint" jointType="trailerCar" attacherHeight="0.45" />
+        </inputAttacherJoints>
+        <brakeForce force="0.1" maxForce="0.25" maxForceMass="2600" />
+        <support animationName="moveSupport" />
+    </attachable>
+    <animations>
+        <animation name="moveSupport">
+            <part node="supportHolder" startTime="0" endTime="0.25" startRot="0 0 -90" endRot="0 0 0" />
+            <part node="supportArm" startTime="0.25" endTime="0.5" startTrans="0 0.07 0" endTrans="0 -0.19 0" />
+            <part node="supportWinder" startTime="0.25" endTime="0.5" startRot="0 0 0" endRot="0 0 -720" />
+        </animation>
+    </animations>
+
+    <fillUnit>
+        <fillUnitConfigurations>
+            <fillUnitConfiguration>
+                <fillUnits removeVehicleIfEmpty="false">
+                    <fillUnit fillTypes="AZOXYSTROBIN BOSCALID COPPER_HYDROXIDE MANCOZEB METALAXYL PROPICONAZOLE SULFUR TEBUCONAZOLE" capacity="500">
+                        <exactFillRootNode node="inputReceiver" />
+                    </fillUnit>
+                    <fillUnit fillTypes="AZOXYSTROBIN BOSCALID COPPER_HYDROXIDE MANCOZEB METALAXYL PROPICONAZOLE SULFUR TEBUCONAZOLE" capacity="500" />
+                    <fillUnit fillTypes="BLEND_AZOXYSTROBIN_BOSCALID BLEND_AZOXYSTROBIN_COPPER_HYDROXIDE BLEND_AZOXYSTROBIN_MANCOZEB BLEND_AZOXYSTROBIN_METALAXYL BLEND_AZOXYSTROBIN_PROPICONAZOLE BLEND_AZOXYSTROBIN_SULFUR BLEND_AZOXYSTROBIN_TEBUCONAZOLE BLEND_BOSCALID_COPPER_HYDROXIDE BLEND_BOSCALID_MANCOZEB BLEND_BOSCALID_METALAXYL BLEND_BOSCALID_PROPICONAZOLE BLEND_BOSCALID_SULFUR BLEND_BOSCALID_TEBUCONAZOLE BLEND_COPPER_HYDROXIDE_MANCOZEB BLEND_COPPER_HYDROXIDE_METALAXYL BLEND_COPPER_HYDROXIDE_PROPICONAZOLE BLEND_COPPER_HYDROXIDE_SULFUR BLEND_COPPER_HYDROXIDE_TEBUCONAZOLE BLEND_MANCOZEB_METALAXYL BLEND_MANCOZEB_PROPICONAZOLE BLEND_MANCOZEB_SULFUR BLEND_MANCOZEB_TEBUCONAZOLE BLEND_METALAXYL_PROPICONAZOLE BLEND_METALAXYL_SULFUR BLEND_METALAXYL_TEBUCONAZOLE BLEND_PROPICONAZOLE_SULFUR BLEND_PROPICONAZOLE_TEBUCONAZOLE BLEND_SULFUR_TEBUCONAZOLE" capacity="1000" />
+                </fillUnits>
+            </fillUnitConfiguration>
+        </fillUnitConfigurations>
+    </fillUnit>
+
+    <!-- Native loading trigger for the finished blend. The mixer has no ground discharge. -->
+    <fillTriggerVehicle triggerNode="outputTrigger" fillUnitIndex="3" litersPerSecond="150" />
+    <sfBlendMixer splitInlet="true" />
+
+    <i3dMappings>
+        <i3dMapping id="attacherJoint" node="0>0|0|0" />
+        <i3dMapping id="supportHolder" node="0>0|0|1|0" />
+        <i3dMapping id="supportArm" node="0>0|0|1|0|0|0" />
+        <i3dMapping id="supportWinder" node="0>0|0|1|0|1|0" />
+        <i3dMapping id="wheelLeft" node="0>0|2|0" />
+        <i3dMapping id="wheelRight" node="0>0|2|1" />
+        <i3dMapping id="outputTrigger" node="0>0|4" />
+        <i3dMapping id="inputReceiver" node="0>0|5" />
+    </i3dMappings>
+</vehicle>
