@@ -6,7 +6,7 @@
 --   field info now asks the same function AUTO asks (TargetFootprint.isLivingCrop).
 -- Driven through the real getFieldInfo. Modelled, not real: FieldState:update (the density
 -- map read), the fruit type's getIsCut and getIsWithered (the state tests of FruitTypeDesc).
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua
 
 SoilLogger.debug = function() end
 

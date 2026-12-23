@@ -14,39 +14,29 @@
 --
 -- This test locks the three constants that were changed and the arithmetic that
 -- justifies them, so a future tuning drift fails a line rather than silently
--- re-breaking the feature.
+-- re-breaking the feature. The pest growth arithmetic of section 1 was replaced by the
+-- in-season pest model (SF-A3 pest growth); the pest harvest reset of option D stays (section 2).
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua
 
 local pp = SoilConstants.PEST_PRESSURE
 local dp = SoilConstants.DISEASE_PRESSURE
 
--- The seasonal sum that sets A for pest at the low tier: 0.8/day base, three
--- months per season, spring 1.1 + summer 1.8 + autumn 0.6 + winter 0.05.
-local function pestYearlyGain()
-  local seasonSum = 3 * (pp.SEASONAL_SPRING + pp.SEASONAL_SUMMER
-                       + pp.SEASONAL_FALL   + pp.SEASONAL_WINTER)
-  return pp.GROWTH_RATE_LOW * seasonSum
-end
+-- ── 1. Pest: the #737 growth arithmetic is replaced (SF-A3 pest growth) ─────────
+-- The tier rates and season multipliers that gave A = 8.52 points a year are gone. Pest
+-- growth is now an in-season model under a living host (SoilConstants.PEST_GROWTH); its
+-- rows are SF-A3-pest_growth_model_spec_test.lua (G1 to G5) and the six-year runs of
+-- SF-A3-pest_growth_longrun_spec_test.lua (G12).
+T.ok("the #737 pest tier growth constants are gone", pp.GROWTH_RATE_LOW == nil and pp.SEASONAL_SPRING == nil
+     and pp.RAIN_BONUS == nil and pp.YIELD_PENALTY_MID == nil)
+T.ok("the in-season pest model replaced them (20 is the economic threshold)",
+     SoilConstants.PEST_GROWTH ~= nil and SoilConstants.PEST_GROWTH.ET == pp.LOW)
 
--- Pre-harvest steady state under an annual harvest.
-local function steadyState(gain, resetFraction)
-  return gain / (1.0 - resetFraction)
-end
-
--- ── 1. The arithmetic that defined the bug is reproduced ─────────────────────
-local A = pestYearlyGain()
-T.near("pest gains ~8.52 pts/year at the low tier", A, 8.52, 0.01)
-T.near("the OLD reset of 0.30 converged to ~12.2, below the tier", steadyState(A, 0.30), 12.17, 0.05)
-T.ok("...which is below the first costing tier", steadyState(A, 0.30) < pp.LOW)
-
--- ── 2. The retuned reset crosses the tier ────────────────────────────────────
-T.near("pest harvest reset is now 0.60", pp.HARVEST_RESET_FRACTION, 0.60, 0.0001)
-local P = steadyState(A, pp.HARVEST_RESET_FRACTION)
-T.near("steady peak is now ~21.3", P, 21.3, 0.1)
-T.ok("neglect now crosses the first costing tier", P > pp.LOW)
--- ...but stays gentle: it must not run away into the mid tier on its own.
-T.ok("and stays in the low band rather than running to the mid tier", P < pp.MEDIUM)
+-- ── 2. The harvest reset stays (development #1221, kept by SF-A3) ───────────
+T.near("pest harvest reset is still 0.60", pp.HARVEST_RESET_FRACTION, 0.60, 0.0001)
+-- The steady-state arithmetic of option D (P = A / (1 - f), A the tier growth per year)
+-- belonged to the #737 tier growth that the in-season pest model replaced (section 1),
+-- so only the reset fraction and its dispersal are locked here.
 
 -- A harvest must remain a meaningful dispersal, not a no-op.
 T.ok("a harvest still disperses at least a third", (1.0 - pp.HARVEST_RESET_FRACTION) >= 0.33)

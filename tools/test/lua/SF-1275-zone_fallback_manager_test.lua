@@ -2,7 +2,7 @@
 -- read from the ledger block gets its cells from the soilData.xml safety copy, not from field
 -- averages. Drives the manager's own _restoreZoneCellsFromXML through the system's real
 -- applySoilStateTable, with the engine's file and XML calls modelled by in-memory tables.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/SoilFertilityManager.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/SoilFertilityManager.lua
 
 local function newSys()
   return setmetatable({

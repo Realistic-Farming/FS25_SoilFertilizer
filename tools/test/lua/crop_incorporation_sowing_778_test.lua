@@ -11,7 +11,7 @@
 --   stubble it worked (the residueHa argument from the hook's count): none on bare ground, and
 --   no N, P or K. The rows below that stacked the old flat residue now stack the counted one.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua
 
 local CI   = SoilConstants.CROP_INCORPORATION
 local RI   = SoilConstants.RESIDUE_INCORPORATION

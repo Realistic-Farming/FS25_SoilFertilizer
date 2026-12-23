@@ -29,7 +29,7 @@
 --       StateLedger); wheat and FROZEN_* receipts keep their status
 --   F   a frozen soybean modifier (harvest in progress) is kept
 --   O   main.lua loads NExempt after Constants and before every user
---!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/ZoneYield.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/settings/SoilSettingsGUI.lua
+--!load: tools/test/lua/SF-1192-legume_world.lua, src/utils/Logger.lua, src/config/Constants.lua, src/NExempt.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/ViabilityMask.lua, src/integrations/OptionScalingResolver.lua, src/ZoneYield.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/hooks/HookManager.lua, src/settings/SoilSettingsGUI.lua
 --!text: src/main.lua
 
 SoilLogger.info = function() end

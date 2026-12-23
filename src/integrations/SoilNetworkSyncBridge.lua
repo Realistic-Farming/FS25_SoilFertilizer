@@ -100,7 +100,9 @@ end
 --   bufferCount, bufferCount x (fillTypeIndex, amount),
 --   organicState, organicStartDay, organicCertifiedDay, organicBreaches,
 --   diseaseDiscovered, bandCount, bandCount x (fracMode, band), fieldEverScouted,
---   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210)
+--   diseaseCarry, diseaseCarryId, diseaseCarryClass (#1210),
+--   pestCarry, pestCarryGroup (SF-A3 carry-over),
+--   pestDamagePct, pestOutlook (SF-A3 pest growth),
 --   legumeCreditHa, plannedCrop, plannedByFarmId (#1197)
 function SoilNetworkSyncBridge.serializeFields(fieldData)
     local arr = { 0 }   -- slot 1 reserved for the count
@@ -165,6 +167,16 @@ function SoilNetworkSyncBridge.serializeFields(fieldData)
         arr[#arr + 1] = field.diseaseCarry or 0
         arr[#arr + 1] = field.diseaseCarryId or ""
         arr[#arr + 1] = field.diseaseCarryClass or ""
+        -- SF-A3: the pest carry-over (effective points, then the group or ""), after the
+        -- disease carry, the same order as NetworkEvents.
+        local pestCarry = field.pestCarryAmount ~= nil
+            and field.pestCarryAmount * (field.pestCarryTill or 1) or (field.pestCarry or 0)
+        arr[#arr + 1] = pestCarry
+        arr[#arr + 1] = (pestCarry > 0 and field.pestCarryGroup) or ""
+        -- SF-A3: the season's pest damage percent and the outlook band, after the pest
+        -- carry-over, the same order as NetworkEvents. J itself is not sent.
+        arr[#arr + 1] = field.pestDamagePct or 0
+        arr[#arr + 1] = math.max(0, math.min(2, math.floor(field.pestOutlook or 1)))
         -- Legume N balance: the owed legume area, so a client reads the server's status.
         arr[#arr + 1] = field.legumeCreditHa or 0
         -- #1197: the planned crop and the farm that made it
@@ -260,6 +272,13 @@ function SoilNetworkSyncBridge.deserializeFields(arr)
             field.diseaseCarryClass = (cls == "R" or cls == "S") and cls or ""
             i = i + 3
         end
+        -- SF-A3 pest carry-over, read right after the disease carry.
+        field.pestCarry = clamp(arr[i], 0, 100); i = i + 1
+        local pcg = arr[i]; i = i + 1
+        field.pestCarryGroup = (type(pcg) == "string" and pcg ~= "") and pcg or nil
+        -- SF-A3 pest growth, read right after the pest carry-over.
+        field.pestDamagePct = clamp(arr[i], 0, 100); i = i + 1
+        field.pestOutlook = math.floor(clamp(arr[i], 0, 2)); i = i + 1
         field.legumeCreditHa = clamp(arr[i], 0, nil); i = i + 1
         if PlannedCrop ~= nil then PlannedCrop.applyToField(field, arr[i], tonumber(arr[i + 1])) end
         i = i + 2

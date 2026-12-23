@@ -530,7 +530,7 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 ## 2026-12-02: a harvest past midnight shifts the crop history one time (#1188)
 
 - [x] A harvest that continues past midnight, or after a short pause, no longer shifts the crop history again, so one crop no longer shows "Fatigue". Regrowth and a newly sown crop still shift.
-- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (108 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
+- [x] Bar: `SF-history_shift_once_per_cycle_test.lua` (111 assertions). `mutate_sf_history_shift_once.py` killed 43 of 43 mutants in the PR; it was not rerun for this entry.
 - [~] Not proved: any in-game run. A long enough pause inside one harvest still shifts again (more than 1 period in a forage cut, 2 after a same-crop sowing during the harvest, 6 otherwise), and the 2-period window after sowing rests on crop growth times that were not checked against the base maps' foliage.
 
 ## 2026-12-02: the sprayer remap restores FillType and SprayType when the call fails (#1189)
@@ -782,6 +782,20 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] `environment.update` runs on every machine, so a multiplayer client leached its own copy of the field data (N, P, K, pH) between the server's syncs. `applyRainEffects` now returns when `g_server` is nil, which covers both callers (rain and the SeasonalCropStress irrigation pass). Single player, a listen-server host and a dedicated server have `g_server`, so they leach as before.
 - [x] Bar `sf_leach_server_only_test.lua` (11 assertions; 6 fail without the change), through the real `onEnvironmentUpdate`. `mutate_sf_leach_server_only.py`: 13 of 13 mutants killed. The seven older leach bars now set `g_server` like the server they model.
 - [~] Not proved: a real multiplayer client and server pair; the client sees the server's leach at the next field sync, not each frame; the single player in-game check sets `g_server` to nil for one call, so it is not a client.
+## 2026-12-06: pests fall without a host crop; part of them carries over to the next crop (SF-A3 pest carry-over, stacks on #1210)
+
+- [x] Pest pressure grows only under a living host crop. On a field with no crop it is 0 and does not grow. A harvest no longer wipes it: the 0.60 reset ran once for each combine cut.
+- [x] When a crop ends, a share that depends on its group (maize and potato 0.5, beet 0.4, cereals, sunflower and sorghum 0.3, oilseed rape and mustard 0.2, pulses 0.1, other crops 0.2) stays as a carry-over. It halves in 12 months. Ploughing, cultivating, subsoiling and mulching stalks lower it (strip-till too, once a hook calls it). The next crop of the same group starts at it; a crop of another group starts at one fifth.
+- [x] Insecticide on a field with no crop does nothing. The base-game oat gets its 0.7 multiplier. The field dialog shows the carry-over under the pest row.
+- [x] Bar: `SF-A3-pest_carryover_spec_test.lua` (111 assertions) and the B16 rows of the two stream round-trip bars. Mutants: `mutate_sf_a3_pest_carryover.py`, 38 of 38 killed.
+- [~] Not proved: multiplayer on two machines. No rotation reaches the first pest yield tier until the pest growth change.
+## 2026-12-07: pests grow in season and cost yield by the season's damage (proposal #1216)
+
+- [x] Under a living crop, pest pressure grows with the day's temperature, the crop stage, natural enemies, rain (it slows growth) and a regional pest year (low, normal or bad per crop group, rolled once a year from a saved seed). 20 is the spray threshold of the crop's key pest. In a normal year most fields stay below 20. The crop multiplier table (oat 0.7 and the rest) is gone: the crop's group sets the model.
+- [x] The yield loss is the damage of the whole season, shown in the field detail dialog as "Pest damage this season: about -X%". It applies at the first cut on the spatial and the fallback harvest path; a contract field and a field with nutrient cycles off lose nothing to pests.
+- [x] An insecticide pass kills most of the pests at once (60 to 90% by crop) and protects the crop for one third of a game month at every month length. It also kills natural enemies, so spraying by the calendar costs more than spraying at the threshold. Damage already done stays.
+- [x] Bars: `SF-A3-pest_growth_model_spec_test.lua`, `_spray_`, `_cut_`, `_stream_`, `_carry_` and `_longrun_` (916 assertions; the long run checks six-year cases against the design simulator). `mutate_sf_a3_pest_growth.py`: counts in the PR.
+- [~] Not proved: No in-game run yet. Multiplayer on two machines.
 
 ## 2026-12-11: without StateLedger the walked mask, the compost batches and the Water Record are saved in their own files (no issue)
 

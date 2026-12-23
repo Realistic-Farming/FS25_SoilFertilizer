@@ -65,7 +65,7 @@ MUTATIONS = [
     ('M4', 'the reset fraction is not applied', 'SFS',
      [('                field.pestPressure = (field.pestPressure or 0) * pp.HARVEST_RESET_FRACTION\n', '                field.pestPressure = (field.pestPressure or 0)\n', 1)]),
     ('M5', 'the gate on the pest setting is removed', 'SFS',
-     [('    if self.settings.pestPressure and SoilConstants.PEST_PRESSURE then\n', '    if SoilConstants.PEST_PRESSURE then\n', 1)]),
+     [('    -- is keyed by crop too, so a harvest of another crop gets a new freeze.)\n    if self.settings.pestPressure and SoilConstants.PEST_PRESSURE then\n', '    -- is keyed by crop too, so a harvest of another crop gets a new freeze.)\n    if SoilConstants.PEST_PRESSURE then\n', 1)]),
     ('M6', 'the insecticide counter is cleared on the first cut only', 'SFS',
      [('                field.pestHarvestResetDone = true\n', '                field.pestHarvestResetDone = true\n                field.insecticideDaysLeft = 0\n', 1), ('            field.insecticideDaysLeft = 0\n        end\n    end\n\n    -- Clear weed/disease', '        end\n    end\n\n    -- Clear weed/disease', 1)]),
     ('M7', 'the flag is not saved to soilData.xml', 'SFS',
