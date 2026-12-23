@@ -18,15 +18,22 @@
 // itself load under `local _ENV` shaped exactly like modEnv, so a source that reads
 // an engine global the wrong way fails on the bench the way it fails in a game.
 //
-// Usage:  node run-tests.mjs [--loads <repo path> ...]
+// Usage:  node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection] [--require-phase-bars]
+//         (--exclude-test drops one EXACT test file name from a --loads selection; --list-selection
+//          prints the selected file names and exits 0 without running anything)
+//         (--require-phase-bars makes a named phase composite fail if an enrolled bar is deferred)
 //         (--loads runs only the tests that can reach that file; see Selection below)
 // Exit:   0 = all assertions passed, 1 = any failure, Lua load error, or bad selection.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
+import { P2_STAGE, STORE, deferredBar, assertStage } from "./p2-stage.mjs";
+const HERE = dirname(fileURLToPath(import.meta.url));
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import fengari from "fengari";
 import luaparse from "luaparse";
 import { REPO_ROOT, findLuaFiles, rel, c } from "./lib.mjs";
+assertStage(REPO_ROOT);
 
 const { lua, lauxlib, lualib, to_luastring } = fengari;
 const LUA_DIR = fileURLToPath(new URL("./lua", import.meta.url));
@@ -236,12 +243,27 @@ function srcLoaderRefs() {
 }
 
 const loadsArgs = [];
+const excludeArgs = [];
+let listSelection = false;
+let requirePhaseBars = false;
 for (let i = 2; i < process.argv.length; i++) {
   if (process.argv[i] === "--loads" && i + 1 < process.argv.length) {
     loadsArgs.push(process.argv[++i]);
     continue;
   }
-  console.log(c.red(`Unknown argument '${process.argv[i]}'. Usage: node run-tests.mjs [--loads <repo path> ...]`));
+  if (process.argv[i] === "--exclude-test" && i + 1 < process.argv.length) {
+    excludeArgs.push(process.argv[++i]);
+    continue;
+  }
+  if (process.argv[i] === "--list-selection") {
+    listSelection = true;
+    continue;
+  }
+  if (process.argv[i] === "--require-phase-bars") {
+    requirePhaseBars = true;
+    continue;
+  }
+  console.log(c.red(`Unknown argument '${process.argv[i]}'. Usage: node run-tests.mjs [--loads <repo path> ...] [--exclude-test <file name> ...] [--list-selection] [--require-phase-bars]`));
   process.exit(1);
 }
 const fold = process.platform === "win32" ? (s) => s.toLowerCase() : (s) => s;
@@ -253,7 +275,7 @@ for (const arg of loadsArgs) {
     console.log(c.red(`--loads ${arg}: outside the repo. Give a path in the repo, relative to its root (src/X.lua).`));
     process.exit(1);
   }
-  if (!existsSync(abs) || !statSync(abs).isFile()) {
+  if ((!existsSync(abs) || !statSync(abs).isFile()) && !(listSelection && P2_STAGE === "foundation" && inRepo.split(sep).join("/") === STORE)) {
     console.log(c.red(`--loads ${arg}: no such file in the repo.`));
     process.exit(1);
   }
@@ -276,12 +298,44 @@ if (loadsPaths.length) {
     console.log(c.red(`--loads ${loadsPaths.join(", ")}: no test file reaches it.`));
     process.exit(1);
   }
+  for (const name of excludeArgs) {
+    if (!allTestFiles.includes(name)) {
+      console.log(c.red(`--exclude-test ${name}: no such test file (give the exact file name).`));
+      process.exit(1);
+    }
+    if (!testFiles.includes(name)) {
+      console.log(c.red(`--exclude-test ${name}: not in the --loads selection, so the exclusion would be a silent no-op.`));
+      process.exit(1);
+    }
+    testFiles = testFiles.filter((tf) => tf !== name);
+  }
+  if (testFiles.length === 0) {
+    console.log(c.red("--exclude-test removed every selected test file."));
+    process.exit(1);
+  }
+  if (excludeArgs.length) console.log(c.dim(`Excluded by exact file name: ${excludeArgs.join(", ")}.`));
   console.log(c.dim(`Selected ${testFiles.length} of ${allTestFiles.length} test files that reach ${loadsPaths.join(", ")}.`));
+} else if (excludeArgs.length) {
+  console.log(c.red("--exclude-test only narrows a --loads selection."));
+  process.exit(1);
+}
+if (listSelection) {
+  console.log(`LIST-SELECTION ${testFiles.length} of ${allTestFiles.length}`);
+  for (const tf of testFiles) console.log(`FILE ${tf}`);
+  process.exit(0);
 }
 
 let totalPass = 0, totalFail = 0, hadError = false;
 
+let deferredCount = 0;
 for (const tf of testFiles) {
+  const prerequisite = deferredBar(tf);
+  if (prerequisite !== null) {
+    deferredCount += 1;
+    console.log(c.dim("DEFERRED " + tf + " until " + prerequisite + " is commissioned in its owning slice"));
+    if (requirePhaseBars) hadError = true;
+    continue;
+  }
   const testPath = join(LUA_DIR, tf);
   const testSrc = readFileSync(testPath, "utf8");
   const deps = parseDeps(testSrc);
@@ -351,10 +405,51 @@ for (const tf of testFiles) {
   for (const f of fails) console.log(`    ${c.red("FAIL")} ${f}`);
 }
 
+// Run the P2-A retirement scan explicitly via run-p2a.mjs and at cutover.
+// P2-B node gate (GO-20261128-BRIAN-SOIL-2M-P2B-RED-GATE): run in the store or receipt phase,
+// where its inventory contract is owned. It proves the adopted Phase 1 bars still match their
+// pinned origin, module/load-line pairing, and store-consumer boundary. The foundation suite keeps
+// its general source checks separate from this later-phase inventory. The named P2-B composite
+// fails closed when its phase owner or bar is absent.
+let gateBFailed = false;
+if (loadsPaths.length === 0 && P2_STAGE !== "foundation") {
+  const gateBPath = join(HERE, "p2b-store-gate.mjs");
+  if (!existsSync(gateBPath)) {
+    console.log(c.red("\nP2-B store gate file is MISSING (tools/test/p2b-store-gate.mjs); the full suite fails closed."));
+    gateBFailed = true;
+  } else {
+    console.log(c.dim("\nP2-B store gate (mandatory on the full suite):"));
+    const rb = spawnSync(process.execPath, [gateBPath], { encoding: "utf8" });
+    process.stdout.write(rb.stdout || "");
+    process.stderr.write(rb.stderr || "");
+    gateBFailed = rb.status !== 0;
+  }
+}
+
+// P2-C node gate (QUEUE-20261130-BRIAN-SOIL-2M-P2C-CHECKPOINT): run in receipt and integrated stages, where its
+// fault map, selection and receipt-consumer inventory are in scope. The foundation and store stages
+// defer this later contract; the named P2-C composite fails closed unless the receipt owner exists.
+let gateCFailed = false;
+if (loadsPaths.length === 0 && (P2_STAGE === "receipt" || P2_STAGE === "integrated")) {
+  const gateCPath = join(HERE, "p2c-receipt-gate.mjs");
+  if (!existsSync(gateCPath)) {
+    console.log(c.red("\nP2-C receipt gate file is MISSING (tools/test/p2c-receipt-gate.mjs); the full suite fails closed."));
+    gateCFailed = true;
+  } else {
+    console.log(c.dim("\nP2-C receipt gate (mandatory on the full suite):"));
+    const rc = spawnSync(process.execPath, [gateCPath], { encoding: "utf8" });
+    process.stdout.write(rc.stdout || "");
+    process.stderr.write(rc.stderr || "");
+    gateCFailed = rc.status !== 0;
+  }
+}
+
 console.log(
   "\n" +
-    (totalFail === 0 && !hadError ? c.green("PASS") : c.red("FAIL")) +
-    ` - ${totalPass} assertion${totalPass === 1 ? "" : "s"} passed, ${totalFail} failed across ${testFiles.length} file${testFiles.length === 1 ? "" : "s"}` +
-    (loadsPaths.length ? ` (selected by --loads, of ${allTestFiles.length}).` : ".")
+    (totalFail === 0 && !hadError && !gateBFailed && !gateCFailed ? c.green("PASS") : c.red("FAIL")) +
+    ` - ${totalPass} assertion${totalPass === 1 ? "" : "s"} passed, ${totalFail} failed across ${(testFiles.length - deferredCount)} file${testFiles.length - deferredCount === 1 ? "" : "s"}` +
+    (loadsPaths.length ? ` (selected by --loads, of ${allTestFiles.length}).` : ".") +
+    (gateBFailed ? c.red(" P2-B node gate FAILED.") : "") +
+    (gateCFailed ? c.red(" P2-C node gate FAILED.") : "")
 );
-process.exit(totalFail === 0 && !hadError ? 0 : 1);
+process.exit(totalFail === 0 && !hadError && !gateBFailed && !gateCFailed ? 0 : 1);
