@@ -16,7 +16,7 @@
 -- SF-A3-host_world.lua. Each row drives production's own entries: updateDailySoil and
 -- update() frames, the real _hostReadTick, onHarvest, onSowing and the tillage hooks.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
 
 getXMLBool = getXMLBool or function(handle, key) if handle then return handle[key] end end
 setXMLBool = setXMLBool or function(handle, key, value) if handle then handle[key] = value end end
