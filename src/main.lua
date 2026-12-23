@@ -304,6 +304,9 @@ source(modDirectory .. "src/disease/CD15Save.lua")
 -- Step 1c: candidate discovery and admission; production has no supported native profile, so
 -- every witness answers UNKNOWN_OCCURRENCE and nothing is admitted (server only).
 source(modDirectory .. "src/disease/CD15Admission.lua")
+-- Dormant 2 m store. The inventory is data only; no gameplay consumer is installed.
+source(modDirectory .. "src/config/AuthorityDisposition.lua")
+source(modDirectory .. "src/grid/SoilFineGrid.lua")
 
 -- 3. Settings
 source(modDirectory .. "src/settings/SettingsManager.lua")
