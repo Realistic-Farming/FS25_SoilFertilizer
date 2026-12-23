@@ -66,6 +66,43 @@ function SoilSensorManager:isNutrientEnabled(vehicleId)
     return s ~= nil and s.nutrient == true
 end
 
+-- The three modes as wire values, so an event can carry one in a uint8 and no peer has
+-- to agree about strings. The names are the manager's own field names.
+SoilSensorManager.MODE = { PEST = 1, DISEASE = 2, NUTRIENT = 3 }
+SoilSensorManager.MODE_FIELD = { [1] = "pest", [2] = "disease", [3] = "nutrient" }
+
+--- The existing Smart Sensor section gate needs actual variable-width sections.
+function SoilSensorManager.canSwitchSections(vehicle)
+    local width = vehicle and vehicle.spec_sprayer and vehicle.spec_variableWorkWidth
+    return type(width) == "table" and type(width.sections) == "table" and #width.sections > 0
+end
+
+--- Set one mode directly, which is what the replicated path applies on every peer.
+--- Returns the value actually stored, or nil when the mode is not one of the three, so
+--- a malformed event cannot invent a fourth sensor.
+---@param vehicleId number
+---@param mode number  one of SoilSensorManager.MODE
+---@param value boolean
+---@return boolean|nil stored
+function SoilSensorManager:setSensor(vehicleId, mode, value)
+    local field = SoilSensorManager.MODE_FIELD[mode]
+    if field == nil then return nil end
+    local s = self:getSensors(vehicleId)
+    s[field] = (value == true)
+    return s[field]
+end
+
+--- Read one mode by its wire value, for the panel and the tests.
+---@param vehicleId number
+---@param mode number
+---@return boolean
+function SoilSensorManager:isSensorEnabled(vehicleId, mode)
+    local field = SoilSensorManager.MODE_FIELD[mode]
+    if field == nil then return false end
+    local s = self:getSensors(vehicleId)
+    return s[field] == true
+end
+
 --- Toggles pest sensor. Returns new state.
 ---@param vehicleId number
 ---@return boolean newState
