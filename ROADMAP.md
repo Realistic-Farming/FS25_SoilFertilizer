@@ -983,6 +983,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The step marks the receipts of every listed farmland PENDING at once and drops its older queued job, so a harvest between the step and the read takes the field average as on development; a receipt the read does not observe gets its old status back.
 - [~] Not proved: multiplayer, a 16x map.
 
+## 2026-12-19: Field Detail and Rotation Planner open from buttons on the Soil cards (#1289)
+
+- [x] `xml/gui/RfPdaMenuPage.xml`, `RfPdaSoilPanel.lua`: a Field Detail button on the Selected line and a Rotation Planner button on the Rotation card, shown while a field is selected, opening the dialog on that field. The footer stays Back and Help; no key; the dialogs stay. Decided in #1289 (R-151, option 2).
+- [x] Bar `SF-1289-card_buttons_test.lua` (21 rows, 6 fail and the rest error on development). Eight mutants, all killed.
+- [ ] Owed: the buttons on screen in game (size, clip, a click), and the other nine copies of the shared page XML (a door built from another mod's copy has no buttons).
+
 ## 2026-12-19: the fungicide catalog says what real products do (#1261)
 
 - [x] Lucerne verticillium wilt and ergot take control 0 from every foliar product (ergot has its own category, it shared the head blight one). Head blight takes the sourced rates only: prothioconazole .48, tebuconazole .40, propiconazole and flusilazole .32, strobilurins and every unsourced product 0. `DISEASE_CATEGORY_DEFAULT` is read before the global 0.25 by `effectiveness()` and `recommend()`.

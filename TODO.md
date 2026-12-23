@@ -961,6 +961,11 @@
 - [~] Owed: multiplayer client and host; a 16x map; the frozen-regrowth thaw test in `_finishRead` is still one unsliced call per farmland.
 - [ ] Known gap: a harvest that cuts a field while its read is in progress is read as cut for the regions not yet visited.
 
+## 2026-12-19: Field Detail and Rotation Planner open from buttons on the Soil cards (#1289)
+
+- [x] `RfPdaSoilPanel.lua` `refreshCardButtons`, `openFieldDetail`, `openRotationPlanner`; `RfPdaMenuPage.xml` two buttons.
+- [ ] Owed: the same two buttons in the other nine copies of `RfPdaMenuPage.xml`, and a look at them on screen in game.
+
 ## 2026-12-19: the fungicide catalog says what real products do (#1261)
 
 - [x] `Constants.lua` (`DISEASE_CATEGORY_DEFAULT`, the catalog rows, the `ergot` category), `DiseaseSystem.lua` (`baseRate`, `recommend` `noControl`), `SoilFertilitySystem.lua` (no window at control 0 on `applyNamedFungicide` and `onFungicideAppliedDirect`), the four readers, two new text keys in all 27 translation files (English text in the others, marked [EN]).
