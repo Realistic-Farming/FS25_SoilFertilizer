@@ -963,10 +963,12 @@ do
   newWorld({})
   local ta, mgr = W.ss.targetApplication, g_currentMission.aiMessageManager
   ta:registerAIMessage()
-  T.ok("E6.15 a second registerAIMessage keeps both classes at index 1 and 2",
+  T.ok("E6.15 a second registerAIMessage keeps the classes at index 1, 2 and 3 (boundary, bare ground, N-fixing #1192)",
        ta.aiMessageClass == SoilTargetBoundaryAIMessage and ta.aiBareMessageClass == SoilTargetBareGroundAIMessage
+       and ta.aiNFixingMessageClass == SoilTargetNFixingAIMessage
        and mgr.classObjectToIndex[SoilTargetBoundaryAIMessage] == 1 and mgr.classObjectToIndex[SoilTargetBareGroundAIMessage] == 2
-       and #mgr.messages == 2)
+       and mgr.classObjectToIndex[SoilTargetNFixingAIMessage] == 3
+       and #mgr.messages == 3)
   -- the manager refuses the second name: the boundary class stays usable, the bare class is unset
   mgr.messages, mgr.classObjectToIndex = {}, {}
   local realRegister = mgr.registerMessage

@@ -2060,7 +2060,7 @@ SoilApplicationTargetResultEvent_mt = Class(SoilApplicationTargetResultEvent, Ev
 InitEventClass(SoilApplicationTargetResultEvent, "SoilApplicationTargetResultEvent")
 
 SoilApplicationTargetResultEvent.SCHEMA = 2   -- 2: plannedCropKey appended (#1197)
-local SF73_MAX_REASONS = 32   -- the writer's own cap: the 15 reason codes (REASON_ORDER) plus the shortfall states
+local SF73_MAX_REASONS = 32   -- the writer's own cap: the 16 reason codes (REASON_ORDER) plus the shortfall states
 
 function SoilApplicationTargetResultEvent.emptyNew()
     return Event.new(SoilApplicationTargetResultEvent_mt)

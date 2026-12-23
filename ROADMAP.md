@@ -573,6 +573,16 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [~] Not proved: multiplayer, the positional per-cell path with Seasonal Crop Stress cells in game, the density write after a kill.
 - Other readers of the moisture value (traffic drag 0.5, disease wet 0.75, crossing 0.6, drilling advice 0.5, and the no-rain leach 0.55) still use old-scale numbers; they are separate items.
 
+## 2026-12-06: AUTO over standing soybean and pea: N products pause, MAP and DAP dose to P and K (#1192)
+
+- [x] Over ground where soybean or pea stands (emergence, growth state 2, to the last harvest-ready state), AUTO pauses every product that carries N and is not a mineral P or K product: urea, UAN, AN, AMS, anhydrous, the base-game fertilizers, polifoska, manure, slurry, digestate and the other organic products. The HUD says "AUTO paused: the crop fixes its own nitrogen" and names only the key that turns AUTO off. Nothing is bought, drawn or painted.
+- [x] MAP, DAP, their liquid forms, starter and potash dose to the P and K need only. N is not a target there and never sets the dose; the N the product carries still goes into the soil. The last-pass rows in the HUD show no N row for that pass.
+- [x] A helper (AI worker) with a paused product stops at once with its own message. With MAP or DAP it drives on and doses.
+- [x] A sown soybean or pea that is not up yet (state 1), green beans, every other crop, bare ground and stubble: AUTO works as before.
+- [x] Bar: `SF-1192-legume_auto_test.lua` (146 assertions; development with the shared crop test fails 64 of them; full suite 11378 assertions, 0 failed). `mutate_sf1192_auto.py` killed 24 of 24 mutants.
+- [x] In game, single player, automated, build `c1b48c59` against `development` `c03fc5eb` (2026-12-07): urea over soybean at state 4 and at state 2 and over pea at state 3 pauses with the new line and note, tank, N map and spray level unchanged (development doses N on all three); liquid MAP doses to P with the N it carries (N/P delta 0.02697), the marker and no N row; soybean at state 1 and wheat dose N as before. The new line and notes fit the HUD panel at all three font sizes with no shrink.
+- [~] Not proved: multiplayer between two machines; the helper stop in game (the test's helper was stopped at the field edge by the existing boundary stop on both builds before it reached the crop); a contract field in game (the save generated no fertilizing mission).
+
 ## 2026-12-07: manure, slurry, digestate and compost add organic matter by the carbon that stays in the soil (#1219)
 
 - [x] Each organic product adds OM by one rule: tonnes x carbon a tonne x the long-term humification coefficient / 17.38 t C an OM point (1 % SOM in 0-23 cm). One pass at 1.0x now adds 0.001 to 0.011 OM, not 0.04 to 0.60. A manure pass was 49 times the rule, digestate 141 times; #695 had cut compost per 1,000 kg, so a compost pass still gave 0.60.
