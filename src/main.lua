@@ -313,6 +313,13 @@ source(modDirectory .. "src/settings/SoilSettingsGUI.lua")
 -- 4. UI + Manager (Manager must come after Settings so its new() dependencies are defined)
 source(modDirectory .. "src/utils/UIHelper.lua")
 source(modDirectory .. "src/settings/SoilSettingsUI.lua")
+-- Before every UI surface: the one table that decides poor/fair/good, so
+-- Colorblind Mode is honoured in a single place.
+source(modDirectory .. "src/ui/SoilPalette.lua")
+-- Standalone copy of MasterHUD's versioned overlay renderer. Soil uses the
+-- installed compatible renderer when available and this exact packaged copy
+-- otherwise, keeping the standalone ZIP visually identical.
+source(modDirectory .. "src/ui/SoilHUDStyleRenderer.lua")
 source(modDirectory .. "src/ui/SoilHUD.lua")
 source(modDirectory .. "src/ui/SoilVariableRatePanel.lua")
 source(modDirectory .. "src/ui/SoilSmartSensorPanel.lua")

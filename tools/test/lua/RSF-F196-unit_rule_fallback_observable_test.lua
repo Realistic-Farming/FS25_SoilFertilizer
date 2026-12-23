@@ -12,7 +12,7 @@
 -- site 2, the fully-treated comparison, for the notice) the coverage resolves
 -- no name at all, so its unresolved-name counter never moves.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua, src/ui/SoilPalette.lua
 
 local BR  = SoilConstants.SPRAYER_RATE.BASE_RATES
 local PF  = SoilConstants.FERTILIZER_PROFILES
@@ -100,7 +100,9 @@ local function drawRow()
   g_SoilFertilityManager = { settings = { replenishmentRate = 3 } }
   g_sprayTypeManager = sprayTypesLikeProduction()
   local bars = {}
-  g_currentMission.masterHUD = { renderer = { renderProgressBar = function(_r, x, y, w, h, fill, col, total) bars[#bars + 1] = { fill = fill, total = total }; return true end } }
+  local renderer = SoilHUDStyleRenderer.new()
+  renderer.renderProgressBar = function(_r, x, y, w, h, fill, col, total) bars[#bars + 1] = { fill = fill, total = total }; return true end
+  g_currentMission.masterHUD = { renderer = renderer }
   local hud = setmetatable({ scale = 1, fillOverlay = nil }, { __index = SoilHUD })
   local info = { nutrientBuffer = { [50] = 200 }, fieldArea = 2.0 }
   local ok, err = pcall(hud.drawNutrientRow, hud, "N", "N", { value = 50, status = "Fair" }, 0.1, 0.5, 0.3, 1, 1, info, PF.UREA, UREA, 1.0, nil)

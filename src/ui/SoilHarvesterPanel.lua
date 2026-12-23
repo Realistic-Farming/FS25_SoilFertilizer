@@ -18,8 +18,40 @@
 SoilHarvesterPanel = SoilHarvesterPanel or {}
 local SoilHarvesterPanel_mt = Class(SoilHarvesterPanel)
 
+local function drawSoilText(x, y, size, text)
+    if SoilHUD ~= nil and type(SoilHUD.drawStyledText) == "function" then
+        return SoilHUD.drawStyledText(x, y, size, text)
+    end
+    return renderText(x, y, size, text)
+end
+local function setSoilTextColor(r, g, b, a)
+    if SoilHUD ~= nil and type(SoilHUD.setTextColor) == "function" then
+        return SoilHUD.setTextColor(r, g, b, a)
+    end
+    return setTextColor(r, g, b, a)
+end
+local function setSoilTextAlignment(alignment)
+    if SoilHUD ~= nil and type(SoilHUD.setTextAlignment) == "function" then
+        return SoilHUD.setTextAlignment(alignment)
+    end
+    return setTextAlignment(alignment)
+end
+local function setSoilTextBold(enabled)
+    if SoilHUD ~= nil and type(SoilHUD.setTextBold) == "function" then
+        return SoilHUD.setTextBold(enabled)
+    end
+    return setTextBold(enabled)
+end
+local function soilTextSize(role, scale)
+    if SoilHUD ~= nil and type(SoilHUD.getTextSize) == "function" then
+        return SoilHUD.getTextSize(role, scale)
+    end
+    local defaults = { title = 0.014, body = 0.012, secondary = 0.010 }
+    return defaults[role] * (scale or 1)
+end
+
 -- ── Layout ────────────────────────────────────────────────
-SoilHarvesterPanel.PAD     = 0.006
+SoilHarvesterPanel.PAD     = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.padding or 0.005
 SoilHarvesterPanel.TITLE_H = 0.022
 SoilHarvesterPanel.ROW_H   = 0.022
 SoilHarvesterPanel.SEG_H   = 0.005556 -- 6 px at 1080p, base fill-level height
@@ -631,7 +663,8 @@ function SoilHarvesterPanel:draw()
     local renderer = SoilHUD and SoilHUD.getBaseGameRenderer and SoilHUD.getBaseGameRenderer() or nil
     local usedNativePanel = renderer ~= nil and renderer.renderPanel ~= nil
         and renderer:renderPanel(panelX, panelBot, panelW, panelH,
-            SoilHarvesterPanel.C_BG[4] or 0.82)
+            SoilHUD ~= nil and SoilHUD.getPanelOpacity ~= nil
+                and SoilHUD.getPanelOpacity(self.settings) or (SoilHarvesterPanel.C_BG[4] or 0.82))
     if not usedNativePanel then
         -- Shadow
         self:drawRect(panelX + 0.002*sc, panelBot - 0.002*sc, panelW, panelH, {0,0,0,1}, 0.22)
@@ -658,7 +691,7 @@ function SoilHarvesterPanel:draw()
     end
 
     -- Title text
-    local titleFontSz = 0.0095 * sc
+    local titleFontSz = soilTextSize("title", sc)
     local cropName    = (cropFT and (cropFT.title or cropFT.name))
                         or (self.editMode and "Harvester Panel" or "")
     local fieldStr    = ""
@@ -667,24 +700,24 @@ function SoilHarvesterPanel:draw()
         fieldStr = " · " .. (fmtStr and string.format(fmtStr, self._fieldId) or tostring(self._fieldId))
     end
 
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(unpack(SoilHarvesterPanel.C_TITLE_FG))
-    renderText(panelX + pad, panelTop - titleH * 0.5 - titleFontSz * 0.5, titleFontSz,
+    setSoilTextBold(true)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextColor(unpack(SoilHarvesterPanel.C_TITLE_FG))
+    drawSoilText(panelX + pad, panelTop - titleH * 0.5 - titleFontSz * 0.5, titleFontSz,
                cropName .. fieldStr)
-    setTextBold(false)
+    setSoilTextBold(false)
 
     -- ── Content ─────────────────────────────────────────────
 
-    local lblSz = 0.0085 * sc
-    local valSz = 0.0085 * sc
+    local lblSz = soilTextSize("secondary", sc)
+    local valSz = soilTextSize("secondary", sc)
     local cy    = panelTop - titleH - pad  -- top of first content row
 
     if not isActive then
         -- Edit mode placeholder
-        setTextAlignment(RenderText.ALIGN_LEFT)
-        setTextColor(unpack(SoilHarvesterPanel.C_DIM))
-        renderText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, "Active in harvester")
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(unpack(SoilHarvesterPanel.C_DIM))
+        drawSoilText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, "Active in harvester")
     else
         -- ── Row 1: Grain tank bar ──────────────────────────
         local ratio     = (tank and tank.ratio) or 0
@@ -703,31 +736,31 @@ function SoilHarvesterPanel:draw()
         if tank then
             -- Left: fill level in L
             local lvlStr = string.format("%s L", math.floor(tank.level + 0.5))
-            setTextAlignment(RenderText.ALIGN_LEFT)
+            setSoilTextAlignment(RenderText.ALIGN_LEFT)
             if isWarning then
-                setTextColor(SoilHarvesterPanel.C_SEG_WARN[1], SoilHarvesterPanel.C_SEG_WARN[2],
+                setSoilTextColor(SoilHarvesterPanel.C_SEG_WARN[1], SoilHarvesterPanel.C_SEG_WARN[2],
                              SoilHarvesterPanel.C_SEG_WARN[3], 0.7 + 0.3 * pulse)
             else
-                setTextColor(unpack(SoilHarvesterPanel.C_VALUE))
+                setSoilTextColor(unpack(SoilHarvesterPanel.C_VALUE))
             end
-            renderText(panelX + pad, textY, lblSz, lvlStr)
+            drawSoilText(panelX + pad, textY, lblSz, lvlStr)
 
             -- Centre: capacity
             local capStr = string.format("/ %s L", math.floor(tank.capacity + 0.5))
-            setTextAlignment(RenderText.ALIGN_CENTER)
-            setTextColor(unpack(SoilHarvesterPanel.C_DIM))
-            renderText(panelX + panelW * 0.5, textY, lblSz, capStr)
+            setSoilTextAlignment(RenderText.ALIGN_CENTER)
+            setSoilTextColor(unpack(SoilHarvesterPanel.C_DIM))
+            drawSoilText(panelX + panelW * 0.5, textY, lblSz, capStr)
 
             -- Right: percentage
             local pctStr = string.format("%d%%", math.floor(ratio * 100 + 0.5))
-            setTextAlignment(RenderText.ALIGN_RIGHT)
+            setSoilTextAlignment(RenderText.ALIGN_RIGHT)
             if isWarning then
-                setTextColor(SoilHarvesterPanel.C_SEG_WARN[1], SoilHarvesterPanel.C_SEG_WARN[2],
+                setSoilTextColor(SoilHarvesterPanel.C_SEG_WARN[1], SoilHarvesterPanel.C_SEG_WARN[2],
                              SoilHarvesterPanel.C_SEG_WARN[3], 0.7 + 0.3 * pulse)
             else
-                setTextColor(unpack(SoilHarvesterPanel.C_TITLE_FG))
+                setSoilTextColor(unpack(SoilHarvesterPanel.C_TITLE_FG))
             end
-            renderText(panelX + panelW - pad, textY, valSz, pctStr)
+            drawSoilText(panelX + panelW - pad, textY, valSz, pctStr)
         end
         cy = cy - rowH
 
@@ -741,9 +774,9 @@ function SoilHarvesterPanel:draw()
         local yieldRowBot = cy - rowH
         local yieldTextY  = yieldRowBot + (rowH - lblSz) * 0.42
 
-        setTextAlignment(RenderText.ALIGN_LEFT)
-        setTextColor(unpack(SoilHarvesterPanel.C_LABEL))
-        renderText(panelX + pad, yieldTextY, lblSz, "Yield eff.")
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(unpack(SoilHarvesterPanel.C_LABEL))
+        drawSoilText(panelX + pad, yieldTextY, lblSz, "Yield eff.")
 
         local info = self._fieldInfo
         if info and info.yieldEfficiency then
@@ -752,13 +785,13 @@ function SoilHarvesterPanel:draw()
                         or (info.yieldEfficiency >= 55) and SoilHarvesterPanel.C_FAIR
                         or  SoilHarvesterPanel.C_POOR
             local effStr = string.format("%d%%", pct)
-            setTextAlignment(RenderText.ALIGN_RIGHT)
-            setTextColor(unpack(effCol))
-            renderText(panelX + panelW - pad, yieldTextY, valSz, effStr)
+            setSoilTextAlignment(RenderText.ALIGN_RIGHT)
+            setSoilTextColor(unpack(effCol))
+            drawSoilText(panelX + panelW - pad, yieldTextY, valSz, effStr)
         else
-            setTextAlignment(RenderText.ALIGN_RIGHT)
-            setTextColor(unpack(SoilHarvesterPanel.C_DIM))
-            renderText(panelX + panelW - pad, yieldTextY, valSz, "--")
+            setSoilTextAlignment(RenderText.ALIGN_RIGHT)
+            setSoilTextColor(unpack(SoilHarvesterPanel.C_DIM))
+            drawSoilText(panelX + panelW - pad, yieldTextY, valSz, "--")
         end
 
         -- ── Stats bar ──────────────────────────────────────────
@@ -813,16 +846,16 @@ function SoilHarvesterPanel:draw()
         -- substituted yield number.
         local thaSz  = 0.0075 * sc
         local thaY   = sbY + (sbH * 0.35 - thaSz) * 0.5
-        setTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
         if estTha then
             local fmtT = SoilL10n.tr("sf_hud_tha")
             local thaStr = fmtT and string.format(fmtT, estTha)
                            or  string.format("%.1f t/ha", estTha)
-            setTextColor(unpack(C.C_VALUE))
-            renderText(cell1X + cellW * 0.5, thaY, thaSz, thaStr)
+            setSoilTextColor(unpack(C.C_VALUE))
+            drawSoilText(cell1X + cellW * 0.5, thaY, thaSz, thaStr)
         else
-            setTextColor(unpack(C.C_DIM))
-            renderText(cell1X + cellW * 0.5, thaY, thaSz, "--")
+            setSoilTextColor(unpack(C.C_DIM))
+            drawSoilText(cell1X + cellW * 0.5, thaY, thaSz, "--")
         end
 
         -- ── [SF-50] Provenance caption ────────────────────────
@@ -831,9 +864,9 @@ function SoilHarvesterPanel:draw()
         local capSz = 0.0062 * sc
         local capStr = SoilL10n.tr("sf_hud_yield_est_src")
         if capStr then
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            setTextColor(unpack(C.C_DIM))
-            renderText(panelX + pad,
+            setSoilTextAlignment(RenderText.ALIGN_LEFT)
+            setSoilTextColor(unpack(C.C_DIM))
+            drawSoilText(panelX + pad,
                        sbY + sbH + (estH - capSz) * 0.5,
                        capSz, capStr)
         end
@@ -855,9 +888,9 @@ function SoilHarvesterPanel:draw()
         self:drawRect(gb_x + gb_sz*0.20,  gb_y + gb_sz*0.58, gb_sz * 0.35, gb_sz * 0.20, C.C_TITLE_FG, 0.72)
         self:drawRect(gb_x + gb_sz*0.27,  gb_y + gb_sz*0.76, gb_sz * 0.21, gb_sz * 0.12, C.C_TITLE_FG, 0.60)
 
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(unpack(C.C_VALUE))
-        renderText(cell2X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, grainStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(unpack(C.C_VALUE))
+        drawSoilText(cell2X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, grainStr)
 
         -- ── Cell 3: Field icon + session area (ha) ─────────────
         local cell3X = panelX + cellW * 2
@@ -876,9 +909,9 @@ function SoilHarvesterPanel:draw()
         self:drawRect(ic3lx + ic3sz*0.5 - icm*0.5, ic3by + ib, icm, ic3sz-ib*2, C.C_LABEL, 0.40)
 
         local areaStr = string.format("%.1f ha", fieldArea)
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(unpack(C.C_VALUE))
-        renderText(cell3X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, areaStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(unpack(C.C_VALUE))
+        drawSoilText(cell3X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, areaStr)
 
         -- ── Cell 4: Calendar icon + days since last harvest ────
         local cell4X = panelX + cellW * 3
@@ -892,15 +925,15 @@ function SoilHarvesterPanel:draw()
         self:drawRect(ic4lx + ic4sz*0.62,  ic4by + ic4sz * 0.79, ic4sz * 0.16, ic4sz * 0.22, C.C_TITLE_BG, 1.0)
 
         local dayStr = (daysSinceHarv > 0) and string.format("%dd", math.floor(daysSinceHarv)) or "--"
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(C.C_DIM[1], C.C_DIM[2], C.C_DIM[3], 0.90)
-        renderText(cell4X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, dayStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(C.C_DIM[1], C.C_DIM[2], C.C_DIM[3], 0.90)
+        drawSoilText(cell4X + cellW * 0.5, sbY + (sbH * 0.35 - 0.0075*sc) * 0.5, 0.0075*sc, dayStr)
     end
 
     -- Reset text state
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
-    setTextBold(false)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextColor(1, 1, 1, 1)
+    setSoilTextBold(false)
 end
 
 -- Hot-reload: preserve the class table and patch the already-constructed panel.

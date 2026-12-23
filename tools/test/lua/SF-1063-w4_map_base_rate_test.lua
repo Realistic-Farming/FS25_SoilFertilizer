@@ -30,7 +30,7 @@
 -- What this bar does NOT prove: the look of the panel on screen and the real maps' spray
 -- types. The TESTING row names those observations.
 --
---!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUD.lua
+--!load: src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SprayerRateManager.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ui/SoilHUDStyleRenderer.lua, src/ui/SoilHUD.lua, src/ui/SoilPalette.lua
 
 SoilLogger.debug = function() end
 SoilLogger.info = function() end
@@ -241,8 +241,10 @@ local function drawN(hud, ft, bufferLiters)
   renderText = function() end; setTextAlignment = function() end; setTextColor = function() end
   setTextBold = function() end; getTextWidth = function() return 0.01 end
   RenderText = RenderText or { ALIGN_LEFT = 1, ALIGN_RIGHT = 2, ALIGN_CENTER = 3 }
-  g_currentMission.masterHUD = { renderer = { renderProgressBar = function(_r, _x, _y, _w, _h, fill, _c, total)
-    bars[#bars + 1] = { fill = fill, total = total } return true end } }
+  local renderer = SoilHUDStyleRenderer.new()
+  renderer.renderProgressBar = function(_r, _x, _y, _w, _h, fill, _c, total)
+    bars[#bars + 1] = { fill = fill, total = total } return true end
+  g_currentMission.masterHUD = { renderer = renderer }
   local info = { fieldArea = FIELD.fieldArea, nutrientBuffer = { [ft.index] = bufferLiters } }
   local ok, err = pcall(hud.drawNutrientRow, hud, "N", "N", { value = 50, status = "Fair" }, 0.1, 0.5, 0.3, 1, 1,
     info, hud._cachedProfile, hud._cachedFillType, hud._cachedRateMult, nil)

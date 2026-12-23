@@ -109,7 +109,7 @@ SettingsSchema.definitions = {
     {
         id = "hudTransparency",
         type = "number",
-        default = 3,  -- 1=Clear (25%), 2=Light (50%), 3=Medium (70%), 4=Dark (85%), 5=Solid (100%)
+        default = 3,  -- 3=MasterHUD shared opacity; 1,2,4,5 remain Soil opacity overrides.
         min = 1,
         max = 5,
         uiId = "sf_hud_transparency",

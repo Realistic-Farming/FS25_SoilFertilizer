@@ -19,9 +19,41 @@
 SoilSprayerInfoPanel = SoilSprayerInfoPanel or {}
 local SoilSprayerInfoPanel_mt = Class(SoilSprayerInfoPanel)
 
+local function drawSoilText(x, y, size, text)
+    if SoilHUD ~= nil and type(SoilHUD.drawStyledText) == "function" then
+        return SoilHUD.drawStyledText(x, y, size, text)
+    end
+    return renderText(x, y, size, text)
+end
+local function setSoilTextColor(r, g, b, a)
+    if SoilHUD ~= nil and type(SoilHUD.setTextColor) == "function" then
+        return SoilHUD.setTextColor(r, g, b, a)
+    end
+    return setTextColor(r, g, b, a)
+end
+local function setSoilTextAlignment(alignment)
+    if SoilHUD ~= nil and type(SoilHUD.setTextAlignment) == "function" then
+        return SoilHUD.setTextAlignment(alignment)
+    end
+    return setTextAlignment(alignment)
+end
+local function setSoilTextBold(enabled)
+    if SoilHUD ~= nil and type(SoilHUD.setTextBold) == "function" then
+        return SoilHUD.setTextBold(enabled)
+    end
+    return setTextBold(enabled)
+end
+local function soilTextSize(role, scale)
+    if SoilHUD ~= nil and type(SoilHUD.getTextSize) == "function" then
+        return SoilHUD.getTextSize(role, scale)
+    end
+    local defaults = { title = 0.014, body = 0.012, secondary = 0.010 }
+    return defaults[role] * (scale or 1)
+end
+
 -- ── Layout constants ──────────────────────────────────────
-SoilSprayerInfoPanel.GAP      = 0.003
-SoilSprayerInfoPanel.PAD      = 0.006
+SoilSprayerInfoPanel.GAP      = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.gap or 0.006
+SoilSprayerInfoPanel.PAD      = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.padding or 0.005
 SoilSprayerInfoPanel.TITLE_H  = 0.022
 SoilSprayerInfoPanel.ROW_H    = 0.022
 -- Six pixels at 1080p, matching the base fill/work-width bars.
@@ -611,7 +643,8 @@ function SoilSprayerInfoPanel:draw()
     local renderer = SoilHUD and SoilHUD.getBaseGameRenderer and SoilHUD.getBaseGameRenderer() or nil
     local usedNativePanel = renderer ~= nil and renderer.renderPanel ~= nil
         and renderer:renderPanel(panelX, panelBot, panelW, panelH,
-            SoilSprayerInfoPanel.C_BG[4] or 0.82)
+            SoilHUD ~= nil and SoilHUD.getPanelOpacity ~= nil
+                and SoilHUD.getPanelOpacity(self.settings) or (SoilSprayerInfoPanel.C_BG[4] or 0.82))
     if not usedNativePanel then
         -- Shadow
         self:drawRect(panelX + 0.002*sc, panelBot - 0.002*sc, panelW, panelH, {0, 0, 0, 1}, 0.22)
@@ -639,7 +672,7 @@ function SoilSprayerInfoPanel:draw()
     end
 
     -- Title text
-    local titleFontSize = 0.0095 * sc
+    local titleFontSize = soilTextSize("title", sc)
     local fertTitle = (fillType and (fillType.title or fillType.name)) or "Sprayer Panel"
     local fieldStr  = ""
     if self._fieldId then
@@ -647,12 +680,12 @@ function SoilSprayerInfoPanel:draw()
         fieldStr = " · " .. (fmtStr and string.format(fmtStr, self._fieldId) or tostring(self._fieldId))
     end
 
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
-    renderText(panelX + pad, panelTop - titleH * 0.5 - titleFontSize * 0.5, titleFontSize,
+    setSoilTextBold(true)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextColor(1, 1, 1, 1)
+    drawSoilText(panelX + pad, panelTop - titleH * 0.5 - titleFontSize * 0.5, titleFontSize,
                fertTitle .. fieldStr)
-    setTextBold(false)
+    setSoilTextBold(false)
 
     -- SF rate multiplier badge (top-right of title bar)
     if sprayer and g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager then
@@ -663,9 +696,9 @@ function SoilSprayerInfoPanel:draw()
         local rateColor = (math.abs(mult - 1.0) < 0.01)
             and SoilSprayerInfoPanel.C_DIM
             or  { 1.00, 0.88, 0.30, 1.00 }
-        setTextAlignment(RenderText.ALIGN_RIGHT)
-        setTextColor(unpack(rateColor))
-        renderText(panelX + panelW - pad, panelTop - titleH * 0.5 - titleFontSize * 0.5,
+        setSoilTextAlignment(RenderText.ALIGN_RIGHT)
+        setSoilTextColor(unpack(rateColor))
+        drawSoilText(panelX + panelW - pad, panelTop - titleH * 0.5 - titleFontSize * 0.5,
                    titleFontSize, rateTxt)
     end
 
@@ -674,22 +707,22 @@ function SoilSprayerInfoPanel:draw()
     local valW   = 0.032 * sc
     local barX   = panelX + pad + labelW
     local barW   = panelW - pad - labelW - pad * 0.5 - valW
-    local lblSz  = 0.0085 * sc
-    local valSz  = 0.0085 * sc
+    local lblSz  = soilTextSize("secondary", sc)
+    local valSz  = soilTextSize("secondary", sc)
     local cy     = panelTop - titleH - pad
 
     if not isActive then
         -- Edit mode placeholder when not in a sprayer
-        setTextAlignment(RenderText.ALIGN_LEFT)
-        setTextColor(unpack(SoilSprayerInfoPanel.C_DIM))
-        renderText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, "Active in sprayer")
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(unpack(SoilSprayerInfoPanel.C_DIM))
+        drawSoilText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, "Active in sprayer")
 
     elseif not hasField then
         -- On field with sprayer but not yet detecting a field
         local txt = SoilL10n.tr("sf_sprayer_no_field", "Drive onto a field")
-        setTextAlignment(RenderText.ALIGN_LEFT)
-        setTextColor(unpack(SoilSprayerInfoPanel.C_DIM))
-        renderText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, txt)
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(unpack(SoilSprayerInfoPanel.C_DIM))
+        drawSoilText(panelX + pad, cy - rowH + (rowH - lblSz) * 0.45, lblSz, txt)
 
     else
         -- Nutrient rows
@@ -708,9 +741,9 @@ function SoilSprayerInfoPanel:draw()
             local rowBot  = cy - rowH
             local barMidY = rowBot + (rowH - barH) * 0.5
 
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            setTextColor(unpack(SoilSprayerInfoPanel.C_LABEL))
-            renderText(panelX + pad, rowBot + (rowH - lblSz) * 0.42, lblSz, nd.label)
+            setSoilTextAlignment(RenderText.ALIGN_LEFT)
+            setSoilTextColor(unpack(SoilSprayerInfoPanel.C_LABEL))
+            drawSoilText(panelX + pad, rowBot + (rowH - lblSz) * 0.42, lblSz, nd.label)
 
             local fillRatio, barColor
             if phUnknown then
@@ -752,9 +785,9 @@ function SoilSprayerInfoPanel:draw()
             else
                 valStr = string.format("%d", math.floor(rawVal + 0.5))
             end
-            setTextAlignment(RenderText.ALIGN_RIGHT)
-            setTextColor(barColor[1], barColor[2], barColor[3], 1)
-            renderText(panelX + panelW - pad * 0.5, rowBot + (rowH - valSz) * 0.42, valSz, valStr)
+            setSoilTextAlignment(RenderText.ALIGN_RIGHT)
+            setSoilTextColor(barColor[1], barColor[2], barColor[3], 1)
+            drawSoilText(panelX + panelW - pad * 0.5, rowBot + (rowH - valSz) * 0.42, valSz, valStr)
 
             cy = cy - rowH
         end
@@ -781,7 +814,7 @@ function SoilSprayerInfoPanel:draw()
         local sbH   = statH
         local cellW = panelW / 4
         local statSz = sbH * 0.38
-        local statFs = 0.0075 * sc
+        local statFs = soilTextSize("secondary", sc) * 0.85
 
         local dividerH = SoilHUD and SoilHUD.getSeparatorHeight
             and SoilHUD.getSeparatorHeight() or (g_pixelSizeY or (1 / 1080))
@@ -834,21 +867,21 @@ function SoilSprayerInfoPanel:draw()
         -- field coverage. Left as a short unlocalized abbreviation, matching
         -- the existing precedent of hardcoded "ha" unit labels in cells 2/3.
         local capFs = statFs * 0.55
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(SoilSprayerInfoPanel.C_DIM[1], SoilSprayerInfoPanel.C_DIM[2],
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(SoilSprayerInfoPanel.C_DIM[1], SoilSprayerInfoPanel.C_DIM[2],
                      SoilSprayerInfoPanel.C_DIM[3], SoilSprayerInfoPanel.C_DIM[4] or 1)
-        renderText(panelX + cellW * 0.5, mbY + mbH + 0.0018*sc, capFs, "PASS")
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(covCol[1], covCol[2], covCol[3], covCol[4] or 1)
-        renderText(panelX + cellW * 0.5,
+        drawSoilText(panelX + cellW * 0.5, mbY + mbH + 0.0018*sc, capFs, "PASS")
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(covCol[1], covCol[2], covCol[3], covCol[4] or 1)
+        drawSoilText(panelX + cellW * 0.5,
                    sbY + (sbH * 0.30 - statFs) * 0.5 + mbH + 0.003*sc, statFs, covStr)
 
         -- ── Cell 2: Session ha sprayed ────────────────────────────
         local cell2X    = panelX + cellW
         local sessHaStr = string.format("%s%.2f ha", approx, sessHa)
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(unpack(SoilSprayerInfoPanel.C_VALUE))
-        renderText(cell2X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, sessHaStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(unpack(SoilSprayerInfoPanel.C_VALUE))
+        drawSoilText(cell2X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, sessHaStr)
 
         -- ── Cell 3: Field icon + total field area ─────────────────
         local cell3X = panelX + cellW * 2
@@ -864,9 +897,9 @@ function SoilSprayerInfoPanel:draw()
         self:drawRect(ic3lx + ib3,          ic3by + ic3sz*0.5 - icm3*0.5, ic3sz-ib3*2, icm3, SoilSprayerInfoPanel.C_LABEL, 0.40)
         self:drawRect(ic3lx + ic3sz*0.5 - icm3*0.5, ic3by + ib3, icm3, ic3sz-ib3*2, SoilSprayerInfoPanel.C_LABEL, 0.40)
         local areaStr = string.format("%.1f ha", fieldArea)
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(unpack(SoilSprayerInfoPanel.C_VALUE))
-        renderText(cell3X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, areaStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(unpack(SoilSprayerInfoPanel.C_VALUE))
+        drawSoilText(cell3X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, areaStr)
 
         -- ── Cell 4: Calendar icon + days since last harvest ───────
         local cell4X = panelX + cellW * 3
@@ -878,15 +911,15 @@ function SoilSprayerInfoPanel:draw()
         self:drawRect(ic4lx + ic4sz*0.22,  ic4by + ic4sz * 0.79, ic4sz*0.16, ic4sz * 0.22, SoilSprayerInfoPanel.C_BG, 1.0)
         self:drawRect(ic4lx + ic4sz*0.62,  ic4by + ic4sz * 0.79, ic4sz*0.16, ic4sz * 0.22, SoilSprayerInfoPanel.C_BG, 1.0)
         local dayStr = (daysSinceHarv > 0) and string.format("%dd", math.floor(daysSinceHarv)) or "--"
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(SoilSprayerInfoPanel.C_DIM[1], SoilSprayerInfoPanel.C_DIM[2], SoilSprayerInfoPanel.C_DIM[3], 0.90)
-        renderText(cell4X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, dayStr)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(SoilSprayerInfoPanel.C_DIM[1], SoilSprayerInfoPanel.C_DIM[2], SoilSprayerInfoPanel.C_DIM[3], 0.90)
+        drawSoilText(cell4X + cellW * 0.5, sbY + (sbH * 0.35 - statFs) * 0.5, statFs, dayStr)
     end
 
     -- Reset text state
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
-    setTextBold(false)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextColor(1, 1, 1, 1)
+    setSoilTextBold(false)
 end
 
 -- Hot-reload: preserve the class table and patch the already-constructed panel.

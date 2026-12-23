@@ -18,10 +18,42 @@
 SoilVariableRatePanel = SoilVariableRatePanel or {}
 local SoilVariableRatePanel_mt = Class(SoilVariableRatePanel)
 
+local function drawSoilText(x, y, size, text)
+    if SoilHUD ~= nil and type(SoilHUD.drawStyledText) == "function" then
+        return SoilHUD.drawStyledText(x, y, size, text)
+    end
+    return renderText(x, y, size, text)
+end
+local function setSoilTextColor(r, g, b, a)
+    if SoilHUD ~= nil and type(SoilHUD.setTextColor) == "function" then
+        return SoilHUD.setTextColor(r, g, b, a)
+    end
+    return setTextColor(r, g, b, a)
+end
+local function setSoilTextAlignment(alignment)
+    if SoilHUD ~= nil and type(SoilHUD.setTextAlignment) == "function" then
+        return SoilHUD.setTextAlignment(alignment)
+    end
+    return setTextAlignment(alignment)
+end
+local function setSoilTextBold(enabled)
+    if SoilHUD ~= nil and type(SoilHUD.setTextBold) == "function" then
+        return SoilHUD.setTextBold(enabled)
+    end
+    return setTextBold(enabled)
+end
+local function soilTextSize(role, scale)
+    if SoilHUD ~= nil and type(SoilHUD.getTextSize) == "function" then
+        return SoilHUD.getTextSize(role, scale)
+    end
+    local defaults = { title = 0.014, body = 0.012, secondary = 0.010 }
+    return defaults[role] * (scale or 1)
+end
+
 SoilVariableRatePanel.BAR_H   = 0.030   -- height of the vertical rate chart area
-SoilVariableRatePanel.PAD     = 0.006
+SoilVariableRatePanel.PAD     = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.padding or 0.005
 SoilVariableRatePanel.TITLE_H = 0.022
-SoilVariableRatePanel.GAP     = 0.005
+SoilVariableRatePanel.GAP     = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE.gap or 0.006
 SoilVariableRatePanel.INFO_H  = 0.018   -- single info row below bars
 
 SoilVariableRatePanel.C_BORDER   = {0.20, 0.20, 0.20, 0.40}
@@ -222,8 +254,10 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
     local bgR  = 0.05 + rTheme.r * 0.04
     local bgG  = 0.05 + rTheme.g * 0.04
     local bgB  = 0.05 + rTheme.b * 0.04
-    local alpha = SoilConstants.HUD and SoilConstants.HUD.TRANSPARENCY_LEVELS
-        and SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3] or 0.70
+    local alpha = SoilHUD ~= nil and type(SoilHUD.getPanelOpacity) == "function"
+        and SoilHUD.getPanelOpacity(self.settings)
+        or (SoilConstants.HUD and SoilConstants.HUD.TRANSPARENCY_LEVELS
+            and SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3]) or 0.6
 
     local renderer = SoilHUD and SoilHUD.getBaseGameRenderer and SoilHUD.getBaseGameRenderer() or nil
     local usedNativePanel = renderer ~= nil and renderer.renderPanel ~= nil
@@ -251,14 +285,14 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
     end
 
     -- Title text (shifted left in edit mode for collapse button)
-    local titleFs  = 0.009 * s
+    local titleFs  = soilTextSize("title", s)
     local titleCX  = hud.editMode and (panelX + pw * 0.42) or (panelX + pw * 0.5)
     local titleBarY = panelY + panelH - titleH * 0.5 - titleFs * 0.3
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_CENTER)
-    setTextColor(1, 1, 1, 0.90)
-    renderText(titleCX, titleBarY, titleFs, g_i18n:getText("sf_var_rate_panel_title"))
-    setTextBold(false)
+    setSoilTextBold(true)
+    setSoilTextAlignment(RenderText.ALIGN_CENTER)
+    setSoilTextColor(1, 1, 1, 0.90)
+    drawSoilText(titleCX, titleBarY, titleFs, g_i18n:getText("sf_var_rate_panel_title"))
+    setSoilTextBold(false)
 
     -- Collapse / expand button (edit mode only)
     self.collapseButtonRect = nil
@@ -267,25 +301,25 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
         local cbX  = panelX + pw - cbSz - 0.003*s
         local cbY  = panelY + panelH - titleH + (titleH - cbSz) * 0.5
         self:drawRect(cbX, cbY, cbSz, cbSz, {0.18, 0.28, 0.38, 0.85})
-        setTextBold(true)
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(1, 1, 1, 0.90)
-        renderText(cbX + cbSz * 0.5, cbY + cbSz * 0.18, titleFs, collapsed and "+" or "-")
-        setTextBold(false)
+        setSoilTextBold(true)
+        setSoilTextAlignment(RenderText.ALIGN_CENTER)
+        setSoilTextColor(1, 1, 1, 0.90)
+        drawSoilText(cbX + cbSz * 0.5, cbY + cbSz * 0.18, titleFs, collapsed and "+" or "-")
+        setSoilTextBold(false)
         self.collapseButtonRect = { x = cbX, y = cbY, w = cbSz, h = cbSz }
     end
 
     -- When collapsed, skip body content
     if collapsed then
-        setTextColor(1, 1, 1, 1)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(1, 1, 1, 1)
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
         return
     end
 
     -- No sprayer: frame drawn for hit-testing only (edit+independent mode without vehicle)
     if not sprayer then
-        setTextColor(1, 1, 1, 1)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        setSoilTextColor(1, 1, 1, 1)
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
         return
     end
 
@@ -307,8 +341,8 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
         end
     end
 
-    local fs    = 0.0075 * s
-    local fsDim = 0.0065 * s
+    local fs    = soilTextSize("secondary", s)
+    local fsDim = fs * 0.85
     local tx    = panelX + pad
     local valX  = panelX + pw - pad
 
@@ -316,17 +350,17 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
     local infoY = panelY + pad
     local statusStr = isVROn and g_i18n:getText("sf_sensor_state_on") or g_i18n:getText("sf_sensor_state_off")
     local statusC   = isVROn and {0.25, 0.85, 0.25, 1.0} or SoilVariableRatePanel.C_OFF
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(statusC[1], statusC[2], statusC[3], 1.0)
-    renderText(tx, infoY + infoH * 0.25, fsDim, g_i18n:getText("sf_var_rate_label") .. "  " .. statusStr)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextColor(statusC[1], statusC[2], statusC[3], 1.0)
+    drawSoilText(tx, infoY + infoH * 0.25, fsDim, g_i18n:getText("sf_var_rate_label") .. "  " .. statusStr)
 
     -- Key hint - only shown when SF_VARIABLE_RATE is actually bound
     if keyVR and keyVR ~= "" then
-        setTextAlignment(RenderText.ALIGN_RIGHT)
-        setTextColor(SoilVariableRatePanel.C_DIM[1], SoilVariableRatePanel.C_DIM[2],
+        setSoilTextAlignment(RenderText.ALIGN_RIGHT)
+        setSoilTextColor(SoilVariableRatePanel.C_DIM[1], SoilVariableRatePanel.C_DIM[2],
             SoilVariableRatePanel.C_DIM[3], 0.70)
-        renderText(valX, infoY + infoH * 0.25, fsDim, "[" .. keyVR .. "]")
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        drawSoilText(valX, infoY + infoH * 0.25, fsDim, "[" .. keyVR .. "]")
+        setSoilTextAlignment(RenderText.ALIGN_LEFT)
     end
 
     -- Bar chart
@@ -383,17 +417,17 @@ function SoilVariableRatePanel:drawPanel(sprayer, sfm)
 
         -- Rate label (tiny, above bar)
         if isVROn and n <= 12 then
-            setTextAlignment(RenderText.ALIGN_CENTER)
-            setTextColor(1, 1, 1, 0.80)
-            local lfs = 0.006 * s
-            renderText(bx + singleW * 0.5, barAreaY + barsH + 0.001*s, lfs,
+            setSoilTextAlignment(RenderText.ALIGN_CENTER)
+            setSoilTextColor(1, 1, 1, 0.80)
+            local lfs = soilTextSize("secondary", s) * 0.8
+            drawSoilText(bx + singleW * 0.5, barAreaY + barsH + 0.001*s, lfs,
                 string.format("%.2f", rate))
         end
     end
 
-    setTextColor(1, 1, 1, 1)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextBold(false)
+    setSoilTextColor(1, 1, 1, 1)
+    setSoilTextAlignment(RenderText.ALIGN_LEFT)
+    setSoilTextBold(false)
 end
 
 -- Hot-reload: preserve the class table and patch the already-constructed panel.

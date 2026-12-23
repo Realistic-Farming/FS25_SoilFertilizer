@@ -67,8 +67,17 @@ SoilHUD.BASE_H = 0.228   -- Default fallback height
 -- ── Layout constants at scale 1.0 ──────────────────────
 SoilHUD.TITLE_H   = 0.024   -- title accent bar height
 SoilHUD.ROW_H     = 0.022   -- nutrient row height
-SoilHUD.LINE_H    = 0.018   -- text-only row height
-SoilHUD.PAD       = 0.006   -- inner padding
+local sharedTextStyle = SoilHUDStyleRenderer ~= nil and SoilHUDStyleRenderer.STYLE
+    or { bodyFontSize = 12, lineHeight = 1.45, padding = 0.005 }
+SoilHUD.LINE_H    = (sharedTextStyle.bodyFontSize * sharedTextStyle.lineHeight) / 1000
+SoilHUD.PAD       = sharedTextStyle.padding
+-- The medium/default opacity follows MasterHUD's canonical panel style. The
+-- other four Soil transparency choices remain explicit per-player overrides.
+if SoilConstants ~= nil and SoilConstants.HUD ~= nil
+and type(SoilConstants.HUD.TRANSPARENCY_LEVELS) == "table"
+and type(sharedTextStyle.bgAlpha) == "number" then
+    SoilConstants.HUD.TRANSPARENCY_LEVELS[3] = sharedTextStyle.bgAlpha
+end
 -- Six pixels at 1080p: the same bar height used by FillLevelsDisplay and the
 -- base-game feed-mixer HUD extension.
 SoilHUD.BAR_H     = 0.005556
@@ -97,15 +106,151 @@ SoilHUD.C_EDIT_HDL   = {0.20, 0.60, 1.00, 0.85}
 -- ── Field detection throttle ────────────────────────────
 SoilHUD.FIELD_DETECT_INTERVAL = 0.5   -- seconds between position queries
 
--- MasterHUD owns the shared base-game chrome objects when it is installed.
--- Every caller keeps its existing graph_pixel fallback so SoilFertilizer still
--- works standalone, in line with the suite's delegate-when-present contract.
-function SoilHUD.getBaseGameRenderer()
-    local hud = (g_currentMission ~= nil and g_currentMission.masterHUD) or g_masterHUD
-    if hud ~= nil and hud.renderer ~= nil then
-        return hud.renderer
+-- Resolve the style contract once per MasterHUD/mission renderer binding. A HUD
+-- panel draws many text runs each frame; probing the external API and allocating
+-- its copied defaults for every run needlessly multiplies that work.
+function SoilHUD.invalidateRendererBinding()
+    SoilHUD._rendererBinding = nil
+end
+
+local function validSharedStyle(style, schema, canonical)
+    if type(style) ~= "table" or style.schemaVersion ~= schema then return false end
+    for _, key in ipairs({ "titleFontSize", "bodyFontSize", "secondaryFontSize", "lineHeight", "padding", "gap", "bgAlpha" }) do
+        if type(style[key]) ~= "number" or style[key] ~= style[key]
+        or style[key] == math.huge or style[key] == -math.huge then return false end
+        if type(canonical) == "table" and style[key] ~= canonical[key] then return false end
     end
-    return nil
+    return style.titleFontSize > 0 and style.bodyFontSize > 0 and style.secondaryFontSize > 0
+        and style.lineHeight > 0 and style.padding >= 0 and style.gap >= 0
+        and style.bgAlpha >= 0 and style.bgAlpha <= 1
+end
+
+function SoilHUD.resolveRendererBinding()
+    local mission = g_currentMission
+    local missionHud = type(mission) == "table" and mission.masterHUD or nil
+    local globalHud = g_masterHUD
+    local hostHud = missionHud or globalHud
+    local hostRenderer = type(hostHud) == "table" and hostHud.renderer or nil
+    local bundledClass = SoilHUDStyleRenderer
+    local bundledStyle = bundledClass ~= nil and bundledClass.STYLE or nil
+    local old = SoilHUD._rendererBinding
+    if old ~= nil and old.mission == mission and old.missionHud == missionHud
+    and old.globalHud == globalHud and old.hostRenderer == hostRenderer
+    and old.bundledClass == bundledClass and old.bundledStyle == bundledStyle then
+        return old
+    end
+
+    local schema = bundledClass ~= nil and bundledClass.STYLE_SCHEMA or 1
+    local hostStyle
+    if type(hostRenderer) == "table" and type(hostRenderer.getStyleDefaults) == "function" then
+        local ok, result = pcall(hostRenderer.getStyleDefaults, hostRenderer)
+        if ok and validSharedStyle(result, schema, bundledStyle) then hostStyle = result end
+    end
+    local compatible = type(hostRenderer) == "table"
+        and type(hostRenderer.renderPanel) == "function"
+        and type(hostRenderer.renderProgressBar) == "function"
+        and type(hostRenderer.renderTextAt) == "function"
+        and hostStyle ~= nil
+
+    if not compatible and SoilHUD._standaloneStyleRenderer == nil and bundledClass ~= nil then
+        SoilHUD._standaloneStyleRenderer = bundledClass.new()
+    end
+    local renderer = compatible and hostRenderer or SoilHUD._standaloneStyleRenderer
+    local style = compatible and hostStyle or bundledStyle
+    if style == nil then
+        style = { schemaVersion = schema, titleFontSize = 14, bodyFontSize = 12,
+            secondaryFontSize = 10, lineHeight = 1.45, padding = 0.005,
+            gap = 0.006, bgAlpha = 0.6 }
+    end
+    local binding = { mission = mission, missionHud = missionHud, globalHud = globalHud,
+        hostRenderer = hostRenderer, bundledClass = bundledClass, bundledStyle = bundledStyle,
+        renderer = renderer, style = style, compatibleHost = compatible }
+    SoilHUD._rendererBinding = binding
+    return binding
+end
+
+-- Panels, bars and text all use this same compatibility decision. An old host
+-- renderer is bypassed as a unit so its chrome cannot disagree with its text.
+function SoilHUD.getBaseGameRenderer()
+    return SoilHUD.resolveRendererBinding().renderer
+end
+
+function SoilHUD.getSharedTextRenderer()
+    return SoilHUD.resolveRendererBinding().renderer
+end
+
+function SoilHUD.getStyleDefaults()
+    return SoilHUD.resolveRendererBinding().style
+end
+
+function SoilHUD.getTextSize(role, scale)
+    local style = SoilHUD.getStyleDefaults()
+    local size = role == "title" and style.titleFontSize
+        or (role == "secondary" and style.secondaryFontSize or style.bodyFontSize)
+    return (size or style.titleFontSize or 14) / 1000 * (scale or 1)
+end
+
+function SoilHUD.getPanelOpacity(settings)
+    local levels = SoilConstants ~= nil and SoilConstants.HUD ~= nil
+        and SoilConstants.HUD.TRANSPARENCY_LEVELS or nil
+    local index = settings ~= nil and settings.hudTransparency or 3
+    local style = SoilHUD.getStyleDefaults()
+    return levels ~= nil and levels[index] or style.bgAlpha or 0.6
+end
+
+SoilHUD._textStyle = SoilHUD._textStyle or {
+    color = { 1, 1, 1, 1 },
+    alignment = RenderText ~= nil and RenderText.ALIGN_LEFT or 0,
+    bold = false,
+}
+
+function SoilHUD.setTextColor(r, g, b, a)
+    SoilHUD._textStyle.color = { r or 1, g or 1, b or 1, a or 1 }
+    if type(setTextColor) == "function" then setTextColor(r or 1, g or 1, b or 1, a or 1) end
+end
+
+function SoilHUD.setTextAlignment(alignment)
+    local alignLeft = RenderText ~= nil and RenderText.ALIGN_LEFT or 0
+    SoilHUD._textStyle.alignment = alignment or alignLeft
+    if type(setTextAlignment) == "function" then setTextAlignment(SoilHUD._textStyle.alignment) end
+end
+
+function SoilHUD.setTextBold(enabled)
+    SoilHUD._textStyle.bold = enabled == true
+    if type(setTextBold) == "function" then setTextBold(SoilHUD._textStyle.bold) end
+end
+
+function SoilHUD.resetTextStyle()
+    local alignLeft = RenderText ~= nil and RenderText.ALIGN_LEFT or 0
+    SoilHUD._textStyle.color = { 1, 1, 1, 1 }
+    SoilHUD._textStyle.alignment = alignLeft
+    SoilHUD._textStyle.bold = false
+    if type(setTextAlignment) == "function" then setTextAlignment(alignLeft) end
+    if type(setTextBold) == "function" then setTextBold(false) end
+    if type(setTextColor) == "function" then setTextColor(1, 1, 1, 1) end
+end
+
+function SoilHUD.drawStyledText(x, y, size, text)
+    local style = SoilHUD._textStyle
+    local renderer = SoilHUD.getSharedTextRenderer()
+    if renderer ~= nil and type(renderer.renderTextAt) == "function"
+    and renderer:renderTextAt(x, y, size, text, style.color, style.alignment, style.bold) then
+        -- MasterHUD deliberately resets native text state after each shared
+        -- run; restore Soil's tracked state for the next row in this panel.
+        if type(setTextColor) == "function" then setTextColor(style.color[1], style.color[2], style.color[3], style.color[4]) end
+        if type(setTextAlignment) == "function" then setTextAlignment(style.alignment) end
+        if type(setTextBold) == "function" then setTextBold(style.bold) end
+        return true
+    end
+    renderText(x, y, size, tostring(text or ""))
+    return true
+end
+
+function SoilHUD.releaseStyleRenderer()
+    local renderer = SoilHUD._standaloneStyleRenderer
+    if renderer ~= nil and renderer.delete ~= nil then renderer:delete() end
+    SoilHUD._standaloneStyleRenderer = nil
+    SoilHUD.invalidateRendererBinding()
 end
 
 function SoilHUD.getSeparatorHeight()
@@ -252,6 +397,7 @@ function SoilHUD:delete()
         self.fieldInfoBox = nil
     end
     self.initialized = false
+    SoilHUD.releaseStyleRenderer()
 end
 
 -- ── Position preset ──────────────────────────────────────
@@ -1670,7 +1816,7 @@ function SoilHUD.drawFitted(x, y, size, text, maxWidth)
     if UIHelper ~= nil and UIHelper.fitText ~= nil then
         text, drawSize = UIHelper.fitText(text, size, maxWidth)
     end
-    renderText(x, y, drawSize, text)
+    SoilHUD.drawStyledText(x, y, drawSize, text)
     if type(getTextWidth) ~= "function" then return 0 end
     return getTextWidth(drawSize, text) or 0
 end
@@ -1684,10 +1830,10 @@ function SoilHUD:drawCoverageLines(covLines, px, cy, pw, s, fontMult)
     local maxW = pw - 2 * pad
     for _, line in ipairs(covLines) do
         cy = cy - SoilHUD.LINE_H * s
-        local size = 0.010 * fontMult * s
+        local size = SoilHUD.getTextSize("body", fontMult * s)
         local w = type(getTextWidth) == "function" and getTextWidth(size, line) or nil
         if w ~= nil and w > maxW and w > 0 then size = size * maxW / w end
-        renderText(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, size, line)
+        SoilHUD.drawStyledText(px + pad, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, size, line)
     end
     return cy
 end
@@ -1700,7 +1846,7 @@ function SoilHUD:drawPanel()
     local pw  = self:getW()
     local ph  = (self.currentHeight or SoilHUD.BASE_H) * s
 
-    local alpha = SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3]
+    local alpha = SoilHUD.getPanelOpacity(self.settings)
     local fontMult = SoilConstants.HUD.FONT_SIZE_MULTIPLIERS[self.settings.hudFontSize or 2]
 
     -- Blend the chosen color theme into the background so transparency changes are visible.
@@ -1750,8 +1896,7 @@ function SoilHUD:drawPanel()
     end
 
     -- ── Content ───────────────────────────────────────────
-    local transparency = self.settings.hudTransparency or 3
-    setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
 
     local pad  = SoilHUD.PAD * s
     local tx   = px + pad
@@ -1770,19 +1915,19 @@ function SoilHUD:drawPanel()
     local innerW = pw - 2 * pad
     local gap    = pad * 0.5
 
-    setTextBold(true)
+    SoilHUD.setTextBold(true)
     local badgeW = 0
     if info and not asleep then
         local statusLabel, statusCol = self:overallStatus(info)
-        setTextAlignment(RenderText.ALIGN_RIGHT)
-        setTextColor(statusCol[1], statusCol[2], statusCol[3], 1.0)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_RIGHT)
+        SoilHUD.setTextColor(statusCol[1], statusCol[2], statusCol[3], 1.0)
         badgeW = SoilHUD.drawFitted(px + pw - pad, ty - 0.006*s, 0.011 * fontMult * s,
             g_i18n:getText("sf_report_rec_" .. statusLabel:lower()), innerW * 0.45) + gap
     end
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
-    SoilHUD.drawFitted(tx, ty - 0.006*s, 0.012 * fontMult * s, g_i18n:getText("sf_hud_title"), innerW - badgeW)
-    setTextBold(false)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(1, 1, 1, 1)
+    SoilHUD.drawFitted(tx, ty - 0.006*s, SoilHUD.getTextSize("title", fontMult * s), g_i18n:getText("sf_hud_title"), innerW - badgeW)
+    SoilHUD.setTextBold(false)
 
     -- Current Y cursor (below title bar)
     local cy = py + ph - titleH - pad
@@ -1794,13 +1939,13 @@ function SoilHUD:drawPanel()
     cy = cy - SoilHUD.LINE_H * s
     local cropW = 0
     if cropText then
-        setTextAlignment(RenderText.ALIGN_RIGHT)
-        setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
-        cropW = SoilHUD.drawFitted(px + pw - pad, cy, 0.010 * fontMult * s, cropText, innerW * 0.45) + gap
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_RIGHT)
+        SoilHUD.setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
+        cropW = SoilHUD.drawFitted(px + pw - pad, cy, SoilHUD.getTextSize("body", fontMult * s), cropText, innerW * 0.45) + gap
+        SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
     end
-    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    SoilHUD.drawFitted(tx, cy, 0.010 * fontMult * s, fieldText or "", innerW - cropW)
+    SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+    SoilHUD.drawFitted(tx, cy, SoilHUD.getTextSize("body", fontMult * s), fieldText or "", innerW - cropW)
 
     if asleep then
         -- Asleep / disabled field (#692): one explanatory line in place of the soil metrics,
@@ -1809,11 +1954,11 @@ function SoilHUD:drawPanel()
         self:drawRect(px + pad, cy, pw - pad*2, SoilHUD.getSeparatorHeight(), SoilHUD.C_DIVIDER)
         cy = cy - pad * 0.8
         cy = cy - SoilHUD.LINE_H * s
-        setTextAlignment(RenderText.ALIGN_CENTER)
-        setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
-        SoilHUD.drawFitted(px + pw * 0.5, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s,
+        SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
+        SoilHUD.setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], SoilHUD.C_DIM[4])
+        SoilHUD.drawFitted(px + pw * 0.5, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, SoilHUD.getTextSize("body", fontMult * s),
             g_i18n:getText("sf_hud_asleep"), innerW)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
         cy = cy - pad * 0.8
         self:drawRect(px + pad, cy, pw - pad*2, SoilHUD.getSeparatorHeight(), SoilHUD.C_DIVIDER)
         cy = cy - pad * 0.8
@@ -1824,10 +1969,10 @@ function SoilHUD:drawPanel()
     if not asleep then
         cy = cy - pad * 0.8
         self:drawRect(px + pad, cy, pw - pad*2, SoilHUD.getSeparatorHeight(), SoilHUD.C_DIVIDER)
-        setTextAlignment(RenderText.ALIGN_RIGHT)
-        setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], 0.60)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_RIGHT)
+        SoilHUD.setTextColor(SoilHUD.C_DIM[1], SoilHUD.C_DIM[2], SoilHUD.C_DIM[3], 0.60)
         SoilHUD.drawFitted(px + pw - pad, cy + 0.001*s, 0.007 * fontMult * s, g_i18n:getText("sf_hud_unit_ppm"), innerW * 0.3)
-        setTextAlignment(RenderText.ALIGN_LEFT)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
         cy = cy - pad * 0.8
     end
 
@@ -1856,10 +2001,10 @@ function SoilHUD:drawPanel()
         local omCol = self:omColor(info.organicMatter)
         local omLabelX = tx
         local omValX   = tx + 0.018*s
-        setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-        SoilHUD.drawFitted(omLabelX, cy, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_om"), 0.030*s)
-        setTextColor(omCol[1], omCol[2], omCol[3], 1.0)
-        SoilHUD.drawFitted(omValX + 0.015*s, cy, 0.010 * fontMult * s, self._fmt_omStr or "",
+        SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+        SoilHUD.drawFitted(omLabelX, cy, SoilHUD.getTextSize("body", fontMult * s), g_i18n:getText("sf_hud_label_om"), 0.030*s)
+        SoilHUD.setTextColor(omCol[1], omCol[2], omCol[3], 1.0)
+        SoilHUD.drawFitted(omValX + 0.015*s, cy, SoilHUD.getTextSize("body", fontMult * s), self._fmt_omStr or "",
             px + pw - pad - (omValX + 0.015*s))
 
         local hasDetailRows = self:getDetailRowCount(info) > 0
@@ -1907,8 +2052,8 @@ function SoilHUD:drawPanel()
                 local covPoor, _, covGood = self:palette()
                 local cr, cg, cb = covPoor[1], covPoor[2], covPoor[3]
                 if cov >= minCov then cr, cg, cb = covGood[1], covGood[2], covGood[3] end
-                setTextAlignment(RenderText.ALIGN_LEFT)
-                setTextColor(cr, cg, cb, 1.0)
+                SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+                SoilHUD.setTextColor(cr, cg, cb, 1.0)
                 cy = self:drawCoverageLines(covLines, px, cy, pw, s, fontMult)
             end
 
@@ -1916,19 +2061,22 @@ function SoilHUD:drawPanel()
             local compText = self._fmt_compText
             if mgr.settings.compactionEnabled and compText then
                 local comp = info.compaction or 0
-                local cr, cg, cb
+                local cCol
                 if comp > 60 then
-                    cr, cg, cb = 0.88, 0.25, 0.25
+                    cCol = SoilPalette.poor(self.settings)
                 elseif comp > 20 then
-                    cr, cg, cb = 0.90, 0.55, 0.10
+                    -- The mid step used its own amber. Under the colorblind palette that
+                    -- sits too close to the vermillion "poor", so it takes the shared
+                    -- FAIR instead and stays a step the player can actually tell apart.
+                    cCol = SoilPalette.fair(self.settings)
                 else
-                    cr, cg, cb = 0.32, 0.88, 0.44
+                    cCol = SoilPalette.goodAccent(self.settings)
                 end
                 local pad = SoilHUD.PAD * s
-                setTextAlignment(RenderText.ALIGN_LEFT)
-                setTextColor(cr, cg, cb, 1.0)
+                SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+                SoilHUD.setTextColor(cCol[1], cCol[2], cCol[3], 1.0)
                 cy = cy - SoilHUD.LINE_H * s
-                SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, compText, innerW)
+                SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, SoilHUD.getTextSize("body", fontMult * s), compText, innerW)
             end
         end
 
@@ -1936,10 +2084,11 @@ function SoilHUD:drawPanel()
         local burnText = self._fmt_burnText
         if burnText then
             local pad = SoilHUD.PAD * s
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            setTextColor(0.88, 0.25, 0.25, 1.0)  -- red: this is a penalty
+            SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+            local bCol = SoilPalette.poor(self.settings)  -- this is a penalty, not a warning
+            SoilHUD.setTextColor(bCol[1], bCol[2], bCol[3], 1.0)
             cy = cy - SoilHUD.LINE_H * s
-            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnText, innerW)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, SoilHUD.getTextSize("body", fontMult * s), burnText, innerW)
         end
 
         -- Amendment burn-risk row (#684) - heads-up that liming/manuring NOW would scorch the
@@ -1947,28 +2096,28 @@ function SoilHUD:drawPanel()
         local burnRiskText = self._fmt_burnRiskText
         if burnRiskText then
             local pad = SoilHUD.PAD * s
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            setTextColor(0.95, 0.62, 0.15, 1.0)  -- amber: a warning, not yet a penalty
+            SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+            SoilHUD.setTextColor(0.95, 0.62, 0.15, 1.0)  -- amber: a warning, not yet a penalty
             cy = cy - SoilHUD.LINE_H * s
-            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, burnRiskText, innerW)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, SoilHUD.getTextSize("body", fontMult * s), burnRiskText, innerW)
         end
 
         -- Yield efficiency summary (nil when no managed crop)
         local yieldText = self._fmt_yieldText
         if yieldText then
             local yieldEff = info.yieldEfficiency or 0
-            local yr, yg, yb
+            local yCol
             if yieldEff >= 90 then
-                yr, yg, yb = 0.32, 0.88, 0.44
+                yCol = SoilPalette.goodAccent(self.settings)
             elseif yieldEff >= 70 then
-                yr, yg, yb = 0.90, 0.82, 0.18
+                yCol = SoilPalette.fair(self.settings)
             else
-                yr, yg, yb = 0.88, 0.25, 0.25
+                yCol = SoilPalette.poor(self.settings)
             end
-            setTextAlignment(RenderText.ALIGN_LEFT)
-            setTextColor(yr, yg, yb, 1.0)
+            SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+            SoilHUD.setTextColor(yCol[1], yCol[2], yCol[3], 1.0)
             cy = cy - SoilHUD.LINE_H * s
-            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - 0.010) * 0.5 * s, 0.010 * fontMult * s, yieldText, innerW)
+            SoilHUD.drawFitted(px + pad, cy + (SoilHUD.LINE_H - SoilHUD.getTextSize("body", fontMult)) * 0.5 * s, SoilHUD.getTextSize("body", fontMult * s), yieldText, innerW)
         end
 
         -- Divider before hint
@@ -1980,8 +2129,8 @@ function SoilHUD:drawPanel()
     end
 
     -- Hint row
-    setTextAlignment(RenderText.ALIGN_CENTER)
-    setTextColor(SoilHUD.C_HINT[1], SoilHUD.C_HINT[2], SoilHUD.C_HINT[3], SoilHUD.C_HINT[4])
+    SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
+    SoilHUD.setTextColor(SoilHUD.C_HINT[1], SoilHUD.C_HINT[2], SoilHUD.C_HINT[3], SoilHUD.C_HINT[4])
     -- [SF-66] Both hint strings ship "Shift+H" while the modDesc default for
     -- SF_HUD_DRAG is Right Shift+P, so this row has been telling every player
     -- the wrong key in every language. Rewrite to the live binding at draw.
@@ -1989,12 +2138,12 @@ function SoilHUD:drawPanel()
     if SoilLiveHint ~= nil and SoilLiveHint.rewrite ~= nil then
         hintText = SoilLiveHint.rewrite(hintText, { "SF_HUD_DRAG" })
     end
-    SoilHUD.drawFitted(px + pw * 0.5, cy, 0.009 * fontMult * s, hintText, innerW)
+    SoilHUD.drawFitted(px + pw * 0.5, cy, SoilHUD.getTextSize("secondary", fontMult * s), hintText, innerW)
 
     -- Reset text state
-    setTextBold(false)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
+    SoilHUD.setTextBold(false)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(1, 1, 1, 1)
 end
 
 -- ── Nutrient bar row ─────────────────────────────────────
@@ -2044,9 +2193,9 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     cy = cy - rowH
 
     -- Label (N / P / K)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    renderText(tx, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, label)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+    SoilHUD.drawStyledText(tx, cy + (rowH - SoilHUD.getTextSize("body", fontMult * s)) * 0.5, SoilHUD.getTextSize("body", fontMult * s), label)
 
     -- Bar geometry. Rendering is deferred until the projected value has been
     -- calculated so one native three-part bar can draw track, ghost and fill.
@@ -2173,13 +2322,13 @@ function SoilHUD:drawNutrientRow(label, baseLabel, nutrient, px, cy, pw, s, font
     -- then the value gets the rest of the row (#771).
     local rightEdge = px + pw - pad
     local rowRoom   = rightEdge - valX
-    setTextAlignment(RenderText.ALIGN_RIGHT)
-    setTextColor(displayCol[1], displayCol[2], displayCol[3], 0.80)
-    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s,
+    SoilHUD.setTextAlignment(RenderText.ALIGN_RIGHT)
+    SoilHUD.setTextColor(displayCol[1], displayCol[2], displayCol[3], 0.80)
+    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - SoilHUD.getTextSize("secondary", fontMult * s)) * 0.5, SoilHUD.getTextSize("secondary", fontMult * s),
         statusWord or SoilHUD.statusText(displayStatus), rowRoom * 0.45)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(displayCol[1], displayCol[2], displayCol[3], 1.0)
-    SoilHUD.drawFitted(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, valStr,
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(displayCol[1], displayCol[2], displayCol[3], 1.0)
+    SoilHUD.drawFitted(valX, cy + (rowH - SoilHUD.getTextSize("body", fontMult * s)) * 0.5, SoilHUD.getTextSize("body", fontMult * s), valStr,
         rowRoom - statusW - pad * 0.5)
 
     return cy
@@ -2200,9 +2349,9 @@ function SoilHUD:drawPHRow(info, px, cy, pw, s, fontMult, fillType)
     cy = cy - rowH
 
     -- Label
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
-    SoilHUD.drawFitted(tx, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s, g_i18n:getText("sf_hud_label_ph"), 0.013*s)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+    SoilHUD.drawFitted(tx, cy + (rowH - SoilHUD.getTextSize("body", fontMult * s)) * 0.5, SoilHUD.getTextSize("body", fontMult * s), g_i18n:getText("sf_hud_label_ph"), 0.013*s)
 
     local barX  = tx + 0.015*s
     local barY  = cy + (rowH - barH) * 0.5
@@ -2261,13 +2410,13 @@ function SoilHUD:drawPHRow(info, px, cy, pw, s, fontMult, fillType)
     else phStatus = "Poor" end
     local rightEdge = px + pw - pad
     local rowRoom   = rightEdge - valX
-    setTextAlignment(RenderText.ALIGN_RIGHT)
-    setTextColor(pHCol[1], pHCol[2], pHCol[3], 0.80)
-    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - 0.009*s) * 0.5, 0.009 * fontMult * s,
+    SoilHUD.setTextAlignment(RenderText.ALIGN_RIGHT)
+    SoilHUD.setTextColor(pHCol[1], pHCol[2], pHCol[3], 0.80)
+    local statusW = SoilHUD.drawFitted(rightEdge, cy + (rowH - SoilHUD.getTextSize("secondary", fontMult * s)) * 0.5, SoilHUD.getTextSize("secondary", fontMult * s),
         SoilHUD.statusText(phStatus), rowRoom * 0.45)
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(pHCol[1], pHCol[2], pHCol[3], 1.0)
-    SoilHUD.drawFitted(valX, cy + (rowH - 0.010*s) * 0.5, 0.010 * fontMult * s,
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(pHCol[1], pHCol[2], pHCol[3], 1.0)
+    SoilHUD.drawFitted(valX, cy + (rowH - SoilHUD.getTextSize("body", fontMult * s)) * 0.5, SoilHUD.getTextSize("body", fontMult * s),
         phKnown and string.format("%.1f", pH) or "--", rowRoom - statusW - pad * 0.5)
 
     return cy
@@ -2282,7 +2431,7 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     local rowH     = SoilHUD.LINE_H * s
     local barH     = SoilHUD.BAR_H * s
     local barW     = self:getMetricBarWidth(pw, s, 0.038, 0.035)
-    local textSize = 0.010 * fontMult * s
+    local textSize = SoilHUD.getTextSize("body", fontMult * s)
     local tx       = px + pad
     local rightEdge = px + pw - pad
 
@@ -2293,10 +2442,12 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     -- Discovery gate: an unscouted named infection renders "? (scout to identify)" in place
     -- of the bar + %, so neither the severity nor the name leaks on the free monitor.
     if hiddenText then
-        setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+        if isProtected then hiddenText=hiddenText.." "..g_i18n:getText("sf_hud_protected") end
+        SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
         SoilHUD.drawFitted(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey), 0.036*s)
-        setTextAlignment(RenderText.ALIGN_LEFT)
-        setTextColor(SoilHUD.C_FAIR[1], SoilHUD.C_FAIR[2], SoilHUD.C_FAIR[3], 1.0)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+        local hCol = SoilPalette.fair(self.settings)
+        SoilHUD.setTextColor(hCol[1], hCol[2], hCol[3], 1.0)
         SoilHUD.drawFitted(tx + 0.038*s, cy + (rowH - textSize) * 0.5, textSize, hiddenText, rightEdge - (tx + 0.038*s))
         return cy
     end
@@ -2309,7 +2460,7 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     else                             col = SoilHUD.C_POOR end
 
     -- Label - vertically centred in row, no wider than the gap before the bar
-    setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
+    SoilHUD.setTextColor(SoilHUD.C_LABEL[1], SoilHUD.C_LABEL[2], SoilHUD.C_LABEL[3], SoilHUD.C_LABEL[4])
     SoilHUD.drawFitted(tx, cy + (rowH - textSize) * 0.5, textSize, g_i18n:getText(labelKey), 0.036*s)
 
     -- Bar - centred in row, horizontally aligned with nutrient bars
@@ -2329,8 +2480,8 @@ function SoilHUD:drawPressureRow(labelKey, pressure, isProtected, px, cy, pw, s,
     -- Value + protection tag - left-aligned right after bar (matches N/P/K value position)
     local label = string.format("%.0f%%", pressure)
     if isProtected then label = label .. " " .. g_i18n:getText("sf_hud_protected") end
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(col[1], col[2], col[3], 1.0)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(col[1], col[2], col[3], 1.0)
     SoilHUD.drawFitted(barX + barW + 0.006*s, cy + (rowH - textSize) * 0.5, textSize, label,
         rightEdge - (barX + barW + 0.006*s))
 
@@ -3048,7 +3199,7 @@ function SoilHUD:drawSprayerRatePanel()
     local rBgR = 0.05 + rTheme.r * 0.04
     local rBgG = 0.05 + rTheme.g * 0.04
     local rBgB = 0.05 + rTheme.b * 0.04
-    local rAlpha = SoilConstants.HUD.TRANSPARENCY_LEVELS[self.settings.hudTransparency or 3]
+    local rAlpha = SoilHUD.getPanelOpacity(self.settings)
     local renderer = SoilHUD.getBaseGameRenderer()
     local usedNativePanel = renderer ~= nil and renderer.renderPanel ~= nil
         and renderer:renderPanel(panelX, panelY, pw, panelH, rAlpha)
@@ -3109,35 +3260,35 @@ function SoilHUD:drawSprayerRatePanel()
         headerText = headerText:gsub("%s*%[%s*%]", ""):gsub("%s+$", "")
     end
 
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_CENTER)
-    setTextColor(1, 1, 1, 0.90)
+    SoilHUD.setTextBold(true)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
+    SoilHUD.setTextColor(1, 1, 1, 0.90)
     if autoPaused then
         local pc = SoilHUD.TARGET_TONE.paused
-        setTextColor(pc[1], pc[2], pc[3], pc[4])
+        SoilHUD.setTextColor(pc[1], pc[2], pc[3], pc[4])
     elseif isAuto then
-        setTextColor(0.4, 1.0, 0.4, 1.0)
+        SoilHUD.setTextColor(0.4, 1.0, 0.4, 1.0)
     end
     SoilHUD.drawFitted(cx, panelY + panelH - headerH * 0.5 - self:py(3)*s,
-        0.009 * fontMult * s, headerText, pw * 0.94)
-    setTextBold(false)
+        SoilHUD.getTextSize("secondary", fontMult * s), headerText, pw * 0.94)
+    SoilHUD.setTextBold(false)
 
     -- SF-73 section 7: the target block, one row per line, under the header. A row too
     -- wide for the panel is drawn smaller rather than spilling past its edge.
     if tRows ~= nil then
         local top = panelY + panelH - headerH
         local maxW = pw * 0.94
-        setTextAlignment(RenderText.ALIGN_CENTER)
+        SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
         for i, row in ipairs(tRows) do
             local size = (row.bold and 0.0085 or 0.0075) * fontMult * s
             local w = getTextWidth(size, row.text)
             if w ~= nil and w > maxW and w > 0 then size = size * maxW / w end
             local col = SoilHUD.TARGET_TONE[row.tone] or SoilHUD.TARGET_TONE.neutral
-            setTextBold(row.bold == true)
-            setTextColor(col[1], col[2], col[3], col[4])
-            renderText(cx, top - i * tLineH + tLineH * 0.22, size, row.text)
+            SoilHUD.setTextBold(row.bold == true)
+            SoilHUD.setTextColor(col[1], col[2], col[3], col[4])
+            SoilHUD.drawStyledText(cx, top - i * tLineH + tLineH * 0.22, size, row.text)
         end
-        setTextBold(false)
+        SoilHUD.setTextBold(false)
     end
 
     -- Rate scroll row base Y
@@ -3159,11 +3310,11 @@ function SoilHUD:drawSprayerRatePanel()
 
     -- Current rate (large, centered, bold)
     local curRateStr = self:formatRate(autoPaused and 0 or curMult, rateConfig)
-    setTextBold(true)
-    setTextAlignment(RenderText.ALIGN_CENTER)
-    setTextColor(curCol[1], curCol[2], curCol[3], 1.0)
-    renderText(cx, scrollY + self:py(7)*s, 0.013 * fontMult * s, curRateStr)
-    setTextBold(false)
+    SoilHUD.setTextBold(true)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
+    SoilHUD.setTextColor(curCol[1], curCol[2], curCol[3], 1.0)
+    SoilHUD.drawStyledText(cx, scrollY + self:py(7)*s, 0.013 * fontMult * s, curRateStr)
+    SoilHUD.setTextBold(false)
 
     -- In Auto-Mode, show what we are targeting below the rate. Under SF-73 target mode the
     -- target block above stands in its place: this line is built from field info and
@@ -3171,7 +3322,7 @@ function SoilHUD:drawSprayerRatePanel()
     if isAuto and fillType and tRows == nil then
         local targetText = self:_autoTargetText(fillType)
         if targetText ~= nil then
-            setTextColor(0.7, 0.9, 0.7, 0.8)
+            SoilHUD.setTextColor(0.7, 0.9, 0.7, 0.8)
             SoilHUD.drawFitted(cx, scrollY - self:py(6)*s, 0.008 * fontMult * s, targetText, pw * 0.94)
         end
     end
@@ -3182,13 +3333,13 @@ function SoilHUD:drawSprayerRatePanel()
     local adjSizes     = { [-2] = 0.008, [-1] = 0.009, [1] = 0.009, [2] = 0.008 }
     local adjAlphas    = { [-2] = 0.28,  [-1] = 0.50,  [1] = 0.50,  [2] = 0.28  }
 
-    setTextAlignment(RenderText.ALIGN_CENTER)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
     for _, offset in ipairs({-2, -1, 1, 2}) do
         local adjIdx = currentIdx + offset
         if adjIdx >= 1 and adjIdx <= #steps then
             local adjStr = self:formatRateNumber(steps[adjIdx], rateConfig)
-            setTextColor(1.0, 1.0, 1.0, adjAlphas[offset])
-            renderText(cx + pw * adjPositions[offset], scrollY + self:py(7)*s,
+            SoilHUD.setTextColor(1.0, 1.0, 1.0, adjAlphas[offset])
+            SoilHUD.drawStyledText(cx + pw * adjPositions[offset], scrollY + self:py(7)*s,
                 adjSizes[offset] * fontMult * s, adjStr)
         end
     end
@@ -3222,19 +3373,19 @@ function SoilHUD:drawSprayerRatePanel()
 
     -- Burn warning occupies a reserved band inside the panel so a stacked HUD
     -- below cannot cover it and the cached edit rectangle matches what is drawn.
-    local warnFontSize = 0.010 * fontMult * s
+    local warnFontSize = SoilHUD.getTextSize("body", fontMult * s)
     local warnY = panelY + math.max(self:py(1) * s, (warningH - warnFontSize) * 0.5)
-    setTextAlignment(RenderText.ALIGN_CENTER)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_CENTER)
     if burnGuaranteed then
-        setTextColor(1.0, 0.15, 0.15, 1.0)
+        SoilHUD.setTextColor(1.0, 0.15, 0.15, 1.0)
         SoilHUD.drawFitted(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_guaranteed"), pw * 0.94)
     elseif burnPossible then
-        setTextColor(0.95, 0.65, 0.10, 1.0)
+        SoilHUD.setTextColor(0.95, 0.65, 0.10, 1.0)
         SoilHUD.drawFitted(cx, warnY, warnFontSize, g_i18n:getText("sf_sprayer_burn_possible"), pw * 0.94)
     end
 
-    setTextAlignment(RenderText.ALIGN_LEFT)
-    setTextColor(1, 1, 1, 1)
+    SoilHUD.setTextAlignment(RenderText.ALIGN_LEFT)
+    SoilHUD.setTextColor(1, 1, 1, 1)
 end
 
 -- ── Sprayer / spreader detection ────────────────────────────────────
