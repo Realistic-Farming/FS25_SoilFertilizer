@@ -547,7 +547,7 @@
 
 ## A harvest past midnight shifts the crop history one time (#1188) (2026-12-02)
 
-- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 108/108.
+- [x] `updateFieldNutrients` and `onSowing` track the crop and sowing day of the cycle; saved in `soilData.xml` and the ledger table. Bar 111/111.
 - [~] In game (owed): harvest across midnight with a save and reload in between, and check `lastCrop2`.
 - [ ] Open: `onMow` still sets the last crop with no shift, and two fields on one farmland share one history.
 
@@ -766,6 +766,12 @@
 - [~] Owed: a real multiplayer session (a client that joins during rain, and the next sync).
 - [ ] Known gap, not part of this change: the server's leach is not broadcast per frame, so a client sees it at the next field sync (a harvest, a fertilizer event, a load). A leach sync is a design choice for the maintainers.
 - [ ] Known gap, not part of this change: other per-frame or daily writes on a client were not audited here (the leach is the only one covered).
+## Pests fall without a host crop; part of them carries over (SF-A3 pest carry-over, stacks on #1210) (2026-12-06)
+
+- [x] New `src/carry/PestCarry.lua`: host end, host start, level rule, decay, tillage factor by tool class, mulcher class (`TILL_CLASSES.mulch`), insecticide gate. `SoilConstants.PEST_CARRY`. The pest block of `_processOneDailyField` reads the host step's event record. `onHarvest` keeps no pest reset. The flat pest tillage reductions are removed. Bar 111/111.
+- [x] Saved in `soilData.xml` and the ledger table; synced after `fieldEverScouted` in the three field streams and the bridge.
+- [~] Owed: multiplayer on two machines (the dialog line on a client).
+- [ ] Known gaps: NPCFavor's pest treatment calls `applyNamedFungicide` with `INSECTICIDE` and fails; the SF-19 pest cell spread adds 8 points a day with no month scaling; in-season pest growth (the next change).
 
 ## Sidecars without StateLedger (2026-12-11)
 - [x] Mask, compost batches and Water Record have an own file (bar 52 assertions, 22 of 22 mutants killed).

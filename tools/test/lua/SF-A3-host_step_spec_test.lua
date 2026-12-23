@@ -1,6 +1,6 @@
 -- SF-A3-host_step_spec_test.lua
 --
--- #1210, the shared host step (src/carry/HostStep.lua): the host read over the field
+-- #1210, the shared host step (src/carry/HostStep.lua, src/carry/PestCarry.lua): the host read over the field
 -- polygons, the host start and end with hysteresis and the cut deferral, the shared month
 -- clock, the worked share per tillage class through the real hooks, and the save and load
 -- of the shared fields. Spec SF-A3 (disease carry-over), section 7 rules 1 to 3 and the
@@ -16,7 +16,7 @@
 -- SF-A3-host_world.lua. Each row drives production's own entries: updateDailySoil and
 -- update() frames, the real _hostReadTick, onHarvest, onSowing and the tillage hooks.
 --
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/FieldSentry.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/DiseaseSystem.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/carry/PestCarry.lua, src/hooks/HookManager.lua, tools/test/lua/SF-A3-host_world.lua
 
 getXMLBool = getXMLBool or function(handle, key) if handle then return handle[key] end end
 setXMLBool = setXMLBool or function(handle, key, value) if handle then handle[key] = value end end
