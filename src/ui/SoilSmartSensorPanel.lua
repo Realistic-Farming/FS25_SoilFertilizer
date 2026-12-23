@@ -133,8 +133,8 @@ function SoilSmartSensorPanel:getFieldData(vehicle)
     end
     if not fieldId or fieldId <= 0 then return nil, nil end
 
-    -- Use getFieldInfo so per-cell zone data is included when available
-    local info = sfm.soilSystem:getFieldInfo(fieldId, x, z)
+    -- Keep local zone values. This panel has no burn warning, so skip its crop read on every draw.
+    local info = sfm.soilSystem:getFieldInfo(fieldId, x, z, true)
     return fieldId, info
 end
 

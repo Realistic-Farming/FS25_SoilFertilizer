@@ -7898,6 +7898,20 @@ function HookManager:installNativeFieldInfoHook()
             return
         end
 
+        -- The warning belongs to the same player/vehicle-root sample as Soil Monitor,
+        -- while the remaining Field Info values stay field-level. A field-centre crop
+        -- can still be standing after the sampled point is cut, so do not forward that
+        -- centroid fallback as a local warning. Unknown/out-of-field ground returns nil
+        -- and deliberately keeps the existing field-level answer.
+        local soilSystem = g_SoilFertilityManager.soilSystem
+        if GROUP_FOR_SOURCE[sourceFnName] == "late" and x ~= nil
+            and type(soilSystem.getAmendBurnRiskAt) == "function" then
+            local ok, localRisk = pcall(soilSystem.getAmendBurnRiskAt, soilSystem, fieldId, x, z)
+            if ok and localRisk ~= nil then
+                info.amendBurnRisk = localRisk
+            end
+        end
+
         -- Reuse the same line-building logic the (legacy) standalone Soil Nutrients panel
         -- used, so the two never drift out of sync. soilHUD is only created client-side
         -- (see SoilFertilityManager init), which matches where this hook actually fires.

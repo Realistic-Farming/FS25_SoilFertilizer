@@ -9132,6 +9132,36 @@ function SoilFertilitySystem:getRotationCandidatePool()
     return SoilConstants.ROTATION_CANDIDATE_POOL
 end
 
+--- Read the engine crop state at one world position. Unknown fruit and failed
+--- density reads stay unknown so callers can retain their field-level answer.
+function SoilFertilitySystem:_readFieldStateAt(x, z)
+    if x == nil or z == nil or FieldState == nil then return nil end
+    local ok, state = pcall(function()
+        local sample = FieldState.new()
+        sample:update(x, z)
+        return sample
+    end)
+    if not ok or state == nil or FruitType == nil or state.fruitTypeIndex == FruitType.UNKNOWN then
+        return nil
+    end
+    return state
+end
+
+--- Read burn risk only when the queried point is provably on this farmland and
+--- contains a live fruit. nil means the field-level warning remains authoritative.
+function SoilFertilitySystem:getAmendBurnRiskAt(fieldId, x, z)
+    if x == nil or z == nil or g_farmlandManager == nil
+        or type(g_farmlandManager.getFarmlandIdAtWorldPosition) ~= "function" then
+        return nil
+    end
+    local ok, here = pcall(g_farmlandManager.getFarmlandIdAtWorldPosition,
+        g_farmlandManager, x, z)
+    if not ok or here ~= fieldId then return nil end
+    local state = self:_readFieldStateAt(x, z)
+    if state == nil then return nil end
+    return self:isAmendmentBurnRisk(state.fruitTypeIndex, state.growthState)
+end
+
 --- The live crop at a field's centre: (fruitTypeIndex, growthState, fruitName), or
 --- nil when no engine field matches or no fruit stands there. The read getFieldInfo
 --- and isNitrogenExemptNow share (#1192), so the two can never disagree.
@@ -9289,8 +9319,9 @@ end
 ---@param fieldId number The field ID to query
 ---@param x number|nil Optional world X coordinate for local cell lookup
 ---@param z number|nil Optional world Z coordinate for local cell lookup
+---@param skipLocalBurnRisk boolean|nil Keep the field-level warning for readers that only need local values
 ---@return table|nil Field info with nutrient values and status, or nil if not found
-function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
+function SoilFertilitySystem:getFieldInfo(fieldId, x, z, skipLocalBurnRisk)
     if not fieldId or fieldId <= 0 then return nil end
 
     local field = self:getOrCreateField(fieldId, true)
@@ -9601,6 +9632,14 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         needsFertKnown = knownOtherNeed
     end
 
+    -- Only the warning is positional. Keep the live crop used by field-average
+    -- nitrogen/yield/target decisions at the established field-centre read.
+    local amendBurnRisk = self:isAmendmentBurnRisk(liveFruitTypeIndex, liveGrowthState)
+    if not skipLocalBurnRisk and x ~= nil and z ~= nil then
+        local localBurnRisk = self:getAmendBurnRiskAt(fieldId, x, z)
+        if localBurnRisk ~= nil then amendBurnRisk = localBurnRisk end
+    end
+
     return {
         fieldId = fieldId,
         fieldArea = field.fieldArea or 1.0,
@@ -9666,7 +9705,7 @@ function SoilFertilitySystem:getFieldInfo(fieldId, x, z)
         -- KNOWN zero. A client knows only once a payload delivered the pair; until
         -- then the surfaces must not assert "no burn" off a zero they never received.
         amendBurnKnown = (g_server ~= nil) or (field.amendBurnKnown == true),
-        amendBurnRisk = self:isAmendmentBurnRisk(liveFruitTypeIndex, liveGrowthState),  -- (#684) true → liming/manuring NOW would scorch the crop
+        amendBurnRisk = amendBurnRisk,
         -- [SF50-C1] Growth state of the live crop, additive for the harvester panel's
         -- yield estimate. nil when no live fruit is detected (bare/cut field), which the
         -- consumer must read as honest absence, never as a substituted state. Already

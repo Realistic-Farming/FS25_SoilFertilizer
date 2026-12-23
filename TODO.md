@@ -886,6 +886,12 @@
 - [x] `src/MaterialDown.lua` (`pendingSaveEnvelope`), `src/integrations/SoilMaterialDownBridge.lua` (`saveStore` pending case), `src/SoilFertilityManager.lua` (`saveSoilData` never initialized branch) and `src/YardLadder.lua` (`reconcileRegisteredBales`) (PR #1312).
 - [~] Owed: in-game checks per each PR's TESTING row; multiplayer.
 
+## 2026-12-18: sample amendment warnings at the vehicle or player position (#1293)
+
+- [x] Keep the native Field Info and Soil Monitor warning consistent with the local crop sample, including on cut stubble beside standing crop. See PARTC-12 and SF-1192 regression tests.
+- [x] Verified the stubble boundary on foot and in the tractor on the isolated Field 2 career, with the applicators off.
+- [~] Repeat the boundary check with a multiplayer client.
+
 ## 2026-12-17: packed zone cells in the StateLedger block (#1275)
 
 - [x] `src/SoilFertilitySystem.lua`: `packZoneCells`, `unpackZoneCells`, `ZONE_PACK_FORMAT`; `getSoilStateTable` writes `zonePacked`, `zonePackedCount` and `zonePackedFormat`; `applySoilStateTable` reads both shapes and marks `_zoneXmlFallback`; `_readZoneCellsXML` is the one reader the XML load and the fallback share.

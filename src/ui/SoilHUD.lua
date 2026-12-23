@@ -1272,6 +1272,13 @@ function SoilHUD:refreshFieldData()
         -- track whole-field progress while spraying. Local cell values are
         -- available in the map overlay cell tooltip. (#555 user feedback)
         self.cachedFieldInfo = soilSys:getFieldInfo(fieldId)
+        -- Amendment risk follows the crop at the player/vehicle-root sample. Keep field-average
+        -- bars and the field-centre crop rules untouched; unknown local ground
+        -- falls back to the field-level warning.
+        if self.cachedFieldInfo and type(soilSys.getAmendBurnRiskAt) == "function" then
+            local burnHere = soilSys:getAmendBurnRiskAt(fieldId, x, z)
+            if burnHere ~= nil then self.cachedFieldInfo.amendBurnRisk = burnHere end
+        end
 
         if fieldId ~= prevId and self.cachedFieldInfo then
             local info = self.cachedFieldInfo
@@ -1341,6 +1348,9 @@ end
 function SoilHUD:detectCurrentFieldId()
     local x, z
 
+    -- This is a player/vehicle-root sample, not the active implement's working
+    -- area. Keep caller-facing wording honest unless a separate work-area reader
+    -- is added and verified.
     -- Priority 1: g_localPlayer
     if g_localPlayer then
         if type(g_localPlayer.getIsInVehicle) == "function" and g_localPlayer:getIsInVehicle() then
@@ -1383,9 +1393,8 @@ function SoilHUD:detectCurrentFieldId()
         end
     end
 
-    -- Tier 2: farmland object lookup
-    -- NOTE: getFarmlandIdAtWorldPosition does not exist in FS25.
-    -- getFarmlandAtWorldPosition returns a farmland object; read .id from it.
+    -- Tier 2: farmland object lookup. This path uses the supported object-returning
+    -- API; the local crop-risk guard separately uses the id-returning API.
     if not fieldId and g_farmlandManager then
         local ok, farmland = pcall(function()
             return g_farmlandManager:getFarmlandAtWorldPosition(x, z)

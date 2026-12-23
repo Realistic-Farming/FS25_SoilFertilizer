@@ -900,6 +900,12 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] The delivered topography block is kept through a save made while Soil is disabled, and a block that does not fit is replaced once Soil rebuilds its grid (PR #1311).
 - [x] A pending bale record generation is saved with its career marker while Soil is off, and enabling Soil again reconnects the saved records to the bales already in the world by their exact id (PR #1312).
 
+## 2026-12-18: sample amendment warnings at the vehicle or player position (#1293)
+
+- [x] Soil Monitor, the sprayer panel and native Field Info use the crop at the sampled vehicle or on-foot player position when that point is known. Keep the existing field-level fallback when it is unknown.
+- [x] Riverbend Field 2 single-player check: the warning cleared on harvested stubble, appeared on adjacent standing barley, and cleared again on return.
+- [~] Multiplayer client replay still open.
+
 ## 2026-12-17: zone cells ride in the StateLedger block as one string per field (#1275)
 
 - [x] A field's zone cells are written to the StateLedger block as one string (`zonePacked`, with a count and a format number) instead of one entry per cell. On a fixture of 8,000 cells the block writes 725 elements where the old shape wrote 80,685. The old `zoneData` shape is still read for good, so a save from any earlier build loads as it always did.

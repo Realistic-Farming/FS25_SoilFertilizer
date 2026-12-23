@@ -420,6 +420,8 @@ function SoilSprayerInfoPanel:update(dt)
                     type(g_localPlayer.getIsInVehicle) == "function" and
                     g_localPlayer:getIsInVehicle() and
                     g_localPlayer:getCurrentVehicle()
+    -- The warning sample follows the controlled vehicle root (or the sprayer
+    -- root when on foot); it does not represent a boom/work-area position.
     local posNode = (vehicle and vehicle.rootNode) or sprayer.rootNode
     if posNode then
         local ok, px, _, pz = pcall(getWorldTranslation, posNode)
