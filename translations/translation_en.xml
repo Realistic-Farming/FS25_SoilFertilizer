@@ -1623,6 +1623,51 @@
     <e k="sf_treat_n_not_needed" v="N: not needed while the crop stands" eh="971af472" />
     <e k="sf_pda_target_n_not_needed" v="N: not needed" eh="93c32576" />
     <e k="sf_guide_p3_23b" v="   Not for a standing soybean or pea." eh="dfba0a4b" />
+    <e k="sf_blend_mixer_tiny_live_delta" v="A smaller stock difference is present in %s." eh="1755edad" />
+    <e k="sf_blend_mixer_live_repair_delta" v="Stock to restore now (A / B / Output): %+.6f / %+.6f / %+.6f L." eh="e9c63528" />
+    <e k="sf_blend_mixer_wrong_live_product" v="Product differs in: %s." eh="7c546ca2" />
+    <e k="sf_blend_mixer_live_repair_unavailable" v="Current stock could not be read. The mixer stays held." eh="132ff386" />
+    <e k="sf_blend_mixer_original_repair_unavailable" v="Original stock could not be verified. The mixer stays held." eh="bab318ff" />
+    <e k="sf_blend_mixer_check_repair" v="Inspect mixer / verify repair" eh="fcda33d5" />
+    <e k="sf_blend_mixer_mixer_repaired" v="Original stock verified. Mixer is available." eh="8026421e" />
+    <e k="sf_blend_mixer_repair_instruction" v="Restore the original products and quantities, then check the mixer again." eh="fe54cafe" />
+    <e k="sf_blend_mixer_original_products" v="Original products: %s / %s / %s." eh="1ee69e06" />
+    <e k="sf_blend_mixer_empty_stock" v="empty" eh="a2e4822a" />
+    <e k="sf_blend_mixer_held" v="Inspect fungicide mixer" eh="8c2704e8" />
+    <e k="sf_blend_mixer_unavailable_action" v="Fungicide mixer unavailable" eh="9ddac5df" />
+    <e k="sf_blend_mixer_produced" v="Mixed %.2f L of fungicide." eh="fcd8e6ac" />
+    <e k="sf_blend_mixer_unknown_stock" v="unverified" eh="77abbaef" />
+    <e k="sf_blend_mixer_inspection" v="Held. Input A / Input B / Output. Before: %s. Observed: %s." eh="e7caceea" />
+    <e k="sf_blend_mixer_mixer_access" v="Stand beside your farm's mixer on foot." eh="46697364" />
+    <e k="sf_blend_mixer_mixer_inputs" v="Fill both inputs with different fungicides." eh="33f580ff" />
+    <e k="sf_blend_mixer_mixer_recipe" v="The two inputs need different supported fungicides." eh="15661ca9" />
+    <e k="sf_blend_mixer_mixer_output_residue" v="Empty the other blend from the output tank first." eh="a9d2064e" />
+    <e k="sf_blend_mixer_mixer_output_capacity" v="The output tank has no space." eh="afd28826" />
+    <e k="sf_blend_mixer_mixer_no_capacity" v="There is too little input or output capacity to mix." eh="e3fd1607" />
+    <e k="sf_blend_mixer_mixer_mass_limit" v="The trailer's weight limit prevents this mix." eh="6c8215a9" />
+    <e k="sf_blend_mixer_mixer_fill_active" v="Stop loading the mixer before mixing." eh="efd69287" />
+    <e k="sf_blend_mixer_mixer_input_precision" v="The remaining input is too small for a reliable transfer." eh="0e8769d9" />
+    <e k="sf_blend_mixer_mixer_fill_unsupported" v="A compartment cannot transfer this fungicide." eh="1d499eff" />
+    <e k="sf_blend_mixer_mixer_held" v="Transfer held. Inspect the stock at the mixer before continuing." eh="ef4b7cd3" />
+    <e k="sf_blend_mixer_mixer_unavailable" v="The mixer inputs are unavailable." eh="ac400f92" />
+    <e k="sf_blend_mixer_mixer_no_hold" v="There is no incomplete mix to inspect." eh="a1b3865c" />
+    <e k="sf_blend_mixer_busy" v="A mix is already in progress." eh="0a5209b3" />
+    <e k="sf_blend_mixer_name" v="Fungicide Mixer" eh="c6e879e5" />
+    <e k="sf_blend_mixer_function" v="Fill the two inputs from opposite sides, mix on foot, then refill a compatible sprayer from the mixer." eh="6fb95288" />
+    <e k="sf_blend_mixer_mix" v="Mix fungicide" eh="96d9bd7d" />
+    <e k="sf_blend_mixer_check_outlet" v="Inspect mixer / outlet fault" eh="98c7a735" />
+    <e k="sf_blend_mixer_recovered" v="Recovered through the outlet: %s." eh="9f6304f9" />
+    <e k="sf_blend_mixer_received" v="Received by the recipients: %s." eh="be57956d" />
+    <e k="sf_blend_mixer_recovered_uncertain" v="Some recovered quantities are uncertain." eh="0e1df13f" />
+    <e k="sf_blend_mixer_recovered_unverified" v="Some recovered quantities could not be read back." eh="6b6a0526" />
+    <e k="sf_blend_mixer_fault_acknowledged" v="The outlet fault was acknowledged and recovery can continue." eh="6024d995" />
+    <e k="sf_blend_mixer_fault_standing" v="The outlet is stopped until the stock can be read." eh="ed43836a" />
+    <e k="sf_blend_mixer_outlet_instruction" v="Or draw the remaining stock out through the output outlet, then check again." eh="81b55c2a" />
+    <e k="sf_blend_mixer_outlet_reenter" v="Move the receiving vehicle out of the outlet and back in between products, and use a compatible empty compartment." eh="8c950318" />
+    <e k="sf_blend_mixer_released" v="Mixer released. Before (A / B / Output): %s. Recovered: %s. Difference: %s." eh="7fd9e680" />
+    <e k="sf_blend_mixer_released_uncertain" v="Some quantities are uncertain, so the totals are not confirmed." eh="dc849706" />
+    <e k="sf_blend_mixer_released_note" v="Any difference is reported, never recreated." eh="456add00" />
+    <e k="sf_blend_mixer_unmeasured" v="A quantity shown as ? could not be measured." eh="efe02c43" />
     <e k="sf_planned_crop_btn" v="Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_line" v="Planned crop: %s" eh="df34e11c" />
     <e k="sf_planned_crop_sets" v="(sets farmlands %s)" eh="97b08dc1" />
