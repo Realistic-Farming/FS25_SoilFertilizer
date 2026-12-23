@@ -109,6 +109,9 @@ local SF_VEHICLE_SPECS = {
     sfSpec("SF_RATE_DOWN",       "onSprayerRateDownInput", "rateDownEventId",             SoilFertilityManager.rateKeysPresent, sfShowOnCabStrip),
     sfSpec("SF_TOGGLE_AUTO",     "onToggleAutoInput",      "toggleAutoEventId",           SoilFertilityManager.rateKeysPresent, sfShowOnCabStrip),
     sfSpec("SF_VARIABLE_RATE",   "onVariableRateInput",    "variableRateEventId",         SoilFertilityManager.variableRateKeyPresent, sfShowOnCabStrip),
+    sfSpec("SF_SENSOR_PEST",     "onSensorPestInput",      "sensorPestEventId",           nil,                 sfShowOnCabStrip),
+    sfSpec("SF_SENSOR_DISEASE",  "onSensorDiseaseInput",   "sensorDiseaseEventId",        nil,                 sfShowOnCabStrip),
+    sfSpec("SF_SENSOR_NUTRIENT", "onSensorNutrientInput",  "sensorNutrientEventId",       nil,                 sfShowOnCabStrip),
     sfSpec("SF_OPEN_SETTINGS",   "onOpenSettingsInput",    "vehicleSettingsPanelEventId", sfHasSettingsPanel,  sfShowOnCabStrip),
     sfSpec("SF_HUD_DRAG",        "onHUDDragInput",         "vehicleHudDragEventId",       sfHasHudAndOwnsKeys, sfShowOnCabStrip),
     sfSpec("SF_MINIMAP_ZOOM",    "onMinimapZoomInput",     "vehicleMinimapZoomEventId",   sfHasOverlay,        sfHideRow),
@@ -1268,6 +1271,104 @@ function SoilFertilityManager:onVariableRateInput()
     SoilLogger.debug("[VariableRate] %s for vehicle %d", newState and "ON" or "OFF", vehicle.id)
 end
 
+-- ── The three Smart Sensor switches ────────────────────────
+--
+-- SoilSensorManager has implemented these three toggles, and HookManager has gated the
+-- section shutoff on exactly these three flags, since before this change. What was
+-- missing was the player action: no entry in SF_VEHICLE_SPECS and none in modDesc, so
+-- the advertised switches could not be operated at all.
+--
+-- ELIGIBILITY IS NOT SILENT. HookManager's Gate 3 returns unless the implement carries
+-- spec_variableWorkWidth.sections, so without sections no sensor can ever shut a nozzle.
+-- A switch that accepts the keypress and then does nothing for ever is worse than a
+-- missing switch, so the player is told instead of being left to guess.
+
+--- True when this implement can actually act on a sensor decision, which means it has
+--- variable-work-width sections for the hook to switch off.
+---@param vehicle table
+---@return boolean
+do
+local function requestSensorValue(vehicle, mode, value)
+    if type(SoilNetworkEvents_SendSensorToggle) ~= "function" then return false end
+    return SoilNetworkEvents_SendSensorToggle(vehicle, mode, value)
+end
+
+function SoilFertilityManager:getSmartSensorCabState(mode)
+    local vehicle = getSensorVehicle()
+    if not self.sensorManager or SoilSensorManager.MODE_FIELD[mode] == nil
+        or not vehicle or type(vehicle.id) ~= "number"
+        or not SoilSensorManager.canSwitchSections(vehicle) then return nil end
+    return self.sensorManager:isSensorEnabled(vehicle.id, mode), vehicle
+end
+
+function SoilFertilityManager:setSmartSensorCabState(mode, value, expectedVehicle)
+    if type(value) ~= "boolean" then return false end
+    local current, vehicle = self:getSmartSensorCabState(mode)
+    if vehicle == nil or vehicle ~= expectedVehicle or current == value then return false end
+    return requestSensorValue(vehicle, mode, value)
+end
+
+--- One request path, shared by the three switches so they cannot drift apart.
+---
+--- It does NOT change local state. The switches are server-owned and replicated, so the
+--- keypress asks for a value and the apply happens in SoilSensorToggleEvent:run on every
+--- peer, which is also where the player feedback is raised. A handler that flipped the
+--- local table here is exactly how a client HUD ends up saying ON while the server has
+--- OFF.
+---@param self table
+---@param mode number  SoilSensorManager.MODE value
+---@param labelKey string
+---@param labelFallback string
+---@param tag string  for the log
+local function requestSensor(self, mode, labelKey, labelFallback, tag)
+    local vehicle = getSensorVehicle()
+    if not vehicle or not self.sensorManager then return end
+    local label = SoilL10n.tr(labelKey, labelFallback)
+    if not SoilSensorManager.canSwitchSections(vehicle) then
+        local txt = label .. ": " .. SoilL10n.tr("sf_sensor_no_sections", "No section control")
+        if g_currentMission and g_currentMission.hud and g_currentMission.hud.showBlinkingWarning then
+            g_currentMission.hud:showBlinkingWarning(txt, 3000)
+        end
+        SoilLogger.debug("[Sensor] %s refused for vehicle %d: no VWW sections", tag, vehicle.id)
+        return
+    end
+    local want = not self.sensorManager:isSensorEnabled(vehicle.id, mode)
+    if requestSensorValue(vehicle, mode, want) then
+        SoilLogger.debug("[Sensor] %s requested %s for vehicle %d", tag, want and "ON" or "OFF", vehicle.id)
+    end
+end
+
+--- Raised on EVERY peer from SoilSensorToggleEvent:run, after the state changed there,
+--- so the message a player sees reflects an apply and not a request.
+---@param vehicle table
+---@param mode number
+---@param value boolean
+function SoilFertilityManager:onSensorStateApplied(vehicle, mode, value)
+    local here = getSensorVehicle()
+    if here == nil or vehicle == nil or here.id ~= vehicle.id then return end
+    local keys = {
+        [SoilSensorManager.MODE.PEST]     = { "sf_sensor_pest",     "Pest Sensor" },
+        [SoilSensorManager.MODE.DISEASE]  = { "sf_sensor_disease",  "Disease Sensor" },
+        [SoilSensorManager.MODE.NUTRIENT] = { "sf_sensor_nutrient", "Nutrient Sensor" },
+    }
+    local k = keys[mode]
+    if k == nil then return end
+    showSensorMsg(SoilL10n.tr(k[1], k[2]), value)
+end
+
+function SoilFertilityManager:onSensorPestInput()
+    requestSensor(self, SoilSensorManager.MODE.PEST, "sf_sensor_pest", "Pest Sensor", "pest")
+end
+
+function SoilFertilityManager:onSensorDiseaseInput()
+    requestSensor(self, SoilSensorManager.MODE.DISEASE, "sf_sensor_disease", "Disease Sensor", "disease")
+end
+
+function SoilFertilityManager:onSensorNutrientInput()
+    requestSensor(self, SoilSensorManager.MODE.NUTRIENT, "sf_sensor_nutrient", "Nutrient Sensor", "nutrient")
+end
+end
+
 
 --- Helper function to determine if a vehicle is a fertilizer applicator (sprayer, spreader, planter)
 --- This includes vehicles with spec_sprayer or vehicles with fill units whose SUPPORTED fill types
@@ -1852,6 +1953,13 @@ function SoilFertilityManager:update(dt)
     -- before the #677 one-shot below, so its attempt marks survive the interval.
     SoilContextInput.resetAdmission(SoilContextInput.record(SoilFertilityManager, "_f201Input"))
     self:_updateRateKeyPresence(dt)
+
+    -- 2058 slice 2: retry any Smart Sensor snapshot entry whose vehicle had not streamed
+    -- in when the join sync arrived. No-op once the held table is empty, which is the
+    -- normal case within seconds of joining and always in single player.
+    if type(SoilNetworkEvents_UpdatePendingSensorSync) == "function" then
+        SoilNetworkEvents_UpdatePendingSensorSync(dt)
+    end
 
     -- REFINED: periodic value-map sync round (MP drift detection). Server-only,
     -- every 5 real minutes. [#995] The round patches the rows written since the
@@ -2504,6 +2612,15 @@ end
 function SoilFertilityManager:delete()
     -- Flush any buffered debug messages to file before shutdown
     SoilLogger.flushDebugLog()
+
+    -- 2058 slice 2: drop any held Smart Sensor snapshot entries. This table is FILE
+    -- LOCAL in NetworkEvents and Lua module state survives a mission unload in the same
+    -- FS25 process, so without this a held entry from the previous session could resolve
+    -- against a REUSED network id and switch a sensor on in a session that is supposed to
+    -- start with every switch off.
+    if type(SoilNetworkEvents_ClearPendingSensorSync) == "function" then
+        SoilNetworkEvents_ClearPendingSensorSync()
+    end
 
     -- RSF-F201: retire this owner's registration activity. Old forwarding
     -- targets go inert and the owner reference is released. The captured

@@ -765,6 +765,7 @@
     <e k="sf_sensor_disease"     v="Ziektesensor" />
     <e k="sf_sensor_nutrient"    v="Voedingsstoffensensor" />
     <e k="sf_sensor_state_on"    v="AAN" />
+    <e k="sf_sensor_no_sections" v="Geen sectiebesturing" />
     <e k="sf_sensor_state_off"   v="UIT" />
     <e k="action_SF_SENSOR_PEST"     v="SF: Plagsensor omschakelen" />
     <e k="action_SF_SENSOR_DISEASE"  v="SF: Ziektesensor omschakelen" />

@@ -753,6 +753,7 @@
     <e k="sf_sensor_disease"     v="Krankheitssensor" />
     <e k="sf_sensor_nutrient"    v="Nährstoffsensor" />
     <e k="sf_sensor_state_on"    v="EIN" />
+    <e k="sf_sensor_no_sections" v="Keine Teilbreitenschaltung" />
     <e k="sf_sensor_state_off"   v="AUS" />
     <e k="action_SF_SENSOR_PEST"     v="SF: Schädlingssensor umschalten" />
     <e k="action_SF_SENSOR_DISEASE"  v="SF: Krankheitssensor umschalten" />

@@ -820,6 +820,7 @@
     <e k="sf_sensor_disease"     v="Senzor chorob" />
     <e k="sf_sensor_nutrient"    v="Senzor živin" />
     <e k="sf_sensor_state_on"    v="ZAP" />
+    <e k="sf_sensor_no_sections" v="Bez řízení sekcí" />
     <e k="sf_sensor_state_off"   v="VYP" />
 
     <!-- ======================================================
