@@ -30,7 +30,12 @@
 --      real method): lastSeenVersion alone, edited in place, so a paired save stays paired
 --
 --!env: modenv
---!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/GC-6-savegame_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/SoilNativeSave.lua, src/ground/GroundConditionSave.lua, src/SoilFertilityManager.lua, src/ui/SoilVersionDialog.lua
+--!load: tools/test/lua/RSF-F208-s3-engine_model.lua, tools/test/lua/GC-6-savegame_model.lua, src/utils/Logger.lua, src/utils/SoilL10n.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/maps/SoilValueMaps.lua, src/MaterialDown.lua, src/MaterialWetness.lua, src/HayBet.lua, src/YardLadder.lua, src/integrations/MaterialDownCodec.lua, src/integrations/SoilMaterialDownBridge.lua, src/SoilFertilitySystem.lua, src/hooks/HookManager.lua, src/ground/GroundConditionCells.lua, src/ground/GroundConditionCoordinator.lua, src/ground/SoilNativeSave.lua, src/ground/GroundConditionSave.lua, src/ui/SoilVersionDialog.lua
+
+-- The engine sources the manager as a separate chunk. Keep its file-local
+-- registers out of the concatenated fixture's Lua 5.1 200-local limit.
+--!text: src/SoilFertilityManager.lua
+assert(load(SOURCE_TEXT["src/SoilFertilityManager.lua"], "=SoilFertilityManager", "t", _ENV))()
 
 -- The bench runs inside one function: the concatenated sources' file-level locals with this
 -- file's would pass Lua's 200-local limit for a single function.
@@ -312,8 +317,8 @@ group("U", function()
 
     resetDisk()
     savedCareer("u_career10", "u_final10", { index = 10 })
-    DISK["u_final10/soilData.xml"][KEY .. "#schema"] = 2
-    T.eq("U10 a stamp of another schema is UNPAIRED", reload("u_final10", { index = 10 }), "UNPAIRED:SCHEMA:2")
+    DISK["u_final10/soilData.xml"][KEY .. "#schema"] = 3
+    T.eq("U10 a stamp of another schema is UNPAIRED", reload("u_final10", { index = 10 }), "UNPAIRED:SCHEMA:3")
     resetDisk()
     savedCareer("u_career11", "u_final11", { index = 11 })
     DISK["u_final11/soilData.xml"][KEY .. "#completeAttemptId"] = 9

@@ -2,7 +2,8 @@
 -- tillage flags (tilledSinceHarvest, noTillActive) the XML save and load already write.
 -- Without them a ploughed field came back from a ledger load with no flags, and a later
 -- no-till crop on it was read as no-till (daily OM credit) when the field had been tilled.
---!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua
+--!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/utils/SoilUtils.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/target/TargetNutrientCore.lua, src/PlannedCrop.lua
+--!text: src/grid/SoilFineGridSave.lua
 
 local function newSys(fields)
   return setmetatable({
@@ -96,4 +97,59 @@ do
   local _, snap = roundTrip(base({}))
   T.eq("E1 type of saved tilledSinceHarvest", type(snap.fields[1].tilledSinceHarvest), "boolean")
   T.eq("E2 type of saved noTillActive", type(snap.fields[1].noTillActive), "boolean")
+end
+
+-- The shipped save module selects a different scalar path even before the
+-- grid is registered. Exercise that path after the legacy controls above.
+do
+  local path = "src/grid/SoilFineGridSave.lua"
+  assert(load(SOURCE_TEXT[path], "=" .. path, "t", _ENV))()
+  assert(type(SoilFineGridSave) == "table")
+  for _, registered in ipairs({ false, true }) do
+    local tag = registered and "registered " or "before registration "
+    local function system(fields)
+      local s = newSys(fields)
+      if registered then
+        s.fineGridRegistry = {} -- the scalar dispatch only tests presence
+      end
+      return s
+    end
+    local src = system({
+      base({tilledSinceHarvest=true, noTillActive=false, plannedCrop="canola", plannedByFarmId=1}),
+      base({tilledSinceHarvest=false, noTillActive=true}), base(), base()
+    })
+    local snap = src:getSoilStateTable()
+    T.eq(tag.."saved tilled", snap.fields[1].tilledSinceHarvest, true)
+    T.eq(tag.."saved conventional", snap.fields[1].noTillActive, false)
+    T.eq(tag.."saved untilled", snap.fields[2].tilledSinceHarvest, false)
+    T.eq(tag.."saved direct drill", snap.fields[2].noTillActive, true)
+    T.eq(tag.."unset tilled saves false", snap.fields[3].tilledSinceHarvest, false)
+    T.eq(tag.."unset no-till saves false", snap.fields[3].noTillActive, false)
+
+    -- Give the reader independent input so a missing writer cannot hide a missing reader.
+    snap.fields[1].tilledSinceHarvest, snap.fields[1].noTillActive = true, false
+    snap.fields[2].tilledSinceHarvest, snap.fields[2].noTillActive = false, true
+    snap.fields[3].tilledSinceHarvest, snap.fields[3].noTillActive = nil, nil
+    snap.fields[4].tilledSinceHarvest, snap.fields[4].noTillActive = 1, "yes"
+    local s = system()
+    s:applySoilStateTable(snap)
+    local a, b = s.fieldData[1], s.fieldData[2]
+    T.eq(tag.."restored tilled", a.tilledSinceHarvest, true)
+    T.eq(tag.."restored conventional", a.noTillActive, false)
+    T.eq(tag.."restored untilled", b.tilledSinceHarvest, false)
+    T.eq(tag.."restored direct drill", b.noTillActive, true)
+    T.eq(tag.."retains crop", a.plannedCrop, "canola")
+    T.eq(tag.."retains farm", a.plannedByFarmId, 1)
+    for id=3,4 do
+      local f = s.fieldData[id]
+      T.ok(tag.."ignore absent or malformed flags "..id, f.tilledSinceHarvest == nil and f.noTillActive == nil)
+    end
+    s.settings, s._dailyBatchDay, s._dailyBatchSeason = {}, 100, 2
+    s.getFieldInfo = function() return { yieldEfficiency = 0 } end
+    s:_processOneDailyField(1, a)
+    s:_processOneDailyField(2, b)
+    T.near(tag.."daily OM difference", b.organicMatter - a.organicMatter,
+      SoilConstants.OM_DYNAMICS.NO_TILL_DAILY_CREDIT / g_currentMission.environment.daysPerPeriod, 1e-6)
+    T.ok(tag.."no credit after plough", a.organicMatter < 5.0)
+  end
 end

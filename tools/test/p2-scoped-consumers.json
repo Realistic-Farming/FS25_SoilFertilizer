@@ -1,0 +1,43 @@
+{
+  "baseline": "1ac5e173c01f56a0c4bcceac410c6cace23d6adb",
+  "scope": "CDE-only",
+  "gates": {
+    "p2b": {
+      "src/grid/SoilFineGridMissionOwner.lua": {
+        "identifier": 6,
+        "string": 2
+      },
+      "src/grid/SoilFineGridSave.lua": {
+        "string": 3,
+        "identifier": 79,
+        "api-member:membershipVersion": 18,
+        "api-member:newAuthorityStores": 5
+      },
+      "src/main.lua": {
+        "string": 4
+      },
+      "src/network/SoilFineGridViewOwner.lua": {
+        "identifier": 2,
+        "string": 3
+      },
+      "src/target/SoilSpotAuthority.lua": {
+        "identifier": 6,
+        "api-member:membershipVersion": 3
+      },
+      "src/ui/SoilMapOverlay.lua": {
+        "identifier": 4
+      }
+    },
+    "p2c": {
+      "src/grid/SoilSpotNativePainter.lua": {
+        "identifier": 2
+      },
+      "src/main.lua": {
+        "identifier": 1
+      },
+      "src/target/SoilSpotIncidentJournal.lua": {
+        "identifier": 6
+      }
+    }
+  }
+}

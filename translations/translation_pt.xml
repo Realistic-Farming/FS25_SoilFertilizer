@@ -1612,6 +1612,7 @@
     <e k="sf_planned_crop_none" v="[EN] none" eh="7f9000cf" />
     <e k="sf_planned_crop_mixed" v="[EN] mixed" eh="e919ff23" />
     <e k="sf_tgt_d_pass_build_plan" v="[EN] %s, pre-plant for %s, field %s" eh="167cda31" />
+    <e k="sf_setup_held_notice" v="Soil field setup stopped. Pause fieldwork and open Soil settings." />
 </elements>
 
 

@@ -1143,18 +1143,16 @@ function GrowthCredit:saveToXMLFile(xmlFile, key)
     setXMLInt(xmlFile, key .. "#count", idx)
 end
 
---- Restore the small metadata (called after the GRLE pair restored; the bank stays
---- PENDING_VALIDATION until current-session membership/fruit validation).
-function GrowthCredit:loadFromXMLFile(xmlFile, key)
-    self._metadata = {}
-    self._pendingValidation = {}
-    if xmlFile == nil or key == nil then return end
+--- Decode the saved bank metadata without classifying or changing its GRLE pair.
+function GrowthCredit.readStateXML(xmlFile, key)
+    local state = { schema = 1, farmlands = {} }
+    if xmlFile == nil or key == nil then return state end
     local count = getXMLInt(xmlFile, key .. "#count") or 0
     for i = 0, count - 1 do
         local entryKey = string.format("%s.farmland(%d)", key, i)
         local id = getXMLInt(xmlFile, entryKey .. "#id")
         if id ~= nil then
-            self._metadata[id] = {
+            state.farmlands[id] = {
                 schema = 1,
                 fruitRosterFingerprint = getXMLString(xmlFile, entryKey .. "#fruitRoster") or '',
                 terrainResolution = getXMLInt(xmlFile, entryKey .. "#resolution") or 0,
@@ -1164,10 +1162,17 @@ function GrowthCredit:loadFromXMLFile(xmlFile, key)
                 settingsFingerprint = getXMLString(xmlFile, entryKey .. "#settings") or '',
                 migrationMarker = getXMLString(xmlFile, entryKey .. "#migration") or '',
             }
-            -- Restored cells stay PENDING_VALIDATION until current-session
-            -- membership and fruit identity match (brief 3.2).
-            self._pendingValidation[id] = true
         end
+    end
+    return state
+end
+
+function GrowthCredit:loadFromXMLFile(xmlFile, key)
+    self._metadata = GrowthCredit.readStateXML(xmlFile, key).farmlands
+    self._pendingValidation = {}
+    if xmlFile == nil or key == nil then return end
+    for id in pairs(self._metadata) do
+        self._pendingValidation[id] = true
     end
     self:_classifyBank()
 end

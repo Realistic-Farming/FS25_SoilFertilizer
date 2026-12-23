@@ -45,7 +45,14 @@ end
 local function withFiles(handle, present, run)
   local oldFile, oldLoad, oldDelete, oldMission = fileExists, loadXMLFile, delete, g_currentMission
   local opened, deleted = 0, 0
-  fileExists = function() return present end
+  -- #1319 reconciliation: loadSoilData now refuses the legacy-only lifecycle unless the
+  -- two fine-grid files are absent (legacyFineFilesAbsent), so a blanket true would claim
+  -- this save HAS them. Answer per name: the safety copy as the case sets it, the fine
+  -- files absent, which is the legacy-only save this file is about.
+  fileExists = function(name)
+    if type(name) == "string" and name:find("soilFineGrid", 1, true) then return false end
+    return present
+  end
   loadXMLFile = function() opened = opened + 1; return handle end
   delete = function() deleted = deleted + 1 end
   g_currentMission = { missionInfo = { savegameDirectory = "C:/saves/slot1" } }

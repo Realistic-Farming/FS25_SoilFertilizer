@@ -8,6 +8,7 @@
 -- Author: TisonK
 -- =========================================================
 
+do
 ---@class SoilFertilitySystem
 SoilFertilitySystem = SoilFertilitySystem or {}
 local SoilFertilitySystem_mt = Class(SoilFertilitySystem)
@@ -16,6 +17,87 @@ local SoilFertilitySystem_mt = Class(SoilFertilitySystem)
 -- while the batch of a late day drains (a new day arrived before the day before it finished).
 SoilFertilitySystem.DAILY_BUDGET_MS       = 1.0
 SoilFertilitySystem.DAILY_DRAIN_BUDGET_MS = 2.0
+
+-- Private per-system use-site witness. It never removes or proxies row keys.
+local chemicalUseActive=setmetatable({}, {__mode="k"})
+local function chemicalUseSame(a,b)
+    return type(a)=="number" and type(b)=="number" and a==a and b==b
+        and a~=math.huge and b~=math.huge and a~=-math.huge and b~=-math.huge
+        and math.abs(a-b)<=1e-9*math.max(1,math.abs(a),math.abs(b))
+end
+function SoilFertilitySystem._beginChemicalUse(system,fieldId)
+    local manager=g_SoilFertilityManager
+    local field=type(system)=="table" and type(system.fieldData)=="table" and system.fieldData[fieldId] or nil
+    if type(manager)~="table" or manager.soilSystem~=system or type(field)~="table"
+        or chemicalUseActive[system]~=nil then return nil end
+    local token={}
+    chemicalUseActive[system]={token=token,manager=manager,fieldId=fieldId,field=field,
+        mission=g_currentMission}
+    return token
+end
+local function chemicalUseSite(system,fieldId,field,kind,area,effective,entry,spent,reduction)
+    local state=chemicalUseActive[system]
+    if state==nil then return true end
+    if state.site~=nil or state.manager~=g_SoilFertilityManager or state.manager.soilSystem~=system
+        or state.mission~=g_currentMission or state.fieldId~=fieldId or state.field~=field
+        or type(system.fieldData)~="table" or system.fieldData[fieldId]~=field
+        or type(entry)~="table" or type(area)~="number" or area~=area or area==math.huge or area<=0
+        or type(effective)~="number" or effective~=effective or effective==math.huge or effective<0
+        or type(spent)~="number" or spent~=spent or spent==math.huge or spent<0
+        or type(reduction)~="number" or reduction~=reduction or reduction==math.huge or reduction<0 then
+        state.invalid=true;return false
+    end
+    local property=kind=="insecticide" and "pestPressure" or "diseasePressure"
+    local setting=kind=="insecticide" and "pestPressure" or "diseasePressure"
+    if type(system.settings)~="table" then state.invalid=true;return false end
+    state.site={kind=kind,area=area,effective=effective,entry=entry,day=entry.day,
+        spent=spent,reduction=reduction,pressure=field[property],property=property,
+        settings=system.settings,setting=setting,pressureEnabled=not not system.settings[setting]}
+    return true
+end
+local function chemicalPressureUse(system,fieldId,field,kind,reduction)
+    local state=chemicalUseActive[system]
+    if state==nil then return true end
+    local site=state.site
+    local daily=kind=="insecticide" and system.insecticideDailyApplied or system.fungicideDailyApplied
+    local env=state.mission and state.mission.environment
+    if state.invalid or type(site)~="table" or site.kind~=kind
+        or state.manager~=g_SoilFertilityManager or state.manager.soilSystem~=system
+        or state.mission~=g_currentMission or state.fieldId~=fieldId
+        or system.settings~=site.settings or (not not system.settings[site.setting])~=site.pressureEnabled
+        or state.field~=field or system.fieldData[fieldId]~=field
+        or type(daily)~="table" or daily[fieldId]~=site.entry
+        or site.entry.day~=site.day or not chemicalUseSame(site.entry.applied,site.spent+site.reduction)
+        or (env and env.currentDay or 0)~=site.day
+        or site.reduction~=reduction or field[site.property]~=site.pressure then
+        state.invalid=true;return false
+    end
+    state.pressureStarted=true
+    return true
+end
+function SoilFertilitySystem._endChemicalUse(system,token)
+    local state=chemicalUseActive[system]
+    if type(state)~="table" or state.token~=token then return nil,"TOKEN" end
+    chemicalUseActive[system]=nil
+    local site=state.site
+    if state.invalid then return nil,"INVALID" end
+    if type(site)~="table" then return nil,"NO_SITE" end
+    if state.manager~=g_SoilFertilityManager then return nil,"MANAGER" end
+    if state.manager.soilSystem~=system then return nil,"SYSTEM" end
+    if state.mission~=g_currentMission then return nil,"MISSION" end
+    if type(system.fieldData)~="table" or system.fieldData[state.fieldId]~=state.field then return nil,"ROW" end
+    if system.settings~=site.settings or (not not system.settings[site.setting])~=site.pressureEnabled then return nil,"SETTINGS" end
+    if site.reduction>0 and site.pressureEnabled and state.pressureStarted~=true then return nil,"NO_PRESSURE_WRITE" end
+    local daily=site.kind=="insecticide" and system.insecticideDailyApplied or system.fungicideDailyApplied
+    local env=state.mission and state.mission.environment
+    if type(daily)~="table" or daily[state.fieldId]~=site.entry
+        or site.entry.day~=site.day or not chemicalUseSame(site.entry.applied,site.spent+site.reduction)
+        or (env and env.currentDay or 0)~=site.day then return nil,"CAP" end
+    local expected=site.pressureEnabled and math.max(0,(site.pressure or 0)-site.reduction) or site.pressure
+    if not chemicalUseSame(state.field[site.property],expected) then return nil,"PRESSURE" end
+    return {area=site.area,effective=site.effective,spent=site.spent,reduction=site.reduction,pressure=site.pressure,
+        kind=site.kind,field=state.field,pressureEnabled=site.pressureEnabled}
+end
 
 local COVERAGE_MILESTONES = { 0.10, 0.25, 0.50, 0.75, 1.0 }
 
@@ -222,7 +304,7 @@ function SoilFertilitySystem.new(settings)
     -- cells that reveal the trouble's pattern where the player walked, on foot.
     -- Armed after the value maps initialize; its own bridges register in
     -- loadedMission.
-    self.spatialScouting = SpatialScouting and SpatialScouting.new() or nil
+    self.spatialScouting = SpatialScouting and SpatialScouting.new(self) or nil
 
     -- Per-day flag table for fertilizer application notifications (fieldId → game day last shown)
     -- Prevents notification spam since the sprayer hook fires every frame while active.
@@ -383,11 +465,14 @@ function SoilFertilitySystem:initialize()
         self.spatialScouting:arm(self.valueMaps)
     end
 
-    -- Scan fields using real FieldManager (now runs with layerSystem ready)
-    if g_fieldManager then
-        self:scanFields()
-    else
-        self:warning("FieldManager not available - will try delayed initialization")
+    -- The career manager runs its first scan after a resolved load. Direct
+    -- system initialization retains the ordinary scan for existing callers.
+    if self._fieldScanState ~= "WAITING_FOR_LOAD" then
+        if g_fieldManager then
+            self:scanFields()
+        else
+            self:warning("FieldManager not available - will try delayed initialization")
+        end
     end
 
     -- Populate HERBICIDE_TYPES from the engine's spray-type registry so map-added
@@ -469,6 +554,12 @@ end
 
 -- Cleanup hooks and resources
 function SoilFertilitySystem:delete()
+    if SoilPestObservations and type(SoilPestObservations.close)=="function" then SoilPestObservations.close(self) end
+    -- A foreign sprayer wrapper can retain our old chain; deactivate it before
+    -- any callback or resource is withdrawn.
+    if self.hookManager and self.hookManager.deactivateSprayerBoundary then
+        self.hookManager:deactivateSprayerBoundary()
+    end
     -- [SG2-4c-3] Withdraw the property before the layers it reads go.
     if self.groundConditionProperty then
         self.groundConditionProperty:withdraw("unload")
@@ -1064,7 +1155,8 @@ function SoilFertilitySystem:onMow(fieldId, fruitTypeIndex, areaHa)
 
     local diffMult = SoilConstants.DIFFICULTY.MULTIPLIERS[self.settings.difficulty] or 1.0
     local haFactor = SoilConstants.MOWER_HA_FACTOR or 6.0
-    local fieldAreaHa = (field.fieldArea and field.fieldArea > 0) and field.fieldArea or 1.0
+    local fieldArea = field.fieldArea
+    local fieldAreaHa = (fieldArea and fieldArea > 0) and fieldArea or 1.0
 
     -- Per-day area cap (same rationale as onPlowing/onCultivation/onMulching): total
     -- depletion from mowing cannot exceed one full-field-equivalent per day regardless of
@@ -1074,22 +1166,38 @@ function SoilFertilitySystem:onMow(fieldId, fruitTypeIndex, areaHa)
     -- hook already feeds actually-cut area (lastChangedArea), so this cap is the backstop.
     local today = (g_currentMission and g_currentMission.environment and
                    g_currentMission.environment.currentDay) or 0
-    if not self._mowAreaToday then self._mowAreaToday = {} end
-    local entry = self._mowAreaToday[fieldId]
-    if not entry or entry.day ~= today then
-        entry = { day = today, used = 0 }
-        self._mowAreaToday[fieldId] = entry
-    end
-    local clampedArea = math.min(areaHa, math.max(0, fieldAreaHa - entry.used))
+    local areaLedger = self._mowAreaToday
+    local entry = areaLedger and areaLedger[fieldId]
+    local entryDay, entryArea = entry and entry.day, entry and entry.used
+    local used = entryDay == today and entryArea or 0
+    local clampedArea = math.min(areaHa, math.max(0, fieldAreaHa - used))
     if clampedArea <= 0 then return end
-    entry.used = entry.used + clampedArea
+
+    -- The hook supplies a field average, not a verified set of changed cells.
+    -- Keep the cost and its daily cap on the elected legacy writer.
+    local save, mission = SoilFineGridSave, g_currentMission
+    if mission == nil or type(save) ~= "table" or type(save.canDrainLegacyField) ~= "function"
+        or not save.canDrainLegacyField(mission, self, fieldId, field)
+        or field.fieldArea ~= fieldArea
+        or self._mowAreaToday ~= areaLedger or (areaLedger and areaLedger[fieldId] ~= entry)
+        or (entry and (entry.day ~= entryDay or entry.used ~= entryArea))
+        or (mission.environment and mission.environment.currentDay or 0) ~= today then
+        return false, "LEGACY_NUTRIENT_AUTHORITY_UNAVAILABLE"
+    end
 
     local factor   = (clampedArea / fieldAreaHa) * haFactor * diffMult
 
     local limits = SoilConstants.NUTRIENT_LIMITS
-    field.nitrogen   = math.max(limits.MIN, field.nitrogen   - rates.N * factor)
-    field.phosphorus = math.max(limits.MIN, field.phosphorus - rates.P * factor)
-    field.potassium  = math.max(limits.MIN, field.potassium  - rates.K * factor)
+    local nitrogen = math.max(limits.MIN, field.nitrogen - rates.N * factor)
+    local phosphorus = math.max(limits.MIN, field.phosphorus - rates.P * factor)
+    local potassium = math.max(limits.MIN, field.potassium - rates.K * factor)
+    if areaLedger == nil then areaLedger = {}; self._mowAreaToday = areaLedger end
+    if entryDay ~= today then
+        entry = { day = today }
+        areaLedger[fieldId] = entry
+    end
+    entry.used = used + clampedArea
+    field.nitrogen, field.phosphorus, field.potassium = nitrogen, phosphorus, potassium
 
     field.lastCrop    = fruitDesc.name
     field.lastHarvest = (g_currentMission and g_currentMission.environment
@@ -1180,7 +1288,7 @@ end
 -- Hook delegate: called by HookManager when field ownership changes.
 -- PHASE 1: Soil data is PRESERVED across ownership changes - real soil does not
 -- reset when land is sold.  We only update active-set membership here.
-function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId)
+function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId, authorityOnly)
     if not fieldId or fieldId <= 0 then return end
 
     -- #1197: a plan made by another farm ends with the owner change (before the early
@@ -1189,6 +1297,48 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         PlannedCrop.onOwnerChanged(fieldId, self.fieldData[fieldId], farmId)
     end
 
+    if g_server~=nil and SoilPestObservations and type(SoilPestObservations.invalidate)=="function" then
+        SoilPestObservations.invalidate(self,fieldId)
+    end
+
+    -- Legacy daily attempts and earned map remainders share the field's
+    -- ownership lifetime even when the scalar field row is kept on transfer.
+    if g_server ~= nil then
+        self._dailyNpkOwnership = self._dailyNpkOwnership or {}
+        self._dailyNpkOwnership[fieldId] = {}
+        local field = self.fieldData and self.fieldData[fieldId]
+        if field ~= nil and self._legacyDailyRemainders ~= nil then
+            self._legacyDailyRemainders[field] = nil
+        end
+    end
+    local deferred = self._deferredOwnedParcels
+    if deferred ~= nil then deferred[fieldId] = nil end
+
+    -- Ownership is a permission change, not a field-membership change. Bump
+    -- the live server registry before either release path can return so a
+    -- previously decided fine-grid receipt cannot retain its old access token.
+    -- The registry is absent on clients and before Phase 2-C is installed.
+    local reg = self.fineGridRegistry
+    if reg ~= nil then
+        local grid = SoilFineGrid
+        local ok, noted = false, nil
+        if grid ~= nil and g_server ~= nil then
+            ok, noted = pcall(grid.notePermissionChange, reg, farmlandId)
+        end
+        if not ok or noted ~= true then
+            if grid ~= nil then grid.markPermissionFault(reg, "OWNERSHIP_PERMISSION_REVISION")
+            elseif type(reg) == "table" then reg.permissionFault = "PERMISSION_MODULE_UNAVAILABLE" end
+            -- Do not log the thrown error: it may contain a private path or
+            -- another mod's data. The hold is queryable through holdState.
+            SoilLogger.warning("[Soil2m] ownership permission authority held; 2 m application unavailable")
+        end
+    elseif SoilFineGridSave ~= nil and type(SoilFineGridSave.noteDailyBootOwnership) == "function" then
+        SoilFineGridSave.noteDailyBootOwnership(g_currentMission, self, farmlandId)
+    end
+    if g_server ~= nil and type(SoilFineGridViewOwner) == "table"
+        and type(SoilFineGridViewOwner.onOwnershipChanged) == "function" then
+        SoilFineGridViewOwner.onOwnershipChanged(self, fieldId)
+    end
     if farmId == nil or farmId == 0 then
         -- Field sold / abandoned - pull it out of the active simulation set,
         -- UNLESS it is NPC-managed ground (the designation keeps it active; the
@@ -1204,6 +1354,7 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         if g_server ~= nil and SpatialNutrients and SpatialNutrients.ENABLED then
             SpatialNutrients:clearFieldBands(self, self.fieldData[fieldId])
         end
+        if authorityOnly then return end
         -- Clear GRLE so unmasked DMV no longer colours this unowned field.
         if self.layerSystem and self.layerSystem.available then
             self.layerSystem:clearFieldFromLayers(fieldId, nil)
@@ -1213,7 +1364,9 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
     end
 
     -- F61: invalidate cached poly verts so coverage re-resolves the polygon at next use
-    local field = self:getOrCreateField(fieldId, true)
+    -- Keep the roster current while disabled, without seeding a newly bought
+    -- field or touching any density layers.
+    local field = self:getOrCreateField(fieldId, not authorityOnly)
     if field then
         invalidatePolyVerts(field)
         -- [SF-52] a field can join or leave this farmland on transfer, changing
@@ -1222,8 +1375,142 @@ function SoilFertilitySystem:onFieldOwnershipChanged(fieldId, farmlandId, farmId
         self:_addToActiveSet(fieldId)
         -- #1276: a bought field gets its bands at once (the polygon cache is clear), not at the
         -- next midnight.
-        self:_refreshFieldBandsForBatch(fieldId, field)
+        if not authorityOnly then self:_refreshFieldBandsForBatch(fieldId, field) end
         SoilLogger.debug("[PERF-P1] Field %d acquired by farm %d - added to active set", fieldId, farmId)
+    elseif authorityOnly and g_server ~= nil then
+        self:_queueDeferredOwnedParcel(fieldId, farmId)
+    end
+end
+
+function SoilFertilitySystem:_queueDeferredOwnedParcel(fieldId, farmId)
+    local mission, manager, land = g_currentMission, g_SoilFertilityManager, g_farmlandManager
+    local info = mission and mission.missionInfo
+    local farmlands, mapping = land and land.farmlands, land and land.farmlandMapping
+    local unbuyable = FarmlandManager and FarmlandManager.NOT_BUYABLE_FARM_ID or 255
+    if g_server == nil or info == nil or manager == nil or manager.soilSystem ~= self
+        or type(fieldId) ~= "number" or fieldId % 1 ~= 0 or fieldId <= 0
+        or type(farmId) ~= "number" or farmId % 1 ~= 0 or farmId <= 0 or farmId >= unbuyable
+        or self.fieldData[fieldId] ~= nil or type(farmlands) ~= "table" or type(mapping) ~= "table" then return end
+    local parcel = rawget(farmlands, fieldId)
+    if parcel == nil or rawget(mapping, fieldId) ~= farmId then return end
+    self._dailyNpkOwnership = self._dailyNpkOwnership or {}
+    self._dailyNpkOwnership[fieldId] = self._dailyNpkOwnership[fieldId] or {}
+    self._deferredOwnedParcels = self._deferredOwnedParcels or {}
+    self._deferredOwnedParcels[fieldId] = { farm = farmId, mission = mission, server = g_server, manager = manager,
+        info = info, slot = info.savegameIndex, directory = info.savegameDirectory,
+        land = land, farmlands = farmlands, mapping = mapping, parcel = parcel }
+end
+
+-- Resume one deferred purchase per update. The parcel's live ownership and
+-- the completed legacy load must still authorize creation in this career.
+function SoilFertilitySystem:_resumeDeferredOwnedParcel()
+    local queued = self._deferredOwnedParcels
+    if queued == nil or next(queued) == nil or self._resumingOwnedParcel then return end
+    local server, mission, manager, land = g_server, g_currentMission, g_SoilFertilityManager, g_farmlandManager
+    local settings = self.settings
+    if server == nil or mission == nil or manager == nil or manager.soilSystem ~= self or manager.settings ~= settings
+        or not self.isInitialized or not settings.enabled or self.fieldsScanPending or self._fieldScanState ~= nil
+        or self.fineGridRegistry ~= nil or self._fineDailyNpkOwned == true
+        or (manager.soilLoadState ~= "VALID" and manager.soilLoadState ~= "NONE")
+        or manager._soilLoadClosed or type(land) ~= "table" then return end
+    local mapping, farmlands = land.farmlandMapping, land.farmlands
+    if type(mapping) ~= "table" or type(farmlands) ~= "table" then return end
+    local native = SoilNativeSave
+    local boundary = native and native.current
+    if boundary ~= nil and (boundary.mission ~= mission or boundary.closed or boundary.attempt ~= nil) then return end
+    local save = SoilFineGridSave
+    local authorizesDiscovery = save and save.canDiscoverLegacyParcel
+    if type(authorizesDiscovery) ~= "function" then return end
+    local attemptId = boundary and boundary.nextAttemptId
+    local snapshot = manager.scalarSnapshot
+    local snapshotState = snapshot and snapshot.state
+    if snapshotState == "UNVERIFIED" then return end
+    local loadState, records = manager.soilLoadState, self.fieldData
+    local ownership = self._dailyNpkOwnership
+    if type(records) ~= "table" or type(ownership) ~= "table" then return end
+    local function sameCareer()
+        return g_server == server and g_currentMission == mission and g_SoilFertilityManager == manager
+            and manager.soilSystem == self and manager.soilLoadState == loadState and not manager._soilLoadClosed
+            and manager.scalarSnapshot == snapshot and (snapshot == nil or snapshot.state == snapshotState)
+            and self.fieldData == records and self.settings == settings and manager.settings == settings
+            and settings.enabled == true and self.isInitialized
+            and self._fieldScanState == nil and not self.fieldsScanPending
+            and self.fineGridRegistry == nil and self._fineDailyNpkOwned ~= true
+            and g_farmlandManager == land and land.farmlandMapping == mapping and land.farmlands == farmlands
+            and SoilFineGridSave == save and save.canDiscoverLegacyParcel == authorizesDiscovery
+            and SoilNativeSave == native and (native == nil or native.current == boundary)
+            and (boundary == nil or boundary.mission == mission and not boundary.closed
+                and boundary.attempt == nil and boundary.nextAttemptId == attemptId)
+    end
+    local function samePurchase(fieldId, purchase)
+        local info = mission.missionInfo
+        return purchase.mission == mission and purchase.server == server and purchase.manager == manager
+            and g_currentMission == mission and g_server == server and g_SoilFertilityManager == manager
+            and manager.soilSystem == self and purchase.info == info and info.savegameIndex == purchase.slot
+            and info.savegameDirectory == purchase.directory
+            and g_farmlandManager == land and purchase.land == land
+            and land.farmlands == farmlands and purchase.farmlands == farmlands
+            and land.farmlandMapping == mapping and purchase.mapping == mapping
+            and rawget(farmlands, fieldId) == purchase.parcel and rawget(mapping, fieldId) == purchase.farm
+            and self._dailyNpkOwnership == ownership
+            and self._deferredOwnedParcels == queued and queued[fieldId] == purchase
+    end
+
+    -- Walk current parcel IDs cyclically, advancing even when the selected
+    -- purchase stays queued. A removed or held purchase cannot strand the cursor.
+    local cursor = self._lastDeferredOwnedParcel or 0
+    local firstId, followingId
+    for fieldId, purchase in pairs(queued) do
+        if not samePurchase(fieldId, purchase) then
+            queued[fieldId] = nil
+        elseif not purchase.interrupted then
+            if firstId == nil or fieldId < firstId then firstId = fieldId end
+            if fieldId > cursor and (followingId == nil or fieldId < followingId) then followingId = fieldId end
+        end
+    end
+    local fieldId = followingId or firstId
+    if fieldId == nil then return end
+    self._lastDeferredOwnedParcel = fieldId
+    local purchase, revision = queued[fieldId], ownership[fieldId]
+    local function sameSelectedPurchase()
+        return samePurchase(fieldId, purchase) and ownership[fieldId] == revision
+    end
+    local function current()
+        return sameCareer() and sameSelectedPurchase()
+    end
+    local function authorized()
+        return current() and authorizesDiscovery(mission, self) and current()
+    end
+    -- A pre-admission refusal can recover on a later update while the
+    -- original purchase survives. An admitted attempt may have effects.
+    local admitted = false
+    local function authorizeAllocation()
+        if not authorized() then return false end
+        admitted = true
+        return true
+    end
+    self._resumingOwnedParcel = true
+    local ok, complete = pcall(function()
+        if not authorized() then return false end
+        local field = self:getOrCreateField(fieldId, true, nil, authorizeAllocation)
+        if field == nil or not authorized() or records[fieldId] ~= field then return false end
+        invalidatePolyVerts(field)
+        self:_invalidateFarmlandPolygons()
+        self:_addToActiveSet(fieldId)
+        return true
+    end)
+    self._resumingOwnedParcel = nil
+    if self._deferredOwnedParcels == queued and queued[fieldId] == purchase then
+        if (ok and complete) or not sameSelectedPurchase()
+            or (not admitted and (self.fieldData ~= records or records[fieldId] ~= nil)) then
+            queued[fieldId] = nil
+        elseif admitted then
+            purchase.interrupted = true
+            SoilLogger.warning("[Soil] Deferred discovery of parcel %s was interrupted and is held", tostring(fieldId))
+        elseif not ok and not purchase.retryPending then
+            SoilLogger.warning("[Soil] Deferred discovery of parcel %s failed before allocation and can retry", tostring(fieldId))
+            purchase.retryPending = true
+        end
     end
 end
 
@@ -2385,6 +2672,40 @@ function SoilFertilitySystem:_currentDay()
             and g_currentMission.environment.currentDay) or 0
 end
 
+local function knownDailyMonotonicDay(day)
+    if type(day) == "number" and day >= 1 and day <= 2147483647 and day % 1 == 0 then return day end
+end
+
+local function readLegacyDailyNpkFence(value)
+    if value == -1 then return -1 end
+    return knownDailyMonotonicDay(value)
+end
+
+local function readDailyFieldCheckpoint(value)
+    if value == nil then return nil end
+    if type(value) == "string" and #value <= 40 then
+        local first, last, field = value:match("^f1:(%-?%d+):(%-?%d+):(%d+)$")
+        first, last, field = tonumber(first), tonumber(last), tonumber(field)
+        if readLegacyDailyNpkFence(first) and readLegacyDailyNpkFence(last)
+            and last >= first and knownDailyMonotonicDay(field) then
+            return { firstDay = first, lastDay = last, fieldId = field }
+        end
+    end
+    -- A present but unreadable record cannot prove any interval is safe to retry.
+    return { firstDay = -1, lastDay = -1, fieldId = 0 }
+end
+
+local function writeDailyFieldCheckpoint(checkpoint)
+    if checkpoint ~= nil then
+        return string.format("f1:%d:%d:%d", checkpoint.firstDay, checkpoint.lastDay, checkpoint.fieldId)
+    end
+end
+
+local function overlapsDailyFieldCheckpoint(checkpoint, firstDay)
+    return checkpoint ~= nil and (firstDay == nil or firstDay < 1
+        or checkpoint.lastDay == -1 or firstDay <= checkpoint.lastDay)
+end
+
 --- Monotonic day counter for ARITHMETIC (elapsed-day math). Unlike currentDay,
 --- which wraps within a season and is only safe for change-detection,
 --- currentMonotonicDay increases forever, so (now - last) is the true number of
@@ -2865,10 +3186,7 @@ function SoilFertilitySystem:applyNamedFungicide(fieldId, chemId, opts)
         return false, "sf_treat_no_host", {}
     end
 
-    -- Organic certification: the menu and console fungicide is a real application, so a
-    -- synthetic chemical on a transitioning or certified field is a breach, as on the
-    -- sprayer route (onFungicideAppliedDirect); SULFUR and COPPER_HYDROXIDE pass clean.
-    -- Server or single player only: a client returned above and the server tests again.
+    -- The menu application is authoritative here, after permission and host checks.
     self:_reportOrganicInput(fieldId, chemId)
 
     local diseaseId = field.activeDisease
@@ -3289,6 +3607,11 @@ function SoilFertilitySystem:update(dt)
     -- per tick, engine-side ops only when a value actually moved.
     self:_vmMirrorDisplayTick(dt)
 
+    self:_tickDailyWork()
+end
+
+-- The save barrier runs these same slices, including the final day's read gates.
+function SoilFertilitySystem:_tickDailyWork()
     -- #1037: one slice of the whole-field weed read (server only).
     self:_weedReadTick()
 
@@ -3403,13 +3726,38 @@ end
 local SCAN_RETRY_INTERVAL_MS = 1000  -- retry cadence
 local SCAN_RETRY_MAX         = 20    -- ~20 s window, then give up (lazy path remains)
 
-function SoilFertilitySystem:scanFields()
+function SoilFertilitySystem:_holdNewFieldScan(scan)
+    if self._newFieldScan ~= scan then return end
+    scan.retire()
+    self.genesisActive = false
+    self._newFieldScan, self._fieldScanState, self.fieldsScanPending = nil, "HELD", false
+end
+
+local function scanFields(self)
+    local state = self._fieldScanState
+    if state == "WAITING_FOR_LOAD" or state == "HELD" then return false end
+    local restored = state == "RESTORE"
+    local newFields = self._newFieldScan
+    if state == "NEW_FIELDS" and (newFields == nil or newFields.running) then return false end
+    local function deferScan()
+        if self._newFieldScan ~= newFields then return false end
+        if newFields ~= nil then
+            newFields.running = false
+            self.genesisActive = false
+        end
+        self.fieldsScanPending = true
+        return false
+    end
     -- Guard: clients must not create local fieldData.
     -- Soil values are authoritative on the server and arrive via network sync events.
     if g_currentMission
        and g_currentMission.missionDynamicInfo
        and g_currentMission.missionDynamicInfo.isMultiplayer
        and g_server == nil then
+        if newFields ~= nil then
+            self:_holdNewFieldScan(newFields)
+            return false
+        end
         self:info("Client: skipping local field scan - waiting for server sync")
         self.fieldsScanPending = false
         return true   -- signal 'done' to suppress further retries
@@ -3417,16 +3765,57 @@ function SoilFertilitySystem:scanFields()
 
     if not g_fieldManager or not g_fieldManager.fields then
         self:warning("FieldManager not available yet")
-        self.fieldsScanPending = true   -- #880: defer, retry in update()
-        return false
+        return deferScan()   -- #880: retry in update()
     end
 
     if next(g_fieldManager.fields) == nil then
         self:log("FieldManager fields table empty - not ready yet")
-        self.fieldsScanPending = true   -- #880: defer, retry in update()
-        return false
+        return deferScan()
     end
 
+    local records = self.fieldData
+    local seed, expectedRows
+    local function scanCurrent()
+        return newFields == nil or self._newFieldScan == newFields and self.fieldData == records
+            and self.genesisActive == true and self.genesisSeed == seed and newFields.isCurrent()
+    end
+    local function stopScan()
+        if newFields ~= nil and self._newFieldScan == newFields then self:_holdNewFieldScan(newFields) end
+        return false
+    end
+    if newFields ~= nil then
+        -- Reserve before checking the original so a nested scan cannot
+        -- act on the same roster or retire a successor's load.
+        newFields.running = true
+        expectedRows = {}
+        for id, row in next, records do expectedRows[id] = row end
+        local current = newFields.verify(false)
+        seed = self.genesisSeed
+        if not current or not scanCurrent() then return stopScan() end
+    end
+    local canCreate = newFields ~= nil and scanCurrent or nil
+    local function seedFieldLayers(fieldId, row, fsField, writeMissing)
+        local layers = self.layerSystem
+        if layers == nil or not layers.available then return true end
+        local function currentLayer()
+            return scanCurrent() and self.layerSystem == layers and layers.available == true
+                and records[fieldId] == row
+        end
+        local guard = newFields ~= nil and currentLayer or nil
+        if guard ~= nil and not guard() then return false end
+        local seeded, authority, emptyCurrent = layers:readFieldFromLayers(fieldId, row, fsField, guard)
+        if guard ~= nil and (authority == false or not guard()) then return false end
+        if writeMissing and not seeded then
+            local writeCurrent
+            if guard ~= nil then
+                if type(emptyCurrent) ~= "function" or not emptyCurrent() then return false end
+                writeCurrent = emptyCurrent
+            end
+            local written = layers:writeFieldToLayers(fieldId, row, fsField, false, writeCurrent)
+            if writeCurrent ~= nil and (written == false or not writeCurrent()) then return false end
+        end
+        return true
+    end
     self:log("Scanning fields via FieldManager...")
 
     local fieldCount = 0
@@ -3445,8 +3834,8 @@ function SoilFertilitySystem:scanFields()
     -- g_currentMission.fieldManager does not exist; use the global g_fieldManager.fields table directly.
     if not g_fieldManager or not g_fieldManager.fields then
         self:warning("g_fieldManager.fields not available - scan deferred")
-        self.fieldsScanPending = true   -- #880: defer, retry in update()
-        return false
+        if not scanCurrent() then return stopScan() end
+        return deferScan()
     end
     local fields = g_fieldManager.fields
     -- ipairs is safe on FS25's C++ backed fields table; pairs can trigger __pairs metamethods
@@ -3473,19 +3862,26 @@ function SoilFertilitySystem:scanFields()
 
                 SoilLogger.debug("Found field %d (%.2f ha)", actualFieldId, area)
 
-                local isNew = self.fieldData[actualFieldId] == nil
-                self:getOrCreateField(actualFieldId, true, area)
+                -- A verified scalar load already refreshed field areas. Its
+                -- exact roster is the migration source, so discovering other
+                -- parcels here can only rebuild the active set.
+                local row
+                if not restored then
+                    if not scanCurrent() then return stopScan() end
+                    local prior = self.fieldData[actualFieldId]
+                    if expectedRows ~= nil and not rawequal(expectedRows[actualFieldId], prior) then return stopScan() end
+                    local isNew = prior == nil
+                    row = self:getOrCreateField(actualFieldId, true, area, isNew and canCreate or nil)
+                    if not scanCurrent() then return stopScan() end
+                    if expectedRows ~= nil then
+                        if row == nil or prior ~= nil and not rawequal(row, prior) then return stopScan() end
+                        expectedRows[actualFieldId] = row
+                    end
 
-                -- If this is a newly created field and density layers are available, read
-                -- existing layer values (pre-seeded GRLE) instead of using defaults. On a
-                -- mid-save install the layers are empty (pH 0); readFieldFromLayers now keeps
-                -- the rolled defaults in that case (#685) and returns false, so we paint those
-                -- defaults into the layers here instead of leaving the field at 0/0/0/0.
-                if isNew and self.layerSystem and self.layerSystem.available then
-                    -- Pass the Field object (not field.farmland) - Field has polygonPoints for AABB
-                    local seeded = self.layerSystem:readFieldFromLayers(actualFieldId, self.fieldData[actualFieldId], field)
-                    if not seeded then
-                        self.layerSystem:writeFieldToLayers(actualFieldId, self.fieldData[actualFieldId], field, false)
+                    -- Read the pre-seeded GRLE for new fields. An empty layer
+                    -- retains the initial values and receives those defaults.
+                    if isNew and not seedFieldLayers(actualFieldId, row or self.fieldData[actualFieldId], field, true) then
+                        return stopScan()
                     end
                 end
 
@@ -3495,7 +3891,9 @@ function SoilFertilitySystem:scanFields()
                 if g_farmlandManager then
                     local farmlandOwner = g_farmlandManager:getFarmlandOwner(actualFieldId)
                     local isNpc = NpcSoilBridge and NpcSoilBridge:isNPCManaged(actualFieldId) == true
-                    if (farmlandOwner and farmlandOwner > 0) or isNpc then
+                    if not scanCurrent() or canCreate ~= nil and records[actualFieldId] ~= row then return stopScan() end
+                    if ((farmlandOwner and farmlandOwner > 0) or isNpc)
+                        and (not restored or self.fieldData[actualFieldId] ~= nil) then
                         self:_addToActiveSet(actualFieldId)
                     end
                 end
@@ -3509,38 +3907,76 @@ function SoilFertilitySystem:scanFields()
     -- large/custom maps where g_fieldManager.fields has non-sequential indices (64x maps).
     if g_farmlandManager and g_farmlandManager.farmlands then
         for farmlandId, farmlandObj in pairs(g_farmlandManager.farmlands) do
-            if type(farmlandId) == "number" and farmlandId > 0 and not self.fieldData[farmlandId] then
-                local flArea = (farmlandObj and farmlandObj.areaInHa) or 1.0
-                self:getOrCreateField(farmlandId, true, flArea)
-                if self.layerSystem and self.layerSystem.available and farmlandObj then
-                    self.layerSystem:readFieldFromLayers(farmlandId, self.fieldData[farmlandId], farmlandObj)
+            if type(farmlandId) == "number" and farmlandId > 0 and (restored or not self.fieldData[farmlandId]) then
+                local row
+                if not restored then
+                    if not scanCurrent() or expectedRows ~= nil and expectedRows[farmlandId] ~= nil then return stopScan() end
+                    local flArea = (farmlandObj and farmlandObj.areaInHa) or 1.0
+                    row = self:getOrCreateField(farmlandId, true, flArea, canCreate)
+                    if not scanCurrent() or canCreate ~= nil and row == nil then return stopScan() end
+                    if expectedRows ~= nil then expectedRows[farmlandId] = row end
+                    if farmlandObj and not seedFieldLayers(farmlandId, row or self.fieldData[farmlandId], farmlandObj, false) then
+                        return stopScan()
+                    end
+                    fieldCount = fieldCount + 1
+                    SoilLogger.debug("Secondary scan caught missed farmland %d (%.2f ha)", farmlandId, flArea)
                 end
                 local farmlandOwner2 = g_farmlandManager:getFarmlandOwner(farmlandId)
                 local isNpc2 = NpcSoilBridge and NpcSoilBridge:isNPCManaged(farmlandId) == true
-                if (farmlandOwner2 and farmlandOwner2 > 0) or isNpc2 then
+                if not scanCurrent() or canCreate ~= nil and records[farmlandId] ~= row then return stopScan() end
+                if ((farmlandOwner2 and farmlandOwner2 > 0) or isNpc2)
+                    and (not restored or self.fieldData[farmlandId] ~= nil) then
                     self:_addToActiveSet(farmlandId)
                 end
-                fieldCount = fieldCount + 1
-                SoilLogger.debug("Secondary scan caught missed farmland %d (%.2f ha)", farmlandId, flArea)
             end
         end
     end
 
-    self:info("Scanned %d farmlands and initialized %d fields", farmlandCount, fieldCount)
+    self:info("Scanned %d farmlands and %d field entries", farmlandCount, fieldCount)
 
-    if fieldCount > 0 then
+    if self._newFieldScan ~= newFields or not scanCurrent() then return stopScan() end
+    if fieldCount > 0 or restored then
+        if newFields ~= nil then
+            local completed = newFields.verify(true, expectedRows)
+            if not completed or not scanCurrent() then return stopScan() end
+            self._newFieldScan, self._fieldScanState = nil, nil
+        end
         self.fieldsScanPending = false
+        if restored then
+            self._fieldScanState = nil
+            local mission, save, native, land = g_currentMission, SoilFineGridSave, SoilNativeSave, g_farmlandManager
+            local owner = native and native.current
+            local mapping = land and land.farmlandMapping
+            -- Reconstruct missing owned parcels from the applied legacy XML
+            -- roster and current land mapping. Discovery runs after startup.
+            if owner ~= nil and type(mapping) == "table" and save ~= nil and type(save.legacyLoadSource) == "function"
+                and save.legacyLoadSource(mission, self, owner) == "XML" then
+                for fieldId, farmId in pairs(mapping) do
+                    self:_queueDeferredOwnedParcel(fieldId, farmId)
+                end
+            end
+        end
 
         -- Broadcast all field data to connected clients immediately after scan.
         -- Without this, clients on a dedicated server never receive the initial state
         -- because per-field syncs only fire on harvest / fertilizer events.
         self:broadcastAllFieldData()
 
-        return true
+        return true, newFields ~= nil
     end
 
-    self.fieldsScanPending = true   -- #880: nothing usable scanned yet; defer
-    return false
+    return deferScan()   -- #880: nothing usable scanned yet
+end
+
+function SoilFertilitySystem:scanFields()
+    local ticket = self._newFieldScan
+    if ticket == nil or ticket.running then return scanFields(self) end
+    local ok, scanned, firstScanCompleted = pcall(scanFields, self)
+    if ok then return scanned, firstScanCompleted end
+    -- A layer may already have been painted. Retire this scan rather than
+    -- letting a deferred retry apply any of its effects a second time.
+    self:_holdNewFieldScan(ticket)
+    error(scanned, 0)
 end
 
 -- #880: bounded deferred field re-scan. The initial scan can run while
@@ -3549,18 +3985,26 @@ end
 -- zero on the maps. Retry at a fixed cadence until the fields appear or the
 -- window closes. No-op unless the pending flag is set.
 function SoilFertilitySystem:_scanRetryTick(dt)
-    if not self.fieldsScanPending then return end
+    if not self.fieldsScanPending or self._fieldScanState == "WAITING_FOR_LOAD" then return end
     self.scanRetryTimer = (self.scanRetryTimer or 0) + dt
     if self.scanRetryTimer < SCAN_RETRY_INTERVAL_MS then return end
     self.scanRetryTimer = 0
     self.scanRetryAttempts = (self.scanRetryAttempts or 0) + 1
     if self.scanRetryAttempts > SCAN_RETRY_MAX then
         self.fieldsScanPending = false
-        self:warning("[#880] Field scan still empty after %d retries - giving up (lazy field creation remains)", SCAN_RETRY_MAX)
+        local pending = self._newFieldScan
+        if pending ~= nil then
+            self:_holdNewFieldScan(pending)
+            self:warning("[#880] New-career field scan timed out after %d retries. Soil saves remain held until a fresh load.",
+                SCAN_RETRY_MAX)
+        else
+            self:warning("[#880] Field scan still empty after %d retries - giving up (lazy field creation remains)", SCAN_RETRY_MAX)
+        end
         return
     end
-    if self:scanFields() then
-        self:_reseedAfterDeferredScan()
+    local scanned, firstScanCompleted = self:scanFields()
+    if scanned then
+        self:_reseedAfterDeferredScan(firstScanCompleted)
     end
 end
 
@@ -3568,11 +4012,11 @@ end
 -- initial scan found no fields (they looped over an empty fieldData and painted
 -- nothing). Called once a deferred scan finally populates the field list, so the
 -- maps and per-cell zone data match what a normal fresh save would have had.
-function SoilFertilitySystem:_reseedAfterDeferredScan()
+function SoilFertilitySystem:_reseedAfterDeferredScan(firstScanCompleted)
     local mgr = g_SoilFertilityManager
     if not mgr or mgr.soilSystem ~= self then return end
     self:prePopulateAllZoneData()
-    if mgr.seedGRLEFromFieldData then
+    if not firstScanCompleted and mgr.seedGRLEFromFieldData then
         mgr:seedGRLEFromFieldData()
     end
     if self:vmAvailable() then
@@ -3685,8 +4129,8 @@ end
 -- hundreds of unowned parcels on a large map.
 --
 -- _activeFieldList is a sorted array derived from the set.  It is rebuilt
--- lazily whenever _activeListDirty=true (on add/remove).  The batch cursor
--- indexes into this list so field processing is deterministic.
+-- lazily whenever _activeListDirty=true (on add/remove). A daily batch retains
+-- the ordered array it started with as rebuilding replaces this table.
 
 --- Add a field to the owned simulation set.
 ---@param fieldId number
@@ -3703,9 +4147,15 @@ end
 function SoilFertilitySystem:_removeFromActiveSet(fieldId)
     if self.activeFieldIds[fieldId] then
         self.activeFieldIds[fieldId] = nil
+        if self._dailyBatchMembers then self._dailyBatchMembers[fieldId] = nil end
         self._activeListDirty = true
         SoilLogger.debug("[PERF-P1] Field %d ← active set (released)", fieldId)
     end
+end
+
+function SoilFertilitySystem:_queuedDailyField(fid)
+    local member = self._dailyBatchMembers and self._dailyBatchMembers[fid]
+    if member ~= nil and self.activeFieldIds[fid] and self.fieldData[fid] == member then return member end
 end
 
 --- Rebuild the ordered array from the active set hash.
@@ -3897,11 +4347,41 @@ function SoilFertilitySystem:_resolveCropAreaHa(farmlandId)
     return nil
 end
 
-function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area)
+local function holdsLazyFieldCreation(soil)
+    local state = soil._fieldScanState
+    return state == "WAITING_FOR_LOAD" or state == "NEW_FIELDS" or state == "HELD"
+end
+
+local function pinLazyFieldRoster(soil)
+    local mission, server, manager = g_currentMission, g_server, g_SoilFertilityManager
+    local info = mission and mission.missionInfo
+    local slot, directory = info and info.savegameIndex, info and info.savegameDirectory
+    local managerClass = SoilFertilityManager
+    local readWitness = managerClass and managerClass.getSoilLoadWitness
+    local managerSoil, loadState, witness
+    if manager ~= nil then
+        managerSoil, loadState = manager.soilSystem, manager.soilLoadState
+        if type(readWitness) == "function" then witness = readWitness(manager) end
+    end
+    return function()
+        return not holdsLazyFieldCreation(soil)
+            and g_currentMission == mission and g_server == server and g_SoilFertilityManager == manager
+            and (mission == nil or mission.missionInfo == info)
+            and (info == nil or info.savegameIndex == slot and info.savegameDirectory == directory)
+            and SoilFertilityManager == managerClass
+            and (manager == nil or manager.soilSystem == managerSoil and manager.soilLoadState == loadState
+                and not manager._soilLoadClosed
+                and (managerClass == nil or managerClass.getSoilLoadWitness == readWitness)
+                and (type(readWitness) ~= "function" or readWitness(manager) == witness))
+    end
+end
+
+function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area, canCreate)
     if not fieldId or fieldId <= 0 then return nil end
 
     -- Return existing field
     if self.fieldData[fieldId] then
+        if canCreate ~= nil then return nil end
         -- Update area if provided (handles initial scan or later updates)
         if area and area > 0 then
             self.fieldData[fieldId].fieldArea = area
@@ -3909,10 +4389,9 @@ function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area)
         return self.fieldData[fieldId]
     end
 
-    -- Don't create if not requested
-    if not createIfMissing then
-        return nil
-    end
+    -- Only the guarded first scan may create rows while it is proving the
+    -- initial roster. An ordinary lookup would otherwise persist its defaults.
+    if not createIfMissing or canCreate == nil and holdsLazyFieldCreation(self) then return nil end
 
     -- MULTIPLAYER SAFETY: Only server should create new fields
     -- Clients must wait for sync to avoid desync issues with randomized initial values
@@ -3922,6 +4401,9 @@ function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area)
             return nil
         end
     end
+
+    local records = self.fieldData
+    local canPublish = canCreate or pinLazyFieldRoster(self)
 
     -- Allow lazy creation (HUD-safe, server-only in multiplayer).
     -- Attempt a farmland area lookup at creation time so the correct area is used for
@@ -3949,8 +4431,9 @@ function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area)
     -- Roll the starting soil profile (regional gradient + per-field noise, plus any
     -- bundled-GRLE pH override). Shared with the SoilRerollFields console command.
     local soil = self:_computeInitialSoil(fieldId, farmlandObj)
+    if not canPublish() or self.fieldData ~= records or records[fieldId] ~= nil then return nil end
 
-    self.fieldData[fieldId] = {
+    records[fieldId] = {
         fieldArea = initialArea,
         _farmlandAreaConfirmed = confirmedArea,
         nitrogen      = soil.nitrogen,
@@ -3998,33 +4481,37 @@ function SoilFertilitySystem:getOrCreateField(fieldId, createIfMissing, area)
         compactionTotalCells = 0,  -- total estimated field cells (set lazily from fieldArea)
         lastAlertSeason = nil, -- Season when the last critical alert fired (persisted)
     }
+    local allocated = records[fieldId]
+    local function mayInitialize()
+        return canPublish() and self.fieldData == records and records[fieldId] == allocated
+    end
 
     self:log("Lazy-created field %d area=%.2f ha confirmed=%s",
         fieldId, self.fieldData[fieldId].fieldArea, tostring(confirmedArea))
 
     -- [SF-73] A field born here freezes its N/P/K baseline at once, from its
     -- genesis scalars, before any target write can change them.
-    if TargetApplication then
+    if TargetApplication and mayInitialize() then
         TargetApplication.freezeBaseline(self.fieldData[fieldId])
     end
 
     -- Pre-populate zone tiles immediately so the overlay shows at full opacity
     -- as soon as a new field is created (e.g. on farmland purchase).
-    self:_prePopulateZoneData(fieldId)
+    if mayInitialize() then self:_prePopulateZoneData(fieldId, mayInitialize) end
 
     -- [SF-79 3.B] "New cultivated ground uses the frozen seed, never the later
     -- report." A field born here has its genesis pH frozen as the seed at once,
     -- and its raw-zero ground seeded from it before any write can land. The seed
     -- returns 0 when the maps are not up yet; the load-time migration in
     -- seedValueMaps catches that field later from the same frozen value.
-    if type(self._seedPHFootprint) == "function" then
+    if type(self._seedPHFootprint) == "function" and mayInitialize() then
         local limits = SoilConstants.NUTRIENT_LIMITS
         local seed = math.max(limits.PH_MIN, math.min(limits.PH_MAX, soil.pH))
         self.fieldData[fieldId]._phSeedScalar = seed
-        self:_seedPHFootprint(fieldId, seed)
+        self:_seedPHFootprint(fieldId, seed, mayInitialize)
     end
 
-    return self.fieldData[fieldId]
+    if mayInitialize() then return allocated end
 end
 
 -- [SF-79 3.C] Route a re-rolled field's pH through the positional writer, shared by
@@ -4205,7 +4692,7 @@ end
 
 -- Pre-populate zoneData for a single field so overlay tiles show at full opacity on load.
 -- Samples the field polygon at CELL_SIZE step, clamps total cells to MAX_ZONE_CELLS.
-function SoilFertilitySystem:_prePopulateZoneData(fieldId)
+function SoilFertilitySystem:_prePopulateZoneData(fieldId, canPopulate)
     local field = self.fieldData[fieldId]
     if not field then return end
     -- Skip if already populated (sprayer has already been active this session)
@@ -4237,6 +4724,8 @@ function SoilFertilitySystem:_prePopulateZoneData(fieldId)
             end
         end
     end
+
+    if canPopulate ~= nil and not canPopulate() then return end
 
     -- Fallback to centroid only if polygon unavailable
     if #verts < 3 then
@@ -4677,6 +5166,18 @@ end
 --- only missing/new layers are painted.
 function SoilFertilitySystem:seedValueMaps(force)
     if not self:vmAvailable() then return end
+    local function establishGrowthReadBaseline()
+        local vm = self.valueMaps
+        if g_server ~= nil and self.fieldsScanPending ~= true and self._fieldScanState == nil
+            and type(self.fieldData) == "table" and type(vm) == "table"
+            and type(vm.establishGrowthInputRevisions) == "function" then
+            -- Initial legacy reads happen before the later viability pass. Establish
+            -- the same session-local mutation witness only after the ordinary field
+            -- scan and all value-map seeding have completed; writes after this point
+            -- continue to advance it through the existing public mutation hooks.
+            vm:establishGrowthInputRevisions()
+        end
+    end
     -- organicStatus is ephemeral (never persisted); rebuild it from each field's
     -- organic state on every load so an already-certified field renders on first
     -- load, even when the persisted layers were all restored and seeding is skipped.
@@ -4710,6 +5211,7 @@ function SoilFertilitySystem:seedValueMaps(force)
             tostring(phRestored), fields, polys, fromSeed, fromGenesis)
     end
     if self.valueMaps.loadedFromSave and not force then
+        establishGrowthReadBaseline()
         SoilLogger.info("ValueMaps: all layers restored from savegame - seeding skipped")
         return
     end
@@ -4718,6 +5220,7 @@ function SoilFertilitySystem:seedValueMaps(force)
         self:vmSeedField(fieldId, force)
         count = count + 1
     end
+    establishGrowthReadBaseline()
     SoilLogger.info("ValueMaps: seeded %d field(s)%s", count, force and " (forced)" or "")
 end
 
@@ -4829,6 +5332,32 @@ end
 --- whole-field shifts on the value maps. Deltas below one raw map step
 --- accumulate in field._vmPend until they are large enough to apply, so slow
 --- daily drifts are never lost to quantisation.
+function SoilFertilitySystem:_vmNutrientDeltas(field, snap)
+    local deltas = {}
+    for _, key in ipairs(VM_NUTRIENT_KEYS) do
+        local before = snap[key]
+        local after  = field[key]
+        if before ~= nil and after ~= nil and after ~= before then
+            deltas[key] = after - before
+        end
+    end
+    return deltas
+end
+
+-- The fine daily compiler consumes N/P/K only. Organic matter retains its
+-- existing independent route until the organic authority also cuts over.
+function SoilFertilitySystem:_vmDailyNutrientInputs(field, snap)
+    local npk = self:_vmNutrientDeltas(field, snap)
+    local organic = npk.organicMatter
+    npk.organicMatter = nil
+    return npk, organic
+end
+
+local function dailyOwnership(soil, fieldId)
+    local revision = soil._dailyNpkOwnership
+    return revision and revision[fieldId] or false
+end
+
 function SoilFertilitySystem:_vmApplySnapshotDeltas(fieldId, field, snap)
     if not snap or not self:vmAvailable() then return end
     for _, key in ipairs(VM_NUTRIENT_KEYS) do
@@ -4839,6 +5368,21 @@ function SoilFertilitySystem:_vmApplySnapshotDeltas(fieldId, field, snap)
         end
     end
     self:_vmFlushFieldDeltas(fieldId, field)
+end
+
+function SoilFertilitySystem:_finishDailyInputObservation(completed)
+    local legacyBatch = self._legacyDailyBatch
+    self._legacyDailyBatch = nil
+    if completed and legacyBatch ~= nil and legacyBatch.ownsFence
+        and self._dailyBatchFields == legacyBatch.fields and self._dailyBatchMembers == legacyBatch.members
+        and legacyBatch.completed == #legacyBatch.fields
+        and self._legacyDailyNpkIncomplete == legacyBatch.firstDay then
+        self._legacyDailyNpkIncomplete = nil
+    end
+    local observation = self._dailyInputObservation
+    self._dailyInputObservation = nil
+    if observation == nil then return end
+    if completed then observation.finish() else observation.discard() end
 end
 
 function SoilFertilitySystem:_vmQueueFieldDelta(field, key, delta)
@@ -4860,6 +5404,90 @@ function SoilFertilitySystem:_vmFlushFieldDeltas(fieldId, field)
             end
         end
     end
+end
+
+-- Keep the daily NPK inputs private until the admitted layers finish. An
+-- interrupted effect cannot leak residual daily work to an ordinary flush.
+function SoilFertilitySystem:_vmFlushGuardedDailyNutrients(fieldId, field, deltas, authority, carryScope)
+    local maps = self.valueMaps
+    local apply = maps and maps.applyDeltaToPolygon
+    local fieldData = self.fieldData
+    if type(apply) ~= "function" or type(fieldData) ~= "table" or type(carryScope) ~= "function" then return false end
+    local verts = self:_getFieldPolyVerts(fieldId, field)
+    local function mapsCurrent()
+        return self.fieldData == fieldData and fieldData[fieldId] == field
+            and self.valueMaps == maps and maps.applyDeltaToPolygon == apply
+    end
+    local function current()
+        return authority() and mapsCurrent()
+    end
+    if not mapsCurrent() then return false end
+    local pending = field._vmPend
+    local organic = pending and pending.organicMatter or 0
+    if verts ~= nil and organic ~= 0 then
+        pending.organicMatter = nil
+        local applied = apply(maps, "organicMatter", verts, organic)
+        self:_vmQueueFieldDelta(field, "organicMatter", organic - applied)
+    end
+    if not current() then return false end
+
+    local byField = self._legacyDailyRemainders
+    local carry = byField and byField[field]
+    if carry ~= nil and not carry.current() then return false end
+    local earned = carry and carry.values or {}
+    local function keepRemainder(values)
+        if next(values) == nil then
+            if byField ~= nil then byField[field] = nil end
+            return
+        end
+        if byField == nil then
+            byField = setmetatable({}, { __mode = "k" })
+            self._legacyDailyRemainders = byField
+        end
+        byField[field] = { values = values, current = carryScope }
+    end
+    if verts == nil then
+        for key, delta in pairs(deltas) do
+            local total = (earned[key] or 0) + delta
+            earned[key] = total ~= 0 and total or nil
+        end
+        keepRemainder(earned)
+        return true
+    end
+
+    local remaining, ph = {}, 0
+    local checkpoint = self._dailyFieldInFlight and self._dailyFieldUnresolved
+    local effects
+    if checkpoint and checkpoint.fieldId == fieldId and checkpoint.nutrientEffects == nil then
+        effects = {}
+        checkpoint.nutrientEffects = effects
+    end
+    for _, key in ipairs({ "nitrogen", "phosphorus", "potassium", "pH" }) do
+        if not current() then return false end
+        pending = field._vmPend
+        local delta = (pending and pending[key] or 0) + (earned[key] or 0) + (deltas[key] or 0)
+        if pending ~= nil then pending[key] = nil end
+        earned[key] = nil
+        if delta ~= 0 then
+            local evidence = { requested = delta }
+            if effects ~= nil then effects[key] = evidence end
+            local applied, outcome, blocks = apply(maps, key, verts, delta, nil, current)
+            evidence.outcome, evidence.blocks = outcome, blocks
+            if type(applied) ~= "number" or not (applied > -math.huge and applied < math.huge) then return false end
+            if outcome == "APPLIED" then
+                evidence.applied = applied
+            elseif applied ~= 0 or (outcome ~= "BELOW_STEP" and outcome ~= "DEFERRED") then
+                return false
+            end
+            local residual = delta - applied
+            if key == "pH" then ph = residual
+            elseif residual ~= 0 then remaining[key] = residual end
+        end
+    end
+    if not current() then return false end
+    keepRemainder(remaining)
+    self:_vmQueueFieldDelta(field, "pH", ph)
+    return true
 end
 
 --- Local read-modify-write bump around a work position (residue/amendment
@@ -5314,6 +5942,79 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
     end
 end
 
+-- Apply the field routine and its value-map and display effects as one attempt.
+function SoilFertilitySystem:_applyDailyBatchField(fieldId, field, originalOwnership)
+    if originalOwnership == nil then originalOwnership = dailyOwnership(self, fieldId) end
+    local snap = self:_vmSnapshotField(field)
+    for _ = 1, (self._dailyBatchRepeat or 1) do
+        if dailyOwnership(self, fieldId) ~= originalOwnership then break end
+        self:_processOneDailyField(fieldId, field)
+    end
+    local applied, reason = self:_vmApplySnapshotDeltas(fieldId, field, snap, originalOwnership)
+    if applied == false then return false, reason end
+    if self:vmAvailable() then self:_vmMirrorDisplayField(fieldId, field) end
+    return true
+end
+
+function SoilFertilitySystem:_holdDailyBatch()
+    self._pendingDailyUpdate = false
+    self._dailyBatchFields, self._dailyBatchMembers = nil, nil
+    pcall(self._finishDailyInputObservation, self, false)
+end
+
+function SoilFertilitySystem:_attemptDailyField(fieldId, field)
+    if self._dailyFieldInFlight then return false end
+    local mission, server = g_currentMission, g_server
+    local previous = self._dailyFieldUnresolved
+    local list, members = self._dailyBatchFields, self._dailyBatchMembers
+    local cursor, batch = self._dailyBatchCursor, self._legacyDailyBatch
+    local batchDay, batchRepeat = self._dailyBatchMonotonicDay, self._dailyBatchRepeat
+    local lastDay = self._dailyBatchMonotonicDay or -1
+    local firstDay = batch and batch.firstDay or lastDay
+    if overlapsDailyFieldCheckpoint(previous, firstDay) then
+        self:_holdDailyBatch()
+        return false
+    end
+    local save = SoilFineGridSave
+    local originalOwnership = dailyOwnership(self, fieldId)
+    if save ~= nil and type(save.legacyDailyWaitingForScalar) == "function"
+        and save.legacyDailyWaitingForScalar(mission, self) then return false end
+    if dailyOwnership(self, fieldId) ~= originalOwnership then return false end
+
+    local checkpoint = {
+        firstDay = previous and previous.firstDay or firstDay,
+        lastDay = lastDay,
+        fieldId = previous and previous.fieldId or fieldId,
+        nutrientEffects = previous and previous.nutrientEffects,
+    }
+    if previous ~= nil then
+        if previous.lastDay == -1 or lastDay == -1 then checkpoint.lastDay = -1
+        else checkpoint.lastDay = math.max(previous.lastDay, lastDay) end
+        if checkpoint.lastDay == -1 then checkpoint.firstDay = -1 end
+    end
+
+    -- A save from inside any collaborator must see the unfinished attempt.
+    self._dailyFieldUnresolved, self._dailyFieldInFlight = checkpoint, true
+    local called, applied, reason = pcall(self._applyDailyBatchField, self, fieldId, field, originalOwnership)
+    if called and applied ~= false and self._dailyFieldUnresolved == checkpoint and g_currentMission == mission and g_server == server
+        and self._pendingDailyUpdate and self._dailyBatchFields == list and self._dailyBatchMembers == members
+        and self._dailyBatchCursor == cursor and self._legacyDailyBatch == batch
+        and self._dailyBatchMonotonicDay == batchDay and self._dailyBatchRepeat == batchRepeat
+        and self:_queuedDailyField(fieldId) == field and dailyOwnership(self, fieldId) == originalOwnership then
+        self._dailyFieldUnresolved = previous
+        self._dailyFieldInFlight = nil
+        return true
+    end
+
+    self._dailyFieldUnresolved = checkpoint
+    self._legacyDailyNpkIncomplete = self._legacyDailyNpkIncomplete or checkpoint.firstDay
+    self:_holdDailyBatch()
+    self._dailyFieldInFlight = nil
+    SoilLogger.warning("[Soil] Daily field %s interrupted. Batch held (%s)", tostring(fieldId),
+        called and (reason or "field or save authority changed") or tostring(applied))
+    return false
+end
+
 -- #1276: refresh one field's moisture bands for today's batch, just before its daily pass.
 -- Server only (the daily pass is server-authoritative); neutral when Spatial Nutrients is absent.
 -- A field sold while today's batch runs is still in the batch's list but no longer active: it
@@ -5376,20 +6077,15 @@ function SoilFertilitySystem:_drainDailyBatchSync()
     end
 end
 
--- [perf] Finish every day that waits behind a late batch, now, in this call: the old batch
--- and each waiting day but the last, which is left started (a normal batch). A save calls it
--- (saveToXMLFile): the waiting days are held only in memory, so a save or quit during a long
--- backlog would lose them. The save frame pays the cost, as the one-frame drain did at the rollover.
+-- The day markers advance at enqueue time. Neither the cursor nor waiting
+-- days survive a reload, so finish even the last partial day before capture.
 function SoilFertilitySystem:_flushDailyBacklog()
     if g_server == nil then return end
     local guard = 0
-    while self._dailyDeferred ~= nil and guard < 1000000 do
+    while self._pendingDailyUpdate or self._dailyDeferred ~= nil do
         guard = guard + 1
-        if self._pendingDailyUpdate then
-            self:_drainDailyBatchSync()
-        else
-            self:_startDeferredDay()
-        end
+        if guard > 1000000 then error("Daily work did not finish before save") end
+        self:_tickDailyWork()
     end
 end
 
@@ -5910,7 +6606,8 @@ function SoilFertilitySystem:_processOneDailyField(fieldId, field)
     -- Time scaling (Issue #349): normalize daily changes based on month length.
     -- All 'per day' rates are scaled by 1/daysPerMonth so that the total change
     -- per month remains constant regardless of the days-per-period setting.
-    local daysPerMonth = (g_currentMission and g_currentMission.environment and g_currentMission.environment.daysPerPeriod) or 1
+    local daysPerMonth = self._dailyBatchDaysPerPeriod
+        or (g_currentMission and g_currentMission.environment and g_currentMission.environment.daysPerPeriod) or 1
     local timeFactor = 1.0 / daysPerMonth
 
     -- ── Buffer / coverage reset ──────────────────────────────────────────────
@@ -6761,6 +7458,50 @@ end
 ---@param harvestedLiters number 0/1 flag from addCutterArea (NOT actual grain volume - use area for depletion)
 ---@param strawRatio number 0.0-1.0 fraction of straw chopped back into the field (adds organic matter)
 ---@param area number Area harvested in pixels - always used for depletion; liters is unreliable
+-- Deferred cuts are evidence only. They do not authorize replay of an uncertain write.
+local function cutterCutValid(cut, fieldId)
+    if type(cut) ~= "table" or cut.authority ~= "UNVERIFIED" then return false end
+    for _, key in ipairs({"fieldId", "fruit", "area", "liters", "straw", "nitrogen", "phosphorus", "potassium", "slot", "farm"}) do
+        local n = cut[key]
+        if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then return false end
+    end
+    return cut.fieldId > 0 and cut.fieldId % 1 == 0 and (fieldId == nil or cut.fieldId == fieldId)
+        and cut.area > 0 and cut.slot >= 0 and cut.farm >= 0 and type(cut.directory) == "string"
+end
+
+local function fenceCutterCuts(field, fieldId)
+    local cuts = field._cutterDeferredCuts
+    if cuts == nil then return end
+    for _, cut in ipairs(cuts) do
+        if not cutterCutValid(cut, fieldId) then cut.authority = "MALFORMED" end
+    end
+    if #cuts > 0 and not field._cutterNutrientHold then
+        field._cutterNutrientHold = { outcome = "DEFERRED_UNVERIFIED" }
+    end
+end
+
+local function copyCutterCuts(cuts)
+    if cuts == nil then return nil end
+    if type(cuts) ~= "table" then return {{ authority = "MALFORMED" }} end
+    local result = {}
+    local count = 0
+    for k in pairs(cuts) do
+        if type(k) ~= "number" or k < 1 or k % 1 ~= 0 then return {{ authority = "MALFORMED" }} end
+        count = count + 1
+    end
+    if count ~= #cuts then return {{ authority = "MALFORMED" }} end
+    for i, cut in ipairs(cuts) do
+        if type(cut) ~= "table" then return {{ authority = "MALFORMED" }} end
+        local item = {}
+        for k, v in pairs(cut) do item[k] = v end
+        if not cutterCutValid(item) then
+            item.authority = "MALFORMED"
+        end
+        result[i] = item
+    end
+    return result
+end
+
 function SoilFertilitySystem:updateFieldNutrients(fieldId, fruitTypeIndex, harvestedLiters, strawRatio, area)
     if not self.settings.enabled or not self.settings.nutrientCycles then return end
 
@@ -8342,6 +9083,7 @@ end
 ---@param points table|nil  Array of {x=, z=} world positions
 ---@param stampVehicle table|nil
 ---@param countArea boolean|nil  true when this call owns the coverage area (#1098)
+---@param wholeFieldCellsVerified boolean|nil  the spot receipt already verified every complete cell
 function SoilFertilitySystem:markOverlapCells(fieldId, points, stampVehicle, countArea)
     if not points or #points == 0 then return end
     local field = self.fieldData and self.fieldData[fieldId]
@@ -8392,6 +9134,219 @@ function SoilFertilitySystem:markOverlapCells(fieldId, points, stampVehicle, cou
     end
 end
 
+--- Direct-path buffering for non-profile products (Herbicide/Insecticide/Fungicide)
+-- NOTE: the formula (liters/targetVol)×REDUCTION depends on targetRate (from
+-- Constants, a real-world L/ha figure ~1.5) matching the actual vanilla sprayer
+-- LPS (~93.5 L/ha for liquid).  It does NOT - hence the daily cap below.
+local function herbicideDose(area, litres, effectiveness)
+    local targetVol = area * SoilConstants.SPRAYER_RATE.BASE_RATES.HERBICIDE.value
+    if targetVol <= 0 then return nil end
+    local strength = SoilConstants.WEED_PRESSURE.HERBICIDE_PRESSURE_REDUCTION or 30
+    return (litres / targetVol) * strength * effectiveness, strength * effectiveness
+end
+
+-- Resolve the same area as the actual herbicide route, including its
+-- new-session refresh and previously covered area floor.
+local function resolveHerbicideArea(self, field, fieldId)
+    local area = field.fieldArea
+    if field._farmlandAreaConfirmed and next(field.sessionCoverageCells or {}) then return area, false end
+    local cropArea = self:_resolveCropAreaHa(fieldId)
+    if cropArea then return math.max(cropArea, field.sessionCoverageHa or 0), true end
+    if g_farmlandManager and (area or 0) <= 1.0 then
+        local parcel = g_farmlandManager:getFarmlandById(fieldId)
+        if parcel and (parcel.areaInHa or 0) > 0 then return parcel.areaInHa, false end
+    end
+    return area, false
+end
+
+-- Plan one field's pressure accounting for the entire measured receipt. The
+-- legacy route consumes this same daily budget. A preview reserves no capacity.
+function SoilFertilitySystem:previewHerbicidePressure(fieldId, litres, effectiveness)
+    local manager, mission, server = g_SoilFertilityManager, g_currentMission, g_server
+    local settings, fields, daily = self.settings, self.fieldData, self.herbicideDailyApplied
+    if mission == nil or server == nil or type(manager) ~= "table" or manager.soilSystem ~= self
+        or type(settings) ~= "table" or not settings.weedPressure or type(fields) ~= "table"
+        or (daily ~= nil and type(daily) ~= "table")
+        or type(fieldId) ~= "number" or fieldId < 1 or fieldId % 1 ~= 0
+        or type(litres) ~= "number" or not (litres > 0 and litres < math.huge)
+        or type(effectiveness) ~= "number" or not (effectiveness > 0 and effectiveness < math.huge) then return nil end
+    local field = fields[fieldId]
+    if type(field) ~= "table" then return nil end
+    local before, oldArea, wasConfirmed = field.weedPressure, field.fieldArea, field._farmlandAreaConfirmed
+    local coverage, coveredArea = field.sessionCoverageCells, field.sessionCoverageHa
+    if type(before) ~= "number" or not (before >= 0 and before <= 100)
+        or (coverage ~= nil and type(coverage) ~= "table") then return nil end
+    local hadCoverage = coverage ~= nil and next(coverage) ~= nil
+    local day = _soilGetCurrentDay()
+    if type(day) ~= "number" or day < 1 or day % 1 ~= 0 then return nil end
+    local entry = daily and daily[fieldId]
+    local lastDay, lastApplied, applied = nil, nil, 0
+    if entry ~= nil then
+        if type(entry) ~= "table" then return nil end
+        lastDay, lastApplied = entry.day, entry.applied
+        if type(lastDay) ~= "number" or lastDay > day or lastDay < 1 or lastDay % 1 ~= 0
+            or type(lastApplied) ~= "number" or not (lastApplied >= 0 and lastApplied < math.huge) then return nil end
+        if lastDay == day then applied = lastApplied end
+    end
+    local land, fieldManager, readArea = g_farmlandManager, g_fieldManager, self._resolveCropAreaHa
+    local cropMap = fieldManager and fieldManager.farmlandIdFieldMapping
+    local parcels = land and land.farmlands
+    if (cropMap ~= nil and type(cropMap) ~= "table")
+        or (parcels ~= nil and type(parcels) ~= "table") then return nil end
+    local crop, parcel = cropMap and cropMap[fieldId], parcels and parcels[fieldId]
+    if (crop ~= nil and type(crop) ~= "table") or (parcel ~= nil and type(parcel) ~= "table") then return nil end
+    local cropArea = crop and crop.areaHa
+    local parcelArea = parcel and parcel.areaInHa
+    local constants = SoilConstants
+    local rates, weed = constants.SPRAYER_RATE, constants.WEED_PRESSURE
+    local baseRates, herbicide = rates.BASE_RATES, rates.BASE_RATES.HERBICIDE
+    local rate, strength = herbicide.value, weed.HERBICIDE_PRESSURE_REDUCTION
+    local function current()
+        return g_SoilFertilityManager == manager and manager.soilSystem == self
+            and g_currentMission == mission and g_server == server and self.settings == settings and settings.weedPressure
+            and self.fieldData == fields and fields[fieldId] == field and field.weedPressure == before
+            and field.fieldArea == oldArea and field._farmlandAreaConfirmed == wasConfirmed
+            and field.sessionCoverageHa == coveredArea and field.sessionCoverageCells == coverage
+            and (coverage ~= nil and next(coverage) ~= nil) == hadCoverage
+            and self.herbicideDailyApplied == daily and (daily and daily[fieldId]) == entry
+            and (entry == nil or entry.day == lastDay and entry.applied == lastApplied)
+            and g_farmlandManager == land and g_fieldManager == fieldManager and self._resolveCropAreaHa == readArea
+            and (fieldManager and fieldManager.farmlandIdFieldMapping) == cropMap
+            and (cropMap and cropMap[fieldId]) == crop and (crop and crop.areaHa) == cropArea
+            and (land and land.farmlands) == parcels and (parcels and parcels[fieldId]) == parcel
+            and (parcel and parcel.areaInHa) == parcelArea and _soilGetCurrentDay() == day
+            and SoilConstants == constants and constants.SPRAYER_RATE == rates and rates.BASE_RATES == baseRates
+            and baseRates.HERBICIDE == herbicide and herbicide.value == rate
+            and constants.WEED_PRESSURE == weed and weed.HERBICIDE_PRESSURE_REDUCTION == strength
+    end
+    local ok, area, confirms = pcall(resolveHerbicideArea, self, field, fieldId)
+    if not ok or (not confirms and wasConfirmed ~= true) or type(area) ~= "number"
+        or not (area > 0 and area < math.huge) or not current() then return nil end
+    local proposed, maxReduction = herbicideDose(area, litres, effectiveness)
+    if proposed == nil or not (proposed >= 0 and proposed < math.huge)
+        or not (maxReduction > 0 and maxReduction < math.huge) then return nil end
+    local reduction = math.min(proposed, math.max(0, maxReduction - applied))
+    -- A grouped caller also needs a direct witness for the area basis.
+    -- Older alternate resolver results remain usable as stand-alone previews.
+    local witnessedArea = oldArea
+    if not (wasConfirmed and hadCoverage) then
+        if confirms then
+            witnessedArea = type(cropArea) == "number" and math.max(cropArea, coveredArea or 0)
+        elseif (oldArea or 0) <= 1 and type(parcelArea) == "number" and parcelArea > 0 then
+            witnessedArea = parcelArea
+        elseif (oldArea or 0) <= 1 and land ~= nil then
+            witnessedArea = nil
+        end
+    end
+    return { day = day, fieldId = fieldId, litres = litres, area = area,
+        before = before, after = math.max(0, before - reduction),
+        beforeDaily = applied, nextDaily = applied + reduction, reduction = reduction },
+        witnessedArea == area and current or nil
+end
+
+-- Preview the command's dose once per field. The caller retains this
+-- verifier before any stock spend, and must recheck it after other
+-- callbacks. Neither preparing nor checking the quote consumes the cap.
+function SoilFertilitySystem:previewSpotHerbicidePressure(litresByField)
+    if type(litresByField) ~= "table" then return nil end
+    local weed = SoilConstants.WEED_PRESSURE
+    local products = weed and weed.HERBICIDE_TYPES
+    local effectiveness = type(products) == "table" and products.HERBICIDE
+    if type(effectiveness) ~= "number" or not (effectiveness > 0 and effectiveness < math.huge) then return nil end
+    local ids, assigned = {}, {}
+    for id, litres in pairs(litresByField) do
+        if type(id) ~= "number" or id < 1 or id % 1 ~= 0 or #ids >= 1024
+            or type(litres) ~= "number" or not (litres > 0 and litres < math.huge) then return nil end
+        ids[#ids + 1], assigned[id] = id, litres
+    end
+    if #ids == 0 then return nil end
+    table.sort(ids)
+    local quotes, checks = {}, {}
+    local preview = SoilFertilitySystem.previewHerbicidePressure
+    for _, id in ipairs(ids) do
+        local quote, current = preview(self, id, assigned[id], effectiveness)
+        if quote == nil or current == nil then return nil end
+        quotes[#quotes + 1], checks[#checks + 1] = quote, current
+    end
+    local function current()
+        if SoilFertilitySystem.previewHerbicidePressure ~= preview or SoilConstants.WEED_PRESSURE ~= weed
+            or weed.HERBICIDE_TYPES ~= products or products.HERBICIDE ~= effectiveness then return false end
+        for _, check in ipairs(checks) do
+            if not check() then return false end
+        end
+        return true
+    end
+    if current() then return quotes, current end
+end
+
+-- The server receipt supplies measured allocations for its verified native
+-- cells. Prepare each field once and compare every field before writing any.
+-- Coverage and protection are finalized by the receipt after publication.
+function SoilFertilitySystem:prepareSpotHerbicideLedger(litresByField)
+    local quotes, current = self:previewSpotHerbicidePressure(litresByField)
+    if quotes == nil then return nil end
+    local bufferKey, rows, seen = 99991, {}, {}
+    local daily = self.herbicideDailyApplied or {}
+    for _, quote in ipairs(quotes) do
+        local field = self.fieldData[quote.fieldId]
+        -- The receipt's coverage session is pinned to this area. Refuse
+        -- before spend until area refresh and coverage can commit together.
+        if field.fieldArea ~= quote.area then return nil end
+        local buffer = field.nutrientBuffer
+        if buffer ~= nil and type(buffer) ~= "table" then return nil end
+        local priorEntry = rawget(daily, quote.fieldId)
+        if seen[field] or buffer ~= nil and seen[buffer] or priorEntry ~= nil and seen[priorEntry] then return nil end
+        seen[field] = true
+        if buffer ~= nil then seen[buffer] = true end
+        if priorEntry ~= nil then seen[priorEntry] = true end
+        local previous = buffer and rawget(buffer, bufferKey)
+        local total = (previous or 0)
+        if type(total) ~= "number" or not (total >= 0 and total < math.huge)
+            or total + quote.litres == math.huge then return nil end
+        rows[#rows + 1] = { quote = quote, field = field, buffer = buffer,
+            previous = previous, nextBuffer = total + quote.litres }
+    end
+    local used = false
+    local function fieldsCurrent()
+        if not current() then return false end
+        for _, row in ipairs(rows) do
+            if row.field.nutrientBuffer ~= row.buffer
+                or (row.buffer and rawget(row.buffer, bufferKey)) ~= row.previous then return false end
+        end
+        return true
+    end
+    local function ready() return not used and fieldsCurrent() end
+    local function publish(physicalAuthority)
+        if used or type(physicalAuthority) ~= "function" then return false end
+        used = true
+        local ok, authorized = pcall(physicalAuthority)
+        if not ok or authorized ~= true or not fieldsCurrent() then return false end
+        rawset(self, "herbicideDailyApplied", daily)
+        for _, row in ipairs(rows) do
+            local q, field = row.quote, row.field
+            local entry = rawget(daily, q.fieldId)
+            if entry == nil or rawget(entry, "day") ~= q.day then
+                rawset(daily, q.fieldId, { day = q.day, applied = q.nextDaily })
+            else
+                rawset(entry, "applied", q.nextDaily)
+            end
+            rawset(field, "weedPressure", q.after)
+            local buffer = row.buffer or {}
+            rawset(buffer, bufferKey, row.nextBuffer)
+            rawset(field, "nutrientBuffer", buffer)
+        end
+        return true
+    end
+    if ready() then
+        local forecast = {}
+        for i, quote in ipairs(quotes) do
+            forecast[i] = {}
+            for key, value in pairs(quote) do forecast[i][key] = value end
+        end
+        return ready, publish, forecast
+    end
+end
+
 --- Tell the organic certification an input was applied to a field (breach check).
 --- A nil name is not reported (isApprovedInput reads nil as approved).
 ---@param fieldId number
@@ -8408,10 +9363,7 @@ end
 -- LPS (~93.5 L/ha for liquid).  It does NOT - hence the daily cap below.
 ---@param fillName string|nil the pass's own fill type name (e.g. "HERBICIDE"), from the sprayer hook
 function SoilFertilitySystem:onHerbicideAppliedDirect(fieldId, effectiveness, liters, fillName)
-    -- Organic certification: a herbicide is a synthetic input (no herbicide is in
-    -- ORGANIC.APPROVED_INPUTS), so spraying one on a transitioning or certified field
-    -- is a breach. Runs before the weed-pressure guard, like the fungicide route, so the
-    -- rule holds with weed pressure off.
+    -- Organic certification: a synthetic herbicide is a breach even with weed pressure off.
     self:_reportOrganicInput(fieldId, fillName)
     if not self.settings.weedPressure then return end
     local field = self:getOrCreateField(fieldId, true)
@@ -8492,7 +9444,7 @@ end
 
 ---@param fillName string|nil the pass's own fill type name (e.g. "PESTICIDE"), from the sprayer hook
 function SoilFertilitySystem:onInsecticideAppliedDirect(fieldId, effectiveness, liters, fillName)
-    -- Organic certification: an insecticide is a synthetic input; see onHerbicideAppliedDirect.
+    -- Organic certification: an insecticide is a synthetic input.
     self:_reportOrganicInput(fieldId, fillName)
     if not self.settings.pestPressure then return end
     local field = self:getOrCreateField(fieldId, true)
@@ -9132,9 +10084,61 @@ function SoilFertilitySystem:getRotationCandidatePool()
     return SoilConstants.ROTATION_CANDIDATE_POOL
 end
 
+--- The live crop at one world point, or nil when that point carries no fruit.
+---
+--- Fix 123 still applies: Field:getFieldState() does NOT exist in FS25. FieldState is a
+--- standalone class that must be instantiated and then populated by :update(worldX, worldZ)
+--- with a point inside the field. A point off the field, or on a headland or gateway,
+--- reads FruitType.UNKNOWN, which is reported as nil so the caller can fall back.
+function SoilFertilitySystem:_readFieldStateAt(wx, wz)
+    if wx == nil or wz == nil then return nil end
+    if FieldState == nil then return nil end
+    local ok, fieldState = pcall(function()
+        local fs = FieldState.new()
+        fs:update(wx, wz)
+        return fs
+    end)
+    if ok and fieldState ~= nil and fieldState.fruitTypeIndex ~= FruitType.UNKNOWN then
+        return fieldState
+    end
+    return nil
+end
+
+--- The live crop under a world point, but only when that point really is on this field.
+--- fieldId IS farmland.id (see the #99 note in getFieldInfo), so the farmland under the point
+--- compares directly. At a boundary the point would otherwise report the neighbour's crop.
+--- nil when the position is missing, off this farmland, or carries no fruit.
+function SoilFertilitySystem:_fieldStateUnder(fieldId, x, z)
+    if x == nil or z == nil or g_farmlandManager == nil
+        or type(g_farmlandManager.getFarmlandIdAtWorldPosition) ~= "function" then
+        return nil
+    end
+    local okId, hereId = pcall(g_farmlandManager.getFarmlandIdAtWorldPosition,
+        g_farmlandManager, x, z)
+    if not (okId and hereId == fieldId) then return nil end
+    return self:_readFieldStateAt(x, z)
+end
+
+--- Would liming or manuring on the ground at (x, z) scorch the crop standing there?
+--- getFieldInfo reports ONE answer for the whole field, read at the polygon centroid. On a
+--- part-harvested field the centroid can still carry the standing crop while the player
+--- stands on fresh stubble, so the warning showed over stubble (guide-shoot report). This
+--- answers for the point itself. Returns nil when the point cannot speak for this field
+--- (no position, another farmland, no fruit under it), so the caller keeps the field-level
+--- answer instead of treating "unknown" as "safe".
+---@param fieldId number
+---@param x number|nil
+---@param z number|nil
+---@return boolean|nil
+function SoilFertilitySystem:getAmendBurnRiskAt(fieldId, x, z)
+    local fieldState = self:_fieldStateUnder(fieldId, x, z)
+    if fieldState == nil then return nil end
+    return self:isAmendmentBurnRisk(fieldState.fruitTypeIndex, fieldState.growthState)
+end
+
 --- The live crop at a field's centre: (fruitTypeIndex, growthState, fruitName), or
 --- nil when no engine field matches or no fruit stands there. The read getFieldInfo
---- and isNitrogenExemptNow share (#1192), so the two can never disagree.
+--- and isNitrogenExemptNow share for the field-wide nitrogen rule (#1192).
 --- #99 fix: field.id / field.fieldId are nil in FS25; our fieldId is farmland.id.
 --- g_fieldManager:getFieldById() searches by field.id which is always nil, so it
 --- returns the wrong field or nil depending on list position.
@@ -9739,7 +10743,105 @@ function SoilFertilitySystem:getFieldCount()
 end
 
 -- Save to XML file
+local function cutterHoldFromXML(xmlFile, fieldKey)
+    local outcome = getXMLString(xmlFile, fieldKey .. "#cutterHoldOutcome")
+    local layer = getXMLString(xmlFile, fieldKey .. "#cutterHoldLayer")
+    local band = getXMLString(xmlFile, fieldKey .. "#cutterHoldBand")
+    local requested = getXMLFloat(xmlFile, fieldKey .. "#cutterHoldRequested")
+    local attempted = getXMLInt(xmlFile, fieldKey .. "#cutterHoldAttempted")
+    local completed = getXMLInt(xmlFile, fieldKey .. "#cutterHoldCompleted")
+    if outcome == nil and layer == nil and band == nil and requested == nil and attempted == nil and completed == nil then
+        return nil
+    end
+    return { outcome = outcome or "MALFORMED", layer = layer, band = band, requested = requested,
+        blocks = { attempted = attempted, completed = completed } }
+end
+
+local function cutterCutsFromXML(xmlFile, fieldKey)
+    local count = getXMLInt(xmlFile, fieldKey .. "#cutterDeferredCount")
+    local actual
+    if type(getXMLNumOfElements) == "function" then
+        local ok, value = pcall(getXMLNumOfElements, xmlFile, fieldKey .. ".cutterDeferred")
+        if ok and type(value) == "number" and value >= 0 and value % 1 == 0 then actual = value end
+    end
+    if count == nil and actual == 0 then return nil end
+    if count == nil and actual == nil then
+        if type(hasXMLProperty) ~= "function" then return nil end
+        local ok, exists = pcall(hasXMLProperty, xmlFile, fieldKey .. ".cutterDeferred(0)")
+        if ok and not exists then return nil end
+        return {{ authority = "MALFORMED" }}
+    end
+    local missingCount = count == nil
+    if missingCount and actual and actual > 0 then count = 0 end
+    if type(count) ~= "number" or count < 0 or count % 1 ~= 0 or count > 100000
+        or actual == nil or actual > 100000 then return {{ authority = "MALFORMED" }} end
+    local mismatch = missingCount or count ~= actual
+    local cuts = {}
+    -- A bounded look-ahead retains visible entries after a damaged/gapped count.
+    -- Any mismatch stays held; the owning manager must not replace its original file.
+    local limit = math.min(100000, math.max(count, actual) + 64)
+    for i = 0, limit - 1 do
+        local cutKey = string.format("%s.cutterDeferred(%d)", fieldKey, i)
+        local item = { authority = getXMLString(xmlFile, cutKey .. "#authority") }
+        for _, name in ipairs({"fieldId", "fruit", "slot", "farm"}) do item[name] = getXMLInt(xmlFile, cutKey .. "#" .. name) end
+        for _, name in ipairs({"area", "liters", "straw", "nitrogen", "phosphorus", "potassium"}) do item[name] = getXMLFloat(xmlFile, cutKey .. "#" .. name) end
+        item.directory = getXMLString(xmlFile, cutKey .. "#directory")
+        local present = item.fieldId ~= nil or item.authority ~= nil or item.area ~= nil
+        if i >= count and present then mismatch = true end
+        if i < count or present then
+            if mismatch or not cutterCutValid(item) then item.authority = "MALFORMED" end
+            cuts[#cuts + 1] = item
+        end
+    end
+    if mismatch then
+        if #cuts == 0 then cuts[1] = { authority = "MALFORMED" } end
+        for _, cut in ipairs(cuts) do cut.authority = "MALFORMED" end
+    end
+    return cuts
+end
+
+-- Daily chemical caps are field/day state, not session-only counters.
+-- Invalid supplied state is held rather than being interpreted as an empty cap.
+function SoilFertilitySystem:_chemicalDailyCapsValid()
+    if self._chemicalDailyCapInvalid==true then return false end
+    for _,name in ipairs({"insecticideDailyApplied","fungicideDailyApplied"}) do
+        local entries=self[name]
+        if entries~=nil then
+            if type(entries)~="table" then return false end
+            for fieldId,entry in pairs(entries) do
+                if type(fieldId)~="number" or fieldId<=0 or fieldId%1~=0
+                    or type(entry)~="table" or type(entry.day)~="number"
+                    or entry.day~=entry.day or entry.day==math.huge or entry.day==-math.huge
+                    or entry.day<0 or entry.day%1~=0
+                    or type(entry.applied)~="number" or entry.applied~=entry.applied
+                    or entry.applied==math.huge or entry.applied==-math.huge or entry.applied<0
+                    or type(self.fieldData)~="table" or type(self.fieldData[fieldId])~="table" then
+                    return false
+                end
+            end
+        end
+    end
+    return true
+end
+
+function SoilFertilitySystem:_restoreChemicalDailyCap(fieldId, kind, day, applied, present)
+    if not present then return true end
+    if type(day)~="number" or day~=day or day==math.huge or day==-math.huge
+        or day<0 or day%1~=0 or type(applied)~="number" or applied~=applied
+        or applied==math.huge or applied==-math.huge or applied<0 then
+        self._chemicalDailyCapInvalid=true
+        return false
+    end
+    local name=kind=="insecticide" and "insecticideDailyApplied" or "fungicideDailyApplied"
+    self[name]=self[name] or {}
+    self[name][fieldId]={day=day,applied=applied}
+    return true
+end
+
 function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and self.fineGridRegistry == nil then
+        do
     if not xmlFile then return end
 
     -- SAFETY: ensure fieldData is valid
@@ -9954,6 +11056,274 @@ function SoilFertilitySystem:saveToXMLFile(xmlFile, key)
     end
 
     self:info("Saved data for %d fields", index)
+
+        end
+        return
+    end
+    if not xmlFile then return end
+
+    -- SAFETY: ensure fieldData is valid
+    if not self or type(self) ~= "table" then
+        SoilLogger.error("saveToXMLFile called with invalid self")
+        return
+    end
+
+    -- Direct XML callers also need a completed day.
+    if self._pendingDailyUpdate or self._dailyDeferred ~= nil then self:_flushDailyBacklog() end
+
+    if not self.fieldData or type(self.fieldData) ~= "table" then
+        SoilLogger.warning("Cannot save - fieldData invalid (type: %s)", type(self.fieldData))
+        return
+    end
+
+    local defaults = SoilConstants.FIELD_DEFAULTS
+    local index = 0
+
+    -- Persist the last day the daily update ran. Without this, lastUpdateDay reset to 0 on
+    -- load and (currentDay ~= 0) always re-fired the daily pass on reload, which cleared the
+    -- frozen yield modifier (so the expected-yield % recomputed lower from the now-depleted
+    -- field-average nutrients) and applied a bonus day of fallow / nutrient drift every time
+    -- you saved and reloaded (#665).
+    setXMLInt(xmlFile, key .. "#lastUpdateDay", self.lastUpdateDay or 0)
+    local lastMonotonicDay = knownDailyMonotonicDay(self.lastUpdateMonotonicDay)
+    if lastMonotonicDay ~= nil then setXMLInt(xmlFile, key .. "#lastUpdateMonotonicDay", lastMonotonicDay) end
+    local through = readLegacyDailyNpkFence(self._legacyDailyNpkThrough)
+    if through ~= nil then setXMLInt(xmlFile, key .. "#legacyDailyNpkThrough", through) end
+    local incomplete = readLegacyDailyNpkFence(self._legacyDailyNpkIncomplete)
+    if incomplete ~= nil then setXMLInt(xmlFile, key .. "#legacyDailyNpkIncomplete", incomplete) end
+    local missingFrom = knownDailyMonotonicDay(self._dailyCatchupMissingFrom)
+    if missingFrom ~= nil then setXMLInt(xmlFile, key .. "#dailyCatchupMissingFrom", missingFrom) end
+    local interrupted = writeDailyFieldCheckpoint(self._dailyFieldUnresolved)
+    if interrupted ~= nil then setXMLString(xmlFile, key .. "#dailyFieldCheckpoint", interrupted) end
+    if self._fineDailyNpkOwned == true then setXMLInt(xmlFile, key .. "#fineDailyNpkOwned", 1) end
+    -- F66 relief marker. Its presence means this save has already had the one-time
+    -- resistance reset, so the migration never runs twice. See _finalizeLoadedField.
+    setXMLInt(xmlFile, key .. "#f66ResistanceReset", 1)
+    -- [SF-79] Positional pH schema marker. Its presence records that this save has
+    -- the positional pH contract; it never proves the pH carrier exists (a missing
+    -- map is an explicit recovery at load).
+    setXMLInt(xmlFile, key .. "#sf79PHSchema", 1)
+    -- [SF-73] The unknown-N/P/K schema marker: this save carries the field-owned
+    -- N/P/K baselines, so a missing one on load is unavailable, never re-frozen.
+    setXMLInt(xmlFile, key .. "#sf73UnknownNPK", 1)
+    if self.frozenGround ~= nil then self.frozenGround:saveXML(xmlFile, key) end  -- #1177
+
+    -- OM-213 organic premium provenance ledger (farm-level; rides this file as the
+    -- safety copy, the same one StateLedger's block mirrors).
+    if g_SoilFertilityManager and g_SoilFertilityManager.organic then
+        g_SoilFertilityManager.organic:saveFractionsXML(xmlFile, key)
+    end
+
+    for fieldId, field in pairs(self.fieldData) do
+        if type(field) == "table" then
+            local fieldKey = string.format("%s.field(%d)", key, index)
+
+            setXMLInt(xmlFile, fieldKey .. "#id", fieldId)
+            setXMLFloat(xmlFile, fieldKey .. "#fieldArea", field.fieldArea or 1.0)
+            setXMLFloat(xmlFile, fieldKey .. "#nitrogen", field.nitrogen or defaults.nitrogen)
+            setXMLFloat(xmlFile, fieldKey .. "#phosphorus", field.phosphorus or defaults.phosphorus)
+            setXMLFloat(xmlFile, fieldKey .. "#potassium", field.potassium or defaults.potassium)
+            setXMLFloat(xmlFile, fieldKey .. "#organicMatter", field.organicMatter or defaults.organicMatter)
+            setXMLFloat(xmlFile, fieldKey .. "#pH", field.pH or defaults.pH)
+            setXMLString(xmlFile, fieldKey .. "#lastCrop", field.lastCrop or "")
+            if field._cutterNutrientHold then
+                local hold = field._cutterNutrientHold
+                setXMLString(xmlFile, fieldKey .. "#cutterHoldLayer", hold.layer or "")
+                setXMLString(xmlFile, fieldKey .. "#cutterHoldBand", tostring(hold.band or ""))
+                setXMLString(xmlFile, fieldKey .. "#cutterHoldOutcome", hold.outcome or "UNKNOWN")
+                setXMLFloat(xmlFile, fieldKey .. "#cutterHoldRequested", hold.requested or 0)
+                setXMLInt(xmlFile, fieldKey .. "#cutterHoldAttempted", hold.blocks and hold.blocks.attempted or 0)
+                setXMLInt(xmlFile, fieldKey .. "#cutterHoldCompleted", hold.blocks and hold.blocks.completed or 0)
+            end
+            if field._cutterDeferredCuts then
+                setXMLInt(xmlFile, fieldKey .. "#cutterDeferredCount", #field._cutterDeferredCuts)
+                for cutIndex, cut in ipairs(field._cutterDeferredCuts) do
+                    local cutKey = string.format("%s.cutterDeferred(%d)", fieldKey, cutIndex - 1)
+                    for _, name in ipairs({"fieldId", "fruit", "slot", "farm"}) do
+                        if cut[name] ~= nil then setXMLInt(xmlFile, cutKey .. "#" .. name, cut[name]) end
+                    end
+                    for _, name in ipairs({"area", "liters", "straw", "nitrogen", "phosphorus", "potassium"}) do
+                        if cut[name] ~= nil then setXMLFloat(xmlFile, cutKey .. "#" .. name, cut[name]) end
+                    end
+                    setXMLString(xmlFile, cutKey .. "#directory", cut.directory or "")
+                    setXMLString(xmlFile, cutKey .. "#authority", cut.authority or "MALFORMED")
+                end
+            end
+            setXMLString(xmlFile, fieldKey .. "#lastCrop2", field.lastCrop2 or "")
+            setXMLString(xmlFile, fieldKey .. "#lastCrop3", field.lastCrop3 or "")
+            -- Three states: absent (nil, old rule), 0 (false), 1 (true).
+            if field.historyShiftedThisCycle ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle", field.historyShiftedThisCycle and 1 or 0)
+            end
+            if field.historyCycleCrop ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#historyCycleCrop", field.historyCycleCrop)
+            end
+            if field.historyCycleSowDay ~= nil then
+                setXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay", field.historyCycleSowDay)
+            end
+            -- Legume N balance: weighted legume area harvested since the last credit (absent
+            -- = an old save), and the rate per spring period of an open credit window.
+            if type(field.legumeCreditHa) == "number" then
+                setXMLFloat(xmlFile, fieldKey .. "#legumeCreditHa", field.legumeCreditHa)
+            end
+            if type(field.legumeCreditRate) == "number" then
+                setXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate", field.legumeCreditRate)
+            end
+            setXMLString(xmlFile, fieldKey .. "#sownCrop", field.sownCrop or "")
+            -- #1197: the planned crop and the farm that made it (absent = no plan)
+            if field.plannedCrop ~= nil and field.plannedByFarmId ~= nil then
+                setXMLString(xmlFile, fieldKey .. "#plannedCrop", field.plannedCrop)
+                setXMLInt(xmlFile, fieldKey .. "#plannedByFarmId", field.plannedByFarmId)
+            end
+            setXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft", field.rotationBonusDaysLeft or 0)
+            setXMLInt(xmlFile, fieldKey .. "#lastHarvest", field.lastHarvest or 0)
+            setXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest", field.tilledSinceHarvest and 1 or 0)  -- #738
+            setXMLInt(xmlFile, fieldKey .. "#noTillActive", field.noTillActive and 1 or 0)              -- #738
+            setXMLFloat(xmlFile, fieldKey .. "#fertilizerApplied", field.fertilizerApplied or 0)
+            setXMLFloat(xmlFile, fieldKey .. "#weedPressure", field.weedPressure or 0)
+            setXMLInt(xmlFile, fieldKey .. "#herbicideDaysLeft", field.herbicideDaysLeft or 0)
+            for _,cap in ipairs({
+                {name="insecticideDailyApplied",prefix="chemicalInsecticide"},
+                {name="fungicideDailyApplied",prefix="chemicalFungicide"},
+            }) do
+                local entry=type(self[cap.name])=="table" and self[cap.name][fieldId] or nil
+                if entry~=nil then
+                    if type(entry)~="table" or type(entry.day)~="number" or entry.day~=entry.day
+                        or entry.day==math.huge or entry.day==-math.huge or entry.day<0 or entry.day%1~=0
+                        or type(entry.applied)~="number" or entry.applied~=entry.applied
+                        or entry.applied==math.huge or entry.applied==-math.huge or entry.applied<0 then
+                        error("invalid chemical daily cap")
+                    end
+                    setXMLInt(xmlFile,fieldKey.."#"..cap.prefix.."Day",entry.day)
+                    setXMLFloat(xmlFile,fieldKey.."#"..cap.prefix.."Applied",entry.applied)
+                end
+            end
+            setXMLFloat(xmlFile, fieldKey .. "#pestPressure", field.pestPressure or 0)
+            setXMLInt(xmlFile, fieldKey .. "#insecticideDaysLeft", field.insecticideDaysLeft or 0)
+            setXMLFloat(xmlFile, fieldKey .. "#diseasePressure", field.diseasePressure or 0)
+            setXMLInt(xmlFile, fieldKey .. "#fungicideDaysLeft", field.fungicideDaysLeft or 0)
+            setXMLString(xmlFile, fieldKey .. "#activeDisease", field.activeDisease or "")
+            setXMLInt(xmlFile, fieldKey .. "#diseaseDiscovered", field.diseaseDiscovered and 1 or 0)
+            setXMLInt(xmlFile, fieldKey .. "#fieldEverScouted", field.fieldEverScouted and 1 or 0)  -- CD-11 durable scout bit
+            setXMLString(xmlFile, fieldKey .. "#lastFungicide", field.lastFungicide or "")
+            -- CD-10 re-onset cooldown. Persisted because a cooldown a save-and-reload
+            -- defeats is not a cooldown -- it would silently do nothing. Server-side only;
+            -- clients never compute onset, so it is deliberately not synced.
+            if (field.hybridBlockedUntilDay or 0) > 0 then
+                setXMLInt(xmlFile, fieldKey .. "#hybridBlockedUntilDay", field.hybridBlockedUntilDay)
+            end
+            -- blended N-source leach multiplier (server-side only, not synced)
+            if field.nLeachMult and math.abs(field.nLeachMult - 1.0) > 0.001 then
+                setXMLFloat(xmlFile, fieldKey .. "#nLeachMult", field.nLeachMult)
+            end
+            -- CD-9: Serialize per-MOA resistance as comma-separated mode:score pairs
+            if field.resistance then
+                local parts = {}
+                for mode, val in pairs(field.resistance) do
+                    if val > 0 then parts[#parts + 1] = mode .. ":" .. val end
+                end
+                if #parts > 0 then
+                    setXMLString(xmlFile, fieldKey .. "#resistance", table.concat(parts, ","))
+                end
+            end
+            setXMLInt(xmlFile, fieldKey .. "#dryDayCount", field.dryDayCount or 0)
+            setXMLInt(xmlFile, fieldKey .. "#burnDaysLeft", field.burnDaysLeft or 0)
+            setXMLInt(xmlFile, fieldKey .. "#lastAlertSeason", field.lastAlertSeason or 0)
+            setXMLFloat(xmlFile, fieldKey .. "#coverageFraction", field.coverageFraction or 0)
+            setXMLFloat(xmlFile, fieldKey .. "#compaction", field.compaction or 0)
+            setXMLFloat(xmlFile, fieldKey .. "#amendBurnPenalty", field.amendBurnPenalty or 0)
+            -- #1210: the shared host state (src/carry/HostStep.lua).
+            self:_hostSaveXML(xmlFile, fieldKey, field)
+            -- #1210: the disease records, the host peak and the harvest snapshot.
+            self:_diseaseCarrySaveXML(xmlFile, fieldKey, field)
+
+            -- Organic certification state (state / transition clock / breaches)
+            if g_SoilFertilityManager and g_SoilFertilityManager.organic then
+                g_SoilFertilityManager.organic:saveFieldState(xmlFile, fieldKey, field)
+            end
+
+            -- Persist the frozen yield modifier so an in-progress harvest keeps the exact
+            -- same yield (and any amendment burn baked into it on the first cut) across a
+            -- save/reload. Without this, reloading recomputed the modifier from the
+            -- now-depleted field-average nutrients with the one-shot burn already consumed,
+            -- so the yield figure silently changed after every reload and a save/reload
+            -- erased an active burn penalty entirely (#656). Only written while a freeze is
+            -- live; cleared on the next SOWING by onSowing (SF-14 owns the crop cycle).
+            if field.frozenYieldModifier and field.frozenYieldFruitType then
+                setXMLFloat(xmlFile, fieldKey .. "#frozenYieldModifier", field.frozenYieldModifier)
+                setXMLInt(xmlFile, fieldKey .. "#frozenYieldFruitType", field.frozenYieldFruitType)
+            end
+            -- SF-14: persist the capture-ready marker so a fresh capture survives
+            -- save/reload and an upgraded save (no marker) keeps using fallback until
+            -- one fresh capture pass succeeds.
+            if field.zoneYieldCaptureReady == true then
+                setXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady", true)
+            end
+            -- The pest harvest reset of this crop cycle is done: written only while
+            -- set, so a save in the middle of a harvest does not reset a second time.
+            if field.pestHarvestResetDone == true then
+                setXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone", true)
+            end
+            -- RSF-741 item 10: the harvest-underwrite record (seven attributes), written
+            -- only while a valid armed record exists.
+            if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.saveRecordXML) == "function" then
+                HarvestContractUnderwrite.saveRecordXML(xmlFile, fieldKey, field.harvestUnderwriteProvenance)
+            end
+
+            -- [SF-79] Positional pH metadata: frozen seed + sub-step remainders.
+            if type(self._phSaveFieldXML) == "function" then
+                self:_phSaveFieldXML(xmlFile, fieldKey, field)
+            end
+            -- [SF-73] The three frozen N/P/K baselines (only a valid set is written).
+            local b73 = self:sf73BaselineForSave(field)
+            if b73 ~= nil then
+                setXMLFloat(xmlFile, fieldKey .. "#sf73BaseN", b73.N)
+                setXMLFloat(xmlFile, fieldKey .. "#sf73BaseP", b73.P)
+                setXMLFloat(xmlFile, fieldKey .. "#sf73BaseK", b73.K)
+            end
+
+            -- Save daily application throttles
+            setXMLInt(xmlFile, fieldKey .. "#herbicideAppliedDay", self.herbicideAppliedDay[fieldId] or 0)
+            setXMLInt(xmlFile, fieldKey .. "#insecticideAppliedDay", self.insecticideAppliedDay[fieldId] or 0)
+            setXMLInt(xmlFile, fieldKey .. "#fungicideAppliedDay", self.fungicideAppliedDay[fieldId] or 0)
+
+            -- Save per-cell compaction data
+            local compIdx = 0
+            if field.compactionCells then
+                for cellKey, val in pairs(field.compactionCells) do
+                    local ck = string.format("%s.compactionCell(%d)", fieldKey, compIdx)
+                    setXMLString(xmlFile, ck .. "#key", cellKey)
+                    setXMLFloat(xmlFile, ck .. "#v", val)
+                    compIdx = compIdx + 1
+                end
+            end
+
+            -- Save per-area zone cells for overlay coloring
+            local zoneIdx = 0
+            if field.zoneData then
+                for cellKey, cell in pairs(field.zoneData) do
+                    local zk = string.format("%s.zone(%d)", fieldKey, zoneIdx)
+                    setXMLString(xmlFile, zk .. "#key", cellKey)
+                    setXMLFloat(xmlFile, zk .. "#N",  cell.N  or 0)
+                    setXMLFloat(xmlFile, zk .. "#P",  cell.P  or 0)
+                    setXMLFloat(xmlFile, zk .. "#K",  cell.K  or 0)
+                    setXMLFloat(xmlFile, zk .. "#pH", cell.pH or 6.0)
+                    setXMLFloat(xmlFile, zk .. "#OM", cell.OM or 0)
+                    setXMLFloat(xmlFile, zk .. "#WP", cell.weedPressure or 0)
+                    setXMLFloat(xmlFile, zk .. "#PP", cell.pestPressure or 0)
+                    setXMLFloat(xmlFile, zk .. "#DP", cell.diseasePressure or 0)
+                    setXMLFloat(xmlFile, zk .. "#CP", cell.compaction or 0)
+                    zoneIdx = zoneIdx + 1
+                end
+            end
+
+            index = index + 1
+        else
+            SoilLogger.warning("Skipping corrupted field entry %s (type: %s)", tostring(fieldId), type(field))
+        end
+    end
+
+    self:info("Saved data for %d fields", index)
 end
 
 --- Read one field's zone(j) cells from soilData.xml into zoneData. The XML load and the ledger
@@ -9982,7 +11352,296 @@ function SoilFertilitySystem:_readZoneCellsXML(xmlFile, fieldKey, zoneData)
 end
 
 -- Load from XML file
+local function loadSoilXMLState(self, xmlFile, key, detached)
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua. A bad
+    -- handle must not reach the reset below: it would erase every field in memory.
+    if xmlFile == nil or xmlFile == 0 then return end
+
+    local defaults = SoilConstants.FIELD_DEFAULTS
+    local loadedFields, appliedRows = {}, {}
+    self._chemicalDailyCapInvalid=false
+    self.insecticideDailyApplied={}
+    self.fungicideDailyApplied={}
+    self.fieldData = loadedFields
+    local index = 0
+    local reachedRosterEnd = false
+
+    -- Restore the daily-update day (see saveToXMLFile). Default to the CURRENT day when the
+    -- attribute is absent (saves written before 2.4.3.0) so loading an older save does not
+    -- fire one stray daily tick on the first load after updating (#665).
+    local _curDay = (g_currentMission and g_currentMission.environment
+                     and g_currentMission.environment.currentDay) or 0
+    self.lastUpdateDay = getXMLInt(xmlFile, key .. "#lastUpdateDay") or _curDay
+    self.lastUpdateMonotonicDay = knownDailyMonotonicDay(getXMLInt(xmlFile, key .. "#lastUpdateMonotonicDay")) or 0
+    self._dailyFallbackDay = nil
+    self._legacyDailyNpkThrough = readLegacyDailyNpkFence(getXMLInt(xmlFile, key .. "#legacyDailyNpkThrough"))
+    self._legacyDailyNpkIncomplete = readLegacyDailyNpkFence(getXMLInt(xmlFile, key .. "#legacyDailyNpkIncomplete"))
+    self._dailyCatchupMissingFrom = knownDailyMonotonicDay(getXMLInt(xmlFile, key .. "#dailyCatchupMissingFrom"))
+    self._dailyFieldUnresolved = readDailyFieldCheckpoint(getXMLString(xmlFile, key .. "#dailyFieldCheckpoint"))
+    self._legacyDailyBatch = nil
+    self._fineDailyNpkOwned = getXMLInt(xmlFile, key .. "#fineDailyNpkOwned") == 1 or nil
+    self:_beginF66ResistanceRelief((getXMLInt(xmlFile, key .. "#f66ResistanceReset") or 0) == 1)
+    -- [SF-79] The positional pH schema marker, read once. Its one reader is the
+    -- per-field seed freeze below (_phFreezeSeedFromLoad): an unmarked save proves
+    -- its #pH predates the contract. It gates nothing else.
+    local sf79Marked = (getXMLInt(xmlFile, key .. "#sf79PHSchema") or 0) == 1
+    -- [SF-73] The unknown-N/P/K marker, with one reader: the per-field baseline
+    -- rule below (TargetApplication.applyLoadedBaseline).
+    local sf73Marked = (getXMLInt(xmlFile, key .. "#sf73UnknownNPK") or 0) == 1
+    if self.frozenGround ~= nil then self.frozenGround:loadXML(xmlFile, key) end  -- #1177
+
+    -- OM-213 organic premium provenance ledger (absent on older saves = empty).
+    local organic = g_SoilFertilityManager and g_SoilFertilityManager.organic
+    if detached then
+        if OrganicCertification ~= nil then
+            self.organicFractions = OrganicCertification.readFractionsXML(xmlFile, key)
+        end
+    elseif organic ~= nil then
+        organic:loadFractionsXML(xmlFile, key)
+    end
+
+    while true do
+        local fieldKey = string.format("%s.field(%d)", key, index)
+        local fieldId = getXMLInt(xmlFile, fieldKey .. "#id")
+
+        if not fieldId then
+            -- A present but unreadable field is a truncated load, even if the
+            -- prefix decoded successfully. The compatibility reader still ends
+            -- here, while the writer and migration require a verified full list.
+            if type(hasXMLProperty) == "function" then
+                local inspected, nextExists = pcall(hasXMLProperty, xmlFile, fieldKey)
+                reachedRosterEnd = inspected and nextExists == false
+            end
+            break
+        end
+
+        self.fieldData[fieldId] = {
+            fieldArea = getXMLFloat(xmlFile, fieldKey .. "#fieldArea") or 1.0,
+            nitrogen = math.max(0, math.min(100, getXMLFloat(xmlFile, fieldKey .. "#nitrogen") or defaults.nitrogen)),
+            phosphorus = math.max(0, math.min(100, getXMLFloat(xmlFile, fieldKey .. "#phosphorus") or defaults.phosphorus)),
+            potassium = math.max(0, math.min(100, getXMLFloat(xmlFile, fieldKey .. "#potassium") or defaults.potassium)),
+            organicMatter = math.max(0, math.min(10, getXMLFloat(xmlFile, fieldKey .. "#organicMatter") or defaults.organicMatter)),
+            pH = math.max(5.0, math.min(8.5, getXMLFloat(xmlFile, fieldKey .. "#pH") or defaults.pH)),
+            lastCrop = getXMLString(xmlFile, fieldKey .. "#lastCrop"),
+            _cutterNutrientHold = cutterHoldFromXML(xmlFile, fieldKey),
+            _cutterDeferredCuts = cutterCutsFromXML(xmlFile, fieldKey),
+            lastCrop2 = getXMLString(xmlFile, fieldKey .. "#lastCrop2"),
+            lastCrop3 = getXMLString(xmlFile, fieldKey .. "#lastCrop3"),
+            sownCrop = getXMLString(xmlFile, fieldKey .. "#sownCrop"),
+            plannedCrop = getXMLString(xmlFile, fieldKey .. "#plannedCrop"),         -- #1197
+            plannedByFarmId = getXMLInt(xmlFile, fieldKey .. "#plannedByFarmId"),    -- #1197
+            rotationBonusDaysLeft = getXMLInt(xmlFile, fieldKey .. "#rotationBonusDaysLeft") or 0,
+            lastHarvest = getXMLInt(xmlFile, fieldKey .. "#lastHarvest") or 0,
+            tilledSinceHarvest = (getXMLInt(xmlFile, fieldKey .. "#tilledSinceHarvest") or 0) == 1,  -- #738
+            noTillActive = (getXMLInt(xmlFile, fieldKey .. "#noTillActive") or 0) == 1,               -- #738
+            fertilizerApplied = getXMLFloat(xmlFile, fieldKey .. "#fertilizerApplied") or 0,
+            weedPressure = getXMLFloat(xmlFile, fieldKey .. "#weedPressure") or 0,
+            herbicideDaysLeft = getXMLInt(xmlFile, fieldKey .. "#herbicideDaysLeft") or 0,
+            pestPressure = getXMLFloat(xmlFile, fieldKey .. "#pestPressure") or 0,
+            insecticideDaysLeft = getXMLInt(xmlFile, fieldKey .. "#insecticideDaysLeft") or 0,
+            diseasePressure = getXMLFloat(xmlFile, fieldKey .. "#diseasePressure") or 0,
+            fungicideDaysLeft = getXMLInt(xmlFile, fieldKey .. "#fungicideDaysLeft") or 0,
+            activeDisease = getXMLString(xmlFile, fieldKey .. "#activeDisease"),
+            activeDiseaseSeverity = 1.0,
+            diseaseDiscovered = (getXMLInt(xmlFile, fieldKey .. "#diseaseDiscovered") or 0) == 1,
+            -- CD-11 durable scout bit, three states on load. Present 1/0 is the truth as
+            -- saved. ABSENT is a save from before the key existed: a field that was already
+            -- scouted then (diseaseDiscovered saved as 1) seeds true so its resistance
+            -- history does not go dark on upgrade; every other absence is false. This is
+            -- deliberately NOT `or false`, which would collapse absent and false together
+            -- and lose the seed.
+            fieldEverScouted = (function()
+                local v = getXMLInt(xmlFile, fieldKey .. "#fieldEverScouted")
+                if v ~= nil then return v == 1 end
+                return (getXMLInt(xmlFile, fieldKey .. "#diseaseDiscovered") or 0) == 1
+            end)(),
+            lastFungicide = getXMLString(xmlFile, fieldKey .. "#lastFungicide"),
+            hybridBlockedUntilDay = getXMLInt(xmlFile, fieldKey .. "#hybridBlockedUntilDay"),
+            nLeachMult = getXMLFloat(xmlFile, fieldKey .. "#nLeachMult"),   --
+            -- CD-9: Deserialize per-MOA resistance from comma-separated mode:score pairs
+            resistance = (function()
+                local rt = {}
+                local raw = getXMLString(xmlFile, fieldKey .. "#resistance")
+                if raw then
+                    for part in raw:gmatch("([^,]+)") do
+                        local mode, score = part:match("^(.+):([%d.]+)$")
+                        if mode and score then rt[mode] = tonumber(score) or 0 end
+                    end
+                end
+                return rt
+            end)(),
+            dryDayCount = getXMLInt(xmlFile, fieldKey .. "#dryDayCount") or 0,
+            burnDaysLeft = getXMLInt(xmlFile, fieldKey .. "#burnDaysLeft") or 0,
+            amendBurnPenalty = getXMLFloat(xmlFile, fieldKey .. "#amendBurnPenalty") or nil,
+            frozenYieldModifier  = getXMLFloat(xmlFile, fieldKey .. "#frozenYieldModifier") or nil,
+            frozenYieldFruitType = getXMLInt(xmlFile, fieldKey .. "#frozenYieldFruitType") or nil,
+            zoneYieldCaptureReady = (getXMLBool(xmlFile, fieldKey .. "#zoneYieldCaptureReady") == true) or nil,
+            pestHarvestResetDone = (getXMLBool(xmlFile, fieldKey .. "#pestHarvestResetDone") == true) or nil,
+            -- RSF-741 item 10: absent or invalid keys load as no record (vanilla).
+            harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
+                and type(HarvestContractUnderwrite.loadRecordXML) == "function")
+                and HarvestContractUnderwrite.loadRecordXML(xmlFile, fieldKey) or nil,
+            coverageFraction = getXMLFloat(xmlFile, fieldKey .. "#coverageFraction") or 0,
+            lastAlertSeason = getXMLInt(xmlFile, fieldKey .. "#lastAlertSeason") or nil,
+            compaction = 0,
+            compactionSaved = getXMLFloat(xmlFile, fieldKey .. "#compaction"),
+            compactionCells = {},
+            compactionSum = 0,
+            compactionTotalCells = 0,
+            initialized = true,
+            nutrientBuffer = {},
+            zoneData = {},
+            coveredAreaHa = 0,        -- restored below from coverageFraction × fieldArea
+            dailyCoverageCells = {},
+            sessionCoverageHa = 0,    -- restored below
+            sessionCoverageFraction = 0,
+            sessionCoverageCells = {},
+            sessionLastProduct = nil,
+        }
+        fenceCutterCuts(self.fieldData[fieldId], fieldId)
+        appliedRows[fieldId] = self.fieldData[fieldId]
+        -- An old soilData.xml has no attribute: the flag stays nil.
+        local historyShifted = getXMLInt(xmlFile, fieldKey .. "#historyShiftedThisCycle")
+        if historyShifted ~= nil then
+            self.fieldData[fieldId].historyShiftedThisCycle = (historyShifted == 1)
+        end
+        local historyCycleCrop = getXMLString(xmlFile, fieldKey .. "#historyCycleCrop")
+        if historyCycleCrop ~= nil and historyCycleCrop ~= "" then
+            self.fieldData[fieldId].historyCycleCrop = historyCycleCrop
+        end
+        local historyCycleSowDay = getXMLInt(xmlFile, fieldKey .. "#historyCycleSowDay")
+        if historyCycleSowDay ~= nil then
+            self.fieldData[fieldId].historyCycleSowDay = historyCycleSowDay
+        end
+        -- #1210: the shared host state (src/carry/HostStep.lua).
+        self:_hostLoadXML(xmlFile, fieldKey, self.fieldData[fieldId])
+        self:_diseaseCarryLoadXML(xmlFile, fieldKey, self.fieldData[fieldId])
+        local legumeCreditHa = getXMLFloat(xmlFile, fieldKey .. "#legumeCreditHa")
+        if legumeCreditHa ~= nil then
+            self.fieldData[fieldId].legumeCreditHa = math.max(0, legumeCreditHa)
+        end
+        local legumeCreditRate = getXMLFloat(xmlFile, fieldKey .. "#legumeCreditRate")
+        if legumeCreditRate ~= nil then
+            self.fieldData[fieldId].legumeCreditRate = math.max(0, legumeCreditRate)
+        end
+
+        -- Organic certification state (leaves the field conventional if absent)
+        if detached then
+            if OrganicCertification ~= nil then
+                self.fieldData[fieldId].organic = OrganicCertification.readFieldStateXML(xmlFile, fieldKey)
+            end
+        elseif organic ~= nil then
+            organic:loadFieldState(xmlFile, fieldKey, self.fieldData[fieldId])
+        end
+
+        -- [SF-79] Restore the positional pH metadata (seed + remainders). The report
+        -- stays absent until re-derived from the pH map, so a persisted placeholder
+        -- can never present as current local soil.
+        if type(self._phLoadFieldXML) == "function" then
+            self:_phLoadFieldXML(xmlFile, fieldKey, self.fieldData[fieldId])
+        end
+        -- [SF-79 3.B] Freeze the pre-migration scalar from an UNMARKED save, once.
+        if type(self._phFreezeSeedFromLoad) == "function" then
+            self:_phFreezeSeedFromLoad(self.fieldData[fieldId], sf79Marked)
+        end
+        -- [SF-73] An unmarked save freezes its N/P/K baseline from these loaded
+        -- scalars; a marked one keeps only a valid stored set.
+        if TargetApplication then
+            TargetApplication.applyLoadedBaseline(self.fieldData[fieldId], sf73Marked, {
+                N = getXMLFloat(xmlFile, fieldKey .. "#sf73BaseN"),
+                P = getXMLFloat(xmlFile, fieldKey .. "#sf73BaseP"),
+                K = getXMLFloat(xmlFile, fieldKey .. "#sf73BaseK"),
+            })
+        end
+
+        -- Load daily application throttles
+        self.herbicideAppliedDay[fieldId] = getXMLInt(xmlFile, fieldKey .. "#herbicideAppliedDay") or 0
+        self.insecticideAppliedDay[fieldId] = getXMLInt(xmlFile, fieldKey .. "#insecticideAppliedDay") or 0
+        self.fungicideAppliedDay[fieldId] = getXMLInt(xmlFile, fieldKey .. "#fungicideAppliedDay") or 0
+
+        -- Load per-area zone cells
+        local zi = 0
+        while true do
+            local zk = string.format("%s.zone(%d)", fieldKey, zi)
+            local cellKey = getXMLString(xmlFile, zk .. "#key")
+            if not cellKey then break end
+            self.fieldData[fieldId].zoneData[cellKey] = {
+                N  = getXMLFloat(xmlFile, zk .. "#N")  or 0,
+                P  = getXMLFloat(xmlFile, zk .. "#P")  or 0,
+                K  = getXMLFloat(xmlFile, zk .. "#K")  or 0,
+                pH = getXMLFloat(xmlFile, zk .. "#pH") or 6.0,
+                OM = getXMLFloat(xmlFile, zk .. "#OM") or 0,
+                weedPressure = getXMLFloat(xmlFile, zk .. "#WP") or 0,
+                pestPressure = getXMLFloat(xmlFile, zk .. "#PP") or 0,
+                diseasePressure = getXMLFloat(xmlFile, zk .. "#DP") or 0,
+                compaction = getXMLFloat(xmlFile, zk .. "#CP") or 0,
+            }
+            zi = zi + 1
+        end
+
+        for _,cap in ipairs({
+            {kind="insecticide",prefix="chemicalInsecticide"},
+            {kind="fungicide",prefix="chemicalFungicide"},
+        }) do
+            local dayKey=fieldKey.."#"..cap.prefix.."Day"
+            local amountKey=fieldKey.."#"..cap.prefix.."Applied"
+            local day,amount=getXMLInt(xmlFile,dayKey),getXMLFloat(xmlFile,amountKey)
+            local present=day~=nil or amount~=nil
+            if type(hasXMLProperty)=="function" then
+                local okDay,hasDay=pcall(hasXMLProperty,xmlFile,dayKey)
+                local okAmount,hasAmount=pcall(hasXMLProperty,xmlFile,amountKey)
+                if not okDay or not okAmount or type(hasDay)~="boolean" or type(hasAmount)~="boolean" then
+                    self._chemicalDailyCapInvalid=true
+                else present=present or hasDay==true or hasAmount==true end
+            else
+                self._chemicalDailyCapInvalid=true
+            end
+            self:_restoreChemicalDailyCap(fieldId,cap.kind,day,amount,present)
+        end
+
+        -- Shared post-read finalization: fieldArea refresh (#475/#476), daily
+        -- coverage restore (#640/#608), empty->nil, disease severity, and the
+        -- compaction-sum rebuild from per-cell zoneData (#656). Same helper the
+        -- StateLedger table-load path uses, so the two loaders can never drift.
+        self:_finalizeLoadedField(fieldId, self.fieldData[fieldId])
+
+        index = index + 1
+    end
+
+    self:info("Loaded data for %d fields", index)
+    self:_endF66ResistanceRelief()
+    -- GRLE minimap heatmap is populated per-pixel by sprayer events (updatePixelForField).
+    -- Bulk AABB seeding at load would paint field bounding boxes onto the terrain texture,
+    -- creating rectangular blobs that ignore field polygon shapes.  The SoilLayerInstaller
+    -- creates blank (all-zero) GRLE files; zero pixels are transparent in the DMV overlay,
+    -- so the minimap correctly starts blank and fills in as the player actually sprays.
+
+    -- Re-broadcast after load so clients that were connected during a
+    -- save/load cycle get up-to-date values immediately.
+    if not detached and self._fieldScanState ~= "WAITING_FOR_LOAD"
+        and g_server and g_currentMission and g_currentMission.missionDynamicInfo
+        and g_currentMission.missionDynamicInfo.isMultiplayer then
+        self:broadcastAllFieldData()
+    end
+    local roster
+    local save = SoilFineGridSave
+    if reachedRosterEnd and save and save.captureLegacyRoster then
+        -- New writers may include a cardinality witness. Older originals
+        -- establish their end without it, using the indexed element probe.
+        local countKey = key .. "#fieldCount"
+        local checked, countPresent = pcall(hasXMLProperty, xmlFile, countKey)
+        local read, declared = pcall(getXMLInt, xmlFile, countKey)
+        if checked and read and (countPresent == false and declared == nil or countPresent == true and declared == index) then
+            roster = save.captureLegacyRoster(loadedFields, appliedRows)
+        end
+    end
+    return index, loadedFields, roster
+end
+
 function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and self.fineGridRegistry == nil then
+        do
     -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua. A bad
     -- handle must not reach the reset below: it would erase every field in memory.
     if xmlFile == nil or xmlFile == 0 then return end
@@ -10058,7 +11717,7 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
             end)(),
             lastFungicide = getXMLString(xmlFile, fieldKey .. "#lastFungicide"),
             hybridBlockedUntilDay = getXMLInt(xmlFile, fieldKey .. "#hybridBlockedUntilDay"),
-            nLeachMult = getXMLFloat(xmlFile, fieldKey .. "#nLeachMult"),   -- 
+            nLeachMult = getXMLFloat(xmlFile, fieldKey .. "#nLeachMult"),   --
             -- CD-9: Deserialize per-MOA resistance from comma-separated mode:score pairs
             resistance = (function()
                 local rt = {}
@@ -10180,6 +11839,49 @@ function SoilFertilitySystem:loadFromXMLFile(xmlFile, key)
        and g_currentMission.missionDynamicInfo.isMultiplayer then
         self:broadcastAllFieldData()
     end
+
+        end
+        return
+    end
+    return loadSoilXMLState(self, xmlFile, key, false)
+end
+
+-- Decode only the authenticated standalone reader's private raw image.
+-- The ordinary scalar path still applies immediately. This path constructs a
+-- separate state table so an invalid roster or late refusal cannot publish
+-- half a career or broadcast provisional field values to joined players.
+function SoilFertilitySystem:decodeStandaloneScalarXML(xmlFile)
+    local key, save = "soilData", SoilFineGridSave
+    if not xmlFile or xmlFile == 0 or type(getXMLNumOfElements) ~= "function"
+        or type(hasXMLProperty) ~= "function" or type(save) ~= "table"
+        or type(save.isLegacyRosterCurrent) ~= "function" then return nil, "SCALAR_ROSTER_UNVERIFIED" end
+    local declared = getXMLInt(xmlFile, key .. "#fieldCount")
+    if type(declared) ~= "number" or declared < 0 or declared > 2147483647 or declared % 1 ~= 0
+        or hasXMLProperty(xmlFile, key) ~= true
+        or getXMLNumOfElements(xmlFile, key .. ".field") ~= declared then
+        return nil, "SCALAR_ROSTER_UNVERIFIED"
+    end
+    local candidate = setmetatable({ fieldData = {}, valueMaps = self.valueMaps,
+        herbicideAppliedDay = {}, insecticideAppliedDay = {}, fungicideAppliedDay = {},
+        frozenGround = self.frozenGround ~= nil and FrozenGround ~= nil and FrozenGround.new() or nil,
+    }, SoilFertilitySystem_mt)
+    local count, rows, roster = loadSoilXMLState(candidate, xmlFile, key, true)
+    if count ~= declared or candidate.fieldData ~= rows
+        or save ~= SoilFineGridSave or not save.isLegacyRosterCurrent(roster, rows, count) then
+        return nil, "SCALAR_ROSTER_UNVERIFIED"
+    end
+    -- Read auxiliary metadata from the same private image. Live import can
+    -- flush contract catch-up or classify/write map layers, so it belongs
+    -- after career election and is never called by this decoder.
+    candidate.fieldSentry = FieldSentry_API and FieldSentry_API.readStateXML(xmlFile, key .. ".fieldSentry")
+    candidate.growthCredit = GrowthCredit and GrowthCredit.readStateXML(xmlFile, key .. ".growthCredit")
+    candidate.growthBlock = GrowthBlock and GrowthBlock.readStateXML(xmlFile, key .. ".growthBlock")
+    candidate.zoneYield = ZoneYield and ZoneYield.readStateXML(xmlFile, key .. ".zoneYield")
+    candidate.cd15Disease = CD15Save and CD15Save.readHeaderXML(xmlFile, CD15Save.HEADER_KEY)
+    candidate.lastSeenVersion = getXMLString(xmlFile, key .. "#lastSeenVersion") or ""
+    candidate.valueMaps = nil
+    if candidate.frozenGround ~= nil then candidate.frozenGround = candidate.frozenGround:toTable() end
+    return setmetatable(candidate, nil)
 end
 
 -- =========================================================
@@ -10399,11 +12101,26 @@ function SoilFertilitySystem.unpackZoneCells(packed, expectedCount)
     return cells
 end
 
+-- #738: both ledger paths write explicit booleans like the XML writer.
+local function saveTillageFlags(e, field)
+    e.tilledSinceHarvest = field.tilledSinceHarvest == true
+    e.noTillActive       = field.noTillActive == true
+end
+
+-- Missing or malformed flags in older blocks stay unset.
+local function loadTillageFlags(f, e)
+    if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end
+    if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end
+end
+
 -- Build a plain Lua table snapshot of all persisted soil state. Mirrors exactly
 -- the fields saveToXMLFile writes (same defaults, same "frozen-yield-only-when-
 -- live" and "organic-only-when-present" rules), so a ledger save equals an XML
 -- save. StateLedger's serializer round-trips arbitrary nested tables.
 function SoilFertilitySystem:getSoilStateTable()
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and self.fineGridRegistry == nil then
+        do
     local defaults = SoilConstants.FIELD_DEFAULTS
     -- [SF-79] sf79PHSchema mirrors the XML root marker, so a ledger restore makes
     -- the same seed-freeze decision an XML load makes.
@@ -10460,10 +12177,7 @@ function SoilFertilitySystem:getSoilStateTable()
                 end
                 if next(rt) then e.resistance = rt end
             end
-            -- #738: the tillage flags the XML save writes (a ploughed field must not get the
-            -- no-till OM credit after a ledger load).
-            e.tilledSinceHarvest = field.tilledSinceHarvest == true
-            e.noTillActive       = field.noTillActive == true
+            saveTillageFlags(e, field)
             -- Frozen yield only while a freeze is live (matches XML save).
             if field.frozenYieldModifier and field.frozenYieldFruitType then
                 e.frozenYieldModifier  = field.frozenYieldModifier
@@ -10558,6 +12272,170 @@ function SoilFertilitySystem:getSoilStateTable()
         out.organicFractions = g_SoilFertilityManager.organic:getFractionsTable()
     end
     return out
+
+        end
+        return
+    end
+    local defaults = SoilConstants.FIELD_DEFAULTS
+    -- [SF-79] sf79PHSchema mirrors the XML root marker, so a ledger restore makes
+    -- the same seed-freeze decision an XML load makes.
+    -- [SF-73] sf73UnknownNPK mirrors the XML root marker the same way.
+    local out = { lastUpdateDay = self.lastUpdateDay or 0,
+        lastUpdateMonotonicDay = knownDailyMonotonicDay(self.lastUpdateMonotonicDay),
+        legacyDailyNpkThrough = readLegacyDailyNpkFence(self._legacyDailyNpkThrough),
+        legacyDailyNpkIncomplete = readLegacyDailyNpkFence(self._legacyDailyNpkIncomplete),
+        dailyCatchupMissingFrom = knownDailyMonotonicDay(self._dailyCatchupMissingFrom),
+        dailyFieldCheckpoint = writeDailyFieldCheckpoint(self._dailyFieldUnresolved),
+        fineDailyNpkOwned = self._fineDailyNpkOwned == true or nil,
+        f66ResistanceReset = 1, sf79PHSchema = 1,
+                  sf73UnknownNPK = 1, fields = {} }
+    if self.frozenGround ~= nil then out.frozenGround = self.frozenGround:toTable() end  -- #1177
+    if type(self.fieldData) ~= "table" then return out end
+
+    for fieldId, field in pairs(self.fieldData) do
+        if type(field) == "table" then
+            local e = {
+                fieldArea             = field.fieldArea or 1.0,
+                nitrogen              = field.nitrogen or defaults.nitrogen,
+                phosphorus            = field.phosphorus or defaults.phosphorus,
+                potassium             = field.potassium or defaults.potassium,
+                organicMatter         = field.organicMatter or defaults.organicMatter,
+                pH                    = field.pH or defaults.pH,
+                lastCrop              = field.lastCrop or "",
+                cutterNutrientHold    = field._cutterNutrientHold,
+                cutterDeferredCuts    = copyCutterCuts(field._cutterDeferredCuts),
+                lastCrop2             = field.lastCrop2 or "",
+                lastCrop3             = field.lastCrop3 or "",
+                sownCrop              = field.sownCrop or "",
+                plannedCrop           = field.plannedCrop or "",         -- #1197
+                plannedByFarmId       = field.plannedByFarmId or 0,      -- #1197
+                rotationBonusDaysLeft = field.rotationBonusDaysLeft or 0,
+                lastHarvest           = field.lastHarvest or 0,
+                fertilizerApplied     = field.fertilizerApplied or 0,
+                weedPressure          = field.weedPressure or 0,
+                herbicideDaysLeft     = field.herbicideDaysLeft or 0,
+                pestPressure          = field.pestPressure or 0,
+                insecticideDaysLeft   = field.insecticideDaysLeft or 0,
+                diseasePressure       = field.diseasePressure or 0,
+                fungicideDaysLeft     = field.fungicideDaysLeft or 0,
+                activeDisease         = field.activeDisease or "",
+                diseaseDiscovered     = field.diseaseDiscovered or false,
+                fieldEverScouted      = field.fieldEverScouted == true,   -- CD-11 durable scout bit
+                lastFungicide         = field.lastFungicide or "",
+                hybridBlockedUntilDay = field.hybridBlockedUntilDay,   -- CD-10 re-onset cooldown
+                dryDayCount           = field.dryDayCount or 0,
+                burnDaysLeft          = field.burnDaysLeft or 0,
+                lastAlertSeason       = field.lastAlertSeason or 0,
+                coverageFraction      = field.coverageFraction or 0,
+                compaction            = field.compaction or 0,
+                amendBurnPenalty      = field.amendBurnPenalty or 0,
+                herbicideAppliedDay   = self.herbicideAppliedDay[fieldId] or 0,
+                insecticideAppliedDay = self.insecticideAppliedDay[fieldId] or 0,
+                fungicideAppliedDay   = self.fungicideAppliedDay[fieldId] or 0,
+            }
+            if type(self.insecticideDailyApplied)=="table" and self.insecticideDailyApplied[fieldId] then
+                local cap=self.insecticideDailyApplied[fieldId]
+                e.chemicalInsecticide={day=cap.day,applied=cap.applied}
+            end
+            if type(self.fungicideDailyApplied)=="table" and self.fungicideDailyApplied[fieldId] then
+                local cap=self.fungicideDailyApplied[fieldId]
+                e.chemicalFungicide={day=cap.day,applied=cap.applied}
+            end
+            -- CD-9: Per-MOA resistance scores (saved only when populated).
+            if field.resistance and next(field.resistance) then
+                local rt = {}
+                for mode, val in pairs(field.resistance) do
+                    if val > 0 then rt[mode] = val end
+                end
+                if next(rt) then e.resistance = rt end
+            end
+            saveTillageFlags(e, field)
+            -- Frozen yield only while a freeze is live (matches XML save).
+            if field.frozenYieldModifier and field.frozenYieldFruitType then
+                e.frozenYieldModifier  = field.frozenYieldModifier
+                e.frozenYieldFruitType = field.frozenYieldFruitType
+            end
+            -- SF-14 capture-ready marker (matches XML save).
+            if field.zoneYieldCaptureReady == true then
+                e.zoneYieldCaptureReady = true
+            end
+            -- Pest harvest reset of this crop cycle done (matches XML save).
+            if field.pestHarvestResetDone == true then
+                e.pestHarvestResetDone = true
+            end
+            -- RSF-741 item 10: the harvest-underwrite record (matches the XML save).
+            if HarvestContractUnderwrite ~= nil and type(HarvestContractUnderwrite.recordToFlat) == "function" then
+                HarvestContractUnderwrite.recordToFlat(field.harvestUnderwriteProvenance, e)
+            end
+            -- [SF-79] Positional pH metadata (matches XML save).
+            if type(field._phSeedScalar) == "number" then
+                e.sf79PHSeed = field._phSeedScalar
+            end
+            -- [SF-73] The frozen N/P/K baselines (matches XML save).
+            local b73 = self:sf73BaselineForSave(field)
+            if b73 ~= nil then
+                e.sf73BaseN, e.sf73BaseP, e.sf73BaseK = b73.N, b73.P, b73.K
+            end
+            if field._phPending and #field._phPending > 0 then
+                local pt = {}
+                for i, p in ipairs(field._phPending) do
+                    pt[i] = { cause = p.cause, kind = p.kind, amount = p.amount, domainKey = p.domainKey }
+                end
+                e.sf79PHPending = pt
+            end
+            -- The crop-cycle flag (matches XML save); nil is left out.
+            if type(field.historyShiftedThisCycle) == "boolean" then
+                e.historyShiftedThisCycle = field.historyShiftedThisCycle
+            end
+            if type(field.historyCycleCrop) == "string" then
+                e.historyCycleCrop = field.historyCycleCrop
+            end
+            if type(field.legumeCreditHa) == "number" then
+                e.legumeCreditHa = field.legumeCreditHa
+            end
+            if type(field.legumeCreditRate) == "number" then
+                e.legumeCreditRate = field.legumeCreditRate
+            end
+            if type(field.historyCycleSowDay) == "number" then
+                e.historyCycleSowDay = field.historyCycleSowDay
+            end
+            -- #1210: the shared host state (same keys as the XML save).
+            self:_hostToTable(field, e)
+            self:_diseaseCarryToTable(field, e)
+            -- Organic certification sub-table (only when present).
+            if field.organic then
+                e.organic = {
+                    state        = field.organic.state,
+                    startDay     = field.organic.startDay or 0,
+                    certifiedDay = field.organic.certifiedDay or 0,
+                    breaches     = field.organic.breaches or 0,
+                }
+            end
+            -- Per-area zone cells.
+            if field.zoneData then
+                local zt = {}
+                for cellKey, cell in pairs(field.zoneData) do
+                    zt[cellKey] = {
+                        N = cell.N or 0, P = cell.P or 0, K = cell.K or 0,
+                        pH = cell.pH or 6.0, OM = cell.OM or 0,
+                        weedPressure    = cell.weedPressure or 0,
+                        pestPressure    = cell.pestPressure or 0,
+                        diseasePressure = cell.diseasePressure or 0,
+                        compaction      = cell.compaction or 0,
+                    }
+                end
+                e.zoneData = zt
+            end
+            out.fields[fieldId] = e
+        end
+    end
+
+    -- OM-213 organic premium provenance ledger (rides the same block StateLedger holds).
+    if g_SoilFertilityManager and g_SoilFertilityManager.organic
+       and g_SoilFertilityManager.organic.getFractionsTable then
+        out.organicFractions = g_SoilFertilityManager.organic:getFractionsTable()
+    end
+    return out
 end
 
 -- Apply a plain-table snapshot (from getSoilStateTable / StateLedger) back into
@@ -10567,6 +12445,9 @@ end
 ---@param xmlRootMarked boolean|nil the root #sf79PHSchema of the soilData.xml
 --- safety copy, read by the caller. See the marker read below.
 function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and self.fineGridRegistry == nil then
+        do
     local defaults = SoilConstants.FIELD_DEFAULTS
     self.fieldData = {}
     -- #1275: fields whose packed zone cells could not be read; the manager fills them from soilData.xml.
@@ -10673,10 +12554,7 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
                 sessionCoverageCells  = {},
                 sessionLastProduct    = nil,
             }
-            -- #738: the tillage flags; a block saved before they were stored has no key and the flag stays nil.
-            if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end
-            if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end
-
+            loadTillageFlags(f, e)
             -- An old snapshot has no key: the flag stays nil.
             if type(e.historyShiftedThisCycle) == "boolean" then
                 f.historyShiftedThisCycle = e.historyShiftedThisCycle
@@ -10770,6 +12648,247 @@ function SoilFertilitySystem:applySoilStateTable(data, xmlRootMarked)
         g_SoilFertilityManager.organic:applyFractionsTable(data.organicFractions)
     end
     return count
+
+        end
+        return
+    end
+    self._chemicalDailyCapInvalid=false
+    self.insecticideDailyApplied={}
+    self.fungicideDailyApplied={}
+    -- #1275 (R-149): the per-field packed-zone fallback marks belong to THIS load.
+    -- The legacy body clears them on entry; the elected body must too, or a mark
+    -- left by an earlier load would send the manager to the safety copy for a field
+    -- this block read perfectly well.
+    self._zoneXmlFallback = nil
+    local defaults = SoilConstants.FIELD_DEFAULTS
+    local loadedFields, appliedRows = {}, {}
+    self.fieldData = loadedFields
+    local _curDay = (g_currentMission and g_currentMission.environment
+                     and g_currentMission.environment.currentDay) or 0
+    self._legacyDailyNpkThrough = type(data) == "table" and readLegacyDailyNpkFence(data.legacyDailyNpkThrough) or nil
+    self._legacyDailyNpkIncomplete = type(data) == "table" and readLegacyDailyNpkFence(data.legacyDailyNpkIncomplete) or nil
+    self._dailyCatchupMissingFrom = type(data) == "table" and knownDailyMonotonicDay(data.dailyCatchupMissingFrom) or nil
+    local fieldCheckpoint
+    if type(data) == "table" then fieldCheckpoint = rawget(data, "dailyFieldCheckpoint") end
+    self._dailyFieldUnresolved = readDailyFieldCheckpoint(fieldCheckpoint)
+    self._legacyDailyBatch = nil
+    self._fineDailyNpkOwned = type(data) == "table" and data.fineDailyNpkOwned == true or nil
+    self.lastUpdateMonotonicDay = (type(data) == "table" and knownDailyMonotonicDay(data.lastUpdateMonotonicDay)) or 0
+    self._dailyFallbackDay = nil
+
+    if type(data) ~= "table" then
+        self.lastUpdateDay = _curDay
+        if self.frozenGround ~= nil then self.frozenGround:fromTable(nil) end  -- #1177
+        return 0
+    end
+    self.lastUpdateDay = data.lastUpdateDay or _curDay
+    if self.frozenGround ~= nil then self.frozenGround:fromTable(data.frozenGround) end  -- #1177
+    self:_beginF66ResistanceRelief((data.f66ResistanceReset or 0) == 1)
+    -- [SF-79] The schema marker, with the same one reader as the XML load: the
+    -- per-field seed freeze below. Two sources, either one marks:
+    --   1. data.sf79PHSchema, mirrored into the snapshot by getSoilStateTable
+    --      from #982 on;
+    --   2. xmlRootMarked, the root #sf79PHSchema of the soilData.xml safety copy,
+    --      read by loadSoilData's ledger branch.
+    -- The second exists because EVERY ledger snapshot written before #982 lacks
+    -- the key, dev and tester snapshots included, and with StateLedger delivering
+    -- a block this function is the only loader that runs (SoilFertilityManager
+    -- loadSoilData). On this path an absent key is not "unmarked": those builds
+    -- wrote the marker into the safety copy and their field.pH may already be
+    -- the later report, so freezing from the snapshot alone would persist a
+    -- forbidden seed at the next save. A missing safety copy counts as unmarked
+    -- (the caller passes false), which keeps the freeze for released players
+    -- whose saves predate the marker entirely.
+    local sf79Marked = (data.sf79PHSchema or 0) == 1 or xmlRootMarked == true
+    -- [SF-73] The unknown-N/P/K marker from the snapshot alone. Unlike the pH
+    -- marker of #982 there is no safety-copy fallback to carry: the XML marker and
+    -- this key ship in the same build, so no snapshot exists that lacks the key
+    -- while its save already had SF-73 baselines, and a snapshot without it is
+    -- from a build before SF-73, whose scalars are the legitimate pre-SF-73 values.
+    local sf73Marked = (data.sf73UnknownNPK or 0) == 1
+
+    local count = 0
+    local fields = data.fields or {}
+    for fieldId, e in pairs(fields) do
+        if type(e) == "table" then
+            local f = {
+                fieldArea             = e.fieldArea or 1.0,
+                _cutterDeferredCuts   = copyCutterCuts(e.cutterDeferredCuts),
+                _cutterNutrientHold   = e.cutterNutrientHold ~= nil
+                    and (type(e.cutterNutrientHold) == "table" and e.cutterNutrientHold or { outcome = "MALFORMED" })
+                    or nil,
+                nitrogen              = math.max(0, math.min(100, e.nitrogen or defaults.nitrogen)),
+                phosphorus            = math.max(0, math.min(100, e.phosphorus or defaults.phosphorus)),
+                potassium             = math.max(0, math.min(100, e.potassium or defaults.potassium)),
+                organicMatter         = math.max(0, math.min(10, e.organicMatter or defaults.organicMatter)),
+                pH                    = math.max(5.0, math.min(8.5, e.pH or defaults.pH)),
+                lastCrop              = e.lastCrop,
+                lastCrop2             = e.lastCrop2,
+                lastCrop3             = e.lastCrop3,
+                sownCrop              = e.sownCrop,
+                plannedCrop           = e.plannedCrop,                   -- #1197
+                plannedByFarmId       = e.plannedByFarmId,               -- #1197
+                rotationBonusDaysLeft = e.rotationBonusDaysLeft or 0,
+                lastHarvest           = e.lastHarvest or 0,
+                fertilizerApplied     = e.fertilizerApplied or 0,
+                weedPressure          = e.weedPressure or 0,
+                herbicideDaysLeft     = e.herbicideDaysLeft or 0,
+                pestPressure          = e.pestPressure or 0,
+                insecticideDaysLeft   = e.insecticideDaysLeft or 0,
+                diseasePressure       = e.diseasePressure or 0,
+                fungicideDaysLeft     = e.fungicideDaysLeft or 0,
+                activeDisease         = e.activeDisease,
+                activeDiseaseSeverity = 1.0,
+                diseaseDiscovered     = e.diseaseDiscovered or false,
+                -- CD-11 durable scout bit, three states (same rule as the XML route):
+                -- present true/false is the truth; absent seeds from diseaseDiscovered.
+                fieldEverScouted      = (function()
+                    if e.fieldEverScouted ~= nil then return e.fieldEverScouted == true end
+                    return e.diseaseDiscovered == true
+                end)(),
+                lastFungicide         = e.lastFungicide,
+                hybridBlockedUntilDay = e.hybridBlockedUntilDay,   -- CD-10 re-onset cooldown
+                resistance = (function() local rt = {}; if e.resistance and type(e.resistance) == "table" then for k, v in pairs(e.resistance) do rt[k] = v end end; return rt end)(),
+                dryDayCount           = e.dryDayCount or 0,
+                burnDaysLeft          = e.burnDaysLeft or 0,
+                amendBurnPenalty      = e.amendBurnPenalty,
+                frozenYieldModifier   = e.frozenYieldModifier,
+                frozenYieldFruitType  = e.frozenYieldFruitType,
+                zoneYieldCaptureReady = e.zoneYieldCaptureReady == true and true or nil,
+                pestHarvestResetDone  = e.pestHarvestResetDone == true and true or nil,
+                -- RSF-741 item 10: absent keys (an older snapshot) or an invalid set is no record.
+                harvestUnderwriteProvenance = (HarvestContractUnderwrite ~= nil
+                    and type(HarvestContractUnderwrite.recordFromFlat) == "function")
+                    and HarvestContractUnderwrite.recordFromFlat(e) or nil,
+                -- [SF-79] Positional pH metadata (matches the XML save).
+                _phSeedScalar         = e.sf79PHSeed,
+                coverageFraction      = e.coverageFraction or 0,
+                lastAlertSeason       = e.lastAlertSeason,
+                compaction            = 0,
+                compactionSaved       = e.compaction,
+                compactionCells       = {},
+                compactionSum         = 0,
+                compactionTotalCells  = 0,
+                initialized           = true,
+                nutrientBuffer        = {},
+                zoneData              = {},
+                coveredAreaHa         = 0,
+                dailyCoverageCells    = {},
+                sessionCoverageHa     = 0,
+                sessionCoverageFraction = 0,
+                sessionCoverageCells  = {},
+                sessionLastProduct    = nil,
+            }
+            loadTillageFlags(f, e)
+            -- An old snapshot has no key: the flag stays nil.
+            if type(e.historyShiftedThisCycle) == "boolean" then
+                f.historyShiftedThisCycle = e.historyShiftedThisCycle
+            end
+            if type(e.historyCycleCrop) == "string" and e.historyCycleCrop ~= "" then
+                f.historyCycleCrop = e.historyCycleCrop
+            end
+            if type(e.legumeCreditHa) == "number" then
+                f.legumeCreditHa = math.max(0, e.legumeCreditHa)
+            end
+            if type(e.legumeCreditRate) == "number" then
+                f.legumeCreditRate = math.max(0, e.legumeCreditRate)
+            end
+            if type(e.historyCycleSowDay) == "number" then
+                f.historyCycleSowDay = e.historyCycleSowDay
+            end
+            -- #1210: the shared host state (same rule as the XML route).
+            self:_hostFromTable(e, f)
+            self:_diseaseCarryFromTable(e, f)
+            -- Organic certification (leaves the field conventional if absent).
+            if e.organic and e.organic.state and e.organic.state ~= "" then
+                f.organic = {
+                    state        = e.organic.state,
+                    startDay     = e.organic.startDay or 0,
+                    certifiedDay = e.organic.certifiedDay or 0,
+                    breaches     = e.organic.breaches or 0,
+                }
+            end
+            -- Daily application throttles.
+            self.herbicideAppliedDay[fieldId]   = e.herbicideAppliedDay or 0
+            self.insecticideAppliedDay[fieldId] = e.insecticideAppliedDay or 0
+            self.fungicideAppliedDay[fieldId]   = e.fungicideAppliedDay or 0
+            -- [SF-79] Positional pH pending remainders (report re-derives on demand),
+            -- kept only when they name their cause and kind (MAINTENANCE row 72).
+            f._phPending = {}
+            if type(self._phRestorePending) == "function" then
+                self:_phRestorePending(fieldId, f, e.sf79PHPending, "ledger")
+            end
+            -- Per-area zone cells.
+            if e.zoneData then
+                for cellKey, cell in pairs(e.zoneData) do
+                    f.zoneData[cellKey] = {
+                        N = cell.N or 0, P = cell.P or 0, K = cell.K or 0,
+                        pH = cell.pH or 6.0, OM = cell.OM or 0,
+                        weedPressure    = cell.weedPressure or 0,
+                        pestPressure    = cell.pestPressure or 0,
+                        diseasePressure = cell.diseasePressure or 0,
+                        compaction      = cell.compaction or 0,
+                    }
+                end
+            end
+            -- #1275 (R-149): the packed shape, decoded here exactly as the legacy body
+            -- decodes it, through the one decoder. The unpacked reader above is untouched,
+            -- so a block written before the pack still loads as it always did. A string
+            -- this build cannot trust leaves the field's cells to the soilData.xml safety
+            -- copy, which the elected loader rescues before it publishes its witness, and
+            -- never to field averages.
+            if e.zonePacked ~= nil then
+                local cells, why
+                if e.zonePackedFormat == SoilFertilitySystem.ZONE_PACK_FORMAT then
+                    cells, why = SoilFertilitySystem.unpackZoneCells(e.zonePacked, e.zonePackedCount)
+                else
+                    why = "unknown pack format " .. tostring(e.zonePackedFormat)
+                end
+                if cells ~= nil then
+                    for cellKey, cell in pairs(cells) do f.zoneData[cellKey] = cell end
+                else
+                    SoilLogger.warning("Soil ledger block: zone cells of field %s are unreadable (%s); reading them from soilData.xml",
+                        tostring(fieldId), tostring(why))
+                    self._zoneXmlFallback = self._zoneXmlFallback or {}
+                    self._zoneXmlFallback[fieldId] = why
+                end
+            end
+            -- [SF-79 3.B] Freeze the pre-migration scalar from an UNMARKED snapshot,
+            -- once, after the seed restore above so a carried seed is never re-frozen.
+            if type(self._phFreezeSeedFromLoad) == "function" then
+                self:_phFreezeSeedFromLoad(f, sf79Marked)
+            end
+            -- [SF-73] The same baseline rule as the XML load.
+            if TargetApplication then
+                TargetApplication.applyLoadedBaseline(f, sf73Marked,
+                    { N = e.sf73BaseN, P = e.sf73BaseP, K = e.sf73BaseK })
+            end
+            fenceCutterCuts(f, fieldId)
+            self.fieldData[fieldId] = f
+            for _,cap in ipairs({
+                {kind="insecticide",value=e.chemicalInsecticide},
+                {kind="fungicide",value=e.chemicalFungicide},
+            }) do
+                if cap.value~=nil then
+                    if type(cap.value)~="table" then self._chemicalDailyCapInvalid=true
+                    else self:_restoreChemicalDailyCap(fieldId,cap.kind,cap.value.day,cap.value.applied,true) end
+                end
+            end
+            appliedRows[fieldId] = f
+            self:_finalizeLoadedField(fieldId, f)
+            count = count + 1
+        end
+    end
+    self:_endF66ResistanceRelief()
+
+    -- OM-213 organic premium provenance ledger (StateLedger block mirror).
+    if g_SoilFertilityManager and g_SoilFertilityManager.organic
+       and g_SoilFertilityManager.organic.applyFractionsTable then
+        g_SoilFertilityManager.organic:applyFractionsTable(data.organicFractions)
+    end
+    local save = SoilFineGridSave
+    local roster = save and save.captureLegacyRoster and save.captureLegacyRoster(loadedFields, appliedRows)
+    return count, loadedFields, roster
 end
 
 -- Debug: List all fields
@@ -11073,24 +13192,34 @@ end
 ---@param dP number  phosphorus points to remove
 ---@param dK number  potassium points to remove
 ---@return boolean applied
-function SoilFertilitySystem:applyRetroactiveDrain(fieldId, dN, dP, dK)
+function SoilFertilitySystem:applyRetroactiveDrain(fieldId, dN, dP, dK, receiptCurrent)
     local field = self.fieldData and self.fieldData[fieldId]
     if not field then return false end
 
     local limits = SoilConstants.NUTRIENT_LIMITS
     local minV = (limits and limits.MIN) or 0
-    field.nitrogen   = math.max(minV, (field.nitrogen   or 0) - (dN or 0))
-    field.phosphorus = math.max(minV, (field.phosphorus or 0) - (dP or 0))
-    field.potassium  = math.max(minV, (field.potassium  or 0) - (dK or 0))
+    local save, mission = SoilFineGridSave, g_currentMission
+    if type(save) ~= "table" or type(save.canDrainLegacyField) ~= "function"
+        or not save.canDrainLegacyField(mission, self, fieldId, field) then
+        return false, "LEGACY_NUTRIENT_AUTHORITY_UNAVAILABLE"
+    end
+    local nitrogen = math.max(minV, (field.nitrogen or 0) - (dN or 0))
+    local phosphorus = math.max(minV, (field.phosphorus or 0) - (dP or 0))
+    local potassium = math.max(minV, (field.potassium or 0) - (dK or 0))
+    if receiptCurrent ~= nil and not receiptCurrent() then return false, "RETRO_RECEIPT_CHANGED" end
+    rawset(field, "nitrogen", nitrogen)
+    rawset(field, "phosphorus", phosphorus)
+    rawset(field, "potassium", potassium)
+    return true, field
+end
 
-    -- Mirror the harvest/fertilize sync path so clients see the reconciled values.
+-- Called only after FieldSentry has recorded the corresponding receipt.
+function SoilFertilitySystem:notifyRetroactiveDrain(fieldId, field)
+    if self.fieldData == nil or self.fieldData[fieldId] ~= field then return end
     if g_server and g_currentMission and g_currentMission.missionDynamicInfo
        and g_currentMission.missionDynamicInfo.isMultiplayer and SoilFieldUpdateEvent then
         SoilNetworkEvents_BroadcastFieldUpdate(fieldId, field)
     end
-
-    SoilLogger.debug("FieldSentry retro drain: field=%d  -N %.1f -P %.1f -K %.1f", fieldId, dN or 0, dP or 0, dK or 0)
-    return true
 end
 
 --- Records one combine-pass cell for the harvest trail overlay.
@@ -11292,4 +13421,5 @@ function SoilFertilitySystem:reliefCheck(fieldId)
         fieldOM      = field.organicMatter or 0,
         amplitude    = amplitude,
     }
+end
 end

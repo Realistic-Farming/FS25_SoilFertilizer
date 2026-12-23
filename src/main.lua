@@ -304,6 +304,19 @@ source(modDirectory .. "src/disease/CD15Save.lua")
 -- Step 1c: candidate discovery and admission; production has no supported native profile, so
 -- every witness answers UNKNOWN_OCCURRENCE and nothing is admitted (server only).
 source(modDirectory .. "src/disease/CD15Admission.lua")
+-- Dormant 2 m store. The inventory is data only; no gameplay consumer is installed.
+source(modDirectory .. "src/config/AuthorityDisposition.lua")
+source(modDirectory .. "src/grid/SoilFineGrid.lua")
+source(modDirectory .. "src/grid/SoilFineGridSave.lua")
+source(modDirectory .. "src/grid/SoilFineGridMissionOwner.lua")
+source(modDirectory .. "src/network/SoilFineGridViewSync.lua")
+source(modDirectory .. "src/target/SoilSpotCycleCapture.lua")
+source(modDirectory .. "src/target/SoilSpotIncidentJournal.lua")
+source(modDirectory .. "src/grid/SoilApplicationReceipt.lua")
+source(modDirectory .. "src/grid/SoilSpotGeometry.lua")
+source(modDirectory .. "src/grid/SoilSpotNativePainter.lua")
+source(modDirectory .. "src/target/SoilSpotAuthority.lua")
+SoilSpotIncidentJournal.bindProofConsumer(SoilApplicationReceipt.consumeDurableProof)
 
 -- 3. Settings
 source(modDirectory .. "src/settings/SettingsManager.lua")
@@ -349,10 +362,13 @@ source(modDirectory .. "src/ui/SoilOverlayHelpDialog.lua")
 source(modDirectory .. "src/ui/SoilTuningPanel.lua")
 source(modDirectory .. "src/ui/SoilCropTuningPanel.lua")
 source(modDirectory .. "src/ui/SoilSettingsPanel.lua")
+source(modDirectory .. "src/save/SoilScalarSnapshot.lua")
 source(modDirectory .. "src/SoilFertilityManager.lua")
 
 -- 5. Network
 source(modDirectory .. "src/network/NetworkEvents.lua")
+source(modDirectory .. "src/network/SoilFineGridViewOwner.lua")
+source(modDirectory .. "src/network/SoilSaveFeedback.lua")
 
 -- 6. Integrations
 source(modDirectory .. "src/integrations/SectionControlIntegration.lua")
@@ -437,6 +453,23 @@ local function missionStarted(mission)
     -- joins it and releases its own (GCC :112).
     if SoilNativeSave ~= nil and SoilNativeSave.current ~= nil then
         pcall(SoilNativeSave.current.reconsider, SoilNativeSave.current)
+    end
+    -- The fine-grid map is read-only. Prepare its server-owned registry through
+    -- the elected native save boundary while MPLoadingScreen is still visible:
+    -- its onClickOk calls Mission00:onStartMission before hiding the screen and
+    -- unpausing the world. Missing authority stays held instead of spilling a
+    -- full-grid migration scan into gameplay frames.
+    if sfm ~= nil and SoilFineGridMissionOwner ~= nil then
+        local prepare = SoilFineGridMissionOwner.prepareBeforeGameplay
+            or SoilFineGridMissionOwner.start
+        local ok, started, state = pcall(prepare, mission, sfm)
+        if not ok then
+            SoilLogger.warning("[SoilFineGrid] Map owner startup failed (%s)", tostring(started))
+        elseif not started and state ~= "STARTUP_SCOPE_UNAVAILABLE" then
+            local held = SoilFineGridMissionOwner.takeTerminalHold(mission)
+            local reason = held ~= nil and held.reason or state
+            SoilLogger.info("[SoilFineGrid] Map owner waiting/held (%s; %s)", tostring(state), tostring(reason))
+        end
     end
 end
 
@@ -837,6 +870,10 @@ end
 -- Unload handler. Prepended to FSBaseMission.delete, so the argument is the
 -- mission being deleted (menu.lua deletes it before clearing g_currentMission).
 local function unload(mission)
+    if SoilFineGridMissionOwner ~= nil then
+        local removed, reason = SoilFineGridMissionOwner.close(mission)
+        if not removed then SoilLogger.warning("[SoilFineGrid] Map owner teardown held (%s)", tostring(reason)) end
+    end
     if PnhDistanceTextureBridge then PnhDistanceTextureBridge.disable() end
     -- RSF-F227: switch the ground-tip wrapper to pure delegation before anything
     -- else, so the next mission never inherits this one's gates. Unconditional and
@@ -907,40 +944,7 @@ local function hookSaveLoadEvents()
     if FSCareerMissionInfo and FSCareerMissionInfo.saveToXMLFile then
         FSCareerMissionInfo.saveToXMLFile = Utils.appendedFunction(
             FSCareerMissionInfo.saveToXMLFile,
-            function(missionInfo)
-                -- In multiplayer only the server holds authoritative soil data
-                if g_currentMission and g_currentMission.missionDynamicInfo and g_currentMission.missionDynamicInfo.isMultiplayer then
-                    if g_server == nil then return end
-                end
-                if g_SoilFertilityManager then
-                    g_SoilFertilityManager:saveSoilData(missionInfo)
-                    -- Persist settings here too, NOT only on-change (#637).
-                    -- saveToXMLFile fires with savegameDirectory pointing at the tempsavegame
-                    -- staging dir, whose contents FS25 then copies over the real savegame
-                    -- folder. soilData.xml persists because it is written here; the settings
-                    -- file was only ever written on-change to the live dir, so that copy step
-                    -- clobbered it and difficulty/replenishment/enabled reverted to defaults
-                    -- after a normal save+reload. Writing it here makes settings ride the
-                    -- canonical save into tempsavegame → real dir like everything else.
-                    if g_SoilFertilityManager.settings then
-                        g_SoilFertilityManager.settings:save()
-                    end
-                    -- Persist per-crop N/P/K tuning here too (#720), same reason as settings
-                    -- above. soilCropTuning.xml was only ever written on-change to the live
-                    -- savegame dir, so the tempsavegame copy step clobbered it and every crop
-                    -- edit (editor or hand-edited XML) reverted to defaults after save+reload -
-                    -- the "changing crop values has no effect" report. Writing it here rides the
-                    -- edits into tempsavegame -> real dir like soilData.xml and the settings.
-                    if g_SoilFertilityManager.cropTuning then
-                        g_SoilFertilityManager.cropTuning:save()
-                    end
-                    if g_SoilFertilityManager.soilHUD then
-                        g_SoilFertilityManager.soilHUD:saveLayout()
-                    end
-                else
-                    SoilLogger.warning("g_SoilFertilityManager is NIL - soil data NOT saved!")
-                end
-            end
+            SoilSaveFeedback.careerSaveCallback
         )
         SoilLogger.info("Save hook installed on FSCareerMissionInfo:saveToXMLFile")
         -- [RSF-F215] One save invocation in front of the native save and every appended
@@ -1039,6 +1043,16 @@ FSBaseMission.delete = Utils.prependedFunction(FSBaseMission.delete, unload)
 FSBaseMission.update = Utils.appendedFunction(FSBaseMission.update, function(mission, dt)
         if sfm then
             sfm:update(dt)
+            if SoilFineGridMissionOwner ~= nil then
+                local started, state = SoilFineGridMissionOwner.update(mission, dt)
+                if started == false then
+                    local held = SoilFineGridMissionOwner.takeTerminalHold(mission)
+                    if held ~= nil then
+                        SoilLogger.warning("[SoilFineGrid] Map owner held (%s; %s)",
+                            tostring(state), tostring(held.reason))
+                    end
+                end
+            end
             -- BUILD 18:37 (George CLOSED DESIGN 18:25): the Soil list-row outline walks, one field
             -- per frame, only while a list build has queued something (RfPdaSoilMerge.update).
             if RfPdaSoilMerge ~= nil and type(RfPdaSoilMerge.update) == "function" then

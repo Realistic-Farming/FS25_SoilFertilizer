@@ -9,10 +9,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def p(rel): return os.path.join(ROOT, rel)
 
 SFS = "src/SoilFertilitySystem.lua"
-SAVE_T = "            e.tilledSinceHarvest = field.tilledSinceHarvest == true\n"
-SAVE_N = "            e.noTillActive       = field.noTillActive == true\n"
-LOAD_T = '            if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end\n'
-LOAD_N = '            if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end\n'
+SAVE_T = "    e.tilledSinceHarvest = field.tilledSinceHarvest == true\n"
+SAVE_N = "    e.noTillActive       = field.noTillActive == true\n"
+LOAD_T = '    if type(e.tilledSinceHarvest) == "boolean" then f.tilledSinceHarvest = e.tilledSinceHarvest end\n'
+LOAD_N = '    if type(e.noTillActive) == "boolean" then f.noTillActive = e.noTillActive end\n'
 
 MUTATIONS = [
  ("S1-save-drops-tilled", SFS, [(SAVE_T, "", 1)], "the table save leaves out tilledSinceHarvest"),

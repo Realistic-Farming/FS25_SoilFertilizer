@@ -57,6 +57,17 @@ function SoilSettingChangeEvent:writeStream(streamId, connection)
     end
 end
 
+local function activateAfterServerEnable(manager, settings, soil, mission, server, value)
+    if value == true and settings.enabled == true
+        and server ~= nil and g_server == server and g_currentMission == mission
+        and g_SoilFertilityManager == manager and manager.settings == settings and manager.soilSystem == soil
+        and soil ~= nil and not (soil.isInitialized == true and manager._soilActivated == true)
+        and not manager.hasPrecisionFarming
+        and not manager._disabledByPF and type(manager.activateSoilSystem) == "function" then
+        manager:activateSoilSystem()
+    end
+end
+
 function SoilSettingChangeEvent:run(connection)
     -- SERVER ONLY: Validate and apply setting change
     if g_server == nil then return end
@@ -86,8 +97,9 @@ function SoilSettingChangeEvent:run(connection)
     if self.settingValue == nil then return end
 
     -- Apply setting on server
-    if g_SoilFertilityManager and g_SoilFertilityManager.settings then
-        local settings = g_SoilFertilityManager.settings
+    local manager, mission, server = g_SoilFertilityManager, g_currentMission, g_server
+    if manager and manager.settings then
+        local settings, soil = manager.settings, manager.soilSystem
         local oldValue = settings[self.settingName]
 
         -- Update the setting (an admin's deliberate change: ends a session force)
@@ -98,14 +110,8 @@ function SoilSettingChangeEvent:run(connection)
         SoilLogger.info("Server: Setting '%s' changed from %s to %s",
             self.settingName, tostring(oldValue), tostring(self.settingValue))
 
-        -- Re-initialize system if enabled state changed
-        if self.settingName == "enabled" and g_SoilFertilityManager.soilSystem then
-            if self.settingValue then
-                -- Only re-initialize if the system is not already running
-                if not g_SoilFertilityManager.soilSystem.isInitialized then
-                    g_SoilFertilityManager.soilSystem:initialize()
-                end
-            end
+        if self.settingName == "enabled" then
+            activateAfterServerEnable(manager, settings, soil, mission, server, self.settingValue)
         end
 
         -- Broadcast to ALL clients including the original sender.
@@ -1812,13 +1818,17 @@ function SoilNetworkEvents_RequestSettingChange(settingName, value)
         SoilLogger.info("Client: Requesting setting change '%s' = %s", settingName, tostring(value))
     else
         -- Server/Singleplayer: apply directly
-        if g_SoilFertilityManager and g_SoilFertilityManager.settings then
-            local settings = g_SoilFertilityManager.settings
+        local manager, mission, server = g_SoilFertilityManager, g_currentMission, g_server
+        if manager and manager.settings then
+            local settings, soil = manager.settings, manager.soilSystem
             if type(settings.noteExplicitChange) == "function" then settings:noteExplicitChange(settingName) end
             settings[settingName] = value
             settings:save()
 
             SoilLogger.info("Server: Setting '%s' changed to %s", settingName, tostring(value))
+            if settingName == "enabled" then
+                activateAfterServerEnable(manager, settings, soil, mission, server, value)
+            end
 
             -- Broadcast if multiplayer server
             if g_server then

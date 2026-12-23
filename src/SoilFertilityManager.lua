@@ -513,7 +513,39 @@ end
 --- a save that loaded with the mod disabled stayed half-dead after SoilEnable (minimap layer
 --- and field data never re-initialized). Each subsystem rebuilds its own state, so a repeat
 --- call is safe. Guarded so a subsystem error can't propagate to its caller.
+-- A legacy-only writer must not overwrite a fine-grid career when its module is missing.
+function SoilFertilityManager.legacyFineFilesAbsent(saving)
+    local info = g_currentMission and g_currentMission.missionInfo
+    local path = info and info.savegameDirectory
+    if type(path) ~= "string" or path == "" or type(fileExists) ~= "function" then return false end
+    local normalized = path:gsub("\\", "/"):gsub("/+$", "")
+    if saving and normalized:lower():match("/tempsavegame$") then
+        local slot = info.savegameIndex
+        if type(slot) ~= "number" or slot < 0 or slot % 1 ~= 0
+            or type(getUserProfileAppPath) ~= "function" then return false end
+        local ok, profile = pcall(getUserProfileAppPath)
+        if not ok or type(profile) ~= "string" or profile == "" then return false end
+        local root = profile:gsub("\\", "/"):gsub("/+$", "")
+        if normalized:lower() ~= (root .. "/tempsavegame"):lower() then return false end
+        -- Same committed-slot path used by _carryForwardSoilFiles. The engine
+        -- temporarily points savegameDirectory at tempsavegame during this save.
+        path = root .. "/savegame" .. tostring(slot)
+    end
+    for _, name in ipairs({ "soilFineGrid.xml", "soilFineGridSeal.xml" }) do
+        local ok, exists = pcall(fileExists, path .. "/" .. name)
+        if not ok or exists ~= false then return false end
+    end
+    return true
+end
+
 function SoilFertilityManager:activateSoilSystem()
+    if SoilFineGridSave == nil and self.soilLoadState == nil and self.soilSystem
+        and self.soilSystem._fieldScanState == nil and self._soilActivated == true
+        and self.soilSystem.isInitialized == true then return end
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and type(self.soilSystem) == "table" and self.soilSystem.fineGridRegistry == nil
+        and self.soilLoadState == nil and self.soilSystem._fieldScanState == nil then
+        do
     if not self.soilSystem then return end
 
     local ok, err = pcall(function()
@@ -653,6 +685,179 @@ function SoilFertilityManager:activateSoilSystem()
     -- leave the hold standing; both starts are idempotent, so a repeat call is harmless.
     self:_groundMissionStarted()
     return ok
+
+        end
+        return
+    end
+    if self._soilLoadClosed or not self.soilSystem then return end
+
+    local soil = self.soilSystem
+    local ok, err = pcall(function()
+        -- Open the carrier layers first. Field creation and display wait for
+        -- the actual scalar load, which can still discover existing data.
+        soil.genesisActive = false
+        soil._fieldScanState, soil._newFieldScan = "WAITING_FOR_LOAD", nil
+        soil:initialize()
+
+        -- [RSF-F208] Publish the ground-condition admission surface on the manager
+        -- handle, which is the handle the contract and Iris' D2 answer name:
+        -- g_currentMission.soilFertilityManager.groundCondition. The table exists
+        -- ONLY when the admission interface armed, so a consumer that finds no
+        -- groundCondition here is seeing the truth. The capability getter below is
+        -- the thing they must actually test; this property alone is explicitly NOT
+        -- proof that the interface is present.
+        local admission = self.soilSystem.groundConditionAdmission
+        self.groundCondition = admission ~= nil and admission.groundCondition or nil
+
+        -- SF-18 establishment failure: initialize + register the daily kill with
+        -- Time Guard (simulation flow) when present; SF's own day pass is the
+        -- fallback cadence. Server-only by the density write's nature.
+        if self.establishment then
+            self.establishment:initialize()
+            if g_server ~= nil then
+                self.establishment:registerDailyAccrual()
+            end
+        end
+
+        -- SF-52 v1 viability mask: same shape, priority 96 so its pass runs
+        -- after the moisture store has settled and after establishment has
+        -- counted the dead. Server-authoritative: the pass reads server truth
+        -- and the published getters are answered from it.
+        if self.viability then
+            self.viability:initialize()
+            if g_server ~= nil then
+                self.viability:registerDailyAccrual()
+            end
+        end
+
+        -- SF-53 GROWTH CREDIT: initialize + register both clocks (the daily
+        -- bookkeeper with Time Guard, the period bell with the message center).
+        -- Server-only by the fruit-plane write's nature; the module's own live
+        -- gate keeps it inert while the mask is disabled.
+        if self.growthCredit then
+            self.growthCredit:initialize()
+            if g_server ~= nil then
+                self.growthCredit:registerDailyAccrual()
+            end
+        end
+
+        -- [SF-53 / SF-78 / SF-14 One Ground] The single family growth dispatch:
+        -- the manager owns the one START/FINISHED message pair and routes to its
+        -- conformed members (GrowthCredit, then GrowthBlock, then ZoneYield).
+        -- No member subscribes independently any more, so none is double-delivered.
+        if g_server ~= nil then
+            self:registerGrowthFamilyDispatch()
+        end
+
+        -- SF-78 GROWTH BLOCK: initialize only. It owns no independent growth
+        -- subscription (brief 3.3/3.11); START/FINISHED arrive through the family
+        -- dispatch above. register() is a no-op kept for the uniform member API.
+        -- Server-only by the fruit-plane write's nature; the module's own live
+        -- gate keeps it inert while the mask is disabled.
+        if self.growthBlock then
+            self.growthBlock:initialize()
+            if g_server ~= nil then
+                self.growthBlock:register()
+            end
+        end
+
+        -- SF-14 ZONE YIELD: initialize only. It owns no independent growth
+        -- subscription (brief 3.3/3.10); START/FINISHED arrive through the family
+        -- dispatch above. register() is a no-op kept for the uniform member API.
+        -- Server-only by the value-map write's nature; the module's own live gate
+        -- keeps it inert while the mask is disabled. The
+        -- capture job pump advances from the manager update path.
+        if self.zoneYield then
+            self.zoneYield:initialize()
+            if g_server ~= nil then
+                self.zoneYield:register()
+            end
+        end
+
+        -- SF-77 TOPOGRAPHY CACHE: build once at activation (server-only by the
+        -- distance-to-water's nature; clients receive the table through
+        -- NetworkSync), then install the terrain-edit listener. Neutral until a
+        -- consumer wires in.
+        if self.topography then
+            self.topography:initialize()
+            if g_server ~= nil then
+                if self.topography:build() then
+                    -- Pending-state restoration is an optional bridge capability.
+                    -- Older bridge versions still support direct deserialize/apply.
+                    if SoilTopographyBridge and type(SoilTopographyBridge.applyPending) == "function" then
+                        SoilTopographyBridge.applyPending(self.topography)
+                    end
+                    self.topography:installTerrainListener()
+                end
+            end
+        end
+
+        -- DMV minimap heatmap - must init AFTER soilSystem so layerSystem is ready
+        if self.soilMinimapLayer then
+            self.soilMinimapLayer:initialize()
+        end
+
+        -- Apply the player-editable per-crop N/P/K overrides (#717) before loading field
+        -- data, so the sim sees tuned rates from the first tick.
+        if self.cropTuning then
+            self.cropTuning:load()
+        end
+
+        local _, newFieldScan = self:loadSoilData()
+        if self.soilSystem ~= soil or g_server ~= nil and SoilFertilityManager.isSoilWriteLatched(self) then
+            -- Leave the restored layers and unresolved scalar original alone.
+            -- A later activation after a verified load can run the normal seed.
+            return
+        end
+
+        local loadWitness = SoilFertilityManager.getSoilLoadWitness(self)
+        soil._newFieldScan = newFieldScan
+        soil._fieldScanState = newFieldScan ~= nil and "NEW_FIELDS"
+            or self.soilLoadState == "VALID" and "RESTORE" or nil
+        local firstScanCompleted
+        if type(soil.scanFields) == "function" then
+            local scanned
+            scanned, firstScanCompleted = soil:scanFields()
+            if not scanned and soil._fieldScanState == "RESTORE" then
+                soil:broadcastAllFieldData()
+            end
+        end
+        if self.soilSystem ~= soil or SoilFertilityManager.getSoilLoadWitness(self) ~= loadWitness
+            or g_server ~= nil and SoilFertilityManager.isSoilWriteLatched(self) then return end
+        soil:prePopulateAllZoneData()
+        -- The verified first scan already seeded empty terrain layers and
+        -- retained preseeded pixels. A field-wide mirror would flatten them.
+        if not firstScanCompleted then self:seedGRLEFromFieldData() end
+
+        -- REFINED: seed / migrate the per-pixel value maps once fieldData is final.
+        -- No-op when the maps were restored from the savegame files.
+        if self.soilSystem.seedValueMaps then
+            self.soilSystem:seedValueMaps()
+        end
+    end)
+
+    if not ok then
+        SoilLogger.error("activateSoilSystem failed: %s", tostring(err))
+    else
+        -- SoilEnable reads this: a system that a bare initialize() started (the setting-change
+        -- event does that) is initialised but not activated, and still needs the full pass.
+        self._soilActivated = true
+    end
+
+    -- A save that loaded with the mod off skipped onMissionLoaded's HUD init.
+    -- Idempotent, and it never raises (each part is guarded inside).
+    self:initGuiParts()
+
+    -- [MAINTENANCE row 195] The ground family's mission start runs HERE, after the arm
+    -- chain in initialize() and after loadSoilData: both owners' starts are inert while
+    -- unarmed (YardLadder:onMissionStarted, GroundConditionCoordinator:onMissionStarted),
+    -- so run from onMissionStarted before this call they decided nothing, and every
+    -- ground cell read RESTORING until the first bale event or in-game day boundary. Both
+    -- callers have started the mission by now: onMissionStarted, and the settings panel
+    -- enabling the mod mid-session. Outside the pcall so a later subsystem's error cannot
+    -- leave the hold standing; both starts are idempotent, so a repeat call is harmless.
+    self:_groundMissionStarted()
+    return ok
 end
 
 --- Called when mission actually starts (Mission00.onStartMission).
@@ -718,18 +923,6 @@ function SoilFertilityManager:onMissionStarted()
         if not self.settings.enabled then
             SoilLogger.info("Mod disabled in settings - skipping soil system init (type SoilEnable in the console to turn it back on)")
             return
-        end
-
-        -- SF-76 FIELD GENESIS: a NEW save (no soilData.xml yet) seeds its
-        -- starting soil FROM TERRAIN, deterministically from a per-save seed
-        -- (the savegame directory hash, stable across two loads of one save).
-        -- An existing save is untouched: genesis stays off and the fieldData
-        -- that exists loads as always. Server-derived only.
-        if g_server ~= nil and not self:_hasSavedSoilData() then
-            self.soilSystem.genesisActive = true
-            self.soilSystem.genesisSeed   = self:_genesisSeed()
-            SoilLogger.info("[SF-76] Field genesis ACTIVE for this new save (seed %d)",
-                self.soilSystem.genesisSeed)
         end
 
         SoilLogger.info("Initializing soil system (fields guaranteed populated)...")
@@ -1352,12 +1545,274 @@ function SoilFertilityManager.isFertilizerApplicator(vehicle)
     return isApplicator
 end
 
+SoilFertilityManager.LOAD_STATE = {
+    NONE = "NONE", PENDING_RETRY = "PENDING_RETRY", VALID = "VALID",
+    INVALID_CONFIRMED = "INVALID_CONFIRMED", UNAVAILABLE = "UNAVAILABLE",
+}
+
+--- True while the saved soilData.xml is unresolved (unreadable now, being retried, confirmed
+--- invalid, or out of retries): nothing may overwrite it. self.soilLoadState is written by the
+--- loader. Only an unset, NONE or VALID state may write; every other value, including one this
+--- build does not know, refuses, because an unrecognised state is not permission to overwrite.
+---@return boolean
+function SoilFertilityManager:isSoilWriteLatched()
+    if self._soilLoadClosed then return true end
+    local state, states = self.soilLoadState, SoilFertilityManager.LOAD_STATE
+    local soil = self.soilSystem
+    if type(soil) == "table" and type(soil._cutterDisplacedEvidence) == "table"
+        and next(soil._cutterDisplacedEvidence) ~= nil then return true end
+    if type(soil) == "table" and type(soil.fieldData) == "table" then
+        for _, field in pairs(soil.fieldData) do
+            if type(field) == "table" and type(field._cutterDeferredCuts) == "table" then
+                for _, cut in ipairs(field._cutterDeferredCuts) do
+                    if type(cut) ~= "table" or cut.authority == "MALFORMED" then return true end
+                end
+            end
+        end
+    end
+    local scan = type(soil) == "table" and soil._fieldScanState
+    return scan == "NEW_FIELDS" or scan == "HELD"
+        or state ~= nil and state ~= states.NONE and state ~= states.VALID
+end
+
+-- The standalone scalar snapshot (SF #1187). A career whose fine checkpoint must ride soilData.xml
+-- saves the two as one image: this writer stamps soilData.snapshot with an sg2 label over the "s2"
+-- projection, then the fine-grid owner appends its checkpoint carrying that label. STAGED means the
+-- fine-grid owner reopened the written staging file and verified the label and both halves.
+-- UNVERIFIED means a claimed attempt did not reach that. The promoted file is authenticated by the
+-- owner's own FINAL window, not by this writer.
+SoilFertilityManager.SNAPSHOT_STATE = { NONE = "NONE", STAGED = "STAGED", UNVERIFIED = "UNVERIFIED" }
+
+-- Table fields, not file locals: the offline harness joins sources into one chunk with a 200 local limit.
+SoilFertilityManager.SNAPSHOT_KEYS = { stamp = "soilData.snapshot", native = "soilData.nativeSave", projection = "s2" }
+
+function SoilFertilityManager._releaseWrapper(wrapper)
+    if type(wrapper) == "table" and type(wrapper.delete) == "function" then pcall(wrapper.delete, wrapper) end
+end
+
+--- The fine-grid owner could not classify the career. Only state the owners publish is read, never a
+--- caller flag. Nothing was ever loaded: the original is preserved, nothing is written. A loaded
+--- legacy or new career under StockGuard's boundary, which the fine-grid owner cannot lease, keeps
+--- the released scalar only write. Everything else stays refused.
+---@return table|nil plan
+---@return string|nil reason
+---@return string|nil detail
+function SoilFertilityManager:_unclassifiedRoute(need, detail)
+    if self.soilLoadState == nil then return nil, "SCALAR_NOT_LOADED", tostring(detail) end
+    if SoilFertilityManager._joinedLegacyOnly(self, need, detail) then return { combined = false, route = "JOINED_LEGACY" } end
+    return nil, "REQUIREMENT_UNKNOWN", tostring(detail)
+end
+
+--- The released JOINED legacy only career, proven by four independent facts: the classifier's exact
+--- positive original legacy only answer (a nil class, never a write lease), a live JOINED boundary, a positive loader classification (a verified
+--- legacy document or a new career) and no fine-grid registry or session. It never reads
+--- StockGuard's state, never claims a lease, and a StateLedger career is not this route.
+---@return boolean joined
+function SoilFertilityManager:_joinedLegacyOnly(need, detail)
+    if need ~= nil or detail ~= "BUNDLE_JOINED_ORIGINAL_LEGACY_ONLY" then return false end
+    local native = SoilNativeSave
+    local boundary = native ~= nil and native.current or nil
+    if type(boundary) ~= "table" or boundary.mode ~= "JOINED" or boundary.closed then return false end
+    local state, winner = self.soilLoadState, self.soilLoadWinner
+    if state ~= "VALID" and state ~= "NONE" then return false end
+    if winner ~= "XML" and winner ~= "NEW" then return false end
+    local soil = self.soilSystem
+    if type(soil) ~= "table" or soil.fineGridRegistry ~= nil then return false end
+    if SoilFineGridSave == nil or type(SoilFineGridSave.status) ~= "function" then return false end
+    local ran, status, reason = pcall(SoilFineGridSave.status, soil)
+    return ran and status == "UNAVAILABLE" and reason == "BUNDLE_SESSION_UNAVAILABLE"
+end
+
+--- Which scalar path a save takes. The fine-grid owner classifies the career: REQUIRED means its
+--- checkpoint must ride this document, NONE means a scalar only save, a verified idle owner's exact
+--- OUT_OF_BOUNDARY defers the save, anything else is unknown and the save is refused. With no
+--- fine-grid owner loaded, an unloaded manager inside our native boundary refuses as not loaded.
+--- A career with evidence of fine-grid ownership also refuses. Older scalar-only saves still use
+--- the plain route.
+---@return table|nil plan  { combined = boolean }
+---@return string|nil reason
+---@return string|nil detail
+function SoilFertilityManager:planSnapshotWrite()
+    local fine = SoilFineGridSave
+    if fine == nil then
+        local native = SoilNativeSave
+        local boundary = native ~= nil and native.current or nil
+        if self.soilLoadState == nil and type(boundary) == "table" and boundary.mode == "OWN" then
+            return nil, "SCALAR_NOT_LOADED", "FINE_GRID_OWNER_UNAVAILABLE"
+        end
+        local soil = self.soilSystem
+        local participants = type(boundary) == "table" and rawget(boundary, "mission") == g_currentMission
+            and rawget(boundary, "participants")
+        if (type(soil) == "table" and (rawget(soil, "fineGridRegistry") ~= nil or rawget(soil, "_fineDailyNpkOwned") == true))
+            or (type(participants) == "table" and rawget(participants, "soilFineGrid") ~= nil) then
+            return nil, "REQUIREMENT_UNKNOWN", "FINE_GRID_OWNER_UNAVAILABLE"
+        end
+        return { combined = false }
+    end
+    if type(fine.standaloneRequirement) ~= "function" or type(fine.prepareOwnedStandaloneFineSnapshot) ~= "function"
+        or type(fine.verifyOwnedStandaloneFineStage) ~= "function" or type(fine.readStandaloneScalarContent) ~= "function" then
+        return nil, "SNAPSHOT_SEAM_INCOMPLETE"
+    end
+    local called, need, detail = pcall(fine.standaloneRequirement, g_currentMission, self.soilSystem)
+    if not called then return nil, "REQUIREMENT_UNKNOWN", tostring(need) end
+    if need == "NONE" then return { combined = false } end
+    if need == nil and detail == "OUT_OF_BOUNDARY" then return nil, "OUT_OF_BOUNDARY" end
+    if need ~= "REQUIRED" then return SoilFertilityManager._unclassifiedRoute(self, need, detail) end
+    if SoilScalarSnapshot == nil or XMLFile == nil or type(XMLFile.wrap) ~= "function"
+        or GroundConditionSave == nil or GroundConditionSave.current == nil then
+        return nil, "SNAPSHOT_PATH_UNAVAILABLE"
+    end
+    -- Only a career save attempt carries the snapshot: any other save of such a career is deferred.
+    if GroundConditionSave.current.pending == nil then return nil, "OUT_OF_BOUNDARY" end
+    return { combined = true }
+end
+
+--- Reserve the fine-grid owner's one-use append for a paired save. Called once, right after the
+--- requirement is established and before anything that can fail is prepared, so a claim taken here
+--- and never fulfilled makes the owner withhold its companion files. The closure is kept by the caller
+--- and never asked for again. A refusal (nil and a reason) took no claim and leaves the snapshot state
+--- alone. A raise or a malformed answer may have taken one, so the snapshot is held unverified.
+---@return function|nil append
+---@return string|nil detail
+function SoilFertilityManager:_reserveFineAppend()
+    local states = SoilFertilityManager.SNAPSHOT_STATE
+    local mission = g_currentMission
+    local ran, append, why = pcall(SoilFineGridSave.prepareOwnedStandaloneFineSnapshot, mission, self.soilSystem, mission.missionInfo)
+    if ran and append == nil then return nil, tostring(why) end
+    if self.scalarSnapshot == nil then self.scalarSnapshot = { state = states.NONE } end
+    self.scalarSnapshot.state = states.UNVERIFIED
+    if not ran then return nil, tostring(append) end
+    if type(append) ~= "function" then return nil, tostring(why) end
+    return append
+end
+
+--- Stamp this save's snapshot label into the document being written, then hand the same document
+--- to the append reserved for this save. Runs after every other encoder has written. The wrapper
+--- over the writer's raw handle is released on every path; the raw handle stays the caller's.
+---@param append function  the closure _reserveFineAppend returned for this save
+---@return table|nil stamp  { label, generation, attemptId }
+---@return string|nil reason  SNAPSHOT_STAMP_FAILED before the fine append is run, FINE_APPEND_FAILED from then on
+---@return string|nil detail
+function SoilFertilityManager:_stampSnapshot(xmlFile, append)
+    local states = SoilFertilityManager.SNAPSHOT_STATE
+    local keys = SoilFertilityManager.SNAPSHOT_KEYS
+    local wrapper, appending, canPersist
+    local ran, label, generation, attemptId, why = pcall(function()
+        if type(append) ~= "function" then return nil, nil, nil, "FINE_APPEND_UNRESERVED" end
+        local fine, ground = SoilFineGridSave, GroundConditionSave and GroundConditionSave.current
+        local pending = ground and ground.pending
+        local attempt = pending and pending.attemptId
+        if type(attempt) ~= "number" or attempt < 1 or attempt % 1 ~= 0
+            or getXMLInt(xmlFile, keys.native .. "#schema") ~= 2 or getXMLInt(xmlFile, keys.native .. "#attemptId") ~= attempt then
+            return nil, nil, nil, "ATTEMPT_UNVERIFIED"
+        end
+        local made, wrap = pcall(XMLFile.wrap, xmlFile)
+        if not made or type(wrap) ~= "table" then return nil, nil, nil, "WRAPPER_UNAVAILABLE" end
+        wrapper = wrap
+        local function project()
+            local projection, _, _, version = fine.readStandaloneScalarContent(wrapper, keys.projection)
+            if type(projection) == "string" and version == keys.projection then return projection end
+        end
+        local projection = project()
+        if projection == nil then return nil, nil, nil, "PROJECTION_UNAVAILABLE" end
+        local snap = self.scalarSnapshot
+        local number, numberWhy = SoilScalarSnapshot.nextGeneration(self.snapshotLoadedGeneration, snap and snap.issued)
+        if number == nil then return nil, nil, nil, numberWhy end
+        if snap == nil then
+            snap = { state = states.NONE }
+            self.scalarSnapshot = snap
+        end
+        -- A number issued is spent even when this save fails below, so it is never issued twice.
+        snap.issued = number
+        local text, textWhy = SoilScalarSnapshot.labelFor(SoilScalarSnapshot.WINNER_STANDALONE, number, attempt, projection)
+        if text == nil then return nil, nil, nil, textWhy end
+        setXMLInt(xmlFile, keys.stamp .. "#generation", number)
+        setXMLInt(xmlFile, keys.stamp .. "#attemptId", attempt)
+        setXMLString(xmlFile, keys.stamp .. "#label", text)
+        if getXMLInt(xmlFile, keys.stamp .. "#generation") ~= number or getXMLInt(xmlFile, keys.stamp .. "#attemptId") ~= attempt
+            or getXMLString(xmlFile, keys.stamp .. "#label") ~= text then
+            return nil, nil, nil, "STAMP_READBACK_MISMATCH"
+        end
+        if project() ~= projection then return nil, nil, nil, "PROJECTION_DRIFT" end
+        appending = true
+        local appended, appendedWhy, current = append(wrapper, text)
+        if appended ~= true then return nil, nil, nil, tostring(appendedWhy) end
+        canPersist = current
+        if project() ~= projection then return nil, nil, nil, "PROJECTION_DRIFT" end
+        return text, number, attempt
+    end)
+    SoilFertilityManager._releaseWrapper(wrapper)
+    if ran and label ~= nil then
+        local checked, current = pcall(canPersist)
+        if not checked or current ~= true then return nil, "FINE_APPEND_FAILED", "CHECKPOINT_STANDALONE_UNAVAILABLE" end
+        return { label = label, generation = generation, attemptId = attemptId }
+    end
+    return nil, appending and "FINE_APPEND_FAILED" or "SNAPSHOT_STAMP_FAILED", tostring(ran and why or label)
+end
+
+--- After saveXMLFile: the fine-grid owner reopens the written staging file itself and verifies the
+--- label, the raw attempt and generation, the scalar content and its fine checkpoint, once per attempt.
+--- The callbacks it is given are the pure label parser and matcher; it keeps them for its FINAL window.
+---@return boolean verified
+---@return string|nil reason
+function SoilFertilityManager:_verifyStage(stamp)
+    local authority = { parseLabel = SoilScalarSnapshot.parseLabel, matchesContent = SoilScalarSnapshot.matchesContent }
+    local ran, verified = pcall(SoilFineGridSave.verifyOwnedStandaloneFineStage, g_currentMission, self.soilSystem,
+        stamp.label, authority)
+    if not ran then return false, "STAGE_VERIFY_RAISED" end
+    if verified ~= true then return false, "STAGE_UNVERIFIED" end
+    return true
+end
+
+--- False while this writer's last claimed snapshot is unverified, or the saved soil data is
+--- unresolved. The fine-grid owner consults it before it mutates fine state on its own.
+---@return boolean
+function SoilFertilityManager:snapshotAllowsDaily()
+    if SoilFertilityManager.isSoilWriteLatched(self) then return false end
+    local snap = self.scalarSnapshot
+    return snap == nil or snap.state ~= SoilFertilityManager.SNAPSHOT_STATE.UNVERIFIED
+end
+
+-- W1: the answers a pre-load stage attempt may give. Table fields, not file locals (the harness chunk limit).
+SoilFertilityManager.QUARANTINE_STAGE = {
+    VERIFIED = "QUARANTINE_STAGE_VERIFIED",
+    RAISED = "QUARANTINE_STAGE_RAISED",
+    UNVERIFIED = "QUARANTINE_STAGE_UNVERIFIED",
+    REFUSALS = {
+        QUARANTINE_SCOPE_UNAVAILABLE = true,
+        QUARANTINE_ORIGINAL_UNVERIFIED = true,
+        QUARANTINE_IO_UNAVAILABLE = true,
+        QUARANTINE_STAGE_UNVERIFIED = true,
+    },
+}
+
+--- A save made before the scalar load ran may ask the CD15 owner to stage a quarantine only copy of
+--- a readable legacy original. The owner alone decides that and writes the file; this writes no soil
+--- data, claims no save and elects nothing. The answer is a separate stage reason carried beside the
+--- refused receipt, nil when the owner offers no such stage. A raise is contained, and only the
+--- owner's own pair (true, VERIFIED) counts as verified; any other shape is unverified.
+---@param missionInfo table|nil  the career mission info being saved
+---@return string|nil stage
+function SoilFertilityManager._stageUnloadedQuarantine(self, missionInfo)
+    local owner = CD15Save
+    if type(owner) ~= "table" or type(owner.stageUnloadedLegacyQuarantine) ~= "function" then return nil end
+    local career = missionInfo or (g_currentMission and g_currentMission.missionInfo)
+    local ran, staged, why = pcall(owner.stageUnloadedLegacyQuarantine, self, career)
+    local answers = SoilFertilityManager.QUARANTINE_STAGE
+    if not ran then return answers.RAISED end
+    if staged == true and why == answers.VERIFIED then return answers.VERIFIED end
+    if staged == false and type(why) == "string" and answers.REFUSALS[why] == true then return why end
+    return answers.UNVERIFIED
+end
+
 --- [T16] Copy the soil files of the real save folder into the staging folder of a save, for a
 --- session in which the soil system never started. Only the soil files are
---- copied (over a staged file of the same name). Returns the number of files copied.
+--- copied (over a staged file of the same name), except the names in skip, which another owner
+--- staged for this save and which stay as staged. Returns the number of files copied.
 ---@param stagingDir string  the folder this save is written to (missionInfo.savegameDirectory)
+---@param skip table|nil  file names to leave alone, as a set
 ---@return number copied
-function SoilFertilityManager:_carryForwardSoilFiles(stagingDir)
+function SoilFertilityManager:_carryForwardSoilFiles(stagingDir, skip)
     local mi = g_currentMission and g_currentMission.missionInfo
     if mi == nil or mi.savegameIndex == nil or getUserProfileAppPath == nil
        or Files == nil or Files.new == nil or copyFile == nil then
@@ -1396,10 +1851,172 @@ end
 
 --- Save soil data to XML file
 --- Only runs on server in multiplayer, always in singleplayer
+--- WHICH SAVE GENERATION OWNS A TREATMENT OPERATION.
+---
+--- An operation is owned by one career slot and one generation within it, and both must be
+--- resolved from the savegame rather than from the record, because what a record claims is not
+--- evidence of where it belongs (a malformed one may claim nothing at all).
+---
+---   careerId   the savegame slot, which is what makes two careers two careers. Slot 7 is
+---              "savegame7". A record found in slot 7 that says it belongs to slot 3 is HELD.
+---   generation increments when a DIFFERENT career takes over a slot that already held treatment
+---              data. It does NOT increment per save: if it did, every ordinary reload would be
+---              a generation mismatch and every record would be HELD. It is persisted at
+---              soilData#treatmentGeneration and read straight back, so an ordinary save and
+---              load keeps the same generation and the same ownership.
+---
+--- A MISSING GENERATION IS UNKNOWN, AND UNKNOWN IS RETURNED AS nil.
+--- WORK-20261210-CHARLIE-ELECTED-GENERATION-RULING (Brian): "a missing generation at cold load is
+--- unknown. A default 1 can coincide with an unrelated or older career using the same slot." This
+--- used to default to 1, which is an assertion about ownership wearing a fallback's clothes: slot
+--- 7 can be reused by a later career, and a defaulted 1 would make that career's history look
+--- like it belonged to this one. So the only accepted sources are the ones the ruling allows:
+---   1. the value this career's own save wrote, read straight back out of the savegame; or
+---   2. the generation already established THIS SESSION for THIS SAME career instance.
+--- Otherwise nil. What the incoming treatment block claims about itself is never a source.
+---
+--- Generation 1 is an INITIALIZATION, used only for a positively identified older career with no
+--- treatment history at all. That decision is made at the save site, where "no history" is known,
+--- not here.
+---
+---@param xmlFile table|nil  the savegame XML being read or written, for the stored generation
+---@return string|nil careerId, number|nil generation  careerId is nil when the slot cannot be
+---        established, which is reported rather than replaced with a made-up identity;
+---        generation is nil when it is genuinely unknown
+function SoilFertilityManager:resolveTreatmentScope(xmlFile)
+    local mi = g_currentMission and g_currentMission.missionInfo
+    local slot = mi and mi.savegameIndex
+    if type(slot) ~= "number" or slot ~= math.floor(slot) or slot < 0 then
+        -- No slot means no ownership can be established. Saying so is the whole point: an
+        -- invented career id would make every record look like it belonged here.
+        return nil, nil
+    end
+    local careerId = "savegame" .. string.format("%d", slot)
+    local function valid(g)
+        return type(g) == "number" and g == math.floor(g) and g >= 1
+    end
+    -- source 1: what this career's own save committed
+    local generation = nil
+    if xmlFile ~= nil then
+        generation = getXMLInt(xmlFile, "soilData#treatmentGeneration")
+    end
+    if valid(generation) then return careerId, generation end
+    -- source 2: what this session already established for THIS SAME career instance. Bound to the
+    -- career, so a different slot cannot borrow it.
+    if self.treatmentCareerId == careerId and valid(self.treatmentGeneration) then
+        return careerId, self.treatmentGeneration
+    end
+    return careerId, nil
+end
+
+--- The generation to WRITE for this save. Separate from resolving one, because initializing a
+--- career that has never had treatment data is a different decision from claiming to know the
+--- generation of a career that has some.
+---
+--- Generation 1 is used only where the record is positively absent: no live store, nothing
+--- quarantined, and nothing in the document. That is the "positively identified older career with
+--- no treatment history" the ruling allows to initialize. Where there IS history and the
+--- generation is unknown, nothing is stamped: writing 1 there would hand an unreadable record an
+--- ownership it has not earned.
+---
+--- A LIVE STORE'S OWN generation counts as established, and the distinction matters. A store this
+--- manager holds was either created by this career or adopted after decode had already matched it
+--- against a known generation. Either way it is the save owner's own value, which is the first
+--- source the ruling allows, and NOT a claim by an incoming block. Without this, a career writing
+--- its first treatment record could never stamp a generation, so it could never read one back,
+--- and its own history came home HELD with GENERATION_UNKNOWN forever.
+---
+--- A QUARANTINED payload's generation is never used here. That one IS an incoming claim, and the
+--- ruling is explicit that what a block declares about itself establishes no authority.
+---@return number|nil generation
+function SoilFertilityManager:treatmentGenerationToWrite(hasRecord)
+    local function valid(g)
+        return type(g) == "number" and g == math.floor(g) and g >= 1
+    end
+    if valid(self.treatmentGeneration) then return self.treatmentGeneration end
+    local store = self.treatmentOps
+    if type(store) == "table" and valid(store.ownerGeneration) then return store.ownerGeneration end
+    if hasRecord then return nil end
+    return 1
+end
+
+-- A treatment subtree outside the known lossless shape keeps the original protected
+-- for this manager's lifetime. A raw projection cannot prove it can replace that file.
+-- Live chemical attempts use manager-owned tokens so replacing a hook owner
+-- cannot make an in-progress application look saveable.
+local activeChemicalSaveTokens=setmetatable({}, {__mode="k"})
+function SoilFertilityManager._beginChemicalSaveFence(manager, claim)
+    if type(manager)~="table" or type(claim)~="table" then return nil end
+    local tokens=activeChemicalSaveTokens[manager]
+    if tokens==nil then tokens={};activeChemicalSaveTokens[manager]=tokens end
+    local token={}
+    tokens[token]=claim
+    return token
+end
+function SoilFertilityManager._endChemicalSaveFence(manager, token, claim)
+    local tokens=activeChemicalSaveTokens[manager]
+    if type(tokens)~="table" or tokens[token]~=claim then return false end
+    tokens[token]=nil
+    if next(tokens)==nil then activeChemicalSaveTokens[manager]=nil end
+    return true
+end
+
+local protectedTreatmentOriginals=setmetatable({}, {__mode='k'})
+local treatmentOriginalSources=setmetatable({}, {__mode='k'})
+
+local function rememberTreatmentSource(manager,mission,info,path)
+    if type(mission)=='table' and type(info)=='table' and type(path)=='string'
+        and g_currentMission==mission and mission.missionInfo==info then
+        treatmentOriginalSources[manager]={mission=mission,info=info,path=path,slot=info.savegameIndex}
+    end
+end
+
+local function treatmentOriginalStillKnown(manager)
+    local source=treatmentOriginalSources[manager]
+    if source==nil then return true end
+    local mission,info=source.mission,source.info
+    local operation,read,open,close=SoilTreatmentOperation,fileExists,loadXMLFile,delete
+    local known=type(operation)=='table' and operation.knownXML
+    local soil=manager.soilSystem
+    local function current()
+        return treatmentOriginalSources[manager]==source and g_currentMission==mission
+            and mission.missionInfo==info and info.savegameIndex==source.slot
+            and g_SoilFertilityManager==manager and manager.soilSystem==soil
+            and SoilTreatmentOperation==operation and operation.knownXML==known
+            and fileExists==read and loadXMLFile==open and delete==close
+    end
+    if type(operation)~='table' or type(known)~='function' or type(read)~='function'
+        or type(open)~='function' or type(close)~='function' or not current() then return false end
+    local path=source.path..'/soilData.xml'
+    local checked,present=pcall(read,path)
+    if not checked or present~=true or not current() then return false end
+    local opened,xml=pcall(open,'soilTreatmentOriginalCheck',path)
+    if not opened or type(xml)~='number' or xml<=0 then return false end
+    if not current() then pcall(close,xml);return false end
+    local inspected,shapeKnown=pcall(known,xml,'soilData.treatmentOps')
+    local closed,result=pcall(close,xml)
+    return inspected and shapeKnown==true and closed and result~=false and current()
+end
+
 --- Saves to {savegame}/soilData.xml
 ---@param missionInfo table|nil  the career mission info being saved (its xmlFile takes
 ---       the MaterialDown marker, RSF-F215); defaults to the current mission's
+---@return table receipt  { ok = true } only when soilData.xml was written and saveXMLFile
+---       returned true; otherwise { ok = false, reason = <code> }. A refusal because nothing was
+---       loaded (SCALAR_NOT_LOADED) may add quarantineStage, the CD15 owner's separate stage answer
+---       (never a scalar save: ok stays false and no soil data is written). A system that never
+---       started this session (T16) writes nothing and answers NOT_INITIALIZED, or SCALAR_NOT_LOADED
+---       when nothing was loaded; either may add carried, the number of saved soil files copied
+---       forward into the staging folder.
 function SoilFertilityManager:saveSoilData(missionInfo)
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and type(self.soilSystem) == "table" and self.soilSystem.fineGridRegistry == nil
+        and self.soilLoadState == nil and self.soilSystem._fieldScanState == nil then
+        do
+    if not SoilFertilityManager.legacyFineFilesAbsent(true) then
+        self.soilLoadState = "UNAVAILABLE"
+        return { ok = false, reason = "LATCHED" }
+    end
     if not self.soilSystem then
         SoilLogger.error("saveSoilData: soilSystem is nil")
         return
@@ -1437,6 +2054,12 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     local fieldCount = 0
     if self.soilSystem.fieldData then
         for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
+    end
+
+    -- A daily field pass updates both the scalar row and its map layers.
+    -- Settle the admitted save before the first layer is persisted.
+    if self.soilSystem._pendingDailyUpdate or self.soilSystem._dailyDeferred ~= nil then
+        self.soilSystem:_flushDailyBacklog()
     end
 
     -- [MAINTENANCE row 137] The value maps first: the ground index's stamp goes into
@@ -1525,13 +2148,406 @@ function SoilFertilityManager:saveSoilData(missionInfo)
     if g_CompostManager ~= nil then
         g_CompostManager:saveFallback()
     end
+
+        end
+        return
+    end
+    if not self.soilSystem then
+        SoilLogger.error("saveSoilData: soilSystem is nil")
+        return { ok = false, reason = "NO_SYSTEM" }
+    end
+    if not g_currentMission or not g_currentMission.missionInfo then
+        SoilLogger.error("saveSoilData: missionInfo is nil")
+        return { ok = false, reason = "NO_MISSION" }
+    end
+    if self.soilSystem._chemicalDailyCapInvalid==true then
+        return {ok=false,reason="CHEMICAL_CAP_UNVERIFIED"}
+    end
+    local capCheck=self.soilSystem._chemicalDailyCapsValid
+    if type(capCheck)=="function" then
+        local checked,valid=pcall(capCheck,self.soilSystem)
+        if not checked or valid~=true then return {ok=false,reason="CHEMICAL_CAP_UNVERIFIED"} end
+    end
+    if activeChemicalSaveTokens[self]~=nil then
+        return {ok=false,reason="TREATMENT_IN_PROGRESS"}
+    end
+    -- A live claimed application may have spent product or updated only part of
+    -- its effect bundle. Refuse before map or XML writes until this exact claim
+    -- has retired. A cold held/in-flight record is not itself a live claim.
+    local hooks=HookManager
+    local owner=type(hooks)=="table" and rawget(hooks,"_patriotLegacyCoordinator") or nil
+    local claims=type(owner)=="table" and rawget(owner,"claims") or nil
+    if type(claims)=="table" then
+        for _,claim in pairs(claims) do
+            if type(claim)=="table" and rawget(claim,"released")~=true
+                and (rawget(claim,"manager")==self
+                    or (self.treatmentOps~=nil and rawget(claim,"store")==self.treatmentOps)) then
+                return {ok=false,reason="TREATMENT_IN_PROGRESS"}
+            end
+        end
+    end
+    -- A parsed in-memory image alone cannot protect the only original if a
+    -- direct write succeeds but its final readback fails. Until an owner proves
+    -- a separate recoverable original, refuse before any map or scalar writes.
+    if self.treatmentCoverageImage~=nil or (self.treatmentCoverageDisposition=='HELD'
+        and self.treatmentCoverageConflict==nil) then
+        SoilLogger.error("saveSoilData: coverage recovery image has no verified independent original; refusing overwrite")
+        return {ok=false,reason="COVERAGE_ORIGINAL_UNPROTECTED"}
+    end
+    if protectedTreatmentOriginals[self] then
+        return {ok=false,reason="TREATMENT_ORIGINAL_UNPROTECTED"}
+    end
+    if not treatmentOriginalStillKnown(self) then
+        protectedTreatmentOriginals[self]=true
+        return {ok=false,reason="TREATMENT_ORIGINAL_UNPROTECTED"}
+    end
+
+    local savegamePath = g_currentMission.missionInfo.savegameDirectory
+    if not savegamePath then
+        SoilLogger.error("saveSoilData: savegameDirectory is nil")
+        return { ok = false, reason = "NO_DIRECTORY" }
+    end
+
+    if SoilFertilityManager.isSoilWriteLatched(self) then
+        SoilLogger.error("saveSoilData: refused, the saved soil data is unresolved (%s); nothing was written",
+            tostring(self.soilLoadState))
+        return { ok = false, reason = "LATCHED" }
+    end
+
+    -- Before anything is written: a career whose snapshot requirement is not established is not saved.
+    local plan, planReason, planDetail = SoilFertilityManager.planSnapshotWrite(self)
+    -- [T16] A system that never initialized this session (the mod is off in the settings,
+    -- or Precision Farming forced it off) never ran loadSoilData, so its fieldData is empty.
+    -- Writing it would put an empty soilData.xml and empty value layers over the saved
+    -- history. If the engine replaces the save folder with the staging folder, a file not
+    -- written there is gone; if it merges, the copy is harmless. Carry the saved files forward.
+    local neverStarted = self.soilSystem.isInitialized ~= true
+    if plan == nil then
+        local quarantineStage = nil
+        local carried = nil
+        if planReason == "SCALAR_NOT_LOADED" then
+            quarantineStage = SoilFertilityManager._stageUnloadedQuarantine(self, missionInfo)
+            if neverStarted then
+                -- A stage the CD15 owner took part in is the owner's: it may have written soilData.xml
+                -- and its payload, and the verified quarantine requires the payload to stay unstaged.
+                local answers = SoilFertilityManager.QUARANTINE_STAGE
+                local ownerStaged = quarantineStage == answers.VERIFIED or quarantineStage == answers.RAISED
+                    or quarantineStage == answers.UNVERIFIED
+                carried = self:_carryForwardSoilFiles(savegamePath,
+                    ownerStaged and { ["soilData.xml"] = true, ["soilDisease.xml"] = true } or nil)
+            end
+        end
+        if planReason == "OUT_OF_BOUNDARY" then
+            SoilLogger.info("saveSoilData: deferred to the next career save; nothing was written")
+        elseif planReason == "SCALAR_NOT_LOADED" and quarantineStage == SoilFertilityManager.QUARANTINE_STAGE.VERIFIED then
+            SoilLogger.warning("saveSoilData: no soil data was written, the saved soil data was never loaded this session (%s); a verified quarantine only copy of the original was staged",
+                tostring(planDetail))
+        elseif planReason == "SCALAR_NOT_LOADED" then
+            SoilLogger.warning("saveSoilData: nothing was written, the saved soil data was never loaded this session (%s); the original is preserved",
+                tostring(planDetail))
+        else
+            SoilLogger.error("saveSoilData: refused, the snapshot requirement is not established (%s %s); nothing was written",
+                tostring(planReason), tostring(planDetail))
+        end
+        return { ok = false, reason = planReason, detail = planDetail, quarantineStage = quarantineStage, carried = carried }
+    end
+
+    -- A career that is classified but whose soil system never started has nothing to write. A paired one
+    -- is refused without a copy: its files belong to the fine-grid owner's attempt, and no append is reserved.
+    if neverStarted then
+        if plan.combined then
+            SoilLogger.warning("saveSoilData: the soil system did not start this session but the career is paired; nothing was written or carried")
+            return { ok = false, reason = "NOT_INITIALIZED", detail = "PAIRED_CAREER" }
+        end
+        SoilLogger.info("saveSoilData: the soil system did not start this session, so the saved soil files are carried forward")
+        return { ok = false, reason = "NOT_INITIALIZED", carried = self:_carryForwardSoilFiles(savegamePath) }
+    end
+
+    -- A paired career reserves the fine-grid owner's append before anything below can fail or raise.
+    local reservation = nil
+    if plan.combined then
+        local reserved, reservedWhy = SoilFertilityManager._reserveFineAppend(self)
+        if reserved == nil then
+            SoilLogger.error("saveSoilData: refused, the fine checkpoint append could not be reserved (%s); nothing was written and the paired attempt is withheld",
+                tostring(reservedWhy))
+            return { ok = false, reason = "FINE_APPEND_UNRESERVED", detail = reservedWhy }
+        end
+        reservation = reserved
+    end
+
+    -- Count fields with data
+    local fieldCount = 0
+    if self.soilSystem.fieldData then
+        for _ in pairs(self.soilSystem.fieldData) do fieldCount = fieldCount + 1 end
+    end
+
+    -- A daily field pass updates both the scalar row and its map layers.
+    -- Settle the admitted save before the first layer is persisted.
+    if self.soilSystem._pendingDailyUpdate or self.soilSystem._dailyDeferred ~= nil then
+        self.soilSystem:_flushDailyBacklog()
+    end
+
+    -- [MAINTENANCE row 137] The value maps first: the ground index's stamp goes into
+    -- soilData.xml only after the membership, age and wetness layers all saved.
+    local savedByKey = nil
+    if self.soilSystem.valueMaps then
+        -- [MAINTENANCE row 107] A membership index that took a refused write is
+        -- reconciled from the truth before the layer files are written, so a save never
+        -- persists a partial index. A ready index returns at once.
+        local gcc = self.soilSystem.groundConditionCoordinator
+        if gcc ~= nil and type(gcc.reconcileMembership) == "function" then
+            pcall(gcc.reconcileMembership, gcc)
+        end
+        local _, byKey = self.soilSystem.valueMaps:saveToSavegame(savegamePath)
+        savedByKey = byKey
+    end
+    local indexStamp = nil
+    if SoilMaterialDownBridge ~= nil and type(savedByKey) == "table" and MaterialDown ~= nil and MaterialWetness ~= nil
+       and savedByKey.groundMembership and savedByKey[MaterialDown.LAYER_KEY] and savedByKey[MaterialWetness.LAYER_KEY] then
+        indexStamp = SoilMaterialDownBridge.saveGenerationFor(self.soilSystem.materialDown)
+    end
+    if not treatmentOriginalStillKnown(self) then
+        protectedTreatmentOriginals[self]=true
+        return {ok=false,reason="TREATMENT_ORIGINAL_UNPROTECTED"}
+    end
+
+    local xmlPath = savegamePath .. "/soilData.xml"
+    local coverageImage=self.treatmentCoverageImage
+    local coverageImageText=type(coverageImage)=='table' and coverageImage.image or nil
+    local coverageCareer,coverageGeneration=self.treatmentCareerId,self.treatmentGeneration
+    local coverageMission,coverageInfo=g_currentMission,g_currentMission.missionInfo
+    local function coverageImageCurrent()
+        return self.treatmentCoverageImage==coverageImage and coverageImage.image==coverageImageText
+            and self.treatmentCareerId==coverageCareer and self.treatmentGeneration==coverageGeneration
+            and g_currentMission==coverageMission and coverageMission.missionInfo==coverageInfo
+            and coverageInfo.savegameDirectory==savegamePath
+    end
+    local xmlFile = createXMLFile("soilData", xmlPath, "soilData")
+    local receipt
+
+    -- createXMLFile returns 0 when it cannot create the file, and 0 is true in Lua.
+    if xmlFile ~= nil and xmlFile ~= 0 then
+        local encoded, encodeErr = pcall(function()
+            self.soilSystem:saveToXMLFile(xmlFile, "soilData")
+            -- Declared row count: lets a loader tell a complete document from one cut at a row boundary.
+            if type(self.soilSystem.fieldData) == "table" then
+                local rows = 0
+                for _, field in pairs(self.soilSystem.fieldData) do
+                    if type(field) == "table" then rows = rows + 1 end
+                end
+                setXMLInt(xmlFile, "soilData#fieldCount", rows)
+            end
+            -- FieldSentry (#651): persist the player's manual blacklist alongside soil data.
+            if FieldSentry_API then FieldSentry_API.saveToXMLFile(xmlFile, "soilData.fieldSentry") end
+            -- [SF-53 One Ground] Growth-credit small metadata rides the same soilData
+            -- block; the dense cell truth is the two GRLE files SoilValueMaps writes.
+            if self.growthCredit and type(self.growthCredit.saveToXMLFile) == 'function' then
+                self.growthCredit:saveToXMLFile(xmlFile, "soilData.growthCredit")
+            end
+            -- [SF-78 One Ground] Growth-block hold metadata rides the same soilData
+            -- block; the dense capture truth is the two GRLE files SoilValueMaps writes.
+            if self.growthBlock and type(self.growthBlock.saveToXMLFile) == 'function' then
+                self.growthBlock:saveToXMLFile(xmlFile, "soilData.growthBlock")
+            end
+            -- [SF-14 One Ground] Zone-yield receipt/fallback metadata rides the same
+            -- soilData block; the dense capture truth is the yieldEfficiency GRLE file.
+            if self.zoneYield and type(self.zoneYield.saveToXMLFile) == 'function' then
+                self.zoneYield:saveToXMLFile(xmlFile, "soilData.zoneYield")
+            end
+            -- Treatment operations ride the same soilData block. This is the SAFETY COPY: when
+            -- the StateLedger is elected its delivered block is the load authority, so the same
+            -- store is written there too and a transaction cannot exist on only one path.
+            if SoilTreatmentOperation ~= nil then
+                -- Carry a quarantined payload forward rather than dropping it: a record we
+                -- cannot read is not a record we may destroy. The scope is passed because a
+                -- held record may only ever be written back into the career and generation it
+                -- was read from; without it, restoring an earlier career imported a later
+                -- career's operations.
+                local careerId = self.treatmentCareerId
+                local generation = self.treatmentGeneration
+                if careerId == nil then
+                    careerId, generation = self:resolveTreatmentScope(xmlFile)
+                    self.treatmentCareerId, self.treatmentGeneration = careerId, generation
+                end
+                local _, carried, scopeWhy = SoilTreatmentOperation.writeXMLCarrying(
+                    xmlFile, "soilData.treatmentOps", self.treatmentOps, self.treatmentOpsHeld,
+                    careerId, generation)
+                if scopeWhy == "LIVE_AND_HELD_HISTORY_UNREPRESENTABLE" then
+                    error(scopeWhy, 0)
+                end
+                if scopeWhy ~= nil and SoilLogger ~= nil then
+                    -- Say it out loud. A held record that is not written is a record the player
+                    -- keeps in its original file but will not see carried forward, and silence
+                    -- here is how a save quietly stops preserving it.
+                    SoilLogger.warning("saveSoilData: held treatment record not carried (%s)",
+                        tostring(scopeWhy))
+                end
+                -- Stamp a generation only where we are entitled to. A career with no treatment
+                -- history at all initializes at 1; a career that HAS history but whose generation
+                -- is unknown stamps nothing, because writing 1 there would grant an unreadable
+                -- record an ownership it has not earned
+                -- (WORK-20261210-CHARLIE-ELECTED-GENERATION-RULING).
+                local hasRecord = self.treatmentOps ~= nil or self.treatmentOpsHeld ~= nil
+                local stampGeneration = self:treatmentGenerationToWrite(hasRecord)
+                if stampGeneration ~= nil then
+                    setXMLInt(xmlFile, "soilData#treatmentGeneration", stampGeneration)
+                    self.treatmentGeneration = stampGeneration
+                end
+                self.treatmentOpsCarried = carried
+            end
+            if SoilTreatmentCoverageSave~=nil then
+                if self.treatmentCoverageDisposition=='HELD' then
+                    local ok,why
+                    if self.treatmentCoverageImage~=nil then
+                        if self.treatmentCoverageImage~=coverageImage or coverageImage.image~=coverageImageText
+                            or self.treatmentCareerId~=coverageCareer or self.treatmentGeneration~=coverageGeneration then
+                            error('COVERAGE_IMAGE_SCOPE_CHANGED',0)
+                        end
+                        ok,why=SoilTreatmentCoverageSave.writeImage(xmlFile,'soilData.treatmentCoverageHold',
+                            self.treatmentCoverageImage,self.treatmentCareerId,self.treatmentGeneration)
+                    else
+                        ok,why=SoilTreatmentCoverageSave.writeConflict(xmlFile,'soilData.treatmentCoverage',
+                            self.treatmentCoverageConflict,self.treatmentCareerId,self.treatmentGeneration)
+                    end
+                    if not ok then error('COVERAGE_HELD_'..tostring(why),0) end
+                elseif self.treatmentCoverageLedgers~=nil then
+                    local ok,why=SoilTreatmentCoverageSave.writeXML(xmlFile,'soilData.treatmentCoverage',
+                        self.treatmentCoverageLedgers,self.treatmentCareerId,self.treatmentGeneration)
+                    if not ok then error('COVERAGE_WRITE_'..tostring(why),0) end
+                end
+            elseif self.treatmentCoverageLedgers~=nil or self.treatmentCoverageDisposition=='HELD' then
+                error('COVERAGE_CODEC_MISSING',0)
+            end
+            setXMLString(xmlFile, "soilData#lastSeenVersion", self.lastSeenVersion or "")
+            if indexStamp ~= nil then
+                setXMLString(xmlFile, SoilMaterialDownBridge.INDEX_STAMP_KEY, string.format("%.17g", indexStamp))
+            end
+            -- [GCC 6] The native save stamp, and this save's attempt when a boundary began one:
+            -- the condition layers pair with the height image only through it.
+            if GroundConditionSave ~= nil and GroundConditionSave.current ~= nil then
+                local layersSaved = type(savedByKey) == "table" and MaterialDown ~= nil and MaterialWetness ~= nil
+                    and savedByKey.groundMembership == true and savedByKey[MaterialDown.LAYER_KEY] == true and savedByKey[MaterialWetness.LAYER_KEY] == true
+                local stamped = GroundConditionSave.current:stampSoilData(xmlFile, layersSaved, plan.combined or nil)
+                if plan.combined and stamped ~= true then error("the ground stamp refused the paired attempt", 0) end
+            end
+            -- SAME-COMMIT EVIDENCE for the treatment record, taken AFTER the ground stamp because
+            -- that is when the attempt id is in the document. The ground owner already writes a
+            -- per-attempt id bound to this committed save, so the treatment block records the
+            -- attempt it was written alongside and a later load can tell whether the two were
+            -- committed by the SAME save or whether one of them is left over from another
+            -- (WORK-20261210-CHARLIE-SAME-SLOT-AND-DIVERGENT-RECEIPTS). It is copied out of the
+            -- document rather than read from the owner's private pending state, and it is treated
+            -- as an opaque token: it evidences a commit, not a career.
+            if SoilTreatmentOperation ~= nil
+                and getXMLString(xmlFile, "soilData.treatmentOps#version") ~= nil then
+                local attemptId = getXMLInt(xmlFile, "soilData.nativeSave#attemptId")
+                if attemptId ~= nil then
+                    SoilTreatmentOperation.writeCommitStamp(xmlFile, "soilData.treatmentOps",
+                        attemptId)
+                end
+            end
+            -- [CD-15 1b] The local disease header (extensions.cd15Disease), the same one the
+            -- StateLedger bridge carries; the cell tree itself is only in soilDisease.xml.
+            if CD15Save ~= nil and CD15Save.current ~= nil then
+                local okCd, errCd = pcall(CD15Save.current.writeHeaderXML, CD15Save.current, xmlFile)
+                if not okCd then SoilLogger.warning("[CD15] header write failed: %s", tostring(errCd)) end
+            end
+        end)
+        if not encoded then
+            delete(xmlFile)
+            SoilLogger.error("Soil data NOT saved to %s: a participant raised while encoding (%s); saveXMLFile was not called",
+                xmlPath, tostring(encodeErr))
+            receipt = { ok = false, reason = "ENCODE_FAILED" }
+        else
+            local stamp, stampReason, stampDetail
+            if plan.combined then stamp, stampReason, stampDetail = SoilFertilityManager._stampSnapshot(self, xmlFile, reservation) end
+            if plan.combined and stamp == nil then
+                delete(xmlFile)
+                SoilLogger.error("Soil data NOT saved to %s: the snapshot step failed (%s: %s); saveXMLFile was not called",
+                    xmlPath, tostring(stampReason), tostring(stampDetail))
+                receipt = { ok = false, reason = stampReason, detail = stampDetail }
+            elseif not treatmentOriginalStillKnown(self) then
+                delete(xmlFile)
+                protectedTreatmentOriginals[self]=true
+                receipt={ok=false,reason="TREATMENT_ORIGINAL_UNPROTECTED"}
+            else
+                local called, wrote = pcall(saveXMLFile, xmlFile)
+                delete(xmlFile)
+                if not (called and wrote == true) then
+                    SoilLogger.error("Soil data NOT saved to %s: saveXMLFile did not succeed (%s)", xmlPath, tostring(wrote))
+                    receipt = { ok = false, reason = "SAVE_FAILED" }
+                elseif coverageImage~=nil and (not coverageImageCurrent()
+                    or SoilTreatmentCoverageSave==nil or not SoilTreatmentCoverageSave.verifyImageFile(
+                        xmlPath,coverageImage,coverageCareer,coverageGeneration) or not coverageImageCurrent()) then
+                    SoilLogger.error("Soil data save at %s: coverage image readback was not verified",xmlPath)
+                    receipt = { ok = false, reason = "COVERAGE_IMAGE_UNVERIFIED" }
+                elseif stamp == nil then
+                    SoilLogger.info("Soil data saved to %s (%d fields)", xmlPath, fieldCount)
+                    receipt = { ok = true }
+                else
+                    local verified, stageWhy = SoilFertilityManager._verifyStage(self, stamp)
+                    if verified then
+                        local snap = self.scalarSnapshot
+                        snap.state = SoilFertilityManager.SNAPSHOT_STATE.STAGED
+                        snap.label, snap.generation, snap.attemptId = stamp.label, stamp.generation, stamp.attemptId
+                        SoilLogger.info("Soil data saved to %s (%d fields, snapshot generation %d)", xmlPath, fieldCount, stamp.generation)
+                        receipt = { ok = true, snapshot = { label = stamp.label, generation = stamp.generation, attemptId = stamp.attemptId } }
+                    else
+                        SoilLogger.error("Soil data NOT confirmed at %s: the fine-grid owner could not verify the staged file (%s)",
+                            xmlPath, tostring(stageWhy))
+                        receipt = { ok = false, reason = "SNAPSHOT_STAGE_UNVERIFIED", detail = stageWhy }
+                    end
+                end
+            end
+        end
+    else
+        SoilLogger.error("Failed to create XML file for save: %s", xmlPath)
+        receipt = { ok = false, reason = "CREATE_FAILED" }
+    end
+
+    -- [SF-43] MATERIAL DOWN's watermark + object sidecar. The age LAYER itself
+    -- persists natively as one of the .grle files just written; only the small
+    -- sidecar needs a home. No-ops when StateLedger is present (the ledger owns the
+    -- state then, so nothing writes it twice).
+    if SoilMaterialDownBridge and self.soilSystem.materialDown then
+        SoilMaterialDownBridge.saveFallback(self.soilSystem.materialDown, missionInfo)
+    end
+
+    -- [D8] The sidecars that persist through StateLedger when it is present have an own
+    -- file when it is not. Each call no-ops when the ledger owns the state.
+    if SoilScoutingBridge and self.soilSystem.spatialScouting then
+        SoilScoutingBridge.saveFallback(self.soilSystem.spatialScouting)
+    end
+    if SoilMaterialDownBridge and self.soilSystem.materialWetness then
+        SoilMaterialDownBridge.saveWaterFallback(self.soilSystem.materialWetness)
+    end
+    if g_CompostManager ~= nil then
+        g_CompostManager:saveFallback()
+    end
+    -- RECLAIM TREATMENT CAPACITY, but only after a CONFIRMED save and only under real pressure.
+    -- A career records one row per work cycle and the store holds 4,096, so a long career can
+    -- exhaust it and then every further pass is refused inside reserve with no row to explain it.
+    -- The reclaim moves prior-day finished records into the lossless folded block beside them.
+    --
+    -- IT IS HERE, AFTER THE WRITE, ON PURPOSE. This save wrote every row including the ones about
+    -- to be moved, so they are durable on disk at this moment; the reclaim is then in memory only
+    -- and the block replacing them is written by the NEXT save. The file is therefore never less
+    -- complete than memory, and a crash in between loses the reclaim rather than a record. It
+    -- changes nothing on an unconfirmed receipt, nothing with a held record, and nothing while
+    -- there is still room, so an ordinary save on an ordinary career does not reach past the
+    -- first few checks. Every refusal leaves the records exactly as they are.
+    if SoilChemicalCycleOwner ~= nil
+        and type(SoilChemicalCycleOwner.reclaimAfterSave) == "function" then
+        pcall(SoilChemicalCycleOwner.reclaimAfterSave, self, receipt)
+    end
+    return receipt
 end
 
 --- [GCC 6] "Don't show again" (SoilVersionDialog): persist lastSeenVersion alone, edited in
 --- place in the save's existing soilData.xml, so the condition layers and the native save
 --- stamp (soilData.nativeSave) stay exactly as the last native save paired them. Never
 --- creates the file: a career not saved yet has none, and an empty one would end SF-76's
---- genesis (_hasSavedSoilData); the value lands with the first save. Skipped while a native
+--- genesis eligibility; the value lands with the first save. Skipped while a native
 --- save attempt is open; the value is in memory and lands with the next save.
 ---@return boolean written
 function SoilFertilityManager:persistLastSeenVersion()
@@ -1566,6 +2582,12 @@ end
 -- save's stable identity across two loads of one save, so hashing it yields
 -- the same seed twice (the byte-identical acceptance). Stable across reloads,
 -- differs between saves.
+local function genesisSeed(path)
+    local seed = 0
+    for i = 1, #path do seed = (seed * 31 + string.byte(path, i)) % 2147483647 end
+    return seed
+end
+
 function SoilFertilityManager:_genesisSeed()
     local path = g_currentMission and g_currentMission.missionInfo
         and g_currentMission.missionInfo.savegameDirectory or ""
@@ -1598,6 +2620,897 @@ function SoilFertilityManager:_readSoilXMLSchemaMarker()
     delete(xmlFile)
     return marked
 end
+
+--- Resolve the treatment scope BEFORE the elected Ledger callback decodes anything.
+---
+--- WORK-20261210-CHARLIE-ELECTED-GENERATION-RULING permits two sources for a generation: one the
+--- save owner has independently established and bound to this career instance and this load, or
+--- one on the outer elected save record that the save owner binds to the same committed save. The
+--- second needs the StateLedger owner to publish it and is not mine to add. This is the first:
+--- the generation THIS career's own save committed, read from the soilData.xml safety copy, which
+--- is on disk whether or not the Ledger is elected.
+---
+--- Without this, a cold elected load had no scope at all: decode skipped its career check and slot
+--- 7 adopted slot 99's history, and a refused record could not be stamped so it vanished from the
+--- next snapshot (George, RESULT-20261210-GEORGE-TREATMENT-LEDGER-COLD-RECOVERY). The pattern is
+--- the one directly above: open the safety copy, take one value, close it.
+---
+--- Where the safety copy is missing or carries no generation, the generation stays UNKNOWN. That
+--- is the honest answer and it makes a present history HELD rather than adopted.
+function SoilFertilityManager:_resolveTreatmentScopeFromSafetyCopy()
+    local careerId, generation = self:resolveTreatmentScope(nil)
+    if careerId == nil then
+        self.treatmentCareerId, self.treatmentGeneration = nil, nil
+        return
+    end
+    if generation == nil then
+        local savegamePath = g_currentMission and g_currentMission.missionInfo
+            and g_currentMission.missionInfo.savegameDirectory
+        local xmlPath = savegamePath ~= nil and (savegamePath .. "/soilData.xml") or nil
+        if xmlPath ~= nil and fileExists(xmlPath) then
+            local xmlFile = loadXMLFile("soilDataTreatmentScope", xmlPath)
+            -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+            if xmlFile ~= nil and xmlFile ~= 0 then
+                local stored = getXMLInt(xmlFile, "soilData#treatmentGeneration")
+                delete(xmlFile)
+                if type(stored) == "number" and stored == math.floor(stored) and stored >= 1 then
+                    generation = stored
+                end
+            end
+        end
+    end
+    self.treatmentCareerId, self.treatmentGeneration = careerId, generation
+end
+
+--- THE ONLY WAY A CALLER MAY OBTAIN A STORE TO ISSUE AGAINST.
+---
+--- WORK-20261210-CHARLIE-SAME-SLOT-AND-DIVERGENT-RECEIPTS: "Where independent identity or
+--- same-commit evidence is unavailable, retain the evidence and hold issuing."
+---
+--- Why an accessor and not a field. A HELD record hands back no store, which stops anything being
+--- credited FROM it. That is NOT the same as stopping a reissue: a caller holding no store can
+--- make a fresh one and reserve the same pass again, because the history that would have refused
+--- the replay is precisely the thing we declined to load. "No authority" and "no reissue" are two
+--- different guarantees and I had only built the first. The replay guard lives in the history, so
+--- an unresolved history cannot provide it, and the only honest answer is to refuse to issue at
+--- all until it is resolved.
+---
+--- So: while any treatment record is unresolved, this returns nil and a reason, and a caller must
+--- not spray. It is not advisory. Barry's contract says reserve is reached through here.
+---@return table|nil store, string|nil reason  nil store ALWAYS means do not issue
+--- CLASSIFICATION MUST HAVE COMPLETED. A nil disposition is "the load has not said yet", and that
+--- is not permission. WORK-20261210-CHARLIE-ISSUE-BEFORE-CLASSIFICATION: with the career and
+--- generation known, the disposition nil and no loaded store, the first version of this accessor
+--- minted and installed an empty store, because the guard read
+---     if disp ~= nil and disp ~= ABSENT then refuse end
+--- which skips itself when disp is nil. That is the same inert-gate shape as the career and
+--- generation checks inside decode, and it is the third time today the same mistake has cost me:
+--- an unknown value silently behaving like the permissive one. Every check here is written so that
+--- the ONLY way through is a value that was positively established.
+function SoilFertilityManager:treatmentStoreForIssue()
+    if SoilTreatmentOperation == nil then return nil, "MODULE_UNAVAILABLE" end
+    local D = SoilTreatmentOperation.DISPOSITION
+    -- An unresolved record outranks everything else, including a store we might also be holding:
+    -- if the two disagree we do not know which history is real.
+    if self.treatmentOpsHeld ~= nil then
+        return nil, "RECORD_UNRESOLVED_" .. tostring(self.treatmentOpsReason or "HELD")
+    end
+    local disp = self.treatmentOpsDisposition
+    if disp == nil then return nil, "CLASSIFICATION_PENDING" end
+    if disp == D.held then
+        return nil, "RECORD_UNRESOLVED_" .. tostring(self.treatmentOpsReason or "HELD")
+    end
+    -- The load itself has to have finished in a state that permits a write, or we would be issuing
+    -- against a history nobody has established. NONE and VALID are the completed loads.
+    local states = SoilFertilityManager.LOAD_STATE
+    local loadState = self.soilLoadState
+    if loadState ~= nil and loadState ~= states.NONE and loadState ~= states.VALID then
+        return nil, "LOAD_UNRESOLVED_" .. tostring(loadState)
+    end
+    if SoilFertilityManager.isSoilWriteLatched(self) then return nil, "LOAD_LATCHED" end
+    -- Ownership has to be established before anything is issued, or the operation we mint cannot
+    -- be placed either.
+    if self.treatmentCareerId == nil then return nil, "CAREER_UNKNOWN" end
+    if self.treatmentGeneration == nil then return nil, "GENERATION_UNKNOWN" end
+    local store = self.treatmentOps
+    if store ~= nil then
+        -- An existing store is only usable where the load positively classified it as one we may
+        -- use. OK is a complete history; UNKNOWN is an interrupted one, which is adopted on
+        -- purpose so its outstanding operation can be seen and refuses its own replay. ABSENT
+        -- counts only for a store THIS accessor initialized from that very absence: the
+        -- disposition still correctly records what the load found, and the flag records that we
+        -- are the ones who started the history, so the second call does not refuse the store the
+        -- first call just created.
+        local mine = self._treatmentOpsInitialized == store
+        if disp ~= D.ok and disp ~= D.unknown and not (disp == D.absent and mine) then
+            return nil, "RECORD_UNRESOLVED_" .. tostring(disp)
+        end
+        return store, nil
+    end
+    -- No store: only a POSITIVELY established empty history may create one.
+    if disp ~= D.absent then return nil, "RECORD_UNRESOLVED_" .. tostring(disp) end
+    store = SoilTreatmentOperation.newStore(self.treatmentCareerId, self.treatmentGeneration)
+    if store == nil then return nil, "STORE_NOT_CREATED" end
+    self.treatmentOps = store
+    self._treatmentOpsInitialized = store
+    return store, nil
+end
+
+--- The treatment history in the soilData.xml safety copy, read as a SECOND OPINION before the
+--- elected block is believed about absence.
+---
+--- BUILD-20261210-CHARLIE-SAFETY-COPY-CONFLICT (George, through the normal manager): save a
+--- completed spray to XML, then cold load an elected Ledger block with no treatmentOps. The block
+--- is the load authority, so its silence was read as ABSENT, the manager kept nothing, and the
+--- next ordinary save overwrote the only receipt of that spray with nothing.
+---
+--- ABSENT is a positive claim: this career never treated anything. One source being silent is not
+--- evidence for it while the other source holds a record. So the elected block's absence is only
+--- legacy absence when the safety copy is empty too; otherwise the two disagree, and a
+--- disagreement is held, not resolved by whichever source happened to be asked.
+---@return string|nil disposition, table|nil raw, string|nil reason  nil disposition when there is
+---        no safety copy to consult at all, which is different from one that says nothing
+function SoilFertilityManager:_readTreatmentSafetyCopy()
+    if SoilTreatmentOperation == nil then
+        protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_READER_UNAVAILABLE',false
+    end
+    local mission=g_currentMission
+    local info=mission and mission.missionInfo
+    local savegamePath=info and info.savegameDirectory
+    local slot,soil=info and info.savegameIndex,self.soilSystem
+    local function current()
+        return g_currentMission==mission and mission~=nil and mission.missionInfo==info
+            and info~=nil and info.savegameDirectory==savegamePath and info.savegameIndex==slot
+            and self.soilSystem==soil and g_SoilFertilityManager==self
+    end
+    if savegamePath == nil then
+        protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_PATH_UNAVAILABLE',false
+    end
+    local xmlPath = savegamePath .. "/soilData.xml"
+    local checked,present=pcall(fileExists,xmlPath)
+    if not checked or type(present)~='boolean' or not current() then
+        protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_PRESENCE_UNKNOWN',false
+    end
+    if not present then return nil, nil, nil end
+    local opened,xmlFile=pcall(loadXMLFile,"soilDataTreatmentSecondOpinion",xmlPath)
+    -- loadXMLFile returns 0 when it cannot load the file, and 0 is true in Lua.
+    if not opened or type(xmlFile)~='number' or xmlFile<=0 then
+        protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_ORIGINAL_UNREADABLE',false
+    end
+    if not current() then
+        pcall(delete,xmlFile);protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_SCOPE_CHANGED',false
+    end
+    rememberTreatmentSource(self,mission,info,savegamePath)
+    local known=SoilTreatmentOperation.knownXML
+    local inspected,shapeKnown=false,false
+    if type(known)=='function' then inspected,shapeKnown=pcall(known,xmlFile,'soilData.treatmentOps') end
+    shapeKnown=inspected==true and shapeKnown==true and current()
+    if not shapeKnown then protectedTreatmentOriginals[self]=true end
+    local read,disp,_,why=pcall(SoilTreatmentOperation.readXML,
+        xmlFile, "soilData.treatmentOps", self.treatmentCareerId, self.treatmentGeneration)
+    if not read then disp,why='HELD','TREATMENT_READ_FAILED';protectedTreatmentOriginals[self]=true end
+    if not shapeKnown and disp~=SoilTreatmentOperation.DISPOSITION.held then
+        disp,why=SoilTreatmentOperation.DISPOSITION.held,'XML_SHAPE_UNVERIFIED'
+    end
+    local raw = nil
+    if disp ~= SoilTreatmentOperation.DISPOSITION.absent then
+        local captured,value=pcall(SoilTreatmentOperation.readRawXML,xmlFile,"soilData.treatmentOps")
+        if captured then raw=value end
+        if type(raw)~='table' then shapeKnown=false;protectedTreatmentOriginals[self]=true end
+    end
+    local closed,result=pcall(delete,xmlFile)
+    if not closed or result==false or not current() then
+        protectedTreatmentOriginals[self]=true
+        return 'HELD',nil,'TREATMENT_SCOPE_CHANGED',false
+    end
+    return disp, raw, why, shapeKnown
+end
+
+function SoilFertilityManager:_readCoverageSafetyCopy()
+    local info=g_currentMission and g_currentMission.missionInfo
+    local dir=info and info.savegameDirectory
+    if SoilTreatmentCoverageSave==nil or dir==nil then return 'UNAVAILABLE' end
+    local path=dir..'/soilData.xml'
+    if not fileExists(path) then return 'ABSENT' end
+    local xml=loadXMLFile('soilCoverageSecondOpinion',path)
+    if xml==nil or xml==0 then return 'UNAVAILABLE' end
+    local imageOK,imageState=pcall(SoilTreatmentCoverageSave.readImage,xml,'soilData.treatmentCoverageHold',
+        self.treatmentCareerId,self.treatmentGeneration)
+    if not imageOK or imageState~='ABSENT' then delete(xml);return 'HELD',nil,'IMAGE_HELD_OR_UNREADABLE' end
+    local ok,disp,ledgers,why=pcall(SoilTreatmentCoverageSave.readXML,xml,'soilData.treatmentCoverage',
+        self.treatmentCareerId,self.treatmentGeneration)
+    delete(xml)
+    if not ok then return 'UNAVAILABLE' end
+    return disp,ledgers,why
+end
+
+local legacyLoadAttempts = setmetatable({}, { __mode = "k" })
+local freshCareerRefusalLogged = setmetatable({}, { __mode = "k" })
+local soilLoadWitnesses = setmetatable({}, { __mode = "k" })
+local coverageElectionProofs = setmetatable({}, { __mode = "k" })
+local pendingLoads = {
+    cold = setmetatable({}, { __mode = "k" }),
+    startup = setmetatable({}, { __mode = "k" }),
+}
+local pairedGridOwner = SoilFineGridSave
+local comparePairedSnapshots = pairedGridOwner and pairedGridOwner.sameStandaloneColdSnapshot
+
+function SoilFertilityManager:getSoilLoadWitness()
+    return soilLoadWitnesses[self]
+end
+
+-- Clear staged startup and detached read authority before teardown callbacks.
+function SoilFertilityManager:_closeSoilLoad()
+    self._soilLoadClosed = true
+    coverageElectionProofs[self] = nil
+    freshCareerRefusalLogged[self] = nil
+    local startup = pendingLoads.startup[self]
+    pendingLoads.cold[self], pendingLoads.startup[self], soilLoadWitnesses[self] = nil, nil, nil
+    if startup ~= nil and startup.soil._newFieldScan == startup.ticket then
+        local soil = startup.soil
+        soil.genesisActive = false
+        soil._newFieldScan, soil._fieldScanState, soil.fieldsScanPending = nil, "HELD", false
+    end
+end
+
+local observedLegacyOriginals = setmetatable({}, { __mode = "k" })
+
+local function legacyLoadScope(manager, mission, info)
+    local ledger = SoilStateLedgerBridge
+    return {
+        mission = mission, info = info, server = g_server, slot = info.savegameIndex,
+        path = info.savegameDirectory, soil = manager.soilSystem, ledger = ledger,
+        ledgerActive = ledger and ledger.active, ledgerDelivered = ledger and ledger.delivered,
+        ledgerState = ledger and ledger.pendingState,
+    }
+end
+
+local function sameLegacyLoadScope(manager, attempt)
+    local mission, info, ledger = attempt.mission, attempt.info, attempt.ledger
+    return not manager._soilLoadClosed and g_currentMission == mission and g_server == attempt.server
+        and mission.missionInfo == info and info.savegameIndex == attempt.slot
+        and info.savegameDirectory == attempt.path and manager.soilSystem == attempt.soil
+        and SoilStateLedgerBridge == ledger
+        and (ledger == nil or ledger.active == attempt.ledgerActive
+            and ledger.delivered == attempt.ledgerDelivered and ledger.pendingState == attempt.ledgerState)
+end
+
+-- Authority is minted only by the completed manager-owned load below. It is
+-- tied to the exact career, load witness, selected backend and ledger object.
+function SoilFertilityManager:coverageElectionCurrent()
+    local proof=coverageElectionProofs[self]
+    if proof==nil then return false end
+    if self~=g_SoilFertilityManager or g_server==nil
+        or not sameLegacyLoadScope(self,proof.attempt) or soilLoadWitnesses[self]~=proof.witness
+        or self.soilLoadState~='VALID' or self.soilLoadWinner~=proof.winner
+        or self.treatmentCoverageDisposition~='OK' or self.treatmentCoverageLedgers~=proof.ledgers
+        or self.treatmentCareerId~=proof.career or self.treatmentGeneration~=proof.generation then
+        coverageElectionProofs[self]=nil
+        return false
+    end
+    return true
+end
+
+local function canUseLegacyXML(manager, attempt, expectedFreshDirectory)
+    if attempt.ledgerActive then
+        if type(attempt.ledger.emptyReadVerified) ~= "function" then
+            return false, "LEDGER_EMPTY_READ_CHECK_MISSING"
+        end
+        local ok, verified, verifyReason = pcall(
+            attempt.ledger.emptyReadVerified, attempt.mission, expectedFreshDirectory)
+        if not ok or verified ~= true then
+            if expectedFreshDirectory ~= nil and type(verifyReason) == "string" then
+                return false, verifyReason
+            end
+            return false, expectedFreshDirectory ~= nil and "LEDGER_EMPTY_READ_UNVERIFIED_FRESH_PATH"
+                or "LEDGER_EMPTY_READ_UNVERIFIED"
+        end
+    end
+    if not sameLegacyLoadScope(manager, attempt) then return false, "LEGACY_LOAD_SCOPE_CHANGED" end
+    return true
+end
+
+-- FS25 deliberately gives a genuinely new career no savegameDirectory while
+-- its first world is loading. The dedicated-server path reaches this callback
+-- too, but unlike the desktop loading screen it may not bind a directory until
+-- the first ordinary save. Accept that state as NEW only when the engine says
+-- the selected career is invalid/new, the native owner independently resolves
+-- the same slot directory, and every Soil original at that destination is
+-- positively absent. A valid saved career with missing layers never enters this
+-- route; it remains unresolved rather than being mistaken for a clean start.
+local function freshCareerWithoutDirectory(manager, attempt)
+    local function refused(reason)
+        return nil, nil, reason
+    end
+    local mission, info = attempt.mission, attempt.info
+    local native = SoilNativeSave
+    local boundary = native and native.current
+    local identity = boundary and boundary.careerIdentity
+    local resolver = type(FSCareerMissionInfo) == "table" and FSCareerMissionInfo.getSavegameDirectory
+    local maps, fineSave, fileProbe = SoilValueMaps, SoilFineGridSave, fileExists
+    local layers = maps and maps.LAYER_DEFS
+    local slot = info and info.savegameIndex
+    if g_server == nil then return refused("SERVER_UNAVAILABLE") end
+    if g_currentMission ~= mission or mission.missionInfo ~= info then return refused("MISSION_SCOPE_CHANGED") end
+    if info.isValid ~= false then return refused("CAREER_NOT_CONFIRMED_NEW") end
+    if info.savegameDirectory ~= nil then return refused("CAREER_DIRECTORY_ALREADY_BOUND") end
+    if type(slot) ~= "number" or slot < 1 or slot % 1 ~= 0 then return refused("CAREER_SLOT_INVALID") end
+    if type(resolver) ~= "function" then return refused("CAREER_DIRECTORY_RESOLVER_MISSING") end
+    if info.getSavegameDirectory ~= resolver then return refused("CAREER_DIRECTORY_RESOLVER_MISMATCH") end
+    if type(boundary) ~= "table" or boundary.mission ~= mission or boundary.closed
+        or boundary.attempt ~= nil or (boundary.mode ~= "OWN" and boundary.mode ~= "JOINED") then
+        return refused("NATIVE_SAVE_OWNER_UNAVAILABLE")
+    end
+    if type(identity) ~= "table" or identity.info ~= info or identity.index ~= slot
+        or SoilNativeSave ~= native then return refused("NATIVE_CAREER_IDENTITY_MISMATCH") end
+
+    local okPath, resolved = pcall(resolver, info, slot)
+    if not okPath then return refused("CAREER_DIRECTORY_RESOLVER_FAILED") end
+    if type(resolved) ~= "string" or resolved == "" then return refused("CAREER_DIRECTORY_UNAVAILABLE") end
+    local directory = resolved:gsub("\\", "/"):gsub("/+$", "")
+    local identityDirectory = type(identity.directory) == "string"
+        and identity.directory:gsub("\\", "/"):gsub("/+$", "") or nil
+    if directory == "" then return refused("CAREER_DIRECTORY_INVALID") end
+    if identityDirectory ~= directory then return refused("NATIVE_CAREER_DIRECTORY_MISMATCH") end
+
+    local server, mapId = g_server, info.mapId
+    local function current(allowFirstJoinedSave, context)
+        local firstJoinedSave = allowFirstJoinedSave == true and info.isValid == true
+            and info.savegameDirectory == nil and type(context) == "table"
+            and context.mission == mission and context.careerSave == info and context.ownBoundary ~= true
+            and type(context.attemptId) == "number" and context.attemptId >= 1
+            and context.attemptId % 1 == 0 and type(context.results) == "table"
+            and type(context.stagingDirectory) == "string"
+            and context.stagingDirectory:gsub("\\", "/"):gsub("/+$", "") ~= directory
+            and type(context.controller) == "table"
+            and rawget(context.controller, "currentSavegame") == info
+            and rawget(context.controller, "isSavingGame") == true
+            and boundary.mode == "JOINED" and boundary.mission == mission and not boundary.closed
+            and native.current == boundary and boundary.careerIdentity == identity
+        if g_server ~= server or server == nil or g_currentMission ~= mission or mission.missionInfo ~= info
+            or info.savegameIndex ~= slot or info.isValid ~= false and not firstJoinedSave or info.savegameDirectory ~= nil
+            or info.getSavegameDirectory ~= resolver or info.mapId ~= mapId
+            or SoilNativeSave ~= native or native.current ~= boundary or boundary.mission ~= mission
+            or boundary.closed or boundary.attempt ~= nil or boundary.careerIdentity ~= identity
+            or identity.info ~= info or identity.index ~= slot
+            or type(identity.directory) ~= "string"
+            or identity.directory:gsub("\\", "/"):gsub("/+$", "") ~= directory
+            or type(FSCareerMissionInfo) ~= "table" or FSCareerMissionInfo.getSavegameDirectory ~= resolver then
+            return false
+        end
+        if SoilValueMaps ~= maps or SoilFineGridSave ~= fineSave or fileExists ~= fileProbe
+            or maps == nil or maps.LAYER_DEFS ~= layers then return false end
+        local checked, now = pcall(resolver, info, slot)
+        return checked and type(now) == "string"
+            and now:gsub("\\", "/"):gsub("/+$", "") == directory
+    end
+    if not current() then return refused("NATIVE_SCOPE_CHANGED_DURING_CHECK") end
+    local legacyOK, legacyReason = canUseLegacyXML(manager, attempt, directory)
+    if not legacyOK then return refused(legacyReason) end
+    if not current() then return refused("NATIVE_SCOPE_CHANGED_AFTER_LEDGER_CHECK") end
+
+    local companions, companionsCurrent
+    local companionProbe = SoilFertilityManager.probeOriginalSoilCompanions
+    if type(companionProbe) == "function" then
+        companions, companionsCurrent = companionProbe(mission, attempt.soil, directory)
+    end
+    if companions ~= false then return refused("SOIL_COMPANION_PRESENT_OR_UNKNOWN") end
+    if type(companionsCurrent) ~= "function" or not current() or not companionsCurrent() then
+        return refused("SOIL_COMPANION_SCOPE_UNVERIFIED")
+    end
+
+    if type(layers) ~= "table" or fileProbe == nil then return refused("SOIL_LAYER_CATALOG_UNAVAILABLE") end
+    -- FS25 can create careerSavegame.xml as an invalid/new header before the
+    -- first ordinary save. info.isValid == false above is the engine's
+    -- new/invalid signal; the header itself is not a Soil original. Continue
+    -- requiring positive absence of soilData.xml and every persisted Soil map.
+    local files = { "soilData.xml" }
+    for _, layer in ipairs(layers) do
+        if type(layer) ~= "table" then return refused("SOIL_LAYER_CATALOG_INVALID") end
+        if layer.ephemeral == true then
+            if layer.file ~= nil then return refused("EPHEMERAL_LAYER_HAS_FILE") end
+        elseif type(layer.file) == "string" and layer.file ~= "" then
+            files[#files + 1] = layer.file
+        else
+            return refused("PERSISTED_LAYER_FILENAME_INVALID")
+        end
+    end
+    for _, name in ipairs(files) do
+        if not current() then return refused("NATIVE_SCOPE_CHANGED_DURING_FILE_CHECK") end
+        local checked, present = pcall(fileProbe, directory .. "/" .. name)
+        if not checked then return refused("SOIL_FILE_PROBE_FAILED") end
+        if present ~= false then return refused("SOIL_ORIGINAL_PRESENT_OR_UNKNOWN:" .. name) end
+        if not current() then return refused("NATIVE_SCOPE_CHANGED_AFTER_FILE_CHECK") end
+    end
+    if current() then return directory, current end
+    return refused("NATIVE_SCOPE_CHANGED_AT_COMPLETION")
+end
+
+-- Internal inspection seam for the same production fresh-career source closure
+-- used by loadSoilData. Kept on the manager owner so the native transition can
+-- be exercised without substituting a permissive freshCurrent callback.
+SoilFertilityManager._freshCareerWithoutDirectory = freshCareerWithoutDirectory
+
+-- Consume the original raw handle while it is still owned by this load. The
+-- wrapper is only a view and must be released before the caller closes the raw
+-- handle. A recovered candidate does not release the scalar write latch.
+local function prepareStandaloneColdLoad(manager, raw, attempt)
+    local stamp, save, wrapper = SoilScalarSnapshot, SoilFineGridSave, XMLFile
+    local ground, native = GroundConditionSave, SoilNativeSave
+    local owner = native and native.current
+    local condition = ground and ground.current
+    local groundId = "soilGroundCondition"
+    local participants, groundSpec = owner and owner.participants, condition and condition.spec
+    if attempt.ledgerActive or g_SoilFertilityManager ~= manager or type(stamp) ~= "table"
+        or type(save) ~= "table" or type(save.reopenStandaloneFineSnapshot) ~= "function"
+        or type(wrapper) ~= "table" or type(wrapper.wrap) ~= "function"
+        or type(participants) ~= "table" or type(groundSpec) ~= "table" or ground.PARTICIPANT_ID ~= groundId
+        or condition.mission ~= attempt.mission or rawget(participants, groundId) ~= groundSpec then return nil end
+    local wrap, reopen, decode = wrapper.wrap, save.reopenStandaloneFineSnapshot, attempt.soil.decodeStandaloneScalarXML
+    local parseLabel, matchesContent = stamp.parseLabel, stamp.matchesContent
+    local witness, beforeFields, beforeRegistry = soilLoadWitnesses[manager], attempt.soil.fieldData, attempt.soil.fineGridRegistry
+    local function sameOwner()
+        return sameLegacyLoadScope(manager, attempt) and soilLoadWitnesses[manager] == witness
+            and attempt.soil.fieldData == beforeFields and attempt.soil.fineGridRegistry == beforeRegistry
+            and g_SoilFertilityManager == manager and SoilScalarSnapshot == stamp and SoilFineGridSave == save
+            and save.reopenStandaloneFineSnapshot == reopen and XMLFile == wrapper and wrapper.wrap == wrap
+            and stamp.parseLabel == parseLabel and stamp.matchesContent == matchesContent
+            and SoilNativeSave == native and native.current == owner and GroundConditionSave == ground
+            and ground.current == condition and ground.PARTICIPANT_ID == groundId and condition.spec == groundSpec
+            and owner.participants == participants and rawget(participants, groundId) == groundSpec
+            and attempt.soil.decodeStandaloneScalarXML == decode
+    end
+    if type(decode) ~= "function" or not sameOwner() then return nil end
+    local opened, xml = pcall(wrap, raw)
+    if not opened or type(xml) ~= "table" or type(xml.delete) ~= "function" then return nil end
+    local dispose = xml.delete
+    local checked, candidate = pcall(function()
+        if rawget(xml, "noDeletion") ~= true or type(xml.getHandle) ~= "function" or xml:getHandle() ~= raw or not sameOwner() then
+            return nil
+        end
+        local registry, state, origin, readScalar, label, current = reopen(attempt.mission, xml, nil, stamp, attempt.soil)
+        if registry == nil or state ~= "CURRENT" or type(readScalar) ~= "function" or type(label) ~= "string"
+            or type(current) ~= "function" or not sameOwner() then return nil end
+        local scalar = readScalar(function(image) return decode(attempt.soil, image) end)
+        if type(scalar) ~= "table" or not current() or not sameOwner() then return nil end
+        local retired = false
+        return { scalar = scalar, registry = registry, origin = origin, label = label,
+            current = function()
+                if not retired then retired = not (sameOwner() and current() and sameOwner()) end
+                return not retired
+            end }
+    end)
+    -- The real XMLFile.wrap sets noDeletion. A foreign wrapper must not
+    -- be allowed to consume the caller's original raw handle.
+    if rawget(xml, "noDeletion") ~= true then return nil end
+    local closed, result = pcall(dispose, xml)
+    if checked and candidate ~= nil and closed and result ~= false and candidate.current() and sameOwner() then
+        return candidate
+    end
+end
+
+local function readLegacySoilXML(self, xmlFile, attempt)
+    local hasRoot
+    if type(hasXMLProperty) == "function" then
+        local inspected, present = pcall(hasXMLProperty, xmlFile, "soilData")
+        if inspected then hasRoot = present end
+    end
+    if not sameLegacyLoadScope(self, attempt) then return end
+    if hasRoot ~= true then return hasRoot end
+    rememberTreatmentSource(self,g_currentMission,g_currentMission and g_currentMission.missionInfo,attempt.path)
+    local treatmentShapeKnown=type(SoilTreatmentOperation)=='table'
+        and type(SoilTreatmentOperation.knownXML)=='function'
+        and SoilTreatmentOperation.knownXML(xmlFile,'soilData.treatmentOps')
+    if not treatmentShapeKnown then protectedTreatmentOriginals[self]=true end
+    local probe = hasXMLProperty
+    local sawFine, fine = pcall(probe, xmlFile, "soilData.fineCheckpoint")
+    local sawStamp, stamp = pcall(probe, xmlFile, "soilData.snapshot")
+    if not sawFine or not sawStamp or hasXMLProperty ~= probe
+        or not sameLegacyLoadScope(self, attempt) then return end
+    if fine == true and stamp == true then
+        return true, nil, nil, nil, prepareStandaloneColdLoad(self, xmlFile, attempt)
+    end
+    if fine ~= false or stamp ~= false then return end
+    local soil = attempt.soil
+    local count, loadedFields, roster = soil:loadFromXMLFile(xmlFile, "soilData")
+    -- FieldSentry (#651): restore the manual blacklist (no-op if none saved).
+    if FieldSentry_API then FieldSentry_API.loadFromXMLFile(xmlFile, "soilData.fieldSentry") end
+    -- [SF-53 One Ground] Restore the growth-credit small metadata (the GRLE
+    -- pair already restored inside valueMaps:initialize). The bank stays
+    -- PENDING_VALIDATION until current-session membership/fruit validation.
+    if self.growthCredit and type(self.growthCredit.loadFromXMLFile) == 'function' then
+        self.growthCredit:loadFromXMLFile(xmlFile, "soilData.growthCredit")
+    end
+    -- [SF-78 One Ground] Restore the growth-block hold metadata (the GRLE
+    -- pair already restored inside valueMaps:initialize). The capture stays
+    -- PENDING_VALIDATION until current-session membership/fruit validation.
+    if SoilTreatmentOperation ~= nil then
+        -- ELECTION IS THE CALLER'S DECISION, NOT RE-TESTED HERE. loadLegacySoilData handles a
+        -- delivered block first and RETURNS on every branch of it, so reaching this function is
+        -- itself the evidence that the Ledger did not deliver and the XML is the authority.
+        --
+        -- There used to be a `delivered` guard here reading SoilStateLedgerBridge.pendingState.
+        -- The manager battery reported the mutant that deletes it as a SURVIVOR, which is how I
+        -- found it was dead: unreachable, because the caller has already returned. It was also a
+        -- latent hazard worth removing rather than declaring equivalent, because it tested
+        -- pendingState ALONE rather than the attempt's own election facts. A pendingState
+        -- lingering while ledgerActive and ledgerDelivered were false would have suppressed this
+        -- read on a path where the XML IS the authority, and the career's history would have come
+        -- back ABSENT with nothing quarantined: the same "believe one source's silence" defect as
+        -- everything else in this group, arriving through dead code that had become live.
+        --
+        -- WHO OWNS THESE OPERATIONS. Resolved BEFORE the read, because the scope is what decides
+        -- whether a record on disk belongs to the career being loaded. These two fields were
+        -- referenced here and assigned nowhere, so the career and generation checks inside decode
+        -- were reading nil and skipping themselves: a gate that looked like a check and was not
+        -- one (REVIEW-20261210-CHARLIE-SOIL-CAREER-CHECKPOINT).
+        self.treatmentCareerId, self.treatmentGeneration = self:resolveTreatmentScope(xmlFile)
+        local disp, store, why = SoilTreatmentOperation.readXML(
+            xmlFile, "soilData.treatmentOps", self.treatmentCareerId, self.treatmentGeneration)
+        if not treatmentShapeKnown and disp~=SoilTreatmentOperation.DISPOSITION.held then
+            disp,store,why=SoilTreatmentOperation.DISPOSITION.held,nil,'XML_SHAPE_UNVERIFIED'
+        end
+        self.treatmentOpsDisposition, self.treatmentOpsReason = disp, why
+        if SoilTreatmentCoverageSave~=nil then
+            local imageState,image,imageWhy=SoilTreatmentCoverageSave.readImage(xmlFile,'soilData.treatmentCoverageHold',
+                self.treatmentCareerId,self.treatmentGeneration)
+            local cd,ledgers,cwhy,conflict
+            if imageState~='ABSENT' then
+                cd,cwhy='HELD',imageWhy
+            else
+                cd,ledgers,cwhy,conflict=SoilTreatmentCoverageSave.readXML(xmlFile,'soilData.treatmentCoverage',
+                    self.treatmentCareerId,self.treatmentGeneration)
+                if cd=='HELD' and conflict==nil then
+                    image=SoilTreatmentCoverageSave.captureImage(xmlFile,'soilData.treatmentCoverageHold',
+                        self.treatmentCareerId,self.treatmentGeneration)
+                end
+            end
+            self.treatmentCoverageDisposition,self.treatmentCoverageLedgers,self.treatmentCoverageReason=cd,ledgers,cwhy
+            self.treatmentCoverageConflict=conflict
+            self.treatmentCoverageImage=image
+        end
+        -- ABSENT is a genuine old save: keep nothing and claim nothing. HELD and UNKNOWN are
+        -- NOT adopted as a working store either; the reason is kept so the caller can see it.
+        if disp == SoilTreatmentOperation.DISPOSITION.ok
+            or disp == SoilTreatmentOperation.DISPOSITION.unknown then
+            -- UNKNOWN is adopted so its outstanding operations can be seen and resolved;
+            -- restored operations are never consumable.
+            self.treatmentOps = store
+            self.treatmentOpsHeld = nil
+        else
+            self.treatmentOps = nil
+            self.treatmentOpsHeld = nil
+            if disp == SoilTreatmentOperation.DISPOSITION.held then
+                -- Quarantined and STAMPED with the scope it was read under, so the next save
+                -- can only put it back where it came from.
+                local raw = SoilTreatmentOperation.readRawXML(xmlFile, "soilData.treatmentOps")
+                if raw ~= nil then
+                    self.treatmentOpsHeld = SoilTreatmentOperation.quarantine(
+                        raw, self.treatmentCareerId, self.treatmentGeneration)
+                end
+            end
+        end
+    end
+    if self.growthBlock and type(self.growthBlock.loadFromXMLFile) == 'function' then
+        self.growthBlock:loadFromXMLFile(xmlFile, "soilData.growthBlock")
+    end
+    -- [SF-14 One Ground] Restore the zone-yield receipt/fallback metadata
+    -- (the yieldEfficiency GRLE already restored inside valueMaps:initialize).
+    -- Receipts stay PENDING_VALIDATION until a current plan arrives.
+    if self.zoneYield and type(self.zoneYield.loadFromXMLFile) == 'function' then
+        self.zoneYield:loadFromXMLFile(xmlFile, "soilData.zoneYield")
+    end
+    self.lastSeenVersion = getXMLString(xmlFile, "soilData#lastSeenVersion") or ""
+    -- [CD-15 1b] The local disease header of this backend (the restore decides once
+    -- the native barrier has also passed).
+    if CD15Save ~= nil then CD15Save.noteLoadedXML(xmlFile) end
+    return hasRoot, count, loadedFields, roster
+end
+
+local observedLegacyCompanions = setmetatable({}, { __mode = "k" })
+
+-- NEW requires positive absence of all prior Soil companions at the original
+-- career. An observed companion stays evidence for this load owner and slot.
+function SoilFertilityManager.probeOriginalSoilCompanions(mission, soil, directory)
+    if g_currentMission ~= mission or type(soil) ~= "table" or type(directory) ~= "string" then return nil end
+    local path = directory:gsub("\\", "/"):gsub("/+$", "")
+    if path == "" then return nil end
+    local info, server = mission.missionInfo, g_server
+    local slot = info and info.savegameIndex
+    local save, disease, probe = SoilFineGridSave, CD15Save, fileExists
+    local diseaseOwner = disease and disease.current
+    local observedDisease = diseaseOwner and diseaseOwner.evidenceAtInstall
+    local readFine = save and save.fineSidecarPresence
+    local function current()
+        return g_currentMission == mission and g_server == server and mission.missionInfo == info
+            and (info == nil or info.savegameIndex == slot)
+            and SoilFineGridSave == save and CD15Save == disease and fileExists == probe
+            and (save == nil or save.fineSidecarPresence == readFine)
+            and (disease == nil or disease.current == diseaseOwner)
+            and (diseaseOwner == nil or diseaseOwner.evidenceAtInstall == observedDisease)
+    end
+    local prior = observedLegacyCompanions[soil]
+    if prior ~= nil and prior.mission == mission and prior.info == info and prior.slot == slot and prior.path == path then
+        return true, current
+    end
+    local function remember()
+        observedLegacyCompanions[soil] = { mission = mission, info = info, slot = slot, path = path }
+        return true, current
+    end
+    if diseaseOwner ~= nil and diseaseOwner.mission == mission and observedDisease == true
+        and type(diseaseOwner.loadedDir) == "string"
+        and diseaseOwner.loadedDir:gsub("\\", "/"):gsub("/+$", "") == path then return remember() end
+    local function readPresence(name)
+        local checked, present = pcall(probe, path .. "/" .. name)
+        if checked and type(present) == "boolean" then return present end
+    end
+    local payload, seal
+    if save == nil then
+        -- Older or partially loaded packages can still leave these names.
+        payload, seal = readPresence("soilFineGrid.xml"), readPresence("soilFineGridSeal.xml")
+    elseif type(readFine) == "function" then
+        local checked
+        checked, payload, seal = pcall(readFine, path)
+        if not checked then return nil end
+    else
+        return nil
+    end
+    local savedDisease, savedGround = readPresence("soilDisease.xml"), readPresence("soilGroundConditionCompletion.xml")
+    if not current() then return nil end
+    if payload == true or seal == true or savedDisease == true or savedGround == true then return remember() end
+    if payload == false and seal == false and savedDisease == false and savedGround == false then return false, current end
+end
+
+local function loadLegacySoilData(self, attempt)
+    local save, soil = SoilFineGridSave, attempt.soil
+    local mission, native = attempt.mission, SoilNativeSave
+    local owner = native and native.current
+    local missionLedger, globalLedger = rawget(mission, "stateLedger"), g_stateLedger
+    local function newOriginalAuthorityCurrent()
+        return sameLegacyLoadScope(self, attempt)
+            and rawget(mission, "stateLedger") == missionLedger and g_stateLedger == globalLedger
+            and (attempt.ledgerActive or missionLedger == nil and globalLedger == nil)
+            and SoilNativeSave == native and (native and native.current) == owner
+            and (owner == nil or owner.mission ~= mission or owner.attempt == nil)
+    end
+    local completeLegacyLoad, legacyOwnerCurrent
+    if save ~= nil and type(save.beginLegacyLoad) == "function" then
+        completeLegacyLoad, legacyOwnerCurrent = save.beginLegacyLoad(attempt.mission, soil)
+    end
+    local ledger = attempt.ledger
+
+    -- A delivered Soil block is the save winner. A settled empty Ledger
+    -- delegates to the existing XML safety copy.
+    if attempt.ledgerActive and attempt.ledgerDelivered and attempt.ledgerState ~= nil then
+        observedLegacyOriginals[self] = true
+        local xmlRootMarked = self:_readSoilXMLSchemaMarker()
+        -- BEFORE the elected callback decodes: establish who owns the treatment history. The
+        -- bridge cannot do this for itself, because by the time it runs there is no handle on the
+        -- safety copy that holds the committed generation.
+        self:_resolveTreatmentScopeFromSafetyCopy()
+        if not sameLegacyLoadScope(self, attempt) then return "UNAVAILABLE" end
+        local applied, soilBlock, roster, currentReceipt = ledger.applyState(self, xmlRootMarked)
+        local fieldCount = 0
+        if soil.fieldData then
+            for _ in pairs(soil.fieldData) do fieldCount = fieldCount + 1 end
+        end
+        if applied then SoilLogger.info("Applied the StateLedger Soil candidate (%d fields)", fieldCount) end
+        -- #1275 (R-149): a field whose packed zone cells could not be read from the
+        -- ledger block takes its cells from the soilData.xml safety copy instead of
+        -- from field averages. applySoilStateTable marks those fields, so this opens
+        -- nothing on a healthy load. It has to run HERE, before completeLegacyLoad
+        -- publishes the witness, because everything downstream of that reads zone data
+        -- as settled. The legacy-only branch calls this in its own tail; this is the
+        -- elected path's equivalent, under the same load-owner guard, so a stale
+        -- attempt cannot reopen the safety copy for a career it no longer owns.
+        if applied and sameLegacyLoadScope(self, attempt) then
+            self:_restoreZoneCellsFromXML()
+        end
+        if applied and type(currentReceipt) == "function" and attempt.path
+            and sameLegacyLoadScope(self, attempt) and currentReceipt() then
+            if completeLegacyLoad then completeLegacyLoad("LEDGER", soilBlock, roster) end
+            return "VALID", "LEDGER"
+        end
+        return "UNAVAILABLE"
+    end
+
+    if not attempt.path then
+        local freshDirectory, freshCurrent, freshRefusal = freshCareerWithoutDirectory(self, attempt)
+        if freshDirectory ~= nil then
+            if save == nil or type(save.beginLegacyLoad) ~= "function" then return "UNAVAILABLE" end
+            completeLegacyLoad, legacyOwnerCurrent = save.beginLegacyLoad(
+                attempt.mission, soil, freshDirectory, freshCurrent)
+            if type(completeLegacyLoad) ~= "function" or type(legacyOwnerCurrent) ~= "function"
+                or not sameLegacyLoadScope(self, attempt) or not freshCurrent() then return "UNAVAILABLE" end
+            SoilLogger.info("loadSoilData: native career %d is positively new; Soil originals are absent at its resolved destination",
+                attempt.slot)
+            if CD15Save ~= nil then CD15Save.noteLoadedHeader(nil, "NONE") end
+            if soil._fieldScanState ~= "WAITING_FOR_LOAD" or type(soil.scanFields) ~= "function" then
+                return "UNAVAILABLE"
+            end
+            local witness = soilLoadWitnesses[self]
+            local ticket = {}
+            local function decisionCurrent()
+                return soilLoadWitnesses[self] == witness and self.soilSystem == soil
+                    and self.soilLoadState == "NONE" and self.soilLoadWinner == "NEW"
+                    and soil._fieldScanState == "NEW_FIELDS" and soil._newFieldScan == ticket
+            end
+            local function sameBoot()
+                return decisionCurrent() and newOriginalAuthorityCurrent() and freshCurrent()
+            end
+            local function release()
+                local owned = pendingLoads.startup[self]
+                if owned ~= nil and owned.ticket == ticket then pendingLoads.startup[self] = nil end
+            end
+            ticket.isCurrent = function()
+                return sameBoot() and legacyOwnerCurrent()
+            end
+            ticket.verify = function(scanCompleted, scanRows)
+                if not sameBoot() or not legacyOwnerCurrent() then return false end
+                if scanCompleted then
+                    if type(scanRows) ~= "table" then return false end
+                    local roster = save.captureLegacyRoster(soil.fieldData, scanRows)
+                    if roster == nil or completeLegacyLoad("NEW", nil, roster) ~= true then
+                        ticket.retire()
+                        return false
+                    end
+                    release()
+                    return true
+                end
+                soil.genesisSeed, soil.genesisActive = genesisSeed(freshDirectory), true
+                return true
+            end
+            ticket.retire = function()
+                release()
+                if decisionCurrent() then
+                    soilLoadWitnesses[self] = {}
+                    self.soilLoadState, self.soilLoadWinner, soil.genesisActive = "UNAVAILABLE", nil, false
+                end
+            end
+            return "NONE", "NEW", nil, ticket
+        end
+        if not freshCareerRefusalLogged[self] then
+            freshCareerRefusalLogged[self] = true
+            SoilLogger.warning("loadSoilData: fresh-career admission held (%s)",
+                tostring(freshRefusal or "FRESH_ADMISSION_UNCLASSIFIED"))
+        end
+        if CD15Save ~= nil then CD15Save.noteLoadedHeader(nil, "NONE") end
+        return "UNAVAILABLE"
+    end
+
+    local xmlPath = attempt.path .. "/soilData.xml"
+    local present = fileExists(xmlPath)
+    if present == true then observedLegacyOriginals[self] = true end
+    if not sameLegacyLoadScope(self, attempt) then return "UNAVAILABLE" end
+    local ledgerPending = attempt.ledgerActive and not attempt.ledgerDelivered
+    if present == true then
+        local xmlFile = loadXMLFile("soilData", xmlPath)
+        -- A zero handle means an existing file could not be opened.
+        if xmlFile == nil or xmlFile == 0 then
+            SoilLogger.error("loadSoilData: loadXMLFile could not load: %s", xmlPath)
+            if CD15Save ~= nil then CD15Save.noteLoadedHeader({ schema = -1, status = "UNREADABLE" }, "XML") end
+            if not sameLegacyLoadScope(self, attempt) then return "UNAVAILABLE" end
+            return "PENDING_RETRY"
+        end
+        if not sameLegacyLoadScope(self, attempt) then
+            delete(xmlFile)
+            return "UNAVAILABLE"
+        end
+        local previousFields = soil.fieldData
+        local read, root, count, loadedFields, roster, candidate = pcall(readLegacySoilXML, self, xmlFile, attempt)
+        local closed, closeResult = pcall(delete, xmlFile)
+        if not read then error(root, 0) end
+        if not closed then error(closeResult, 0) end
+
+        local fieldCount = 0
+        if soil.fieldData then
+            for _ in pairs(soil.fieldData) do fieldCount = fieldCount + 1 end
+        end
+        SoilLogger.info("Soil data loaded from %s (%d fields)", xmlPath, fieldCount)
+        if closeResult == false or fileExists(xmlPath) ~= true or not sameLegacyLoadScope(self, attempt) then
+            return "UNAVAILABLE"
+        end
+        if ledgerPending then return "PENDING_RETRY" end
+        if candidate ~= nil and candidate.current() and sameLegacyLoadScope(self, attempt) then
+            return "UNAVAILABLE", nil, candidate
+        end
+        if root == false then return "INVALID_CONFIRMED" end
+        if root == true and canUseLegacyXML(self, attempt) and type(count) == "number" and count == fieldCount
+            and loadedFields ~= previousFields and soil.fieldData == loadedFields
+            and save == SoilFineGridSave and save and save.isLegacyRosterCurrent(roster, loadedFields, count) then
+            if completeLegacyLoad then completeLegacyLoad("XML", nil, roster) end
+            return "VALID", "XML"
+        end
+        return "UNAVAILABLE"
+    end
+
+    -- Keep the legacy default/header routing. Write permission requires a
+    -- positive absence check after all load callbacks have returned.
+    SoilLogger.info("No saved soil data found at %s, using defaults", xmlPath)
+    if CD15Save ~= nil then CD15Save.noteLoadedHeader(nil, "NONE") end
+    if present == false and sameLegacyLoadScope(self, attempt) then
+        local currentPresence = fileExists(xmlPath)
+        if not sameLegacyLoadScope(self, attempt) then return "UNAVAILABLE" end
+        if currentPresence == true then observedLegacyOriginals[self] = true end
+        if currentPresence == false and ledgerPending then return "PENDING_RETRY" end
+        if currentPresence == false and not observedLegacyOriginals[self] and canUseLegacyXML(self, attempt) then
+            local prior, companionsCurrent = SoilFertilityManager.probeOriginalSoilCompanions(attempt.mission, soil, attempt.path)
+            local finalPresence = fileExists(xmlPath)
+            if not sameLegacyLoadScope(self, attempt) then return "UNAVAILABLE" end
+            if prior == true or finalPresence == true then observedLegacyOriginals[self] = true end
+            if prior == false and finalPresence == false and companionsCurrent() then
+                if completeLegacyLoad ~= nil and soil._fieldScanState == "WAITING_FOR_LOAD"
+                    and type(soil.scanFields) == "function" then
+                    local witness, read = soilLoadWitnesses[self], fileExists
+                    local ticket = {}
+                    local function decisionCurrent()
+                        return soilLoadWitnesses[self] == witness and self.soilSystem == soil
+                            and self.soilLoadState == "NONE" and self.soilLoadWinner == "NEW"
+                            and soil._fieldScanState == "NEW_FIELDS" and soil._newFieldScan == ticket
+                    end
+                    local function sameBoot()
+                        return decisionCurrent() and newOriginalAuthorityCurrent()
+                    end
+                    -- The first scan creates the new roster. Seal that roster
+                    -- only after it exists, while this original is still empty.
+                    local function ownerCurrent()
+                        return SoilFineGridSave == save and type(legacyOwnerCurrent) == "function" and legacyOwnerCurrent()
+                    end
+                    local function release()
+                        local owned = pendingLoads.startup[self]
+                        if owned ~= nil and owned.ticket == ticket then pendingLoads.startup[self] = nil end
+                    end
+                    ticket.isCurrent = function()
+                        return sameBoot() and ownerCurrent()
+                    end
+                    ticket.verify = function(scanCompleted, scanRows)
+                        if not sameBoot() then return false end
+                        if ownerCurrent() then
+                            local absent, ownsCompanions = SoilFertilityManager.probeOriginalSoilCompanions(
+                                attempt.mission, soil, attempt.path)
+                            local checked, existsNow = pcall(read, xmlPath)
+                            if sameBoot() and (absent == true or checked and existsNow == true) then
+                                observedLegacyOriginals[self] = true
+                            end
+                            if absent == false and checked and existsNow == false and fileExists == read and sameBoot()
+                                and ownsCompanions() and not observedLegacyOriginals[self] and ownerCurrent() then
+                                if scanCompleted then
+                                    if type(scanRows) ~= "table" then return false end
+                                    local roster = save.captureLegacyRoster(soil.fieldData, scanRows)
+                                    if roster == nil or completeLegacyLoad("NEW", nil, roster) ~= true then return false end
+                                    release()
+                                else
+                                    -- SF-76 uses the verified original directory. Initial
+                                    -- startup and later enable share this first-scan path.
+                                    soil.genesisSeed, soil.genesisActive = genesisSeed(attempt.path), true
+                                end
+                                return true
+                            end
+                        end
+                        return false
+                    end
+                    ticket.retire = function()
+                        release()
+                        if decisionCurrent() then
+                            soilLoadWitnesses[self] = {}
+                            self.soilLoadState, self.soilLoadWinner, soil.genesisActive = "UNAVAILABLE", nil, false
+                        end
+                    end
+                    return "NONE", "NEW", nil, ticket
+                end
+                if completeLegacyLoad then completeLegacyLoad("NEW") end
+                return "NONE", "NEW"
+            end
+        end
+    end
+    return "UNAVAILABLE"
+end
+
 
 --- #1275 (R-149): a field whose packed zone cells could not be read from the ledger block gets its
 --- cells from the soilData.xml safety copy, not from field averages. Runs only when
@@ -1635,11 +3548,18 @@ function SoilFertilityManager:_restoreZoneCellsFromXML()
     end
     SoilLogger.warning("Soil zone cells: %d of %d unreadable field(s) restored from soilData.xml", restored, wanted)
 end
-
---- Load soil data from XML file
---- Reads from {savegame}/soilData.xml if exists
---- Falls back to defaults if file not found
-function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
+--- Load the existing scalar Soil winner and communicate its disposition to the save owner.
+--- NONE and VALID are the only completed loads that permit a future scalar write.
+function SoilFertilityManager:loadSoilData()
+    -- Legacy-only builds retain their original lifecycle when no fine owner is installed.
+    if SoilFineGridSave == nil and type(self.soilSystem) == "table" and self.soilSystem.fineGridRegistry == nil
+        and self.soilLoadState == nil and self.soilSystem._fieldScanState == nil and type(self.soilSystem.loadFromXMLFile) == "function" then
+        do
+    if not SoilFertilityManager.legacyFineFilesAbsent(false) then
+        self.soilLoadState = "UNAVAILABLE"
+        return
+    end
+    if not self.soilSystem then
         SoilLogger.error("loadSoilData: soilSystem is nil")
         return
     end
@@ -1726,6 +3646,116 @@ function SoilFertilityManager:loadSoilData()    if not self.soilSystem then
         -- GRLE minimap heatmap fills in per-pixel from sprayer events.
         -- No bulk AABB seed here - see SoilFertilitySystem.lua loadFromXMLFile note.
     end
+
+        end
+        return
+    end
+    if self._soilLoadClosed or legacyLoadAttempts[self] then return end
+    coverageElectionProofs[self] = nil
+    pendingLoads.cold[self], pendingLoads.startup[self] = nil, nil
+    soilLoadWitnesses[self] = {}
+    self.soilLoadState = "PENDING_RETRY"
+    self.soilLoadWinner, self.soilLoadSnapshotLabel = nil, nil
+    local mission = g_currentMission
+    local info = mission and mission.missionInfo
+    if not self.soilSystem or not info then
+        self.soilLoadState = "UNAVAILABLE"
+        SoilLogger.error("loadSoilData: soilSystem or missionInfo is nil")
+        return
+    end
+    local attempt = legacyLoadScope(self, mission, info)
+    attempt.soil.genesisActive = false
+    legacyLoadAttempts[self] = attempt
+    local ok, state, winner, candidate, newFieldScan = pcall(loadLegacySoilData, self, attempt)
+    legacyLoadAttempts[self] = nil
+    self.soilLoadState = ok and state or "UNAVAILABLE"
+    if not ok then error(state, 0) end
+    self.soilLoadWinner = winner
+    -- CLASSIFY A CAREER WITH NO SAVED SOIL DATA AT ALL.
+    -- The treatment read lives inside readLegacySoilXML, which only runs when soilData.xml
+    -- exists. A brand new career has no such file, so the load used to finish with the treatment
+    -- disposition still nil, and an unclassified history refuses issuing for ever: a new career
+    -- could never spray at all. That is the other half of
+    -- WORK-20261210-CHARLIE-ISSUE-BEFORE-CLASSIFICATION, and it only became visible once issuing
+    -- demanded a positive classification.
+    --
+    -- NONE is the load's own statement that there was nothing saved, which is exactly the
+    -- "positively identified older career with no treatment history" that may initialize. Any
+    -- other unclassified outcome is left alone: an unresolved load must not be upgraded into an
+    -- absence just because nobody looked.
+    if SoilTreatmentOperation ~= nil and self.treatmentOpsDisposition == nil
+        and state == SoilFertilityManager.LOAD_STATE.NONE then
+        self.treatmentCareerId, self.treatmentGeneration = self:resolveTreatmentScope(nil)
+        if self.treatmentGeneration == nil then self.treatmentGeneration = 1 end
+        self.treatmentOpsDisposition = SoilTreatmentOperation.DISPOSITION.absent
+        self.treatmentOpsReason = "NO_RECORD"
+        self.treatmentOps, self.treatmentOpsHeld = nil, nil
+    end
+    if state == "VALID" and winner ~= nil and FieldSentry_API ~= nil
+        and type(FieldSentry_API.flushPendingRetro) == "function" then
+        local flushed, failure = pcall(FieldSentry_API.flushPendingRetro)
+        if not flushed then SoilLogger.warning("FieldSentry pending harvest reconciliation failed: %s", tostring(failure)) end
+    end
+    if newFieldScan ~= nil then
+        pendingLoads.startup[self] = { soil = attempt.soil, ticket = newFieldScan }
+    end
+    if candidate ~= nil and SoilFineGridSave == pairedGridOwner and comparePairedSnapshots ~= nil
+        and pairedGridOwner.sameStandaloneColdSnapshot == comparePairedSnapshots then
+        pendingLoads.cold[self] = { candidate = candidate, current = candidate.current,
+            registry = candidate.registry, attempt = attempt, open = loadXMLFile, close = delete }
+    end
+    if state=='VALID' and (winner=='XML' or winner=='LEDGER') and self==g_SoilFertilityManager
+        and self.treatmentCoverageDisposition=='OK' and type(self.treatmentCoverageLedgers)=='table'
+        and self.treatmentOpsDisposition~='HELD' and self.treatmentOpsHeld==nil
+        and type(SoilTreatmentCoverageSave)=='table' and sameLegacyLoadScope(self,attempt) then
+        local witness,ledgers,career,generation=soilLoadWitnesses[self],self.treatmentCoverageLedgers,
+            self.treatmentCareerId,self.treatmentGeneration
+        local checked,copyState,copy=pcall(self._readCoverageSafetyCopy,self)
+        local matched=checked and copyState=='OK' and SoilTreatmentCoverageSave.sameLedgers(ledgers,copy,career,generation)
+        if matched and sameLegacyLoadScope(self,attempt) and soilLoadWitnesses[self]==witness
+            and self==g_SoilFertilityManager and self.treatmentCoverageLedgers==ledgers
+            and self.treatmentCoverageDisposition=='OK' and self.treatmentCareerId==career
+            and self.treatmentOpsDisposition~='HELD' and self.treatmentOpsHeld==nil
+            and self.treatmentGeneration==generation then
+            coverageElectionProofs[self]={attempt=attempt,witness=witness,winner=winner,ledgers=ledgers,
+                career=career,generation=generation}
+        end
+    end
+    return candidate, newFieldScan
+end
+
+-- Reopen the exact final career for a one-use election read. This read uses
+-- the stamped decoder exclusively so a replaced legacy file cannot be applied
+-- as an ordinary fallback during election. It returns a fresh detached pair.
+function SoilFertilityManager:revalidateStandaloneColdLoad(candidate)
+    local pending = pendingLoads.cold[self]
+    if pending == nil or pending.candidate ~= candidate or legacyLoadAttempts[self] then
+        return nil, "PAIRED_ELECTION_UNAVAILABLE"
+    end
+    pendingLoads.cold[self] = nil
+    local attempt, save, compare = pending.attempt, pairedGridOwner, comparePairedSnapshots
+    local open, close = pending.open, pending.close
+    local function current()
+        return self.soilLoadState == "UNAVAILABLE" and self.soilLoadWinner == nil
+            and pending.current() and SoilFineGridSave == save and save.sameStandaloneColdSnapshot == compare
+            and loadXMLFile == open and delete == close
+    end
+    if type(compare) ~= "function" or type(open) ~= "function" or type(close) ~= "function"
+        or not current() then return nil, "PAIRED_ELECTION_UNAVAILABLE" end
+    legacyLoadAttempts[self] = attempt
+    local opened, raw = pcall(open, "soilPairedElection", attempt.path .. "/soilData.xml")
+    if not opened or type(raw) ~= "number" or raw <= 0 or raw % 1 ~= 0 then
+        legacyLoadAttempts[self] = nil
+        return nil, "PAIRED_ELECTION_UNVERIFIED"
+    end
+    local decoded, fresh = pcall(prepareStandaloneColdLoad, self, raw, attempt)
+    local closed, released = pcall(close, raw)
+    legacyLoadAttempts[self] = nil
+    if not decoded or fresh == nil or not closed or released == false
+        or not current() or not fresh.current() or not compare(pending.registry, fresh.registry) or not current() then
+        return nil, "PAIRED_ELECTION_UNVERIFIED"
+    end
+    return fresh
 end
 
 -- Seed all GRLE layers (including N/P/K/pH/OM) with the current fieldData values
@@ -1847,11 +3877,92 @@ function SoilFertilityManager:_updateDeferredInit(dt)
     end
 end
 
+function SoilFertilityManager:isFieldSetupSessionCurrent()
+    return self.mission ~= nil and self.mission == g_currentMission and g_SoilFertilityManager == self
+        and self.soilSystem ~= nil and not self._soilLoadClosed
+end
+
+-- Bind remote setup status to the current server connection, not to player
+-- settings or to a previous career's manager.
+function SoilFertilityManager:getFieldSetupServerLink()
+    local client, mission = g_client, self.mission
+    if g_server ~= nil or type(client) ~= "table" or not self:isFieldSetupSessionCurrent() then return nil end
+    -- The stock Client getter returns serverConnection. A wrapper can still
+    -- report a retired link, so require the same backing before and after it.
+    local backing = rawget(client, "serverConnection")
+    local getConnection = client.getServerConnection
+    if backing == nil or type(getConnection) ~= "function" then return nil end
+    local ok, connection = pcall(getConnection, client)
+    if ok and connection == backing and self:isFieldSetupSessionCurrent()
+        and self.mission == mission and g_server == nil and g_client == client
+        and rawget(client, "serverConnection") == backing then
+        return backing, client
+    end
+end
+
+function SoilFertilityManager:receiveFieldSetupStatus(connection, held)
+    if connection == nil or type(held) ~= "boolean" then return end
+    local current, client = self:getFieldSetupServerLink()
+    if current ~= connection or rawget(client, "serverConnection") ~= connection then return end
+    self._remoteFieldSetupHold = held and { connection = connection, client = client } or nil
+end
+
+function SoilFertilityManager:isFieldSetupHeld()
+    if not self:isFieldSetupSessionCurrent() then return false end
+    if g_server ~= nil then return self.soilSystem._fieldScanState == "HELD" end
+    local remote = self._remoteFieldSetupHold
+    if remote == nil then return false end
+    local connection, client = self:getFieldSetupServerLink()
+    return self._remoteFieldSetupHold == remote and remote.connection == connection and remote.client == client
+end
+
+function SoilFertilityManager:updateFieldSetupFeedback()
+    if self._fieldSetupWarningShown and (g_server == nil or self._fieldSetupPublished) then return end
+    local mission = self.mission
+    if not self:isFieldSetupHeld() then return end
+    if g_server ~= nil and not self._fieldSetupPublished then
+        self._fieldSetupPublished = true
+        SoilLogger.warning("Soil field setup stopped. Pause fieldwork and reload the career. Keep the server log if this returns.")
+        if type(SoilNetworkEvents_SendFieldSetupStatus) == "function" then
+            SoilNetworkEvents_SendFieldSetupStatus(self)
+        end
+    end
+
+    if self.mission ~= mission or not self:isFieldSetupSessionCurrent() then return end
+    local hud = mission.hud
+    local showWarning = hud and hud.showBlinkingWarning
+    if self._fieldSetupWarningShown or self.disableGUI or mission.isMissionStarted ~= true
+        or type(showWarning) ~= "function" then return end
+    local fallback = "Soil field setup stopped. Pause fieldwork and open Soil settings."
+    local text = SoilL10n and SoilL10n.tr("sf_setup_held_notice", fallback) or fallback
+    if not self:isFieldSetupHeld() or self.mission ~= mission or mission.hud ~= hud
+        or hud.showBlinkingWarning ~= showWarning or mission.isMissionStarted ~= true
+        or self.disableGUI or self._fieldSetupWarningShown then return end
+    self._fieldSetupWarningShown = true
+    showWarning(hud, text, 8000)
+end
+
 function SoilFertilityManager:update(dt)
+    self:updateFieldSetupFeedback()
+    if self == g_SoilFertilityManager and FieldSentry_API ~= nil
+        and type(FieldSentry_API.retryPendingRetro) == "function" then
+        FieldSentry_API.retryPendingRetro(dt)
+    end
+    if SoilHeldKitNetwork and SoilHeldKitNetwork.update then SoilHeldKitNetwork.update() end
     -- RSF-F201: admission reset is the first input act of every update interval,
     -- before the #677 one-shot below, so its attempt marks survive the interval.
     SoilContextInput.resetAdmission(SoilContextInput.record(SoilFertilityManager, "_f201Input"))
     self:_updateRateKeyPresence(dt)
+
+    -- 2058 slice 2: retry any Smart Sensor snapshot entry whose vehicle had not streamed
+    -- in when the join sync arrived. No-op once the held table is empty, which is the
+    -- normal case within seconds of joining and always in single player.
+    if type(SoilNetworkEvents_UpdatePendingSensorSync) == "function" then
+        SoilNetworkEvents_UpdatePendingSensorSync(dt)
+    end
+    if type(SoilFineGridViewOwner) == "table" and type(SoilFineGridViewOwner.update) == "function" then
+        SoilFineGridViewOwner.update()
+    end
 
     -- REFINED: periodic value-map sync round (MP drift detection). Server-only,
     -- every 5 real minutes. [#995] The round patches the rows written since the
@@ -2502,205 +4613,107 @@ end
 --- quit-without-save (the #730 follow-up HStein72 reported). Console force-saves and the
 --- save hook remain the only write paths for gameplay soil state.
 function SoilFertilityManager:delete()
-    -- Flush any buffered debug messages to file before shutdown
+    local system = self.soilSystem
+    self:_closeSoilLoad()
+
+    local function successor()
+        local manager = g_SoilFertilityManager
+        if type(manager) ~= "table" or manager == self or rawget(manager, "_soilLoadClosed") then return nil end
+        local sameSystem = system ~= nil and rawget(manager, "soilSystem") == system
+        local sameMission = g_currentMission ~= nil and rawget(manager, "mission") == g_currentMission
+        if sameSystem or sameMission then return manager end
+    end
+
+    local function shared(key, resource)
+        local manager = successor()
+        return manager ~= nil and rawget(manager, key) == resource
+    end
+
+    local function dispose(key)
+        local resource = self[key]
+        if resource == nil then return end
+        if not shared(key, resource) then resource:delete() end
+        self[key] = nil
+    end
+
+    -- Detach immediately when a successor has taken the same system. Even
+    -- a failed flush must not leave the deleting manager as its owner.
+    if system ~= nil and shared("soilSystem", system) then self.soilSystem = nil end
+    if successor() == nil and SoilHeldKitNetwork and SoilHeldKitNetwork.cancel then
+        SoilHeldKitNetwork.cancel(false)
+    end
+
+    -- A callback may start a replacement owner. Check the module-wide
+    -- sensor queue after the flush instead of clearing the newer session.
     SoilLogger.flushDebugLog()
-
-    -- RSF-F201: retire this owner's registration activity. Old forwarding
-    -- targets go inert and the owner reference is released. The captured
-    -- PlayerInputComponent / InputBinding predecessors are NOT restored:
-    -- restoring per mission can remove a later mod's wrapper. They stay
-    -- installed for the whole session on the class-table record.
-    SoilContextInput.retire(SoilContextInput.record(SoilFertilityManager, "_f201Input"))
-
-    -- Clean up sprayer rate state
-    if self.sprayerRateManager then
-        self.sprayerRateManager:delete()
-        self.sprayerRateManager = nil
+    if successor() == nil and type(SoilNetworkEvents_ClearPendingSensorSync) == "function" then
+        SoilNetworkEvents_ClearPendingSensorSync()
     end
 
-    -- Clean up smart sensor state
-    if self.sensorManager then
-        self.sensorManager:delete()
-        self.sensorManager = nil
-    end
-    if self.variableRatePanel then
-        self.variableRatePanel:delete()
-        self.variableRatePanel = nil
-    end
-    if self.smartSensorPanel then
-        self.smartSensorPanel:delete()
-        self.smartSensorPanel = nil
-    end
-    if self.sprayerInfoPanel then
-        self.sprayerInfoPanel:delete()
-        self.sprayerInfoPanel = nil
-    end
-    if self.harvesterPanel then
-        self.harvesterPanel:delete()
-        self.harvesterPanel = nil
+    for _, key in ipairs({ "sprayerRateManager", "sensorManager", "variableRatePanel",
+        "smartSensorPanel", "sprayerInfoPanel", "harvesterPanel" }) do
+        dispose(key)
     end
 
-    -- Clean up all registered input action events (PLAYER context)
-    if self.toggleHUDEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.toggleHUDEventId)
-        self.toggleHUDEventId = nil
+    local inputs = SoilContextInput.record(SoilFertilityManager, "_f201Input")
+    local binding = g_inputBinding
+    local owned, preserved = {}, {}
+    local manager = successor()
+    local function recordId(ids, id)
+        if id then ids[id] = true end
+    end
+    local function collectField(key)
+        recordId(owned, rawget(self, key))
+        if manager ~= nil then recordId(preserved, rawget(manager, key)) end
+        self[key] = nil
+    end
+    local function collectContext(context, specs)
+        local target = context and inputs.targets[context]
+        local liveIds = inputs.owner == self and owned or inputs.owner == manager and preserved
+        for _, spec in ipairs(specs) do
+            collectField(spec.idField)
+            if liveIds and target ~= nil and InputAction ~= nil then
+                local ev = SoilContextInput.findOwnedEvent(binding, context, InputAction[spec.action], target,
+                    target.__f201Callbacks[spec.action], spec.up, spec.down, spec.always)
+                if ev ~= nil then recordId(liveIds, ev.id) end
+            end
+        end
+    end
+    -- Reused native targets already belong to the successor before its first
+    -- reconciliation copies the engine event IDs into the manager fields.
+    collectContext(PlayerInputComponent and PlayerInputComponent.INPUT_CONTEXT_NAME, SF_PLAYER_SPECS)
+    collectContext(Vehicle and Vehicle.INPUT_CONTEXT_NAME, SF_VEHICLE_SPECS)
+    for _, key in ipairs({ "seeSprayPestEventId", "seeSprayDiseaseEventId", "seeSprayWeedEventId" }) do
+        collectField(key)
+    end
+    if inputs.owner == self or inputs.owner == nil then SoilContextInput.retire(inputs) end
+    if binding ~= nil then
+        for id in pairs(owned) do
+            if not preserved[id] then binding:removeActionEvent(id) end
+        end
     end
 
-    -- Clean up VEHICLE context events
-    if self.vehicleHUDEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.vehicleHUDEventId)
-        self.vehicleHUDEventId = nil
-    end
+    dispose("soilMinimapLayer")
+    dispose("soilMapOverlay")
+    if self.soilHUD and not shared("soilHUD", self.soilHUD) then self.soilHUD:saveLayout() end
+    dispose("soilHUD")
+    dispose("tuningPanel")
+    dispose("cropTuningPanel")
+    dispose("settingsPanel")
 
-    if self.rateUpEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.rateUpEventId)
-        self.rateUpEventId = nil
-    end
-
-    if self.rateDownEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.rateDownEventId)
-        self.rateDownEventId = nil
-    end
-
-    if self.toggleAutoEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.toggleAutoEventId)
-        self.toggleAutoEventId = nil
-    end
-
-    if self.sensorPestEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.sensorPestEventId)
-        self.sensorPestEventId = nil
-    end
-    if self.sensorDiseaseEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.sensorDiseaseEventId)
-        self.sensorDiseaseEventId = nil
-    end
-    if self.sensorNutrientEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.sensorNutrientEventId)
-        self.sensorNutrientEventId = nil
-    end
-    if self.seeSprayPestEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.seeSprayPestEventId)
-        self.seeSprayPestEventId = nil
-    end
-    if self.seeSprayDiseaseEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.seeSprayDiseaseEventId)
-        self.seeSprayDiseaseEventId = nil
-    end
-    if self.seeSprayWeedEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.seeSprayWeedEventId)
-        self.seeSprayWeedEventId = nil
-    end
-    if self.variableRateEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.variableRateEventId)
-        self.variableRateEventId = nil
-    end
-
-    if self.cycleMapLayerEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.cycleMapLayerEventId)
-        self.cycleMapLayerEventId = nil
-    end
-
-    if self.vehicleCycleMapLayerEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.vehicleCycleMapLayerEventId)
-        self.vehicleCycleMapLayerEventId = nil
-    end
-
-    if self.hudDragEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.hudDragEventId)
-        self.hudDragEventId = nil
-    end
-
-    if self.vehicleHudDragEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.vehicleHudDragEventId)
-        self.vehicleHudDragEventId = nil
-    end
-
-    if self.settingsPanelEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.settingsPanelEventId)
-        self.settingsPanelEventId = nil
-    end
-
-    if self.vehicleSettingsPanelEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.vehicleSettingsPanelEventId)
-        self.vehicleSettingsPanelEventId = nil
-    end
-
-    if self.minimapZoomEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.minimapZoomEventId)
-        self.minimapZoomEventId = nil
-    end
-
-    if self.vehicleMinimapZoomEventId and g_inputBinding then
-        g_inputBinding:removeActionEvent(self.vehicleMinimapZoomEventId)
-        self.vehicleMinimapZoomEventId = nil
-    end
-
-    if self.soilMinimapLayer then
-        self.soilMinimapLayer:delete()
-        self.soilMinimapLayer = nil
-    end
-
-    if self.soilMapOverlay then
-        self.soilMapOverlay:delete()
-        self.soilMapOverlay = nil
-    end
-
-    if self.soilHUD then
-        self.soilHUD:saveLayout()
-        self.soilHUD:delete()
-        self.soilHUD = nil
-    end
-
-    if self.tuningPanel then
-        self.tuningPanel:delete()
-        self.tuningPanel = nil
-    end
-
-    if self.cropTuningPanel then
-        self.cropTuningPanel:delete()
-        self.cropTuningPanel = nil
-    end
-
-    if self.settingsPanel then
-        self.settingsPanel:delete()
-        self.settingsPanel = nil
-    end
-
-    -- [SF-53 One Ground] The growth family drops BEFORE SoilFertilitySystem
-    -- releases the shared value maps (brief 3.8: "Delete GrowthCredit before
-    -- SoilFertilitySystem releases value maps"). The manager owns the single
-    -- family growth dispatch; remove its message pair first so a session reload
-    -- never routes a growth bell onto a torn-down provider.
+    -- Unsubscribe this manager's callbacks before disposing its growth
+    -- providers and the Soil system that owns their shared value maps.
     self:unregisterGrowthFamilyDispatch()
+    dispose("growthCredit")
+    dispose("growthBlock")
+    dispose("zoneYield")
 
-    -- SF-53 growth credit: unregister the daily accrual and drop the store.
-    if self.growthCredit then
-        self.growthCredit:delete()
-        self.growthCredit = nil
+    if system ~= nil and self.soilSystem == system then
+        if not shared("soilSystem", system) then system:delete() end
+        self.soilSystem = nil
     end
 
-    -- SF-78 growth block: drop both message subscriptions and the capture.
-    if self.growthBlock then
-        self.growthBlock:delete()
-        self.growthBlock = nil
-    end
-
-    -- SF-14 zone yield: drop the accrual state and the fallback marker.
-    if self.zoneYield then
-        self.zoneYield:delete()
-        self.zoneYield = nil
-    end
-
-    if self.soilSystem then
-        self.soilSystem:delete()
-    end
-
-    -- SF-77 topography cache: drop the terrain listener and the grids.
-    if self.topography then
-        self.topography:delete()
-        self.topography = nil
-    end
+    dispose("topography")
     -- Do NOT flush settings on shutdown. delete() runs on every quit, including a
     -- quit-without-save, so a save here rewrote FS25_SoilFertilizer.xml out of step
     -- with the rest of the savegame (the settings twin of the soilData-on-quit bug,

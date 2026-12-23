@@ -241,6 +241,34 @@ group("flush", function()
   getTimeSec = savedClock
 end)
 
+-- The fine-grid writer must reach the same day as the legacy writer before emitting XML.
+group("fine-grid save during rollover", function()
+  getTimeSec = function() return clockNow end
+  local sys, fields = build(N, 0.3)
+  local env = g_currentMission.environment
+  for i, d in ipairs(SLEEP) do
+    env.currentDay, env.currentSeason = d.day, d.season
+    sys:updateDailySoil(d.elapsed)
+    if i == 1 then sys:update(16) end
+  end
+  T.ok("FS two days wait before the save", sys._dailyDeferred and #sys._dailyDeferred == 2)
+  local oldInt, oldOwner = setXMLInt, SoilFineGridSave
+  local stop = {}
+  SoilFineGridSave = {}
+  setXMLInt = function(_, key)
+    if key == "soilData#lastUpdateDay" then error(stop) end
+  end
+  local ok, err = pcall(sys.saveToXMLFile, sys, 1, "soilData")
+  setXMLInt, SoilFineGridSave, getTimeSec = oldInt, oldOwner, savedClock
+  T.ok("FS reached the first serialized day marker", not ok and err == stop)
+  T.ok("FS no deferred day remains at that marker", sys._dailyDeferred == nil)
+  T.eq("FS final day started before serialization", sys._dailyBatchDay, 13)
+  local guard = 0
+  while sys._pendingDailyUpdate and guard < 100000 do sys:update(16); guard = guard + 1 end
+  T.eq("FS saved batch ends in the oracle's state", digest(sys, fields, N), oracle(N, SLEEP))
+end)
+
+
 -- ── a pass that raises is not run again every frame ──
 group("raising pass", function()
   getTimeSec = function() return clockNow end

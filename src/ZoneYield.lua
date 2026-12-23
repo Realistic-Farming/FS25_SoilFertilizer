@@ -1620,33 +1620,20 @@ function ZoneYield:saveToXMLFile(xmlFile, key)
     setXMLInt(xmlFile, key .. "#receiptCount", ri)
 end
 
---- Restore bounded metadata. A schema or roster mismatch clears the durable
---- spatial state; polygon geometry mismatch clears only affected spatial receipts;
---- PENDING queues fresh complete work once a current plan arrives.
-function ZoneYield:loadFromXMLFile(xmlFile, key)
-    self._receipts = {}
-    self._fallbacks = {}
-    self._queue = {}
-    self._readList = {}
-    self._readSet = {}
-    self._readCtx = nil
-    self._preStatus = {}
-    self._wanted = {}
-    self._driftCount = {}
-    self._pendingValidation = {}
-    if xmlFile == nil or key == nil then self:_classifyLayer(); return end
-
-    local schema = getXMLInt(xmlFile, key .. "#schema") or 0
-    self._captureGeneration = getXMLInt(xmlFile, key .. "#captureGeneration") or 0
-    self._layerState = getXMLString(xmlFile, key .. "#layerState") or ZoneYield.LAYER_READY
-    if schema ~= 1 then self:_classifyLayer(); return end
-
+--- Decode saved receipts and fallbacks without classifying the yield layer.
+function ZoneYield.readStateXML(xmlFile, key)
+    local state = { farmlands = {}, fallbacks = {} }
+    if xmlFile == nil or key == nil then return state end
+    state.schema = getXMLInt(xmlFile, key .. "#schema") or 0
+    state.captureGeneration = getXMLInt(xmlFile, key .. "#captureGeneration") or 0
+    state.layerState = getXMLString(xmlFile, key .. "#layerState") or ZoneYield.LAYER_READY
+    if state.schema ~= 1 then return state end
     local fcount = getXMLInt(xmlFile, key .. "#fallbackCount") or 0
     for i = 0, fcount - 1 do
         local entryKey = string.format("%s.fallback(%d)", key, i)
         local k = getXMLString(xmlFile, entryKey .. "#key")
         if k ~= nil then
-            self._fallbacks[k] = {
+            state.fallbacks[k] = {
                 scalar = getXMLFloat(xmlFile, entryKey .. "#scalar") or 1.0,
                 forageRoute = (getXMLInt(xmlFile, entryKey .. "#forage") or 0) == 1,
                 generation = getXMLInt(xmlFile, entryKey .. "#generation") or 0,
@@ -1662,7 +1649,7 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
         local polygon = getXMLString(xmlFile, entryKey .. "#polygon")
         if farmlandId ~= nil and fruit ~= nil and polygon ~= nil then
             local rk = ZoneYield.receiptKey(farmlandId, polygon, fruit)
-            self._receipts[rk] = {
+            state.farmlands[rk] = {
                 farmlandId = farmlandId,
                 sourcePolygonFingerprint = polygon,
                 fruitTypeIndex = fruit,
@@ -1675,10 +1662,33 @@ function ZoneYield:loadFromXMLFile(xmlFile, key)
                 fallbackScalar = getXMLFloat(xmlFile, entryKey .. "#fallbackScalar"),
                 forageRoute = (getXMLInt(xmlFile, entryKey .. "#forage") or 0) == 1,
             }
-            self._pendingValidation[farmlandId] = true
         end
     end
-    if getXMLBool(xmlFile, key .. "#" .. ZoneYield.N_EXEMPT_MARKER) ~= true then
+    return state
+end
+
+function ZoneYield:loadFromXMLFile(xmlFile, key)
+    local state = ZoneYield.readStateXML(xmlFile, key)
+    self._receipts = state.farmlands
+    self._fallbacks = state.fallbacks
+    self._queue = {}
+    self._readList = {}
+    self._readSet = {}
+    self._readCtx = nil
+    self._preStatus = {}
+    -- Growth waits and drift counts are session-local. Never let a pre-load
+    -- request survive into the newly restored career state.
+    self._wanted = {}
+    self._driftCount = {}
+    self._pendingValidation = {}
+    if xmlFile ~= nil and key ~= nil then
+        self._captureGeneration = state.captureGeneration
+        self._layerState = state.layerState
+        for _, receipt in pairs(self._receipts) do
+            self._pendingValidation[receipt.farmlandId] = true
+        end
+    end
+    if state.schema == 1 and getXMLBool(xmlFile, key .. "#" .. ZoneYield.N_EXEMPT_MARKER) ~= true then
         self:_reopenNExemptReceipts()
     end
     self:_classifyLayer()

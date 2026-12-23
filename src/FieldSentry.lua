@@ -91,7 +91,7 @@ FieldSentry_Core.FAVOR_TIER_THRESHOLD = 4
 
 -- Persisted state schema version (FR4). Bump when the fieldsentry save shape changes so
 -- migrateLegacy can upgrade older saves in place.
-FieldSentry_Core.SCHEMA_VERSION = 2
+FieldSentry_Core.SCHEMA_VERSION = 3
 
 -- FR5: optional mask broadcaster, injected by the network layer (NetworkEvents) so this
 -- module never references the networking API directly. Signature:
@@ -599,58 +599,98 @@ local function getSoilSystem()
     return mgr and mgr.soilSystem or nil
 end
 
---- Reconcile a masked field after a contract harvested it. Idempotent per contractSeq:
---- a given (or older) contract sequence is never applied twice. If the soil sim is not
---- ready yet (e.g. called during load before fieldData exists), the catch-up is queued on
---- f.pendingRetro and a pendingRetroRemoval hint is set for the next flush.
----@param fieldId number
----@param deliveredLiters number  yield delivered by the contract
----@param fruitType string|nil    crop name (lower/any case); nil -> DEFAULT coefficients
----@param contractSeq number       monotonic per-field contract id (idempotency token)
----@return boolean applied
----@return string status   "applied" | "queued" | "duplicate"
-function FieldSentry_API.applyRetroactiveHarvest(fieldId, deliveredLiters, fruitType, contractSeq)
-    contractSeq = tonumber(contractSeq) or 0
-    local f = getOrCreate(fieldId)
+local applyingRetro = {}
+local retroRetryMs = 0
 
-    -- Idempotency (FR3): never replay the same or an older contract's catch-up.
-    if contractSeq <= (f.lastContractSeq or 0) then
-        return false, "duplicate"
+local function queueRetro(f, request)
+    local head = f.pendingRetro
+    if head == nil then
+        f.pendingRetro = request
+        f.hints = f.hints or {}
+        f.hints.pendingRetroRemoval = true
+        return
     end
-
-    local liters = math.max(0, tonumber(deliveredLiters) or 0)
-    local key    = fruitType and string.lower(fruitType) or nil
-    local coeff  = (key and FieldSentry_Core.RETRO_DRAIN_PER_1000L[key])
-                   or FieldSentry_Core.RETRO_DRAIN_PER_1000L.DEFAULT
-    local scale  = liters / 1000
-    local dN, dP, dK = coeff.N * scale, coeff.P * scale, coeff.K * scale
-
-    local soil = getSoilSystem()
-    if soil and soil.applyRetroactiveDrain and soil.fieldData and soil.fieldData[fieldId] then
-        soil:applyRetroactiveDrain(fieldId, dN, dP, dK)
-        f.lastContractSeq = contractSeq
-        f.pendingRetro = nil
-        if f.hints then f.hints.pendingRetroRemoval = nil end
-        return true, "applied"
+    if head.seq == request.seq then return end
+    if request.seq < head.seq then f.pendingRetro, request = request, head end
+    local tail = f.retroBacklog or {}
+    f.retroBacklog = tail
+    for i, pending in ipairs(tail) do
+        if pending.seq == request.seq then return end
+        if pending.seq > request.seq then table.insert(tail, i, request); return end
     end
-
-    -- Sim not ready: queue and flag for the next flush (on load / next tick).
-    f.pendingRetro = { seq = contractSeq, liters = liters, fruitType = fruitType }
-    f.hints = f.hints or {}
-    f.hints.pendingRetroRemoval = true
-    return false, "queued"
+    tail[#tail + 1] = request
 end
 
---- Apply every queued retroactive catch-up now that the sim is available. Called on load
---- (FR4 consistency) and safe to call again from the daily seam; idempotency guards it.
-function FieldSentry_API.flushPendingRetro()
-    if not getSoilSystem() then return end
-    for id, f in pairs(FieldSentry_Core.FieldState) do
-        local p = f.pendingRetro
-        if p then
-            FieldSentry_API.applyRetroactiveHarvest(id, p.liters, p.fruitType, p.seq)
+local function applyPendingRetro(fieldId, f)
+    local pending, soil = f.pendingRetro, getSoilSystem()
+    if pending == nil or applyingRetro[fieldId] then return false, "held" end
+    if not soil or not soil.applyRetroactiveDrain or not soil.fieldData or not soil.fieldData[fieldId] then
+        return false, "queued"
+    end
+    local state = FieldSentry_Core.FieldState
+    local server, mission, manager = g_server, g_currentMission, g_SoilFertilityManager
+    local function current()
+        return g_server == server and g_currentMission == mission and g_SoilFertilityManager == manager
+            and rawget(manager, "soilSystem") == soil and FieldSentry_Core.FieldState == state
+            and rawget(state, fieldId) == f and rawget(f, "pendingRetro") == pending and applyingRetro[fieldId] == pending
+    end
+    local key = pending.fruitType and string.lower(pending.fruitType)
+    local coefficients = FieldSentry_Core.RETRO_DRAIN_PER_1000L
+    local coeff, scale = coefficients[key] or coefficients.DEFAULT, pending.liters / 1000
+    applyingRetro[fieldId] = pending
+    local called, applied, row = pcall(soil.applyRetroactiveDrain, soil, fieldId,
+        coeff.N * scale, coeff.P * scale, coeff.K * scale, current)
+    if called and applied == true then
+        -- The drain has no post-write callbacks. Publish its receipt before
+        -- observers can read either the XML image or the StateLedger table.
+        f.lastContractSeq = pending.seq
+        local tail = f.retroBacklog
+        f.pendingRetro = tail and table.remove(tail, 1) or nil
+        if f.pendingRetro == nil then
+            f.retroBacklog = nil
+            if f.hints then f.hints.pendingRetroRemoval = nil end
+        end
+        if type(soil.notifyRetroactiveDrain) == "function" then
+            pcall(soil.notifyRetroactiveDrain, soil, fieldId, row)
         end
     end
+    applyingRetro[fieldId] = nil
+    if not called then error(applied, 0) end
+    if applied == true then return true, "applied" end
+    return false, "held"
+end
+
+--- Submit one contract sequence. Pending work is applied in sequence order.
+function FieldSentry_API.applyRetroactiveHarvest(fieldId, deliveredLiters, fruitType, contractSeq)
+    if g_server == nil then return false, "held" end
+    contractSeq = tonumber(contractSeq) or 0
+    local active = applyingRetro[fieldId]
+    if active and contractSeq <= active.seq then return false, "held" end
+    local f = getOrCreate(fieldId)
+    if contractSeq <= (f.lastContractSeq or 0) then return false, "duplicate" end
+    queueRetro(f, { seq = contractSeq, liters = math.max(0, tonumber(deliveredLiters) or 0), fruitType = fruitType })
+    if active then return false, "queued" end
+    local applied, status = applyPendingRetro(fieldId, f)
+    if applied and f.lastContractSeq ~= contractSeq then return false, "queued" end
+    return applied, status
+end
+
+--- Attempt one pending sequence per field. Refusals keep both the head and its tail.
+function FieldSentry_API.flushPendingRetro()
+    if g_server == nil or not getSoilSystem() then return end
+    local state = FieldSentry_Core.FieldState
+    for id, f in pairs(state) do
+        if FieldSentry_Core.FieldState ~= state then return end
+        if f.pendingRetro then applyPendingRetro(id, f) end
+    end
+end
+
+function FieldSentry_API.retryPendingRetro(dt)
+    if g_server == nil or type(dt) ~= "number" or not (dt > 0 and dt < math.huge) then return end
+    retroRetryMs = retroRetryMs + dt
+    if retroRetryMs < 5000 then return end
+    retroRetryMs = 0
+    FieldSentry_API.flushPendingRetro()
 end
 
 -- =========================================================
@@ -664,14 +704,9 @@ end
 --
 -- Schema: v1 = Phase 1 (no #version attr; every stored entry implied manualBlacklist).
 --         v2 = Phase 2 (#version=2; explicit #manual plus the contract tokens).
+--         v3 = preserves additional pending contracts behind the v2 head record.
 -- Forward-compatible: all v2 attributes are optional on read, and a v1 save migrates in
--- place via migrateLegacyEntry.
-
---- v1 -> v2 migration for a single field entry: a bare id meant "manually blacklisted".
----@param id number
-local function migrateLegacyEntry(id)
-    FieldSentry_API.setFieldManual(id, true)
-end
+-- place by converting bare IDs to manual entries when reading.
 
 --- Write the manual blacklist + contract tokens into the given XML node.
 ---@param xmlFile any  XML file handle
@@ -679,77 +714,75 @@ end
 function FieldSentry_API.saveToXMLFile(xmlFile, key)
     setXMLInt(xmlFile, key .. "#version", FieldSentry_Core.SCHEMA_VERSION)
 
-    local idx = 0
-    for id, f in pairs(FieldSentry_Core.FieldState) do
-        local hasPending = f.pendingRetro ~= nil
-        -- Only persist a field that carries durable state worth restoring.
-        if f.manualBlacklist or f.meadowToggle or f.decoHint
-           or (f.lastContractSeq or 0) > 0 or hasPending then
-            local entryKey = string.format("%s.field(%d)", key, idx)
-            setXMLInt(xmlFile, entryKey .. "#id", id)
-            setXMLInt(xmlFile, entryKey .. "#manual", f.manualBlacklist and 1 or 0)
-            setXMLInt(xmlFile, entryKey .. "#meadow", f.meadowToggle and 1 or 0)
-            setXMLInt(xmlFile, entryKey .. "#deco", f.decoHint and 1 or 0)
-            setXMLInt(xmlFile, entryKey .. "#lastContractSeq", f.lastContractSeq or 0)
-            if hasPending then
-                local p = f.pendingRetro
-                setXMLInt(xmlFile, entryKey .. "#retroSeq", p.seq or 0)
-                setXMLFloat(xmlFile, entryKey .. "#retroLiters", p.liters or 0)
-                setXMLString(xmlFile, entryKey .. "#retroFruit", p.fruitType or "")
+    local entries = FieldSentry_API.getStateTable()
+    for i, entry in ipairs(entries) do
+        local entryKey = string.format("%s.field(%d)", key, i - 1)
+        setXMLInt(xmlFile, entryKey .. "#id", entry.id)
+        setXMLInt(xmlFile, entryKey .. "#manual", entry.manual and 1 or 0)
+        setXMLInt(xmlFile, entryKey .. "#meadow", entry.meadow and 1 or 0)
+        setXMLInt(xmlFile, entryKey .. "#deco", entry.deco and 1 or 0)
+        setXMLInt(xmlFile, entryKey .. "#lastContractSeq", entry.lastContractSeq)
+        if entry.retroSeq then
+            setXMLInt(xmlFile, entryKey .. "#retroSeq", entry.retroSeq)
+            setXMLFloat(xmlFile, entryKey .. "#retroLiters", entry.retroLiters)
+            setXMLString(xmlFile, entryKey .. "#retroFruit", entry.retroFruit)
+        end
+        local tail = entry.retroBacklog
+        if tail then
+            setXMLInt(xmlFile, entryKey .. "#retroBacklogCount", #tail)
+            for j, pending in ipairs(tail) do
+                local path = string.format("%s.retro(%d)", entryKey, j - 1)
+                setXMLInt(xmlFile, path .. "#seq", pending.seq)
+                setXMLFloat(xmlFile, path .. "#liters", pending.liters)
+                setXMLString(xmlFile, path .. "#fruit", pending.fruitType or "")
             end
-            idx = idx + 1
         end
     end
-    setXMLInt(xmlFile, key .. "#count", idx)
+    setXMLInt(xmlFile, key .. "#count", #entries)
 end
 
---- Restore the manual blacklist + contract tokens (replaces current state). Applies any
---- pending retroactive catch-up immediately on load (FR4 consistency constraint) once the
---- FR3 helper is present.
----@param xmlFile any
----@param key string
-function FieldSentry_API.loadFromXMLFile(xmlFile, key)
-    FieldSentry_API.reset()
+--- Decode saved player intent and pending contract catch-up without applying either.
+function FieldSentry_API.readStateXML(xmlFile, key)
+    local entries = {}
     local version = getXMLInt(xmlFile, key .. "#version") or 1
-    local count   = getXMLInt(xmlFile, key .. "#count") or 0
+    local count = getXMLInt(xmlFile, key .. "#count") or 0
 
     for i = 0, count - 1 do
         local entryKey = string.format("%s.field(%d)", key, i)
         local id = getXMLInt(xmlFile, entryKey .. "#id")
-        if id then
-            if version < 2 then
-                migrateLegacyEntry(id)
-            else
-                local manual   = (getXMLInt(xmlFile, entryKey .. "#manual") or 0) == 1
-                local meadow   = (getXMLInt(xmlFile, entryKey .. "#meadow") or 0) == 1
-                local deco     = (getXMLInt(xmlFile, entryKey .. "#deco") or 0) == 1
-                local lastSeq  = getXMLInt(xmlFile, entryKey .. "#lastContractSeq") or 0
-                local retroSeq = getXMLInt(xmlFile, entryKey .. "#retroSeq")
-                if manual or meadow or deco or lastSeq > 0 or retroSeq then
-                    local f = getOrCreate(id)
-                    f.manualBlacklist = manual
-                    f.meadowToggle    = meadow
-                    f.decoHint        = deco
-                    f.lastContractSeq = lastSeq
-                    if retroSeq then
-                        local fruit = getXMLString(xmlFile, entryKey .. "#retroFruit")
-                        if fruit == "" then fruit = nil end
-                        f.pendingRetro = {
-                            seq       = retroSeq,
-                            liters    = getXMLFloat(xmlFile, entryKey .. "#retroLiters") or 0,
-                            fruitType = fruit,
-                        }
-                    end
-                    evaluate(f)
+        if id and version < 2 then
+            entries[#entries + 1] = { id = id, manual = true }
+        elseif id then
+            local entry = {
+                id = id,
+                manual = (getXMLInt(xmlFile, entryKey .. "#manual") or 0) == 1,
+                meadow = (getXMLInt(xmlFile, entryKey .. "#meadow") or 0) == 1,
+                deco = (getXMLInt(xmlFile, entryKey .. "#deco") or 0) == 1,
+                lastContractSeq = getXMLInt(xmlFile, entryKey .. "#lastContractSeq") or 0,
+                retroSeq = getXMLInt(xmlFile, entryKey .. "#retroSeq"),
+            }
+            if entry.retroSeq then
+                entry.retroFruit = getXMLString(xmlFile, entryKey .. "#retroFruit")
+                entry.retroLiters = getXMLFloat(xmlFile, entryKey .. "#retroLiters") or 0
+            end
+            local tailCount = version >= 3 and (getXMLInt(xmlFile, entryKey .. "#retroBacklogCount") or 0) or 0
+            if tailCount > 0 then
+                entry.retroBacklog = {}
+                for j = 0, tailCount - 1 do
+                    local path = string.format("%s.retro(%d)", entryKey, j)
+                    entry.retroBacklog[#entry.retroBacklog + 1] = { seq = getXMLInt(xmlFile, path .. "#seq"),
+                        liters = getXMLFloat(xmlFile, path .. "#liters"), fruitType = getXMLString(xmlFile, path .. "#fruit") }
                 end
             end
+            entries[#entries + 1] = entry
         end
     end
+    return entries
+end
 
-    -- Pending catch-up is applied as soon as the sim API is available (FR3 owns the flush).
-    if FieldSentry_API.flushPendingRetro then
-        FieldSentry_API.flushPendingRetro()
-    end
+--- Restore the manual blacklist + contract tokens and run pending catch-up once.
+function FieldSentry_API.loadFromXMLFile(xmlFile, key)
+    FieldSentry_API.applyStateTable(FieldSentry_API.readStateXML(xmlFile, key))
 end
 
 -- =========================================================
@@ -780,14 +813,19 @@ function FieldSentry_API.getStateTable()
                 e.retroLiters = p.liters or 0
                 e.retroFruit  = p.fruitType or ""
             end
+            if f.retroBacklog and #f.retroBacklog > 0 then
+                e.retroBacklog = {}
+                for j, p in ipairs(f.retroBacklog) do
+                    e.retroBacklog[j] = { seq = p.seq, liters = p.liters, fruitType = p.fruitType }
+                end
+            end
             out[#out + 1] = e
         end
     end
     return out
 end
 
---- Restore from a getStateTable() snapshot (replaces current state). Mirrors the
---- current-schema branch of loadFromXMLFile, including the FR3 pending-retro flush.
+--- Restore the durable entries from XML or StateLedger, including the FR3 pending-retro flush.
 function FieldSentry_API.applyStateTable(entries)
     FieldSentry_API.reset()
     if type(entries) ~= "table" then return end
@@ -800,20 +838,21 @@ function FieldSentry_API.applyStateTable(entries)
             local deco     = e.deco == true
             local lastSeq  = e.lastContractSeq or 0
             local retroSeq = e.retroSeq
-            if manual or meadow or deco or lastSeq > 0 or retroSeq then
+            local backlog = type(e.retroBacklog) == "table" and e.retroBacklog or {}
+            if manual or meadow or deco or lastSeq > 0 or retroSeq or #backlog > 0 then
                 local f = getOrCreate(id)
                 f.manualBlacklist = manual
                 f.meadowToggle    = meadow
                 f.decoHint        = deco
                 f.lastContractSeq = lastSeq
-                if retroSeq then
-                    local fruit = e.retroFruit
-                    if fruit == "" then fruit = nil end
-                    f.pendingRetro = {
-                        seq       = retroSeq,
-                        liters    = e.retroLiters or 0,
-                        fruitType = fruit,
-                    }
+                if type(retroSeq) == "number" and retroSeq > lastSeq then
+                    queueRetro(f, { seq = retroSeq, liters = e.retroLiters or 0,
+                        fruitType = e.retroFruit ~= "" and e.retroFruit or nil })
+                end
+                for _, p in ipairs(backlog) do
+                    if type(p) == "table" and type(p.seq) == "number" and p.seq > lastSeq and type(p.liters) == "number" then
+                        queueRetro(f, { seq = p.seq, liters = p.liters, fruitType = p.fruitType ~= "" and p.fruitType or nil })
+                    end
                 end
                 evaluate(f)
             end

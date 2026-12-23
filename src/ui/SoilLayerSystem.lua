@@ -393,14 +393,14 @@ end
 ---@param layerName string
 ---@param fsField   table    FS25 Field object (field.farmland.id is the key)
 ---@return number|nil  Semantic average, or nil if layer missing / no valid reads
-function SoilLayerSystem:readAverageForFarmland(layerName, fsField)
+function SoilLayerSystem:readAverageForFarmland(layerName, fsField, canSample)
     if not self.available then return nil end
 
     local entry = self.layerHandles[layerName]
-    if not entry then return nil end
+    if not entry or canSample ~= nil and not canSample() then return nil end
 
     local cx, cz, hw, hh = getFieldAABB(fsField)
-    if not cx then return nil end
+    if not cx or canSample ~= nil and not canSample() then return nil end
 
     -- Sample a 5×5 grid across the AABB
     local STEPS = 5
@@ -414,8 +414,17 @@ function SoilLayerSystem:readAverageForFarmland(layerName, fsField)
             local wx = (cx - hw) + (xi / (STEPS - 1)) * (hw * 2)
             local wz = (cz - hh) + (zi / (STEPS - 1)) * (hh * 2)
 
+            if canSample ~= nil and not canSample() then return nil end
             modifier:setParallelogramWorldCoords(wx, wz, wx + 0.1, wz, wx, wz + 0.1, DensityCoordType.POINT_POINT_POINT)
-            local val, _, _ = modifier:executeGet(filter, nil)
+            if canSample ~= nil and not canSample() then return nil end
+            local val, pixels, total = modifier:executeGet(filter, nil)
+            if canSample ~= nil then
+                if type(pixels) ~= "number" or pixels <= 0 or pixels >= math.huge
+                    or pixels ~= math.floor(pixels) or total ~= pixels
+                    or type(val) ~= "number" or not (val >= 0 and val <= MAX_ENCODED * pixels)
+                    or val ~= math.floor(val) then return nil end
+                val = val / pixels
+            end
             if val ~= nil then
                 sum   = sum + val
                 count = count + 1
@@ -423,8 +432,8 @@ function SoilLayerSystem:readAverageForFarmland(layerName, fsField)
         end
     end
 
-    if count == 0 then return nil end
-    return decode(math.floor(sum / count + 0.5), entry.def)
+    if count == 0 or canSample ~= nil and not canSample() then return nil end
+    return decode(math.floor(sum / count + 0.5), entry.def), sum == 0
 end
 
 -- ─────────────────────────────────────────────────────────
@@ -437,9 +446,9 @@ end
 ---@param fieldId   number
 ---@param fieldData table   The fieldData[fieldId] table
 ---@param fsFieldOrFarmland table  FS25 Field object preferred; farmland ID used to look up Field if needed
-function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmland, skipPerPixel)
-    if not self.available then return end
-    if not fieldData then return end
+function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmland, skipPerPixel, canWrite)
+    local guarded = canWrite ~= nil
+    if not self.available or not fieldData then return false end
 
     -- Resolve to a Field object (which has polygonPoints for polygon painting).
     local fsField = fsFieldOrFarmland
@@ -453,12 +462,43 @@ function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmlan
     if fsField then
         if type(fsField.getPolygonPoints) == "function" then
             local ok, pts = pcall(function() return fsField:getPolygonPoints() end)
+            if guarded and not ok then return false end
             if ok then polyNodes = pts end
         end
-        if not polyNodes then polyNodes = fsField.polygonPoints end
+        if polyNodes == nil or not guarded and not polyNodes then polyNodes = fsField.polygonPoints end
     end
 
-    local usePolygon = polyNodes and #polyNodes >= 3
+    local vertices
+    if guarded and polyNodes ~= nil then
+        if type(polyNodes) ~= "table" then return false end
+        local count = 0
+        for index in next, polyNodes do
+            if type(index) ~= "number" or index < 1 or index ~= math.floor(index) then return false end
+            count = count + 1
+        end
+        if count < 3 then return false end
+        vertices = {}
+        for index = 1, count do
+            local nodeId = rawget(polyNodes, index)
+            if nodeId == nil or nodeId == 0 or not canWrite() then return false end
+            local ok, wx, _, wz = pcall(getWorldTranslation, nodeId)
+            if not ok or type(wx) ~= "number" or not (math.abs(wx) < math.huge)
+                or type(wz) ~= "number" or not (math.abs(wz) < math.huge) then return false end
+            vertices[index] = { x = wx, z = wz }
+        end
+        -- A nonzero signed area needs at least three distinct points.
+        -- Translate around the first vertex before multiplying coordinates.
+        local origin, twiceArea = vertices[1], 0
+        for index = 2, count - 1 do
+            local a, b = vertices[index], vertices[index + 1]
+            twiceArea = twiceArea + (a.x - origin.x) * (b.z - origin.z) - (a.z - origin.z) * (b.x - origin.x)
+        end
+        if not (math.abs(twiceArea) > 0 and math.abs(twiceArea) < math.huge) then return false end
+    end
+
+    -- A missing perimeter can use the map's field centroid and extent.
+    -- A supplied but invalid perimeter does not grant a larger rectangle.
+    local usePolygon = vertices ~= nil or polyNodes and #polyNodes >= 3
 
     -- AABB fallback for fields whose polygon data is unavailable.
     local cx, cz, hw, hh
@@ -466,7 +506,33 @@ function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmlan
         cx, cz, hw, hh = getFieldAABB(fsField)
         if not cx then
             SoilLogger.debug("SoilLayerSystem: writeFieldToLayers skipped field %d (no geometry)", fieldId)
-            return
+            return false
+        end
+        if guarded and (not (math.abs(cx) < math.huge and math.abs(cz) < math.huge)
+            or not (hw > 0 and hw < math.huge and hh > 0 and hh < math.huge)) then return false end
+    end
+
+    local function setRegion(modifier)
+        if not usePolygon then
+            modifier:setParallelogramWorldCoords(
+                cx - hw, cz - hh,
+                cx + hw, cz - hh,
+                cx - hw, cz + hh,
+                DensityCoordType.POINT_POINT_POINT
+            )
+        elseif vertices ~= nil then
+            modifier:clearPolygonPoints()
+            for _, vertex in ipairs(vertices) do
+                modifier:addPolygonPointWorldCoords(vertex.x, vertex.z)
+            end
+        else
+            modifier:clearPolygonPoints()
+            for _, nodeId in ipairs(polyNodes) do
+                if nodeId and nodeId ~= 0 then
+                    local ok, wx, _, wz = pcall(getWorldTranslation, nodeId)
+                    if ok and wx then modifier:addPolygonPointWorldCoords(wx, wz) end
+                end
+            end
         end
     end
 
@@ -475,7 +541,10 @@ function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmlan
     -- per-pixel spray history written by updatePixelForField is preserved.
     -- When skipPerPixel=false/nil (startup seed), all layers are written to
     -- initialize the GRLE from the loaded save data.
+    local handles = self.layerHandles
+    local pending = guarded and {} or nil
     for _, def in ipairs(LAYER_DEFS) do
+        if guarded and (not canWrite() or not self.available or self.layerHandles ~= handles) then return false end
         if not (skipPerPixel and def.perPixel) then
         local entry = self.layerHandles[def.name]
         if entry and fieldData[def.field] ~= nil then
@@ -502,32 +571,50 @@ function SoilLayerSystem:writeFieldToLayers(fieldId, fieldData, fsFieldOrFarmlan
                 encoded = encode(rawValue, def)
             end
             local modifier = entry.modifier
-            local filter   = DensityMapFilter.new(modifier)
-
-            if usePolygon then
-                modifier:clearPolygonPoints()
-                for _, nodeId in ipairs(polyNodes) do
-                    if nodeId and nodeId ~= 0 then
-                        local ok, wx, _, wz = pcall(getWorldTranslation, nodeId)
-                        if ok and wx then
-                            modifier:addPolygonPointWorldCoords(wx, wz)
-                        end
-                    end
-                end
+            if guarded then
+                pending[#pending + 1] = {
+                    name = def.name, entry = entry, modifier = modifier, encoded = encoded,
+                    read = modifier.executeGet, write = modifier.executeSet,
+                }
             else
-                modifier:setParallelogramWorldCoords(
-                    cx - hw, cz - hh,
-                    cx + hw, cz - hh,
-                    cx - hw, cz + hh,
-                    DensityCoordType.POINT_POINT_POINT
-                )
+                local filter = DensityMapFilter.new(modifier)
+                setRegion(modifier)
+                modifier:executeSet(encoded, filter, nil)
             end
-
-            modifier:executeSet(encoded, filter, nil)
         end
         end  -- if not (skipPerPixel and def.perPixel)
     end
 
+    if guarded then
+        if #pending == 0 then return false end
+        local function current(job)
+            return canWrite() and self.available and self.layerHandles == handles
+                and rawequal(handles[job.name], job.entry) and rawequal(job.entry.modifier, job.modifier)
+                and job.modifier.executeGet == job.read and job.modifier.executeSet == job.write
+        end
+        local function proveEmpty(job)
+            if not current(job) or type(job.read) ~= "function" or type(job.write) ~= "function" then return end
+            local modifier = job.modifier
+            local filter = DensityMapFilter.new(modifier)
+            if not current(job) then return end
+            setRegion(modifier)
+            if not current(job) then return end
+            local sum, pixels, total = job.read(modifier, filter, nil)
+            if sum == 0 and type(pixels) == "number" and pixels > 0 and pixels < math.huge
+                and pixels == math.floor(pixels) and pixels == total and current(job) then return filter end
+        end
+        -- Sparse estimates cannot certify the area that a default write would
+        -- replace. Check every destination first, then check each exact region
+        -- again on its own modifier immediately before the write.
+        for _, job in ipairs(pending) do
+            if proveEmpty(job) == nil then return false end
+        end
+        for _, job in ipairs(pending) do
+            local filter = proveEmpty(job)
+            if filter == nil then return false end
+            job.write(job.modifier, job.encoded, filter, nil)
+        end
+    end
     SoilLogger.debug("SoilLayerSystem: painted field %d to density layers", fieldId)
 end
 
@@ -644,22 +731,70 @@ end
 ---@param fieldData table  The fieldData[fieldId] table (modified in-place)
 ---@param farmland  table  FS25 farmland object
 ---@return boolean
-function SoilLayerSystem:readFieldFromLayers(fieldId, fieldData, fsField)
-    if not self.available then return false end
+function SoilLayerSystem:readFieldFromLayers(fieldId, fieldData, fsField, canApply)
+    local guarded = canApply ~= nil
+    if not self.available or guarded and not canApply() then return false, false end
+    local handles = self.layerHandles
+    local sample = self.readAverageForFarmland
 
     -- Resolve to a Field object if a farmland was passed
     if fsField and not fsField.polygonPoints and not fsField.posX then
         fsField = getFieldByFarmlandId(fieldId)
     end
-    if not fsField then return false end
+    if not fsField then return false, false end
 
     -- Read every layer average first so the whole set can be sanity-checked before applying.
     local reads = {}
     local anyRead = false
+    local empty = true
+    local pinned
+    local function readCurrent()
+        return canApply() and self.available and self.layerHandles == handles and self.readAverageForFarmland == sample
+    end
+    local function sameLayer(name)
+        local witness, entry = pinned[name], handles[name]
+        if not rawequal(witness.entry, entry) then return false end
+        if entry == nil then return true end
+        local modifier = entry.modifier
+        return entry.handle == witness.handle and rawequal(entry.def, witness.def)
+            and rawequal(modifier, witness.modifier) and modifier.executeGet == witness.execute
+    end
+    local function allCurrent()
+        if not readCurrent() then return false end
+        for _, def in ipairs(LAYER_DEFS) do
+            if not sameLayer(def.name) then return false end
+        end
+        return true
+    end
+    if guarded then
+        if not readCurrent() or type(handles) ~= "table" or handles.soilPH == nil then return false, false end
+        pinned = {}
+        for _, def in ipairs(LAYER_DEFS) do
+            local entry = handles[def.name]
+            local witness = { entry = entry }
+            if entry ~= nil then
+                local modifier = entry.modifier
+                if modifier == nil or type(modifier.executeGet) ~= "function" then return false, false end
+                witness.handle, witness.def, witness.modifier, witness.execute =
+                    entry.handle, entry.def, modifier, modifier.executeGet
+            end
+            pinned[def.name] = witness
+        end
+    end
     for _, def in ipairs(LAYER_DEFS) do
+        if guarded and not readCurrent() then return false, false end
         local entry = self.layerHandles[def.name]
         if entry then
-            local avg = self:readAverageForFarmland(def.name, fsField)
+            local name = def.name
+            local function canSample()
+                return readCurrent() and sameLayer(name)
+            end
+            local avg, zero = sample(self, name, fsField, guarded and canSample or nil)
+            if guarded then
+                if type(avg) ~= "number" or avg ~= avg or avg == math.huge or avg == -math.huge
+                    or type(zero) ~= "boolean" then return false, false end
+                empty = empty and zero
+            end
             if avg ~= nil then
                 reads[def.field] = avg
                 anyRead = true
@@ -667,6 +802,12 @@ function SoilLayerSystem:readFieldFromLayers(fieldId, fieldData, fsField)
         end
     end
 
+    if guarded then
+        if not allCurrent() then return false, false end
+        -- Zero is a raw pixel observation. Decoding zero in the pH layer
+        -- yields its minimum pH, which is not evidence of a populated layer.
+        if empty then return false, true, allCurrent end
+    end
     if not anyRead then return false end
 
     -- #685: on a mid-save install the density layers were never seeded, so every layer
@@ -674,7 +815,7 @@ function SoilLayerSystem:readFieldFromLayers(fieldId, fieldData, fsField)
     -- means "uninitialised layer". Applying it would clobber the field's freshly rolled
     -- starting defaults to 0/0/0/0 and force a manual admin recovery. Bail out and keep the
     -- defaults; scanFields() seeds the layers from them so the overlay still matches.
-    if (reads.pH or 0) <= 0 then
+    if not guarded and (reads.pH or 0) <= 0 then
         SoilLogger.debug("SoilLayerSystem: field %d layers uninitialised (pH=0) - keeping rolled defaults", fieldId)
         return false
     end

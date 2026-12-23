@@ -22,6 +22,7 @@
 --   I  what a menu shows: the next choice, the row state, the words
 --
 --!load: src/utils/Logger.lua, src/config/Constants.lua, src/config/SoilBlends.lua, src/ResistanceBands.lua, src/HybridStrains.lua, src/target/TargetNutrientCore.lua, src/target/TargetFootprint.lua, src/target/TargetApplication.lua, src/SoilFertilitySystem.lua, src/carry/HostStep.lua, src/carry/DiseaseCarry.lua, src/OrganicCertification.lua, src/PlannedCrop.lua
+--!text: src/grid/SoilFineGridSave.lua
 
 SoilLogger.debug = function() end
 SoilLogger.warning = function() end
@@ -371,3 +372,78 @@ do
   T.eq("J1 NAMED: a farmland with no field record is refused and none is made", tostring(ok) .. "/" .. tostring(why) .. "/" .. tostring(soil.fieldData[99]), "false/NO_FIELD/nil")
 end
 
+
+-- K. Load the shipped save module after H's legacy control. The scalar dispatch
+-- checks only registry presence. No fine-grid simulation is needed here.
+do
+  local path = "src/grid/SoilFineGridSave.lua"
+  assert(load(SOURCE_TEXT[path], "=" .. path, "t", _ENV))()
+  assert(type(SoilFineGridSave) == "table")
+  function hasXMLProperty(t, k)
+    return k == "soilData" or t[k] ~= nil or t[k .. "#id"] ~= nil
+  end
+  function getXMLNumOfElements(t, k)
+    local n = 0
+    while t[k .. "(" .. n .. ")#id"] ~= nil do n = n + 1 end
+    return n
+  end
+  local function pair(crop, farm)
+    return tostring(crop) .. "/" .. tostring(farm)
+  end
+  local function plan(field)
+    return pair(field.plannedCrop, field.plannedByFarmId)
+  end
+  for _, registered in ipairs({ false, true }) do
+    local label = registered and "K registered " or "K before registration "
+    local function fresh()
+      local s = world({ 7, 8 })
+      if registered then s.fineGridRegistry = {} end
+      return s
+    end
+    local s = fresh()
+    assert(PC.setOne(s, 7, "canola", 1))
+    local ledger, xml = s:getSoilStateTable(), {}
+    s:saveToXMLFile(xml, "soilData")
+    xml["soilData#fieldCount"] = 2 -- manager's declared roster
+    local a, b = "soilData.field(0)", "soilData.field(1)"
+    if xml[a .. "#id"] ~= 7 then a, b = b, a end
+    assert(xml[a .. "#id"] == 7 and xml[b .. "#id"] == 8)
+    local function xmlPlan(k) return pair(xml[k .. "#plannedCrop"], xml[k .. "#plannedByFarmId"]) end
+    T.eq(label .. "XML plan", xmlPlan(a), "canola/1")
+    T.eq(label .. "ledger plan", plan(ledger.fields[7]), "canola/1")
+    T.eq(label .. "XML absent", xmlPlan(b), "nil/nil")
+    T.eq(label .. "ledger absent", plan(ledger.fields[8]), "/0")
+    local function reopen()
+      local x, r = fresh(), fresh()
+      x:loadFromXMLFile(xml, "soilData")
+      r:applySoilStateTable(ledger, true)
+      local d = assert(s:decodeStandaloneScalarXML(xml))
+      return x, r, d
+    end
+    local x, r, d = reopen()
+    T.eq(label .. "XML effective after reload", x:_plannedCropKey(7), "canola")
+    T.eq(label .. "ledger effective after reload", r:_plannedCropKey(7), "canola")
+    T.eq(label .. "detached XML plan", plan(d.fieldData[7]), "canola/1")
+    T.eq(label .. "no other plan", plan(x.fieldData[8]) .. plan(r.fieldData[8]), "nil/nilnil/nil")
+    OWNER[7] = 2
+    T.eq(label .. "transfer invalidates the old plan immediately", r:_plannedCropKey(7), nil)
+    T.eq(label .. "owner sweep removes stale plan", PC.sweep(r), 1)
+    T.eq(label .. "sweep clears both", plan(r.fieldData[7]), "nil/nil")
+    OWNER[7] = 1
+    x:onSowing(7, 0.5, FR.WHEAT, 0, 0)
+    T.eq(label .. "new sowing clears both", plan(x.fieldData[7]), "nil/nil")
+    -- Supply independent inputs so a missing writer cannot mask a missing reader.
+    for _, case in ipairs({ { "maize", 1, "maize/1" }, { "potato", 1, "nil/nil" },
+                            { "canola", 0, "nil/nil" }, { "canola", nil, "nil/nil" },
+                            { nil, nil, "nil/nil" } }) do
+      local crop, farm, want = case[1], case[2], case[3]
+      xml[a .. "#plannedCrop"], xml[a .. "#plannedByFarmId"] = crop, farm
+      ledger.fields[7].plannedCrop, ledger.fields[7].plannedByFarmId = crop, farm
+      x, r, d = reopen()
+      local input = pair(crop, farm)
+      T.eq(label .. "XML reads " .. input, plan(x.fieldData[7]), want)
+      T.eq(label .. "ledger reads " .. input, plan(r.fieldData[7]), want)
+      T.eq(label .. "detached XML reads " .. input, plan(d.fieldData[7]), want)
+    end
+  end
+end

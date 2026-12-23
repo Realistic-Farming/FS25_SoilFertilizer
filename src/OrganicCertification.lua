@@ -519,10 +519,10 @@ function OrganicCertification:saveFractionsXML(xmlFile, key)
     end
 end
 
---- Load the provenance ledger from a flat XML list under a key.
-function OrganicCertification:loadFractionsXML(xmlFile, key)
-    self.organicFraction = {}
-    if not xmlFile then return end
+--- Decode provenance without changing the live market premium ledger.
+function OrganicCertification.readFractionsXML(xmlFile, key, target)
+    local fractions = target or {}
+    if not xmlFile then return fractions end
     local i = 0
     while true do
         local fk = string.format("%s.organicFraction(%d)", key, i)
@@ -530,14 +530,20 @@ function OrganicCertification:loadFractionsXML(xmlFile, key)
         if farmId == nil then break end
         local ft = getXMLInt(xmlFile, fk .. "#fillTypeIndex")
         if ft ~= nil then
-            self.organicFraction[farmId] = self.organicFraction[farmId] or {}
-            self.organicFraction[farmId][ft] = {
+            fractions[farmId] = fractions[farmId] or {}
+            fractions[farmId][ft] = {
                 frac  = getXMLFloat(xmlFile, fk .. "#frac") or 0,
                 total = getXMLFloat(xmlFile, fk .. "#total") or 0,
             }
         end
         i = i + 1
     end
+    return fractions
+end
+
+function OrganicCertification:loadFractionsXML(xmlFile, key)
+    self.organicFraction = {}
+    OrganicCertification.readFractionsXML(xmlFile, key, self.organicFraction)
 end
 
 --- Fire an in-game notification if the mission HUD is available.
@@ -560,16 +566,21 @@ function OrganicCertification:saveFieldState(xmlFile, fieldKey, field)
     setXMLInt(xmlFile, fieldKey .. "#organicBreaches", o.breaches or 0)
 end
 
-function OrganicCertification:loadFieldState(xmlFile, fieldKey, field)
-    if not field then return end
+function OrganicCertification.readFieldStateXML(xmlFile, fieldKey)
     local state = getXMLString(xmlFile, fieldKey .. "#organicState")
-    if state == nil or state == "" then return end  -- default conventional, no sub-table needed
-    field.organic = {
+    if state == nil or state == "" then return nil end
+    return {
         state        = state,
         startDay     = getXMLInt(xmlFile, fieldKey .. "#organicStartDay") or 0,
         certifiedDay = getXMLInt(xmlFile, fieldKey .. "#organicCertifiedDay") or 0,
         breaches     = getXMLInt(xmlFile, fieldKey .. "#organicBreaches") or 0,
     }
+end
+
+function OrganicCertification:loadFieldState(xmlFile, fieldKey, field)
+    if not field then return end
+    local state = OrganicCertification.readFieldStateXML(xmlFile, fieldKey)
+    if state ~= nil then field.organic = state end
 end
 
 -- ---------------------------------------------------------

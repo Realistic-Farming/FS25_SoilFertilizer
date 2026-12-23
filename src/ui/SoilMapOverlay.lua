@@ -275,6 +275,9 @@ function SoilMapOverlay.new(soilSystem, settings)
 
     -- Cell inspection tooltip: set by onMapClick, cleared on layer change or re-click
     self.selectedCell = nil   -- { worldX, worldZ, farmlandId, info }
+    self.fineGridMapPoints = {}
+    self.fineGridMapField = nil
+    self.nextFineGridWindowTime = 0
 
     -- PDA DMV double-buffer overlay (async density-map visualization)
     self._pdaDMVAvailable  = false
@@ -1069,16 +1072,63 @@ end
 
 -- ── Draw (called by hook) ────────────────────────────────
 
+-- Point observations never establish permission for the surrounding zone.
+function SoilMapOverlay:visitVisiblePestPoints(visitor)
+    if g_server~=nil then
+        local farm=g_localPlayer and g_localPlayer.farmId
+        local all=self.soilSystem and self.soilSystem._pestObservations
+        local groups=type(all)=="table" and all[farm]
+        if type(groups)~="table" or type(SoilNetworkEvents_ReadPestPoint)~="function" then return end
+        for field,group in pairs(groups) do
+            for _,point in pairs(group.rows or {}) do
+                local value=SoilNetworkEvents_ReadPestPoint(field,point.x,point.z)
+                if value~=nil then visitor(field,point.x,point.z,value) end
+            end
+        end
+        return
+    end
+    local cache=self.soilSystem and self.soilSystem._pestPointCache
+    if type(cache)~="table" or type(cache.rows)~="table"
+        or type(SoilNetworkEvents_ReadPestPoint)~="function" then return end
+    for field,points in pairs(cache.rows) do
+        for _,point in pairs(points) do
+            local value=SoilNetworkEvents_ReadPestPoint(field,point.x,point.z)
+            if value~=nil then visitor(field,point.x,point.z,value) end
+        end
+    end
+end
+
+function SoilMapOverlay:drawPestObservations(map,mapX,mapY,mapWidth,mapHeight)
+    if (self.settings.activeMapLayer or 0)~=8 then return end
+    local width,height=getNormalizedScreenValues(6,6)
+    self:visitVisiblePestPoints(function(_,x,z,value)
+        local sx,sy=self:worldToScreenPosition(map,x,z)
+        if sx and sy and sx>=mapX and sx<=mapX+mapWidth and sy>=mapY and sy<=mapY+mapHeight then
+            local r,g,b=self:valueToLayerColor(8,value)
+            drawFilledRect(sx-width/2,sy-height/2,width,height,r,g,b,SoilMapOverlay.ALPHA)
+        end
+    end)
+end
+
 function SoilMapOverlay:onDraw(frame, mapElement, ingameMap, pageIndex)
     local layerIdx = self.settings.activeMapLayer or 0
-    if layerIdx <= 0 then return end
+    if layerIdx <= 0 then
+        self:updateFineGridMapWindow(nil, nil, nil, nil, nil)
+        return
+    end
 
     local mapX, mapY, mapWidth, mapHeight = self:getMapRenderBounds(frame, ingameMap)
-    if mapX == nil or mapWidth == nil or mapHeight == nil then return end
+    if mapX == nil or mapWidth == nil or mapHeight == nil then
+        self:updateFineGridMapWindow(nil, nil, nil, nil, nil)
+        return
+    end
+    self:updateFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight, mapElement)
 
     -- REFINED primary path: engine density-map visualization overlay backed by
     -- the per-pixel value maps (PF-quality). All 11 layers are DMV-backed.
     if self:_pdaDrawDMV(ingameMap, mapX, mapY, mapWidth, mapHeight, layerIdx) then
+        self:drawFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight)
+        self:drawPestObservations(ingameMap,mapX,mapY,mapWidth,mapHeight)
         self:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeight)
         return
     end
@@ -1091,6 +1141,8 @@ function SoilMapOverlay:onDraw(frame, mapElement, ingameMap, pageIndex)
     -- _pdaDrawDMV just performed, so this correctly covers first-open and
     -- layer-switch frames.
     if self._pdaUsingDMV then
+        self:drawFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight)
+        self:drawPestObservations(ingameMap,mapX,mapY,mapWidth,mapHeight)
         self:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeight)
         return
     end
@@ -1132,7 +1184,9 @@ function SoilMapOverlay:onDraw(frame, mapElement, ingameMap, pageIndex)
         end
     end
 
+    self:drawFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight)
     -- Draw the cell inspection tooltip on top of the overlay
+    self:drawPestObservations(ingameMap,mapX,mapY,mapWidth,mapHeight)
     self:drawCellTooltip(ingameMap, mapX, mapY, mapWidth, mapHeight)
 end
 
@@ -1155,6 +1209,204 @@ function SoilMapOverlay:worldToScreenPosition(ingameMap, worldX, worldZ)
     objectZ = objectZ * (ingameMap.mapExtensionScaleFactor or 1) + (ingameMap.mapExtensionOffsetZ or 0)
 
     return layout:getMapObjectPosition(objectX, objectZ, 0, 0)
+end
+
+-- The P2E view is a read-only overlay on the existing nutrient/pH PDA map.
+-- It enumerates only exact 2 m cell centres inside the selected viewport; it
+-- never scans or requests the whole field. Wide views retain the existing map.
+function SoilMapOverlay:updateFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight, mapElement)
+    local layer = self.settings and self.settings.activeMapLayer or 0
+    local client, owner = g_client, SoilFineGridViewOwner
+    local selected = self.selectedCell
+    local field = selected and selected.farmlandId
+    local function diagnose(key, message, ...)
+        if self.fineGridMapDiagnosticKey == key then return end
+        self.fineGridMapDiagnosticKey = key
+        if type(SoilLogger) == "table" and type(SoilLogger.info) == "function" then
+            SoilLogger.info(message, ...)
+        end
+    end
+    local function closeCurrent(reason, columns, rows, zoom, zoomMax)
+        self.fineGridMapClippedDiagnosticKey = nil
+        if self.fineGridMapField ~= nil and type(owner) == "table"
+            and type(owner.requestWindow) == "function" then
+            owner.requestWindow(self.fineGridMapField, nil)
+        end
+        self.fineGridMapField, self.fineGridMapPoints = nil, {}
+        self.fineGridMapWindowSignature = nil
+        if reason ~= nil then
+            local key = string.format("%s:%s:%s:%s:%s", tostring(reason), tostring(field or "?"),
+                tostring(columns or "?"), tostring(rows or "?"), tostring(zoom or "?"))
+            diagnose(key, "SF2M_MAP_WINDOW status=%s field=%s viewport=%sx%s zoom=%s zoomMax=%s cap=%s",
+                tostring(reason), tostring(field or "?"), tostring(columns or "?"),
+                tostring(rows or "?"), tostring(zoom or "?"), tostring(zoomMax or "?"),
+                tostring(type(owner) == "table" and owner.MAX_WINDOW or 2048))
+        end
+    end
+    if client == nil or g_server ~= nil or layer < 1 or layer > 4
+        or type(owner) ~= "table" or type(owner.requestWindow) ~= "function"
+        or type(SoilFineGrid) ~= "table" or ingameMap == nil
+        or type(mapX) ~= "number" or type(mapY) ~= "number"
+        or type(mapWidth) ~= "number" or type(mapHeight) ~= "number" then
+        closeCurrent("UNAVAILABLE")
+        return false
+    end
+    local land, player = g_farmlandManager, g_localPlayer
+    local mapping = land and land.farmlandMapping
+    if type(field) ~= "number" or field % 1 ~= 0 or type(player) ~= "table"
+        or type(mapping) ~= "table" or rawget(mapping, field) ~= player.farmId then
+        closeCurrent("NOT_OWNED")
+        return false
+    end
+    if self.fineGridMapField ~= nil and self.fineGridMapField ~= field then
+        closeCurrent()
+        self.nextFineGridWindowTime = 0
+    end
+    local now = g_currentMission and g_currentMission.time or 0
+    if now < (self.nextFineGridWindowTime or 0) then return true end
+    self.nextFineGridWindowTime = now + 500
+
+    local geom = SoilFineGrid.resolveGeometry(g_currentMission and g_currentMission.terrainSize)
+    if type(geom) ~= "table" then closeCurrent("GEOMETRY_UNAVAILABLE"); return false end
+    local corners = {
+        { mapX, mapY }, { mapX + mapWidth, mapY },
+        { mapX, mapY + mapHeight }, { mapX + mapWidth, mapY + mapHeight },
+    }
+    local minX, maxX, minZ, maxZ
+    for _, corner in ipairs(corners) do
+        local worldX, worldZ = self:screenToWorldPosition(ingameMap, corner[1], corner[2])
+        if worldX == nil or worldZ == nil then closeCurrent("VIEWPORT_UNAVAILABLE"); return false end
+        minX, maxX = minX and math.min(minX, worldX) or worldX, maxX and math.max(maxX, worldX) or worldX
+        minZ, maxZ = minZ and math.min(minZ, worldZ) or worldZ, maxZ and math.max(maxZ, worldZ) or worldZ
+    end
+    local half = geom.terrainSize * 0.5
+    local firstGX = math.max(0, math.floor((minX + half) / geom.cellSize))
+    local lastGX = math.min(geom.dim - 1, math.floor((maxX + half) / geom.cellSize))
+    local firstGZ = math.max(0, math.floor((minZ + half) / geom.cellSize))
+    local lastGZ = math.min(geom.dim - 1, math.floor((maxZ + half) / geom.cellSize))
+    local columns, rows = lastGX - firstGX + 1, lastGZ - firstGZ + 1
+    local maxWindow = owner.MAX_WINDOW or 2048
+    if columns <= 0 or rows <= 0 then
+        closeCurrent("OUTSIDE_GRID", columns, rows)
+        return false
+    end
+    local zoom = type(mapElement) == "table" and tonumber(mapElement.mapZoom) or nil
+    local zoomMin = type(mapElement) == "table" and tonumber(mapElement.zoomMin) or nil
+    local zoomMax = type(mapElement) == "table" and tonumber(mapElement.zoomMax) or nil
+    if columns * rows > maxWindow then
+        -- At close zoom, retain a bounded detail window around the selected
+        -- owned patch. The server still filters every requested cell against
+        -- current field membership. Broad views remain on the coarse layer.
+        local closeZoom = zoom ~= nil and zoomMax ~= nil and zoomMax > 0
+            and zoom >= ((zoomMin or 0) + (zoomMax - (zoomMin or 0)) * 0.75)
+        local anchor = self.selectedCell
+        local anchorX, anchorZ = anchor and tonumber(anchor.worldX), anchor and tonumber(anchor.worldZ)
+        if not closeZoom then
+            closeCurrent("BROAD_VIEW", columns, rows, zoom, zoomMax)
+            return false
+        end
+        if anchorX == nil or anchorZ == nil then
+            closeCurrent("SELECTION_UNAVAILABLE", columns, rows, zoom, zoomMax)
+            return false
+        end
+        local anchorSX, anchorSY = self:worldToScreenPosition(ingameMap, anchorX, anchorZ)
+        if anchorSX == nil or anchorSY == nil or anchorSX < mapX or anchorSX > mapX + mapWidth
+            or anchorSY < mapY or anchorSY > mapY + mapHeight then
+            closeCurrent("SELECTION_OUTSIDE_VIEW", columns, rows, zoom, zoomMax)
+            return false
+        end
+        local targetColumns = math.min(columns, maxWindow,
+            math.max(1, math.floor(math.sqrt(maxWindow * columns / rows))))
+        local targetRows = math.min(rows, math.max(1, math.floor(maxWindow / targetColumns)))
+        while targetColumns * targetRows > maxWindow do targetRows = targetRows - 1 end
+        local anchorGX = math.floor((anchorX + half) / geom.cellSize)
+        local anchorGZ = math.floor((anchorZ + half) / geom.cellSize)
+        local clippedFirstGX = math.max(firstGX, math.min(anchorGX - math.floor(targetColumns / 2),
+            lastGX - targetColumns + 1))
+        local clippedFirstGZ = math.max(firstGZ, math.min(anchorGZ - math.floor(targetRows / 2),
+            lastGZ - targetRows + 1))
+        firstGX, lastGX = clippedFirstGX, clippedFirstGX + targetColumns - 1
+        firstGZ, lastGZ = clippedFirstGZ, clippedFirstGZ + targetRows - 1
+        local clippedKey = string.format("%d:%d:%d:%d:%d:%d:%d:%s", field, firstGX, firstGZ,
+            columns, rows, targetColumns, targetRows, tostring(zoom))
+        if self.fineGridMapClippedDiagnosticKey ~= clippedKey then
+            self.fineGridMapClippedDiagnosticKey = clippedKey
+            if type(SoilLogger) == "table" and type(SoilLogger.info) == "function" then
+                SoilLogger.info("SF2M_MAP_WINDOW status=CLIPPED field=%d viewport=%dx%d window=%dx%d cells<=%d zoom=%.3f zoomMax=%.3f",
+                    field, columns, rows, targetColumns, targetRows, maxWindow, zoom, zoomMax)
+            end
+        end
+    else
+        self.fineGridMapClippedDiagnosticKey = nil
+    end
+    local visible = {}
+    for gz = firstGZ, lastGZ do
+        for gx = firstGX, lastGX do
+            local worldX, worldZ = SoilFineGrid.cellCentre(geom, gx, gz)
+            local sx, sy = self:worldToScreenPosition(ingameMap, worldX, worldZ)
+            if sx ~= nil and sy ~= nil and sx >= mapX and sx <= mapX + mapWidth
+                and sy >= mapY and sy <= mapY + mapHeight then
+                visible[#visible + 1] = { gx = gx, gz = gz, x = worldX, z = worldZ }
+            end
+        end
+    end
+    if #visible == 0 then closeCurrent("NO_VISIBLE_CELLS", columns, rows, zoom, zoomMax); return false end
+    local request = {}
+    for i, point in ipairs(visible) do request[i] = { gx = point.gx, gz = point.gz } end
+    local sent, requestStatus = owner.requestWindow(field, request)
+    if sent then
+        self.fineGridMapField, self.fineGridMapPoints = field, visible
+        local last = visible[#visible]
+        self.fineGridMapWindowSignature = string.format("%d:%d:%d:%d:%d:%d:%d", field,
+            visible[1].gx, visible[1].gz, last.gx, last.gz, #visible, layer)
+        diagnose("REQUEST:" .. self.fineGridMapWindowSignature,
+            "SF2M_MAP_WINDOW status=REQUESTED field=%d layer=%d viewport=%dx%d cells=%d cap=%d zoom=%s state=%s",
+            field, layer, columns, rows, #visible, maxWindow, tostring(zoom or "?"), tostring(requestStatus or "SENT"))
+        return true
+    end
+    closeCurrent("REQUEST_REFUSED", columns, rows, zoom, zoomMax)
+    return false
+end
+
+function SoilMapOverlay:drawFineGridMapWindow(ingameMap, mapX, mapY, mapWidth, mapHeight)
+    if self.fineGridMapField == nil or type(SoilFineGridViewOwner) ~= "table"
+        or type(SoilFineGridViewOwner.sample) ~= "function" or type(drawFilledRect) ~= "function" then return end
+    local layer = self.settings and self.settings.activeMapLayer or 0
+    local channel = ({ [1] = "N", [2] = "P", [3] = "K", [4] = "pH" })[layer]
+    if channel == nil then return end
+    local step = SoilFineGrid.CELL_SIZE
+    local ax, ay = self:worldToScreenPosition(ingameMap, 0, 0)
+    local bx, by = self:worldToScreenPosition(ingameMap, step, 0)
+    local cx, cy = self:worldToScreenPosition(ingameMap, 0, step)
+    if ax == nil or bx == nil or cx == nil then return end
+    local sizeX = math.abs(bx - ax)
+    local sizeY = math.abs(cy - ay)
+    if sizeX <= 0 or sizeY <= 0 then return end
+    local drawn = 0
+    for _, point in ipairs(self.fineGridMapPoints) do
+        local sx, sy = self:worldToScreenPosition(ingameMap, point.x, point.z)
+        if sx ~= nil and sy ~= nil and sx >= mapX and sx <= mapX + mapWidth
+            and sy >= mapY and sy <= mapY + mapHeight then
+            local sample = SoilFineGridViewOwner.sample(self.fineGridMapField, point.gx, point.gz)
+            local value = sample ~= nil and sample[channel] or nil
+            if value ~= nil then
+                local r, g, b = self:valueToLayerColor(layer, value)
+                drawFilledRect(sx - sizeX * 0.5, sy - sizeY * 0.5, sizeX, sizeY,
+                    r, g, b, SoilMapOverlay.ALPHA)
+                drawn = drawn + 1
+            end
+        end
+    end
+    if drawn > 0 and self.fineGridMapWindowSignature ~= nil then
+        local signature = "DRAW:" .. self.fineGridMapWindowSignature
+        if self.fineGridMapDrawDiagnosticKey ~= signature then
+            self.fineGridMapDrawDiagnosticKey = signature
+            if type(SoilLogger) == "table" and type(SoilLogger.info) == "function" then
+                SoilLogger.info("SF2M_MAP_DRAW field=%d layer=%d cellSize=%.1f drawn=%d requested=%d",
+                    self.fineGridMapField, layer, step, drawn, #self.fineGridMapPoints)
+            end
+        end
+    end
 end
 
 --- Invert worldToScreenPosition: convert a screen coordinate back to world XZ.
