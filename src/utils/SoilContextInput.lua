@@ -357,3 +357,60 @@ function M.catchUpPlayer(record, playerSpecs)
     if type(contexts) ~= "table" or contexts[PlayerInputComponent.INPUT_CONTEXT_NAME] == nil then return 0, 0 end
     return M.reconcile(record, binding, PlayerInputComponent.INPUT_CONTEXT_NAME, playerSpecs)
 end
+
+--- FS25's Controls deletion path removes an InputAction binding from the
+--- committed list but does not rebuild that action's activeBindings cache
+--- before publishing INPUT_BINDINGS_CHANGED. Repair only active entries whose
+--- binding identity is absent from the committed list. A still-assigned
+--- binding, including a real competing chord, remains active and continues to
+--- block registration normally.
+function M.refreshRemovedActiveBindings(binding)
+    if type(binding) ~= "table" or type(binding.nameActions) ~= "table" then return 0 end
+    local refreshed = 0
+    for _, action in pairs(binding.nameActions) do
+        if type(action) == "table" and type(action.getBindings) == "function"
+            and type(action.getActiveBindings) == "function" and type(action.resetActiveBindings) == "function" then
+            local okBindings, committed = pcall(action.getBindings, action)
+            local okActive, active = pcall(action.getActiveBindings, action)
+            if okBindings and okActive and type(committed) == "table" and type(active) == "table" then
+                local committedIds, committedRefs = {}, {}
+                for _, item in pairs(committed) do
+                    if type(item) == "table" and item.id ~= nil then
+                        committedIds[item.id] = true
+                    else
+                        committedRefs[item] = true
+                    end
+                end
+                local hasRemovedBinding = false
+                for _, item in pairs(active) do
+                    local retained = type(item) == "table" and item.id ~= nil
+                        and committedIds[item.id] or committedRefs[item]
+                    if not retained then
+                        hasRemovedBinding = true
+                        break
+                    end
+                end
+                if hasRemovedBinding and pcall(action.resetActiveBindings, action) then
+                    refreshed = refreshed + 1
+                end
+            end
+        end
+    end
+    return refreshed
+end
+
+--- The single binding-change entry point for F201. SoilSettingsUI owns the only
+--- INPUT_BINDINGS_CHANGED subscriber in the mod and calls this; the listener this
+--- module used to install was removed in a4c97d8a and is deliberately not revived.
+--- The stale-cache repair runs BEFORE re-registration, because a competing key the
+--- player has just cleared must be out of the active cache before the Scout
+--- registration attempt reads it. Returns false when there is nothing to do, so a
+--- caller can tell "not applicable" from "repaired".
+function M.onBindingsChanged(record, binding)
+    if type(record) ~= "table" then return false end
+    if not M.canRegister(record) or not M.hasLocalOwner(nil) then return false end
+    M.resetAdmission(record)
+    M.refreshRemovedActiveBindings(binding or g_inputBinding)
+    M.catchUpPlayer(record, record.playerSpecs)
+    return true
+end

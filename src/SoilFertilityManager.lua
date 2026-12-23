@@ -770,6 +770,9 @@ function SoilFertilityManager:onMissionStarted()
         self._pendingInputReassert      = true
         self._pendingInputReassertDelay = 2000
     end
+
+    -- Hear key changes from here on, not only once Soil's settings page has opened.
+    if self.settingsUI ~= nil then self.settingsUI:subscribeBindingChanges() end
 end
 
 --- #677 / RSF-F201: complete PLAYER-context reconciliation. Membership is asked of
