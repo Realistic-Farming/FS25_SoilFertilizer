@@ -841,6 +841,14 @@ Not in this fix, by Tyson's rulings of 2026-10-03: per-bag shop pictures (every 
 - [x] A window is applied under one day rule (real rain or the short-month fill) and is closed at a day change, so the rule and the daily pass see the right time. Switching `rainEffects` off drops the open window.
 - [~] Not covered: multiplayer, other maps. The total equals the per-frame total exactly without SeasonalCropStress. With it, the pass reads the moisture and the frozen-ground and event state when it runs (up to one second later, up to one game hour in sleep), and the stronger of rain and irrigation is taken on the window's mean rain scale. A save inside a window loses under one second of leach.
 
+## 2026-12-12: mineral phosphorus on a compressed scale (#1263)
+
+- [x] The eight mineral P coefficients (MAP, LIQUID_MAP, DAP, LIQUID_DAP, POLIFOSKA, FERTILIZER, LIQUIDFERTILIZER, STARTER) are 0.27 of the old value. One 1.0x MAP pass adds 25 points = 15 ppm, was 92.6 = 55.6. Real pass about 5.9 ppm (Iowa State PM 1688, Ohio State BMP fact sheet: 20 kg P2O5 per ppm), so the game pass is 2.6 times real on purpose.
+- [x] N and K of every product, organic P, harvest removal, rates and prices are unchanged. The AUTO weights move (P is a smaller share of FERTILIZER and POLIFOSKA); the target dose for MAP is 270 kg/ha per 30 point P need.
+- [x] Bars: `SF-1263-phosphorus_scale_spec_test.lua`, `SF-1263-phosphorus_auto_rate_spec_test.lua`; `mutate_sf1263_phosphorus_scale.py`.
+- [x] The cab panel's trace-nutrient rule is 20 % of the largest (was 8 %), so MAP, DAP and POLIFOSKA show the same rows as before; their N is now 10 to 18 % of P.
+- [~] Not fixed here: potassium has the same problem (own proposal); organic P has no source.
+
 ## 2026-12-13: every spray route reports its input to organic certification
 
 - [x] A herbicide, an insecticide on the direct route and the fungicide chosen from the Soil menu or the console now call `OrganicCertification:onInputApplied` with the product's name. Before, only fertilizers and the sprayer fungicide did, so those sprays never counted as a breach. A synthetic product on a transitioning or certified field resets it to conventional; SULFUR and COPPER_HYDROXIDE pass. No herbicide or insecticide is on the approved list, so each one is a breach on a protected field.

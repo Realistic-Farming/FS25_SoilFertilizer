@@ -196,18 +196,18 @@ end)
 -- =====================================================================
 group("F", function()
   local rows = SoilSprayerInfoPanel.activeNutrientRows(SoilConstants.FERTILIZER_PROFILES.MAP)
-  T.eq("F1 MAP (N 11, P 411): the trace N row is filtered", #rows == 1 and rows[1].label or names({ #rows }), "P")
+  T.eq("F1 MAP (N 11, P 111): the trace N row is filtered", #rows == 1 and rows[1].label or names({ #rows }), "P")
   local npk = SoilSprayerInfoPanel.activeNutrientRows(SoilConstants.FERTILIZER_PROFILES.FERTILIZER)
   local l = {}
   for _, r in ipairs(npk) do l[#l + 1] = r.label end
   T.eq("F2 an NPK product shows N, P, K", names(l), "N,P,K")
   T.eq("F3 no profile: no rows", #SoilSprayerInfoPanel.activeNutrientRows(nil), 0)
   T.eq("F4 an empty profile: no rows", #SoilSprayerInfoPanel.activeNutrientRows({}), 0)
-  -- the boundary: exactly 8 % of the primary stays, just under goes
-  local edge = SoilSprayerInfoPanel.activeNutrientRows({ N = 100, P = 8, K = 7.99 })
+  -- the boundary: exactly 20 % of the primary stays, just under goes
+  local edge = SoilSprayerInfoPanel.activeNutrientRows({ N = 100, P = 20, K = 19.99 })
   local e = {}
   for _, r in ipairs(edge) do e[#e + 1] = r.label end
-  T.eq("F5 exactly 8 % stays, below 8 % goes", names(e), "N,P")
+  T.eq("F5 exactly 20 % stays, below 20 % goes", names(e), "N,P")
   local lime = SoilSprayerInfoPanel.activeNutrientRows(SoilConstants.FERTILIZER_PROFILES.LIME)
   T.eq("F6 lime shows pH", lime[1] and lime[1].label, "pH")
   -- the view uses it
@@ -422,5 +422,5 @@ group("W", function()
     end
   end
   T.eq("W1 draw takes its rows from activeNutrientRows", count("local activeRows = SoilSprayerInfoPanel.activeNutrientRows(profile, fillType and fillType.name)"), 1)
-  T.eq("W2 the 8 % filter is written once, in that function", count("* 0.08"), 1)
+  T.eq("W2 the trace filter is written once, in that function", count("maxProfileVal * 0.2"), 1)
 end)

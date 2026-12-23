@@ -742,6 +742,18 @@ SoilConstants.HARVEST_HA_FACTOR = 8.0
 -- UPDATED V1.7: Coefficients are now volume-normalized relative to baseRates
 -- to produce realistic soil-test responses (Mehlich-3 ppm) in one pass.
 -- Formula: coeff = (target_ppm / display_mult) / (baseRate * 0.9 / 1000)
+-- [#1263] MINERAL PHOSPHORUS is on a compressed scale: every mineral P coefficient (MAP,
+-- LIQUID_MAP, DAP, LIQUID_DAP, POLIFOSKA, FERTILIZER, LIQUIDFERTILIZER, STARTER) is the V1.7
+-- value x 0.27. One 1.0x MAP pass (225 kg/ha, 117 kg P2O5) adds 25.0 points = 15.0 ppm on
+-- screen (PPM_DISPLAY.P 0.6). The soil-test response is about 6 ppm: 20 kg P2O5/ha per ppm
+-- (Iowa State PM 1688, Feb 2023: 16 to 18 lb P2O5 per ppm Bray P1 or Mehlich-3, range about
+-- 10 to 35; Ohio State BMP fact sheet: 15 to 20 lb P2O5 per ppm). So a pass is about 2.6 times
+-- the real one on purpose: a poor field recovers in a few seasons and P stays a planning
+-- decision. Harvest removal (CROP_EXTRACTION) and organic P (no source for P per tonne) are
+-- NOT on this scale. N and K of every product are unchanged. The values below are the V1.7
+-- value x 0.27, rounded to the figure that gives a round pass total (STARTER 161.0 is 160.65,
+-- DAP 89.0 is 88.88, POLIFOSKA 38.6 is 38.61), written out so a reader sees them.
+-- The formula above no longer derives these eight P values: do not re-derive them from it.
 -- Amendment burn (#437) tuning. A freshly-sown / seedling annual has no leaf canopy to
 -- scorch, so applying starter fertilizer or a pre-plant amendment at/just after seeding
 -- must NOT burn it (#681). The burn only applies once the crop has established past this
@@ -762,8 +774,8 @@ SoilConstants.AMEND_BURN = {
 
 SoilConstants.FERTILIZER_PROFILES = {
     -- Base game (NPK balanced)
-    LIQUIDFERTILIZER  = { N=79.2, P=198.0, K=44.5 },          -- 93.5 L/ha: ~20N, ~10P, ~15K ppm
-    FERTILIZER        = { N=41.1, P=164.6, K=24.7 },          -- 225 kg/ha: ~25N, ~20P, ~20K ppm
+    LIQUIDFERTILIZER  = { N=79.2, P=53.5,  K=44.5 },          -- 93.5 L/ha: ~20N, 5.0P points (3 ppm), ~15K ppm; P was 198.0 (#1263)
+    FERTILIZER        = { N=41.1, P=44.4,  K=24.7 },          -- 225 kg/ha: ~25N, 10.0P points (6 ppm), ~20K ppm; P was 164.6 (#1263)
     -- OM of the organic products (here and under "Organic / slow-release" below): the rule
     -- and the sources are in the comment block above COMPOST. OM here is per 1,000 L: these
     -- three are engine fill types, and massEquivalent does not convert their litres to kg.
@@ -783,24 +795,24 @@ SoilConstants.FERTILIZER_PROFILES = {
     AN                = { N=SoilConstants.nCoefficient("AN"),        P=0.00, K=0.00 }, -- 200 kg/ha: 23.0 N points
 
     -- Starter fertilizer (High-P pop-up)
-    STARTER           = { N=63.5, P=595.0, K=0.00 }, -- 46.8 L/ha: ~8N, ~15P ppm
+    STARTER           = { N=63.5, P=161.0, K=0.00 }, -- 46.8 L/ha: ~8N, 7.5P points (4.5 ppm); P was 595.0 (#1263)
 
     -- Gypsum: mild pH lowering + OM/structure boost
     GYPSUM            = { pH=-0.10, OM=0.03 }, -- 1500 kg/ha: -0.25 pH shift; gypsum is Ca/S, not a humus source - minimal OM (#695)
 
     -- Phosphorus & potassium sources (Dry bulk)
-    MAP               = { N=11.1, P=411.5, K=0.00 }, -- 225 kg/ha: ~45P ppm
-    DAP               = { N=16.4, P=329.2, K=0.00 }, -- 225 kg/ha: ~40P ppm
+    MAP               = { N=11.1, P=111.0, K=0.00 }, -- 225 kg/ha: 25.0 P points (15 ppm); P was 411.5 (#1263)
+    DAP               = { N=16.4, P=89.0,  K=0.00 }, -- 225 kg/ha: 20.0 P points (12 ppm); P was 329.2 (#1263)
     POTASH            = { N=0.00, P=0.00, K=100.0 }, -- 225 kg/ha: ~22.5 K pts/pass; 70-90 kg/ha ≈ 7-9 pts (realistic 1-pass fix)
-    POLIFOSKA         = { N=5.4, P=143.0, K=50.0 },  -- 6-20-30 NPK compound; 250 kg/ha: ~1.4N +36P +12.5K ppm
+    POLIFOSKA         = { N=5.4, P=38.6,  K=50.0 },  -- 6-20-30 NPK compound; 250 kg/ha: ~1.4N +9.7P points (5.8 ppm) +12.5K ppm; P was 143.0 (#1263)
 
     -- Liquid forms. Urea and AMS solutions are mostly water, so a litre gives fewer N
     -- points than the dry product. burnN keeps the over-rate burn of the dry form: a
     -- full pass carries the same N, only diluted. The P and K liquids match dry.
     LIQUID_UREA       = { N=SoilConstants.nCoefficient("LIQUID_UREA"), P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("UREA") }, -- 350 L/ha: 25.7 N points
     LIQUID_AMS        = { N=SoilConstants.nCoefficient("LIQUID_AMS"),  P=0.00, K=0.00, burnN=SoilConstants.nCoefficient("AMS") },  -- 385 L/ha: 11.8 N points
-    LIQUID_MAP        = { N=11.1, P=411.5, K=0.00 },
-    LIQUID_DAP        = { N=16.4, P=329.2, K=0.00 },
+    LIQUID_MAP        = { N=11.1, P=111.0, K=0.00 },  -- as MAP (#1263)
+    LIQUID_DAP        = { N=16.4, P=89.0,  K=0.00 },  -- as DAP (#1263)
     LIQUID_POTASH     = { N=0.00, P=0.00, K=100.0 },
 
     -- Organic / slow-release

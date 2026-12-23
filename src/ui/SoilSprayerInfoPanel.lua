@@ -507,10 +507,12 @@ end
 -- ── Row filter ────────────────────────────────────────────
 
 --- The nutrient rows the panel shows for a fertilizer profile: every nutrient the product
---- carries, minus trace amounts (< 8% of the primary one). This keeps e.g. MAP (N=11, P=411)
---- from showing an N bar beside the P bar. The OM row of an organic product (OM_PRIMARY_PRODUCTS,
---- given by `fillTypeName`) always shows: OM is per 1,000 L or kg and is much smaller than N, P
---- and K, so the 8 % rule would hide it, and OM is the reason a player picks the product.
+--- carries, minus trace amounts (< 20% of the primary one). This keeps e.g. MAP (N=11, P=111)
+--- from showing an N bar beside the P bar. It was 8% until #1263 put mineral P on a 0.27 scale,
+--- which made the N of MAP 10%, of DAP 18% and of POLIFOSKA 11% of the primary. The OM row of an
+--- organic product (OM_PRIMARY_PRODUCTS, given by `fillTypeName`) always shows: OM is per 1,000 L
+--- or kg and is much smaller than N, P and K, so the trace rule would hide it, and OM is the reason
+--- a player picks the product.
 --- The panel's draw() and the manager's getSprayerView() both come here, so they cannot disagree.
 ---@param profile table|nil SoilConstants.FERTILIZER_PROFILES entry
 ---@param fillTypeName string|nil
@@ -523,7 +525,7 @@ function SoilSprayerInfoPanel.activeNutrientRows(profile, fillTypeName)
         local v = profile[nd.profileKey] or 0
         if v > maxProfileVal then maxProfileVal = v end
     end
-    local threshold = maxProfileVal * 0.08
+    local threshold = maxProfileVal * 0.2
     local omPrimary = SoilConstants.SPRAYER_RATE and SoilConstants.SPRAYER_RATE.OM_PRIMARY_PRODUCTS
     local isOrganic = fillTypeName ~= nil and omPrimary ~= nil and omPrimary[fillTypeName] == true
     for _, nd in ipairs(NUTRIENT_ROWS) do
