@@ -2308,7 +2308,7 @@ function SoilFertilityManager:updateAutoRates(dt)
     if newIdx ~= currentIdx then
         rm:setIndex(vehicle.id, newIdx)
         if SoilNetworkEvents_SendSprayerRate then
-            SoilNetworkEvents_SendSprayerRate(vehicle, newIdx)
+            SoilNetworkEvents_SendSprayerRate(vehicle, newIdx, false)
         end
         SoilLogger.debug(
             "Auto-rate: vehicle %d → index %d (%.2fx) [%s on field %d]",
@@ -2456,9 +2456,8 @@ function SoilFertilityManager:calculateAutoRateIndex(fieldData, fillType)
                     return nil
                 elseif nExempt and profile.N and profile.N > 0 then
                     -- [#1192] N was its only term and N is met where soybean or pea stands:
-                    -- no known term is left to size it by. AUTO-off does not reset the index
-                    -- and the manual rate then applies it, so return nil and let the caller
-                    -- hold the index that is set now instead of the 1.0x fallback.
+                    -- no known term is left to size it by. Hold the current rate while AUTO
+                    -- remains active. Switching AUTO off restores the manual selection.
                     return nil
                 end
             end

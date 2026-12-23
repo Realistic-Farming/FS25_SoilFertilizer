@@ -372,6 +372,10 @@ function SoilRequestFullSyncEvent:run(connection)
     -- empty-map join still delivers the mask. No-op for a non-ordinary farm.
     SoilNetworkEvents_SendScoutingMaskFull(connection)
 
+    -- Rate events normally describe changes only. A joining peer also needs
+    -- the manual selection and current AUTO state before the next toggle.
+    SoilNetworkEvents_SendSprayerRatesFull(connection)
+
     -- Step 2: nothing to batch - we're done.
     if fieldCount == 0 then return end
 
@@ -1928,22 +1932,25 @@ end
 -- vehicleNetId is the FS25 network object ID (from NetworkUtil.getObjectId).
 -- Using the network ID on the wire avoids the streamWriteInt32(nil) crash that
 -- occurs when a local i3d node handle is passed to NetworkUtil.getObjectId.
-function SoilSprayerRateEvent.new(vehicleNetId, rateIndex)
+function SoilSprayerRateEvent.new(vehicleNetId, rateIndex, manual)
     local self = SoilSprayerRateEvent.emptyNew()
     self.vehicleNetId = vehicleNetId
     self.rateIndex    = rateIndex
+    self.manual       = manual ~= false
     return self
 end
 
 function SoilSprayerRateEvent:readStream(streamId, connection)
     self.vehicleNetId = streamReadInt32(streamId)
     self.rateIndex    = streamReadUInt8(streamId)
+    self.manual       = streamReadBool(streamId)
     self:run(connection)
 end
 
 function SoilSprayerRateEvent:writeStream(streamId, connection)
     streamWriteInt32(streamId, self.vehicleNetId or 0)
     streamWriteUInt8(streamId, self.rateIndex or 1)
+    streamWriteBool(streamId, self.manual == true)
 end
 
 function SoilSprayerRateEvent:run(connection)
@@ -1962,11 +1969,15 @@ function SoilSprayerRateEvent:run(connection)
     local steps = SoilConstants.SPRAYER_RATE.STEPS
     if self.rateIndex < 1 or self.rateIndex > #steps then return end
 
-    rm:setIndex(vehicle.id, self.rateIndex)
+    if self.manual then
+        rm:setManualIndex(vehicle.id, self.rateIndex)
+    else
+        rm:setIndex(vehicle.id, self.rateIndex)
+    end
 
     if g_server ~= nil then
         g_server:broadcastEvent(
-            SoilSprayerRateEvent.new(self.vehicleNetId, self.rateIndex),
+            SoilSprayerRateEvent.new(self.vehicleNetId, self.rateIndex, self.manual),
             nil,
             connection
         )
@@ -1976,17 +1987,18 @@ end
 --- Send a sprayer rate change. Works in SP, MP client, and MP server.
 ---@param vehicle table  The vehicle object (not vehicle.id)
 ---@param rateIndex number 1-based index into SPRAYER_RATE.STEPS
-function SoilNetworkEvents_SendSprayerRate(vehicle, rateIndex)
+function SoilNetworkEvents_SendSprayerRate(vehicle, rateIndex, manual)
     if g_client then
         local vehicleNetId = NetworkUtil.getObjectId(vehicle)
         if not vehicleNetId then return end
         g_client:getServerConnection():sendEvent(
-            SoilSprayerRateEvent.new(vehicleNetId, rateIndex)
+            SoilSprayerRateEvent.new(vehicleNetId, rateIndex, manual)
         )
     else
         local rm = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
         if rm then
-            rm:setIndex(vehicle.id, rateIndex)
+            if manual == false then rm:setIndex(vehicle.id, rateIndex)
+            else rm:setManualIndex(vehicle.id, rateIndex) end
         end
     end
 end
@@ -2216,6 +2228,30 @@ function SoilNetworkEvents_SendSprayerAutoMode(vehicle, enabled)
         local rm = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
         if rm then
             rm:setAutoMode(vehicle.id, enabled)
+        end
+    end
+end
+
+--- Send the same rate and mode events used for live changes to a joining peer.
+--- Manual first establishes the value restored by AUTO-off, then AUTO's live
+--- rate is applied without replacing that selection.
+function SoilNetworkEvents_SendSprayerRatesFull(connection)
+    if g_server == nil or connection == nil or type(connection.sendEvent) ~= "function" then return end
+    local manager = g_SoilFertilityManager and g_SoilFertilityManager.sprayerRateManager
+    local vehicles = g_currentMission and g_currentMission.vehicleSystem and g_currentMission.vehicleSystem.vehicles
+    if manager == nil or vehicles == nil or NetworkUtil == nil then return end
+    for _, vehicle in pairs(vehicles) do
+        local id = vehicle and vehicle.id
+        if id ~= nil and not vehicle.isDeleted and not vehicle.isDeleting
+            and (manager.vehicleRates[id] ~= nil or manager.vehicleAutoModes[id] ~= nil) then
+            local netId = NetworkUtil.getObjectId(vehicle)
+            if netId ~= nil then
+                local auto = manager:getAutoMode(id)
+                local manual = auto and manager.vehicleManualRates[id] or manager:getIndex(id)
+                connection:sendEvent(SoilSprayerRateEvent.new(netId, manual, true))
+                connection:sendEvent(SoilSprayerAutoModeEvent.new(netId, auto))
+                if auto then connection:sendEvent(SoilSprayerRateEvent.new(netId, manager:getIndex(id), false)) end
+            end
         end
     end
 end
