@@ -27,7 +27,7 @@ MUTATIONS = [
  ("G3-guard-always-return-empty", HM, [(G, "    if #self.hooks == 0 then return end\n", 1)], "the client-join listener is skipped on an empty row list"),
  ("G4-installed-left-true", HM, [("    self.hooks = {}\n    self.installed = false\n    SoilLogger.info(\"All hooks uninstalled\")", "    self.hooks = {}\n    SoilLogger.info(\"All hooks uninstalled\")", 1)], "installed not reset"),
  ("G5-rows-kept", HM, [("    self.hooks = {}\n    self.installed = false\n    SoilLogger.info(\"All hooks uninstalled\")", "    self.installed = false\n    SoilLogger.info(\"All hooks uninstalled\")", 1)], "rows not cleared, a second uninstall runs them again"),
- ("G6-forward-order", HM, [("    for i = #self.hooks, 1, -1 do\n        local hook = self.hooks[i]\n        if hook.cleanup then\n            hook.cleanup()\n            SoilLogger.debug(\"Cleaned up", "    for i = 1, #self.hooks do\n        local hook = self.hooks[i]\n        if hook.cleanup then\n            hook.cleanup()\n            SoilLogger.debug(\"Cleaned up", 1)], "unwinds oldest first"),
+ ("G6-forward-order", HM, [("    for i = #self.hooks, 1, -1 do\n", "    for i = 1, #self.hooks do\n", 1)], "unwinds oldest first"),
 ] + [
  ("G7-cleanup-not-protected", HM, [("local okC, errC = pcall(hook.cleanup)", "local okC, errC = true, hook.cleanup()", 1)], "a throwing cleanup aborts the unwind"),
 ]

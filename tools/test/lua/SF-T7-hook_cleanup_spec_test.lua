@@ -156,7 +156,8 @@ do  -- a cleanup that throws does not stop the rows below it or the listener
   hm:register(t, "fn", o, "restorable")
   hm:registerCleanup("throws", function() error("boom") end)
   hm._clientJoinListener = {}
-  hm:uninstallAll()
+  local ok, err = pcall(hm.uninstallAll, hm)
+  T.ok("T8 G0: uninstallAll returns although a cleanup throws", ok, tostring(err))
   T.ok("T8 G1: the row below the failing cleanup was restored", t.fn == o)
   T.eq("T8 G2: the listener was still removed", removed, 1)
   T.eq("T8 G3: the rows are gone", #hm.hooks, 0)
