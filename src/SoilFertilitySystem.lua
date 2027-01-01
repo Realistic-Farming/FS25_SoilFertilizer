@@ -5050,7 +5050,7 @@ SoilFertilitySystem.PASS_NUTRIENT_KEYS = { "nitrogen", "phosphorus", "potassium"
 
 --- [SF-2m] N, P, K and organic matter for one sprayer tick, one pass's dose per pixel:
 --- the pass write #1125 gave pH (PositionalPH _phPassStrip), on its own anchor
---- (field._nutrientPass). The tick that starts a pass, or follows a jump of more than
+--- for each implement on this field. The tick that starts a pass, or follows a jump of more than
 --- three boom lengths, sets the anchor and drops its dose: that spray fell behind the
 --- line, on ground no quad will cover. A tick that moves the boom less than
 --- PASS_MIN_TRAVEL holds the anchor and carries its dose. A tick that moves it further
@@ -5060,12 +5060,22 @@ SoilFertilitySystem.PASS_NUTRIENT_KEYS = { "nitrogen", "phosphorus", "potassium"
 --- each pixel centre of a pass is in exactly one of them. A pause longer than
 --- PASS_GAP_MS, a product change or time going backwards ends the pass.
 ---@return string 'seeded' | 'reset' | 'held' | 'written' | 'empty'
-function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs)
-    local pass = field._nutrientPass
+function SoilFertilitySystem:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs, implement)
+    -- Interleaved tools must not reset each other's anchor or share carried doses.
+    -- Keep the original slot for callers without an implement. Weak keys let a
+    -- sold implement go without relying on a vehicle ID or a deletion hook.
+    local passes, key = field, "_nutrientPass"
+    if implement ~= nil then
+        if field._nutrientPasses == nil then
+            field._nutrientPasses = setmetatable({}, { __mode = "k" })
+        end
+        passes, key = field._nutrientPasses, implement
+    end
+    local pass = passes[key]
     if pass == nil or pass.product ~= sd.product or pass.time == nil
         or nowMs < pass.time or (nowMs - pass.time) > PositionalPH.PASS_GAP_MS then
         pass = { product = sd.product, carry = {} }
-        field._nutrientPass = pass
+        passes[key] = pass
     end
     pass.time = nowMs
 
@@ -5192,7 +5202,8 @@ end
 ---   derived in the vehicle's own frame (see HookManager:getBoomLineEndpoints).
 ---   When present the painted line runs tip to tip at any heading. The array ends
 ---   are only a defensive fallback for a caller that supplies no line.
-function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, boomLine)
+---@param implement table|nil  Sprayer instance whose movement defines the nutrient pass.
+function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, boomLine, implement)
     if not fieldId or not boomPoints or #boomPoints < 2 then return end
     local field = self.fieldData and self.fieldData[fieldId]
     if not field then return end
@@ -5230,7 +5241,7 @@ function SoilFertilitySystem:paintBoomStrip(fieldId, boomPoints, _fillTypeName, 
     -- strip below writes them only when the positional pass helpers are not loaded.
     if (sd.dN ~= 0 or sd.dP ~= 0 or sd.dK ~= 0 or sd.dOM ~= 0)
         and PositionalPH ~= nil and type(PositionalPH.centresInQuad) == "function" then
-        self:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs)
+        self:_nutrientPassStrip(field, sd, ax, az, bx, bz, boomLen, nowMs, implement)
         sd.dN, sd.dP, sd.dK, sd.dOM = 0, 0, 0, 0
         -- The boom took this tick's dose, so the narrow-tool dot in applyFertilizer defers.
         field._vmBoomPaintTime = nowMs

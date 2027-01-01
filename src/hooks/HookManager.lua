@@ -7249,7 +7249,7 @@ function HookManager:installSprayerAreaHook()
                                                         hookMgrRef:markOverlapRecord(soilSys, fieldId, self, sectioned == true)  -- MAINTENANCE row 234; #1098 coverage when sectioned
                                                         -- REFINED: paint the real boom strip on the value maps
                                                         if soilSys.paintBoomStrip then
-                                                            soilSys:paintBoomStrip(fieldId, boomPts, ftName, boomLine)
+                                                            soilSys:paintBoomStrip(fieldId, boomPts, ftName, boomLine, self)
                                                         end
                                                     end
                                                     if drainLiters > 0 and isFert2 then
@@ -7304,7 +7304,7 @@ function HookManager:installSprayerAreaHook()
                     -- REFINED: paint the real boom-width strip into the per-pixel
                     -- value maps (continuous PF-style work strips at ~2 m/px).
                     if boomPts and soilSys.paintBoomStrip then
-                        soilSys:paintBoomStrip(fieldId, boomPts, fillType.name, boomLine)
+                        soilSys:paintBoomStrip(fieldId, boomPts, fillType.name, boomLine, self)
                     end
                     if hasVWW and boomPts then
                         soilSys:markBoomCells(fieldId, hookMgrRef:cellsToStamp(self, boomPts), false, self)
